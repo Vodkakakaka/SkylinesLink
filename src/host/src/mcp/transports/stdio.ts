@@ -20,37 +20,38 @@ export class JsonLineBudget extends Transform {
     super({ readableHighWaterMark: limits.messageBytes, writableHighWaterMark: limits.messageBytes });
     this.limits = limits;
     this.#rate = new MessageRate(limits, classifier.binding !== undefined);
-    this.#buffer = Buffer.allocUnsafe(limits.messageBytes);
+    this.#buffer = Buffer.allocUnsafe(limits.messageBytes + 1);
   }
 
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
     try {
       if (chunk.length > this.limits.messageBytes * 2) throw new TransportBudgetError('单次输入块超过上限。');
-      for (let offset = 0; offset < chunk.length && !this.destroyed; offset++) {
+      for (let offset = 0; offset < chunk.length && !this.destroyed;) {
         if (!this.#deadline) this.#deadline = setTimeout(() => this.destroy(new TransportBudgetError('接收完整消息超时。')), this.limits.receiveDeadlineMs);
-        const byte = chunk[offset]!;
-        if (byte === 10) {
-          const frame = this.#buffer.subarray(0, this.#length);
-          const text = checkRawJson(frame, this.limits);
-          // Official public decoder, bounded before parsing. The original raw
-          // line length (including whitespace/escapes), not a re-stringify.
-          let control = false;
-          try { control = this.classifier.raw(deserializeMessage(text), frame.length) !== undefined; }
-          catch (error) {
-            if (error instanceof TransportBudgetError) throw error;
-            // Ordinary malformed RPC still reaches the official SDK's existing
-            // rejection path; it cannot acquire protected Stop capacity.
-          }
-          this.#rate.accept(control);
-          // 固定scratch不跨消息借出，SDK持有的是已核预算的独立帧。
-          this.push(Buffer.concat([frame, Buffer.from('\n')]));
-          this.#length = 0;
-          clearTimeout(this.#deadline);
-          this.#deadline = undefined;
-        } else {
-          if (this.#length === this.#buffer.length) throw new TransportBudgetError('输入消息超过上限。');
-          this.#buffer[this.#length++] = byte;
+        const newline = chunk.indexOf(0x0a, offset);
+        const end = newline === -1 ? chunk.length : newline;
+        const length = this.#length + end - offset;
+        if (length >= this.#buffer.length) throw new TransportBudgetError('输入消息超过上限。');
+        chunk.copy(this.#buffer, this.#length, offset, end);
+        this.#length = length;
+        if (newline === -1) break;
+
+        const text = checkRawJson(this.#buffer.subarray(0, length), this.limits);
+        // The official decoder classifies control using the original byte length.
+        let control = false;
+        try { control = this.classifier.raw(deserializeMessage(text), length) !== undefined; }
+        catch (error) {
+          if (error instanceof TransportBudgetError) throw error;
+          // Malformed ordinary RPC still reaches the SDK's rejection path.
         }
+        this.#rate.accept(control);
+        // The SDK owns an independent frame while the scratch buffer is reused.
+        this.#buffer[length] = 0x0a;
+        this.push(Buffer.from(this.#buffer.subarray(0, length + 1)));
+        this.#length = 0;
+        clearTimeout(this.#deadline);
+        this.#deadline = undefined;
+        offset = newline + 1;
       }
       callback();
     } catch (error) { callback(error instanceof Error ? error : new TransportBudgetError()); }

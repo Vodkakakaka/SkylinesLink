@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promiseHooks } from 'node:v8';
 import { startStdioHost, JsonLineBudget } from '../../src/host/src/mcp/transports/stdio.ts';
@@ -95,6 +96,27 @@ test('半条stdio消息按绝对期限关闭，后续滴入不能延长', { time
   const lines = new JsonLineBudget(tiny); lines.on('error', () => {}); lines.resume();
   lines.write('{'); await delay(50); lines.write(' '); await delay(70);
   assert.equal(lines.destroyed, true);
+});
+
+test('stdio逐段保留完整原字节帧并守住跨块输入上限', async () => {
+  const frame = Buffer.from('{"name":"城🌆"}\r\n');
+  const limits = { ...probeLimits, messageBytes: frame.length - 1 };
+  const lines = new JsonLineBudget(limits);
+  const output: Buffer[] = [];
+  lines.on('data', (chunk: Buffer) => output.push(chunk));
+  const completed = finished(lines);
+  const split = frame.indexOf(Buffer.from('🌆')) + 1;
+  lines.write(frame.subarray(0, split));
+  lines.end(Buffer.concat([frame.subarray(split), Buffer.from('{}\n')]));
+  await completed;
+  assert.deepEqual(output, [frame, Buffer.from('{}\n')]);
+
+  const tooLong = new JsonLineBudget(limits);
+  tooLong.resume();
+  const rejected = assert.rejects(finished(tooLong), /输入消息超过上限/);
+  tooLong.write(frame.subarray(0, -1));
+  tooLong.end(' \n');
+  await rejected;
 });
 
 test('公开Transport装饰器透传选项，输出租约等实际输出完成', { timeout: 2000 }, async () => {
