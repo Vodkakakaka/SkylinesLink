@@ -1,4 +1,4 @@
-import { TextDecoder } from 'node:util';
+import { TextDecoder, types } from 'node:util';
 import { TransportBudgetError, type TransportLimits } from './limits.ts';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -52,6 +52,7 @@ export function measureJson(value: unknown, limits: TransportLimits): number {
       if (v.length > limits.messageBytes) throw new TransportBudgetError('输出字符串超过上限。');
       bytes += Buffer.byteLength(JSON.stringify(v), 'utf8');
     } else if (typeof v === 'object') {
+      if (types.isProxy(v)) throw new TransportBudgetError('输出不能包含代理对象。');
       const array = Array.isArray(v);
       const prototype = Object.getPrototypeOf(v) as unknown;
       if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) throw new TransportBudgetError('输出必须是普通 JSON 对象或数组。');

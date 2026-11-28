@@ -10,7 +10,7 @@ import { copySelector, requireOperationLookup, requireOperationLookupV4 } from '
 import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError, type GameClient } from '../game-client/game-client.ts';
 import { measureJson } from '../shared/json-budget.ts';
-import { probeLimits, validateLimits, type TransportLimits } from '../shared/limits.ts';
+import { probeLimits, TransportBudgetError, validateLimits, type TransportLimits } from '../shared/limits.ts';
 import { LocalReads } from '../guidance/local-reads.ts';
 import { productVersion as defaultProductVersion } from '../shared/identity.ts';
 import { ControlClassifier, LaneBudget, type RequestLifecycle } from '../shared/control-admission.ts';
@@ -154,10 +154,14 @@ export function createMcpServer(options: HostOptions): McpServer {
           // 只消费已通过该能力输出契约的明确分支，不从任意嵌套对象猜测操作 ID。
           if (lookup.kind === 'found' || lookup.kind === 'pending') operationId = lookup.operationId;
         }
-        measureJson(result, limits);
         const structuredContent = result as Record<string, unknown>;
-        const response: CallToolResult = { structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }] };
-        measureJson(response, limits);
+        const text = { type: 'text' as const, text: '' };
+        const response: CallToolResult = { structuredContent, content: [text] };
+        const fixedBytes = measureJson(response, limits);
+        text.text = JSON.stringify(structuredContent);
+        // The envelope already accounts for an empty JSON string (two quotes).
+        if (Buffer.byteLength(JSON.stringify(text.text), 'utf8') - 2 > limits.messageBytes - fixedBytes)
+          throw new TransportBudgetError('输出超过字节上限。');
         return response;
       } catch (error) {
         if (error instanceof GameClientError) return failure(error.code, selector ? `${error.message} 本次读取未确认原操作结果。` : error.message,

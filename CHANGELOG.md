@@ -4,7 +4,8 @@
 
 - Fixed stdio memory growth during long sessions. The Windows Launcher now waits for process and pipe events while idle. Existing output deadlines and worker cleanup still apply.
 - City and building queries share capture lifecycle and encode a result once for consumers of the same sample.
-- Authenticated game pipes survive idle periods, retain the original deadline for started frames, and write each outgoing frame after a single encoding. Operation lookups retain the selector and source supplied at call time.
+- Authenticated game pipes survive idle periods, retain the original deadline for started frames, and write each outgoing frame after a single encoding. Operation and stop replies retain the original selector and source across live and historical reads.
+- Tool replies scan the structured result once and account for the actual escaped text in the existing byte budget.
 - Source packaging scans verified Git archive bytes directly. Clean builds record delivery outputs and verify cleanup.
 - The development preview probe compares native member values while a preview is held and preserves the original rejection code from validation.
 
@@ -12,7 +13,8 @@
 
 - 修复 stdio 长连接的内存增长。Windows 启动器空闲时等待子进程和管道事件，保留输出超时与工作线程回收。
 - 城市与建筑读取共用采样生命周期，同一份样本的结果只编码一次。
-- 已认证的游戏管道可以继续使用空闲连接，已开始的帧沿原绝对期限收束，出站帧只编码一次。操作查询固定调用时的选择器和来源。
+- 已认证的游戏管道可以继续使用空闲连接，已开始的帧沿原绝对期限收束，出站帧只编码一次。操作与停止回执按原选择器及来源核对，覆盖活动和历史读取。
+- 工具回执只扫描一次结构化结果，实际转义后的文本仍计入原字节预算。
 - 源码打包直接检查已核对的 Git 归档字节。干净构建记录交付产物，并核对临时输出清理结果。
 - 开发探针在预览保持期间直接比较原生成员值，并保留资格校验的原始拒绝代码。
 

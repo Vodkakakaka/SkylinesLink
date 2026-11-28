@@ -47,28 +47,48 @@ test('原始输入先限制bytes/depth/tokens；共享schema非循环对象可�
   assert.throws(() => measureJson(hooked, probeLimits)); assert.equal(accessed, false);
   const getter = Object.defineProperty({}, 'field', { enumerable: true, get() { accessed = true; return 'value'; } });
   assert.throws(() => measureJson(getter, probeLimits)); assert.equal(accessed, false);
-  let descriptors = 0;
-  const many = new Proxy(Object.fromEntries(Array.from({ length: 4096 }, (_, i) => [`k${i}`, i])), {
-    getOwnPropertyDescriptor(target, key) { descriptors++; return Reflect.getOwnPropertyDescriptor(target, key); },
+  const proxy = new Proxy({ value: 'plain' }, {
+    getPrototypeOf(target) { accessed = true; return Reflect.getPrototypeOf(target); },
   });
+  assert.throws(() => measureJson(proxy, probeLimits)); assert.equal(accessed, false);
+  const many = Object.fromEntries(Array.from({ length: 4096 }, (_, i) => ['key-' + i, i]));
   assert.throws(() => measureJson(many, { ...probeLimits, jsonTokens: 128 }));
-  assert.ok(descriptors <= 256, 'reject oversized plain-value metadata before copying every property descriptor');
-  let arrayDescriptors = 0;
   let nested: unknown = 0;
   for (let depth = 0; depth < 10; depth++) {
     const values = new Array<unknown>(4000).fill(0);
     values[3999] = nested;
-    nested = new Proxy(values, {
-      getOwnPropertyDescriptor(target, key) { arrayDescriptors++; return Reflect.getOwnPropertyDescriptor(target, key); },
-    });
+    nested = values;
   }
   assert.throws(() => measureJson(nested, probeLimits));
-  assert.ok(arrayDescriptors <= probeLimits.jsonTokens + probeLimits.jsonDepth,
-    'reserve pending sibling values before inspecting another nested array');
   assert.ok(measureJson([0], { ...probeLimits, jsonTokens: 2 }) >= 3);
   assert.throws(() => measureJson([0], { ...probeLimits, jsonTokens: 1 }));
   assert.ok(measureJson({ x: 0 }, { ...probeLimits, jsonTokens: 3 }) >= 7);
   assert.throws(() => measureJson({ x: 0 }, { ...probeLimits, jsonTokens: 2 }));
+});
+
+test('工具回执按实际转义后的文本及完整信封校验字节预算', async () => {
+  const value = { ...syntheticContext, instanceId: '城"\\\0🌆'.repeat(12) };
+  const text = JSON.stringify(value);
+  const response = { structuredContent: value, content: [{ type: 'text', text }] };
+  const bytes = measureJson(response, probeLimits);
+  for (const messageBytes of [bytes, bytes - 1]) {
+    const server = createMcpServer({ limits: { ...probeLimits, messageBytes },
+      game: { call: async () => value, close: async () => {} } });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'tool-result-budget', version: '1' }, { capabilities: {} });
+    try {
+      await server.connect(serverTransport); await client.connect(clientTransport);
+      const result = await client.callTool({ name: 'skylines_context', arguments: {} });
+      if (messageBytes === bytes) {
+        assert.notEqual(result.isError, true);
+        assert.deepEqual(result.structuredContent, value);
+        assert.equal((result.content[0] as { text: string }).text, text);
+      } else {
+        assert.equal(result.isError, true);
+        assert.equal((result.structuredContent as { error: { code: string } }).error.code, 'HOST_FAILURE');
+      }
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('半条stdio消息按绝对期限关闭，后续滴入不能延长', { timeout: 2000 }, async () => {
