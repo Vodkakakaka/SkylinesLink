@@ -249,6 +249,44 @@ test('history期限到达不冒充共享认证结束，真实结束后报超时�
   } finally { authenticate?.(live); await game.close(); await Promise.allSettled([pending]); }
 });
 
+for (const failedOwner of ['live', 'history']) {
+  test(`真实关闭等待活动与历史owner，保留 ${failedOwner} 清理失败`, async () => {
+    const reader = new FakeReader();
+    const { game, live } = setup(reader);
+    const slow = Promise.withResolvers<void>();
+    const failure = new Error(failedOwner + ' cleanup fixture');
+    live.close = async () => { if (failedOwner === 'live') throw failure; await slow.promise; };
+    reader.close = async () => { if (failedOwner === 'history') throw failure; await slow.promise; };
+    await game.call('operations.get', '4', { ...historyQuery, source: 'live' }, signal());
+    const closing = game.close();
+    assert.equal(game.close(), closing);
+    let finished = false;
+    const result = closing.then(() => { finished = true; }, error => { finished = true; return error; });
+    await immediate();
+    const settledWhileBusy = finished;
+    slow.resolve();
+    assert.equal(await result, failure);
+    assert.equal(settledWhileBusy, false);
+  });
+}
+
+test('关闭碰到认证交回的连接时，交接清理失败仍计入本次关闭', async () => {
+  const authenticate = Promise.withResolvers<LiveGameConnection>();
+  const live = new FakeLive(connection);
+  const failure = new Error('late connection cleanup fixture');
+  let cleanupCalls = 0;
+  live.close = async () => { cleanupCalls++; throw failure; };
+  const game = new DiscoveredGameClient(selection, { discover: async () => connection, connect: () => authenticate.promise });
+  const pending = assert.rejects(game.call('operations.get', '4', { ...historyQuery, source: 'live' }, signal()), code('CANCELLED'));
+  await immediate();
+  const closing = game.close();
+  const result = closing.then(() => undefined, error => error);
+  authenticate.resolve(live);
+  assert.equal(await result, failure);
+  await pending;
+  assert.equal(cleanupCalls, 1);
+});
+
 test('没有固定reader依赖的standalone组合不从PATH或discovery猜历史入口', async () => {
   let discoveries = 0;
   const game = new DiscoveredGameClient(selection, { discover: async () => { discoveries++; return connection; } });

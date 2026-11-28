@@ -29,6 +29,7 @@ export class DiscoveredGameClient implements GameClient {
   #attemptSettled = false;
   #game: LiveGameConnection | undefined;
   #subject: Readonly<ConnectionSubject> | undefined;
+  #admissionClose: Promise<void> | undefined;
   #closing: Promise<void> | undefined;
   #closed = false;
   #lifetime = new AbortController();
@@ -179,7 +180,11 @@ export class DiscoveredGameClient implements GameClient {
         throw new GameClientError('SUBJECT_CHANGED', '连接授权主体已改变，请重新建立客户端会话。');
       const game = await (this.dependencies.connect ?? ((value, stop) => NamedPipeGameClient.connect(value, undefined, stop)))(connection, lifetime);
       try { this.#checkOpen(lifetime); this.#bind(game.connection); }
-      catch (error) { await game.close(); throw error; }
+      catch (error) {
+        this.#admissionClose = Promise.resolve().then(() => game.close());
+        await this.#admissionClose;
+        throw error;
+      }
       this.#game = game;
       return game;
     })().finally(() => { this.#attemptSettled = true; });
@@ -202,8 +207,10 @@ export class DiscoveredGameClient implements GameClient {
     this.#closed = true;
     this.#lifetime.abort();
     return this.#closing ??= (async () => {
-      await Promise.all([this.dependencies.historyReader?.close(),
-        (async () => { try { await (await this.#attempt)?.close(); } catch { /* Failed discovery has no live transport. */ } })()]);
+      const live = this.#attempt?.then(game => game.close(), () => this.#admissionClose);
+      const results = await Promise.allSettled([live, (async () => this.dependencies.historyReader?.close())()]);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
     })();
   }
 }
