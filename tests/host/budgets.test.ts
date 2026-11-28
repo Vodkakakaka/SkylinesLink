@@ -115,6 +115,41 @@ test('公开Transport装饰器透传选项，输出租约等实际输出完成',
   release(); await sending; assert.equal(transport.usage.sendBytes, 0); assert.equal(transport.usage.activeRequests, 0); await transport.close();
 });
 
+test('stdio 直接输出已经编码的帧，实际写回调前保留原请求额度', { timeout: 3000 }, async () => {
+  const input = new PassThrough();
+  let pauseWrite = false;
+  let releaseWrite: (() => void) | undefined;
+  const output = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      const line = chunk.toString('utf8');
+      assert.ok(line.endsWith('\n'));
+      transport.onmessage?.(JSON.parse(line) as JSONRPCMessage);
+      if (pauseWrite) releaseWrite = callback; else callback();
+    },
+  });
+  const transport: Transport = {
+    start: async () => {}, close: async () => { input.end(); },
+    send: async message => { input.write(JSON.stringify(message) + '\n'); },
+  };
+  const host = startStdioHost({ game: new MemoryGame() }, input, output);
+  host.transport.inner.send = async () => { throw new Error('Already encoded'); };
+  const client = new Client({ name: 'stdio-encoded-write', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(transport);
+    pauseWrite = true;
+    const reply = await client.callTool({ name: 'skylines_context', arguments: {} });
+    assert.deepEqual(reply.structuredContent, syntheticContext);
+    assert.equal(host.transport.usage.sendCount, 1);
+    assert.equal(host.transport.usage.activeRequests, 1);
+    assert.ok(releaseWrite);
+    const resume = releaseWrite; releaseWrite = undefined;
+    resume();
+    await delay(0);
+    assert.equal(host.transport.usage.sendCount, 0);
+    assert.equal(host.transport.usage.activeRequests, 0);
+  } finally { releaseWrite?.(); await client.close(); await host.close(); }
+});
+
 test('连续发送保持关闭等待有界，实际关流后释放卡住的发送', { timeout: 3000 }, async () => {
   const writes = 32;
   const waitingChildren = new WeakMap<Promise<unknown>, number>();

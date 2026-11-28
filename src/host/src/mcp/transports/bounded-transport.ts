@@ -3,12 +3,16 @@ import { measureJson } from '../../shared/json-budget.ts';
 import { TransportBudgetError, validateLimits, type TransportLimits } from '../../shared/limits.ts';
 import { ControlClassifier, MessageRate, RequestLifecycle, controlTransportProfile, type OutputLane } from '../../shared/control-admission.ts';
 
-export interface TransportOwner {
+export type TransportOwner = {
   /** 必须真正关闭自有流并等待 close；不能只解除 SDK 的事件订阅。 */
   close(): Promise<void>;
+} & ({
+  /** Writes the encoded frame and waits for the underlying write callback. */
+  writeEncoded(json: string): Promise<void>;
+} | {
   /** 对应流实际 write callback / finish 已结束。 */
   settled(): Promise<void>;
-}
+});
 interface Output {
   json: string;
   options?: TransportSendOptions;
@@ -18,6 +22,7 @@ interface Output {
   resolve(): void;
   reject(error: unknown): void;
   released: boolean;
+  complete: (() => void) | undefined;
 }
 
 /** One owned queue/pump before the SDK; no SDK private queues or maps. */
@@ -102,7 +107,7 @@ export class BoundedTransport implements Transport {
       this.#sendBytes += reservation;
       if (control) this.#control++; else if (lane === 'setup') this.#setup++; else { this.#ordinary++; this.#ordinaryBytes += reservation; }
       const result = new Promise<void>((resolve, reject) => {
-        const output: Output = { json, ...(options ? { options } : {}), lane, reservation, resolve, reject, released: false,
+        const output: Output = { json, ...(options ? { options } : {}), lane, reservation, resolve, reject, released: false, complete: classification.complete,
           timer: setTimeout(() => this.#closeAfterEvent(), this.limits.sendDeadlineMs) };
         (control ? this.#controlQueue : this.#normalQueue).push(output);
       });
@@ -118,14 +123,16 @@ export class BoundedTransport implements Transport {
       while (!this.#closed && !this.#closing) {
         const output = this.#controlQueue.shift() ?? this.#normalQueue.shift();
         if (!output) break;
-        const message = JSON.parse(output.json) as JSONRPCMessage;
         try {
           const { promise, resolve, reject } = Promise.withResolvers<void>();
           // Close can interrupt the current write only after the I/O owners settle.
           this.#rejectWrite = reject;
-          void this.inner.send(message, output.options).then(() => this.owner.settled()).then(resolve, reject);
+          const owner = this.owner;
+          const writing = 'writeEncoded' in owner ? owner.writeEncoded(output.json)
+            : this.inner.send(JSON.parse(output.json) as JSONRPCMessage, output.options).then(() => owner.settled());
+          void writing.then(resolve, reject);
           await promise;
-          this.lifecycle.outputDone(message);
+          output.complete?.();
           this.#finish(output);
         } catch (error) { this.#finish(output, error); this.#closeAfterEvent(); break; }
         finally { this.#rejectWrite = undefined; }

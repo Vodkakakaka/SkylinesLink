@@ -7,7 +7,7 @@ import { TransportBudgetError, type TransportLimits } from './limits.ts';
 export { controlTransportProfile };
 export type RequestId = string | number;
 export type OutputLane = 'ordinary' | 'control' | 'setup';
-export interface OutputClassification { lane: OutputLane; setup: boolean }
+export interface OutputClassification { lane: OutputLane; setup: boolean; complete?: () => void }
 
 /** Only the SDK's two connection setup RPCs get the small setup envelope. */
 export function setupMethod(message: JSONRPCMessage): 'initialize' | 'server/discover' | undefined {
@@ -161,16 +161,11 @@ export class RequestLifecycle {
   }
   claimOutput(message: JSONRPCMessage): OutputClassification {
     if (!('id' in message) || message.id === undefined || 'method' in message) return { lane: 'ordinary', setup: false };
-    const ticket = this.#tickets.get(message.id);
+    const id = message.id, ticket = this.#tickets.get(id);
     if (!ticket) return { lane: 'ordinary', setup: false };
     // Synchronous on Transport.send entry, BEFORE waiting in the owned queue.
     ticket.outputClaimed = true;
-    return { lane: ticket.lane, setup: ticket.setup };
-  }
-  outputDone(message: JSONRPCMessage): void {
-    if (!('id' in message) || message.id === undefined || 'method' in message) return;
-    const ticket = this.#tickets.get(message.id);
-    if (ticket) this.#finish(message.id, ticket);
+    return { lane: ticket.lane, setup: ticket.setup, complete: () => this.#finish(id, ticket) };
   }
   close(): void { for (const [id, ticket] of this.#tickets) this.#finish(id, ticket); }
   #finish(id: RequestId, ticket: Ticket): void {

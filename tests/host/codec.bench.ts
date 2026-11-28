@@ -85,9 +85,12 @@ function toolMessage(result: Record<string, unknown>) {
 
 function encodeToolResult(result: Record<string, unknown>): string {
   // Existing handler + send decorator synchronous encoding stages, without dispatch/IO.
-  measureJson(result, probeLimits);
-  const response = toolResult(result);
-  measureJson(response, probeLimits);
+  const text = { type: 'text' as const, text: '' };
+  const response = { structuredContent: result, content: [text] };
+  const fixedBytes = measureJson(response, probeLimits);
+  text.text = JSON.stringify(result);
+  if (Buffer.byteLength(JSON.stringify(text.text), 'utf8') - 2 > probeLimits.messageBytes - fixedBytes)
+    throw new TransportBudgetError('工具回执超过字节上限。');
   const message = { jsonrpc: '2.0' as const, id: 1, result: response };
   measureJson(message, probeLimits);
   return serializeMessage(message);
@@ -264,8 +267,8 @@ async function sdkRound(modern: boolean, timed: boolean) {
 }
 
 async function sdkPathBenchmark(preflight: boolean) {
-  const paths = [...fingerprintPaths, 'src/host/src/mcp/transports/stdio.ts',
-    'contracts/schemas/operation-query-v3.json', 'contracts/schemas/operation-lookup-v3.json',
+  const paths = [...fingerprintPaths, 'src/host/src/mcp/transports/stdio.ts', 'src/host/src/shared/control-admission.ts',
+    'contracts/schemas/operation-query-v3.json', 'contracts/schemas/operation-lookup-v4.json',
     'contracts/ts/index.ts', 'contracts/ts/runtime.ts'];
   const hashes = await fingerprints(paths);
   const codecPath = resolve(repositoryRoot, 'artifacts/host-codec-benchmark.json');
@@ -310,7 +313,7 @@ async function sdkPathBenchmark(preflight: boolean) {
     sdk: { server: sdk.version, client: clientPackage.version, publicEntries: ['Client', 'ReadBuffer', 'serializeMessage', 'startStdioHost via public StdioServerTransport/serveStdio'] },
     sampling: preflight ? { roundsPerProtocol: 1, timed: false } : runs, limits: probeLimits, sourceHashes: hashes,
     preservedCodecArtifactSha256: preservedCodec ? createHash('sha256').update(preservedCodec).digest('hex') : null,
-    workload: 'Eight existing operations.get revision 4 calls alternate four schema-valid live lookup:3 envelopes with full-load facts. Two current read capabilities only; no probe.submit, history disk IO or expanded business schema.',
+    workload: 'Eight operations.get revision 5 reads alternate four schema-valid live results with full-load facts. No writes or history disk IO.',
     sentinelBaseline, protocols,
     includes: 'Official Client callTool and output-schema validation, public stdio framing, real Host raw scanner/admission/server input-output validation and handler, MemoryGame lookup, full text+structured encoding, response parsing and Client request correlation.',
     excludes: 'Fresh-session construction, protocol discovery/handshake, listTools and one output-schema priming call, cleanup, metadata counting, assertion checks after completion, OS pipes, real named-pipe game client, game execution and heap peaks.',
@@ -450,7 +453,7 @@ if (process.argv.includes('--sdk-path')) {
     scope: 'Finite isolated codec observations; current production read outputs are small, synthetic limit payloads are not production workload evidence.',
     sampling, limits: probeLimits, sourceHashes,
     measurement: { timingOverhead, clock: 'performance.now monotonic milliseconds; nearest-rank percentiles',
-      completeEncodingOrder: ['measure inner result', 'stringify inner result once for text content', 'measure CallToolResult including structuredContent and text', 'construct JSON-RPC result envelope', 'measure envelope as BoundedTransport does', 'SDK public serializeMessage'],
+      completeEncodingOrder: ['measure CallToolResult with an empty text block', 'stringify the result once for text content', 'check the extra bytes of escaped text', 'measure the JSON-RPC result envelope', 'encode one stdio line'],
       includes: 'Two clock reads, callback/assignment overhead; rejection cases include exception construction/catching.',
       excludes: 'Fixture construction, metadata counting, schema validation, SDK round-trip assertions, yielding between batches, artifact IO, network/game work, protocol dispatch and schema validation in a real SDK request.',
       metadata: 'tokens count containers, primitive/string values and object keys; maxContainerDepth counts root container as 1; maxValueDepth counts root value as 0. Output byte estimates may conservatively exceed actual JSON bytes.',

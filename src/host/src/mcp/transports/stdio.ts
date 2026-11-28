@@ -1,4 +1,4 @@
-import { Transform, Writable, type Readable, type TransformCallback } from 'node:stream';
+import { Transform, type Writable, type Readable, type TransformCallback } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import { deserializeMessage } from '@modelcontextprotocol/server';
@@ -68,41 +68,6 @@ export class JsonLineBudget extends Transform {
   }
 }
 
-/** 使用标准流公开回调判断实际发送结束；SDK write() 为 true 不等于完成。 */
-class OwnedOutput extends Writable {
-  readonly destination: Writable;
-  #pending = new Set<Promise<void>>();
-  #finishers = new Set<() => void>();
-
-  constructor(destination: Writable) {
-    super({ highWaterMark: 1 });
-    this.destination = destination;
-    this.on('error', () => {});
-    destination.on('error', () => this.destroy(new Error('输出连接关闭。')));
-    destination.once('close', () => { for (const finish of this.#finishers) finish(); });
-  }
-
-  override _write(chunk: Buffer, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
-    let resolve!: () => void;
-    const done = new Promise<void>((r) => { resolve = r; });
-    this.#pending.add(done);
-    let complete = false;
-    const finish = (error?: Error | null) => {
-      if (complete) return;
-      complete = true;
-      this.#finishers.delete(closed);
-      this.#pending.delete(done);
-      resolve();
-      callback(error ? new Error('输出连接关闭。') : undefined);
-    };
-    const closed = () => finish(new Error('输出连接关闭。'));
-    this.#finishers.add(closed);
-    this.destination.write(chunk, encoding, finish);
-  }
-
-  async settled(): Promise<void> { await Promise.all(this.#pending); }
-}
-
 export interface StdioHost {
   handle: StdioServerHandle;
   transport: BoundedTransport;
@@ -115,26 +80,34 @@ export function startStdioHost(options: HostOptions, input: Readable, output: Wr
   const limits = options.limits ?? probeLimits;
   const classifier = new ControlClassifier(options.capabilities);
   const lines = new JsonLineBudget(limits, classifier);
-  const writer = new OwnedOutput(output);
   const workBudget = options.workBudget ?? new WorkBudget(limits.activeRequests);
   let ownerClose: Promise<void> | undefined;
   const owner = {
-    settled: () => writer.settled(),
+    writeEncoded(json: string): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const settle = (error?: Error | null) => {
+          output.off('close', onClose);
+          if (error) reject(error); else resolve();
+        };
+        const onClose = () => settle(new Error('输出连接关闭。'));
+        output.once('close', onClose);
+        try { output.write(json + '\n', 'utf8', settle); }
+        catch (error) { output.off('close', onClose); reject(error); }
+      });
+    },
     close(): Promise<void> {
       ownerClose ??= (async () => {
         input.unpipe(lines);
         lines.destroy();
         input.destroy();
         output.destroy();
-        writer.destroy(new Error('MCP 连接关闭。'));
-        await Promise.allSettled([finished(input), finished(output), finished(lines), finished(writer)]);
-        await writer.settled();
+        await Promise.allSettled([finished(input), finished(output), finished(lines)]);
         await options.game.close();
       })();
       return ownerClose;
     },
   };
-  const inner = new StdioServerTransport(lines, writer, { maxBufferSize: limits.messageBytes + 1 });
+  const inner = new StdioServerTransport(lines, output, { maxBufferSize: limits.messageBytes + 1 });
   const transport = new BoundedTransport(inner, limits, owner, classifier);
   const handle = serveStdio(() => createMcpServer({ ...options, workBudget, lifecycle: transport.lifecycle }), { transport, maxSubscriptions: 1, onerror: () => {} });
   let closed: Promise<void> | undefined;
