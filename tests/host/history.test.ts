@@ -101,6 +101,12 @@ test('操作查询固定受理时的selector和来源，跨发现与历史回读
     const result = await pending as OperationLookupV4;
     assert.deepEqual(result.selector, original);
     assert.deepEqual(active.live.calls[0], { selector: original });
+    active.live.result = forwarded => {
+      assert.equal(forwarded.selector.kind, 'submissionKey');
+      Object.assign(forwarded.selector.submissionKey, { requestId: 'changed-by-live-adapter' });
+      return activeLookup(forwarded);
+    };
+    await assert.rejects(active.game.call('operations.get', '5', { selector: original }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await active.game.close(); }
 
   const historical = setup();
@@ -113,6 +119,11 @@ test('操作查询固定受理时的selector和来源，跨发现与历史回读
     assert.deepEqual(result.selector, historyQuery.selector);
     assert.equal(result.result.kind, 'history');
     assert.deepEqual(historical.reader.requests[0]?.selector, historyQuery.selector);
+    historical.reader.next = async request => {
+      Object.assign(request.selector, { operationId: 'changed-by-history-reader' });
+      return { ...historyCapture, record: { ...historyCapture.record!, operationId: 'changed-by-history-reader' } };
+    };
+    await assert.rejects(historical.game.call('operations.get', '5', historyQuery, signal()), code('INVALID_HISTORY_RESULT'));
   } finally { await historical.game.close(); }
 });
 
@@ -553,6 +564,16 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
     for (const [query, make] of [
       [{ selector: historyQuery.selector }, (query: OperationQueryV3) => ({ ...retainedMissing(query), selector: { kind: 'operationId', operationId: 'other-id' } })],
       [{ selector: historyQuery.selector }, (query: OperationQueryV3) => activeLookup({ ...query, source: 'history' })],
+      [{ selector: { kind: 'submissionKey' as const, submissionKey: { writeContextId: 'original-context', requestId: 'original-request' } } },
+        (query: OperationQueryV3) => {
+          assert.equal(query.selector.kind, 'submissionKey');
+          Object.assign(query.selector.submissionKey, { requestId: 'different-request' });
+          return retainedMissing(query);
+        }],
+      [{ selector: historyQuery.selector }, (query: OperationQueryV3) => {
+        Object.assign(query, { source: 'history' });
+        return activeLookup(query);
+      }],
       [{ selector: historyQuery.selector }, (query: OperationQueryV3) => ({ ...retainedMissing(query), result: { kind: 'live', instanceId: connection.instanceId, lookup: { kind: 'expired' } } })],
       [historyQuery, (query: OperationQueryV3) => {
         const value = activeLookup(query); if (value.result.kind !== 'history' || value.result.lookup.kind !== 'found') throw new Error('History fixture');
@@ -564,7 +585,7 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
       const error = (result.structuredContent as { error: Record<string, unknown> }).error;
       assert.equal(result.isError, true); assert.match(String(error.code), /^INVALID_(GAME|HISTORY)_RESULT$/);
       assert.deepEqual(error.selector, query.selector); assert.equal(error.source, 'source' in query ? query.source : 'live');
-      assert.equal(error.operationId, historyQuery.selector.kind === 'operationId' ? historyQuery.selector.operationId : undefined);
+      assert.equal(error.operationId, query.selector.kind === 'operationId' ? query.selector.operationId : undefined);
       assert.equal(Object.hasOwn(error, 'mayHaveApplied'), false);
     }
     assert(requests.every(revision => revision === '5'));

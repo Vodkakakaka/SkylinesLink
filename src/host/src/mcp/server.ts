@@ -6,7 +6,7 @@ import {
   type CallToolResult,
 } from '@modelcontextprotocol/server';
 import type { OperationLookupV2, OperationQueryV2, OperationQueryV3 } from '@skylineslink/contracts';
-import { requireOperationLookup, requireOperationLookupV4 } from '../game-client/history-result.ts';
+import { copySelector, requireOperationLookup, requireOperationLookupV4 } from '../game-client/history-result.ts';
 import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError, type GameClient } from '../game-client/game-client.ts';
 import { measureJson } from '../shared/json-budget.ts';
@@ -107,12 +107,9 @@ export function createMcpServer(options: HostOptions): McpServer {
         source = isStopRead && args.source === 'history' ? 'history' : 'live';
         args = { ...taskSelector, ...(isStopRead && args.source !== undefined ? { source: args.source } : {}) };
       }
-      // SDK 已用同源 validator 验证输入；保存声明字段，后续连接失败也不丢失原查询身份。
+      // 保留受理时的身份和来源，供回执核对和错误响应共用。
       if (capability.id === 'operations.get' && (capability.schemaRevision === '3' || capability.schemaRevision === '4' || capability.schemaRevision === '5')) {
-        const original = (args as OperationQueryV2).selector;
-        selector = original.kind === 'operationId'
-          ? { kind: 'operationId', operationId: original.operationId }
-          : { kind: 'submissionKey', submissionKey: { writeContextId: original.submissionKey.writeContextId, requestId: original.submissionKey.requestId } };
+        selector = copySelector((args as OperationQueryV2).selector);
         if (selector.kind === 'operationId') operationId = selector.operationId;
         if (capability.schemaRevision === '4' || capability.schemaRevision === '5') source = (args as OperationQueryV3).source ?? 'live';
       }
@@ -138,13 +135,13 @@ export function createMcpServer(options: HostOptions): McpServer {
             : failure('INVALID_GAME_RESULT', '游戏返回结果未满足契约，请按原身份查询操作状态。', writeUncertainty, operationId, selector, source, taskSelector);
         }
         if (isStop) requireStopResult(taskSelector!, result);
-        if (isStopRead) requireStopDecisionLookup(args as { taskId: string; expectedControlVersion: number; source?: 'live' | 'history' }, result);
+        if (isStopRead) requireStopDecisionLookup({ ...taskSelector!, source: source ?? 'live' }, result);
         if (moduleQuery) requireModuleRuntimePage(moduleQuery, result);
         if (capability.id === 'city.overview' && capability.schemaRevision === '2') requireCityOverview(result);
         if (buildingQuery) requireBuildingInspection(buildingQuery, result);
         if (selector && (capability.schemaRevision === '4' || capability.schemaRevision === '5')) {
           const verify = capability.schemaRevision === '5' ? requireOperationLookupV4 : requireOperationLookup;
-          const checked = verify(args as OperationQueryV3, result);
+          const checked = verify({ selector, source: source ?? 'live' }, result);
           const body = checked.result;
           if (body.kind === 'history') { if (body.lookup.kind === 'found') operationId = body.lookup.record.operationId; }
           else if (body.lookup.kind === 'found' || body.lookup.kind === 'pending') operationId = body.lookup.operationId;

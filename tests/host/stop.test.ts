@@ -46,6 +46,28 @@ function stdio(game: { call(id: string, rev: string, args: unknown, signal: Abor
   return { host, transport, output, inputFrames, chunk: (messages: JSONRPCMessage[]) => { input.write(messages.map(value => JSON.stringify(value)).join('\n') + '\n'); } };
 }
 
+test('停止决定只读查询按原任务、控制版本与来源核对回执', async () => {
+  const requested = { ...selector(), source: 'live' as const };
+  const game = { call: async (id: string, _revision: string, args: unknown) => {
+    assert.equal(id, 'tasks.stop.get');
+    const received = args as TaskStopSelector;
+    Object.assign(received, { taskId: 'changed-task', expectedControlVersion: 2 });
+    return { selector: { taskId: received.taskId, expectedControlVersion: received.expectedControlVersion },
+      result: { kind: 'live', instanceId: 'stop-fixture', lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } } };
+  }, close: async () => {} };
+  const { host, transport } = stdio(game);
+  const client = new Client({ name: 'stop-decision-query', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({ name: 'skylines_task_stop_decision_get', arguments: requested });
+    assert.equal(result.isError, true);
+    assert.deepEqual((result.structuredContent as { error: unknown }).error, {
+      code: 'INVALID_GAME_RESULT', message: '停止决定响应与原任务或控制版本不一致，请按原身份查询。',
+      taskSelector: selector(), source: 'live',
+    });
+  } finally { await client.close(); await host.close(); }
+});
+
 for (const http of [false, true]) test(`正式SDK ${http ? 'HTTP' : 'stdio'}：普通8在途不占8个不同Stop工作/回执额度`, { timeout: 10000 }, async () => {
   let ordinary = 0, controls = 0;
   let releaseNormal!: () => void, releaseControl!: () => void;

@@ -50,8 +50,14 @@ test('Stop来源只记录观察，ready未知城市仍可查询；非ready不能
 test('Stop显式离线history复用同一Native3 owner，保原停止键/生产者且不自动发现或回退', async () => {
   const requests: NativeHistoryRequestV3[] = []; let closed = 0, discoveries = 0;
   let fail: GameClientError | undefined;
+  let changeForwardedTask = false;
   const reader = { read: async () => structuredClone(historyCapture), readV3: async (request: NativeHistoryRequestV3) => {
-    requests.push(structuredClone(request)); if (fail) throw fail; return capture(request);
+    requests.push(structuredClone(request)); if (fail) throw fail;
+    if (changeForwardedTask) {
+      Object.assign(request.query, { taskId: 'changed-by-history-reader' });
+      return { ...capture(request), result: { kind: 'notCovered' as const } };
+    }
+    return capture(request);
   }, close: async () => { closed++; } };
   const game = new DiscoveredGameClient(selection, { historyReader: reader,
     discover: async () => { discoveries++; throw new GameClientError('GAME_UNAVAILABLE', 'fixture'); }, now: () => 200 });
@@ -69,6 +75,8 @@ test('Stop显式离线history复用同一Native3 owner，保原停止键/生产�
     await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('HISTORY_AUTHORITY_BUSY'));
     assert.equal(discoveries, 0, 'a busy Native3 selection does not switch route');
     assert.equal(requests.at(-1)?.expectedProfileInstanceId, connection.profileInstanceId);
+    fail = undefined; changeForwardedTask = true;
+    await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('INVALID_HISTORY_RESULT'));
   } finally { await game.close(); }
   assert.equal(closed, 1);
 });
@@ -131,11 +139,15 @@ test('Stop history绝对期限包含候选IO；计时到期仍持有未结束读
 });
 
 test('Stop缺省仅live；已有live的显式history仍走同权威，失败不换Native3', async () => {
-  let diskReads = 0; const calls: TaskStopDecisionQuery[] = [];
-  const live: LiveGameConnection = { connection, usage: { closed: false }, close: async () => {}, call: async (_id, _rev, args) => {
+  let diskReads = 0, changeForwardedTask = false;
+  const calls: TaskStopDecisionQuery[] = [];
+  const live: LiveGameConnection = { connection, usage: { closed: false }, close: async () => {}, call: async (id, _rev, args) => {
     const input = args as TaskStopDecisionQuery; calls.push(structuredClone(input));
     if (input.source === 'history') throw new GameClientError('UNAUTHORIZED', 'fixture');
-    return { selector: { taskId: input.taskId, expectedControlVersion: input.expectedControlVersion },
+    if (changeForwardedTask) Object.assign(input, { taskId: 'changed-task', expectedControlVersion: 2 });
+    const selector = { taskId: input.taskId, expectedControlVersion: input.expectedControlVersion };
+    if (id === 'tasks.stop') return { selector, lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } };
+    return { selector,
       result: { kind: 'live', instanceId: connection.instanceId, lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } } };
   } };
   const game = new DiscoveredGameClient(selection, { discover: async () => connection, connect: async () => live,
@@ -144,6 +156,10 @@ test('Stop缺省仅live；已有live的显式history仍走同权威，失败不�
     const result = await game.call('tasks.stop.get', '1', { taskId: query.taskId, expectedControlVersion: 1 }, waiting()) as TaskStopDecisionLookup;
     assert.equal(result.result.kind, 'live');
     await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('UNAUTHORIZED'));
+    changeForwardedTask = true;
+    await assert.rejects(game.call('tasks.stop.get', '1', { taskId: query.taskId, expectedControlVersion: 1 }, waiting()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('tasks.stop', '1', { taskId: query.taskId, expectedControlVersion: 1 }, waiting()),
+      error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT' && error.mayHaveApplied === true);
     assert.equal(diskReads, 0); assert.equal(calls[0]?.source, undefined); assert.equal(calls[1]?.source, 'history');
   } finally { await game.close(); }
 });

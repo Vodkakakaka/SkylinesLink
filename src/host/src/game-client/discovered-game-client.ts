@@ -65,7 +65,7 @@ export class DiscoveredGameClient implements GameClient {
       requireContract(schemaIds.TaskStopQuery, args);
       const query = copyStopSelector(args as TaskStopSelector);
       const game = await this.#live(combined); this.#checkOpen(combined);
-      return requireStopResult(query, await game.call(id, revision, query, combined));
+      return requireStopResult(query, await game.call(id, revision, copyStopSelector(query), combined));
     }
     if (id === 'tasks.stop.get' && revision === '1') {
       requireContract(schemaIds.TaskStopDecisionQuery, args);
@@ -93,7 +93,7 @@ export class DiscoveredGameClient implements GameClient {
       try {
         capture = await reader.read({ formatVersion: 1, environmentId: this.selection.environment, profileId: this.selection.profile,
           expectedAuthorityEpoch: this.#subject?.authorityEpoch ?? null, expectedGrantEpoch: this.#subject?.grantEpoch ?? null,
-          selector: query.selector }, waiting, deadline);
+          selector: copySelector(query.selector) }, waiting, deadline);
       } catch (error) {
         if (!(error instanceof GameClientError) || error.code !== 'HISTORY_AUTHORITY_BUSY') throw error;
         this.#checkOpen(waiting);
@@ -115,7 +115,7 @@ export class DiscoveredGameClient implements GameClient {
   async #stopDecision(query: TaskStopDecisionQuery, signal: AbortSignal): Promise<unknown> {
     if ((query.source ?? 'live') === 'live' || this.#game && !this.#game.usage.closed || this.#attempt && !this.#attemptSettled) {
       const game = await this.#live(signal); this.#checkOpen(signal);
-      return requireStopDecisionLookup(query, await game.call('tasks.stop.get', '1', query, signal), {
+      return requireStopDecisionLookup(query, await game.call('tasks.stop.get', '1', { ...query }, signal), {
         environment: this.selection.environment, instanceId: game.connection.instanceId,
         ...(query.source === 'history' ? { access: 'activeAuthority' as const } : {}),
       });
@@ -142,7 +142,7 @@ export class DiscoveredGameClient implements GameClient {
         profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
         expectedGrantEpoch: expected?.grantEpoch ?? null, expectedProfileInstanceId: expected?.profileInstanceId ?? null,
         query: { kind: 'taskStopDecision', ...copyStopSelector(query) } };
-      const capture = requireCaptureV3(await reader.readV3(request, waiting, deadline), request);
+      const capture = requireCaptureV3(await reader.readV3({ ...request, query: { ...request.query } }, waiting, deadline), request);
       this.#checkOpen(waiting); this.#bind(capture);
       return offlineStopLookup(query, capture, (this.dependencies.now ?? Date.now)());
     } catch (error) {
@@ -192,7 +192,7 @@ export class DiscoveredGameClient implements GameClient {
   async #queryLive(query: OperationQueryV3, revision: '4' | '5', signal: AbortSignal): Promise<unknown> {
     const game = await this.#live(signal);
     this.#checkOpen(signal);
-    const value = await game.call('operations.get', revision, query, signal);
+    const value = await game.call('operations.get', revision, { ...query, selector: copySelector(query.selector) }, signal);
     const verify = revision === '5' ? requireOperationLookupV4 : requireOperationLookup;
     return verify(query, value, { environment: this.selection.environment, instanceId: game.connection.instanceId,
       ...((query.source ?? 'live') === 'history' ? { access: 'activeAuthority' as const } : {}) });
