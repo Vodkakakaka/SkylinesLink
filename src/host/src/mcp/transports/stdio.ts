@@ -19,7 +19,7 @@ export class JsonLineBudget extends Transform {
     validateLimits(limits);
     super({ readableHighWaterMark: limits.messageBytes, writableHighWaterMark: limits.messageBytes });
     this.limits = limits;
-    this.#rate = new MessageRate(limits, classifier.binding !== undefined);
+    this.#rate = new MessageRate(limits, classifier.enabled);
     this.#buffer = Buffer.allocUnsafe(limits.messageBytes + 1);
   }
 

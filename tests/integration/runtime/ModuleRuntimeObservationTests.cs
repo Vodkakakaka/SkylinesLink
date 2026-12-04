@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Modules;
 using SkylinesLink.Contracts;
 
@@ -28,13 +29,20 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task CheckSharedObservationAndPages()
         {
             Program.Stage = "one module capture feeds isolated owned pages and profile-scoped refs";
-            long now = 0; var scheduler = new HeldPublisher();
-            var broker = new ModuleRuntimeObservationBroker("instance", () => now, scheduler.Run);
+            long now = 0;
+            int clockReads = 0;
+            var scheduler = new HeldPublisher();
+            var broker = new ModuleRuntimeObservationBroker("instance", () => { clockReads++; return now; }, scheduler.Run);
+            var world = new WorldContextTracker("instance");
+            Check(!broker.TryClaim(out _, world) && clockReads == 0, "an empty frame consumes no clock or native sample");
             using (var a = broker.Capture(Profile(1)))
             using (var a2 = broker.Capture(Profile(1)))
             using (var b = broker.Capture(Profile(2)))
             {
-                bool claimed = broker.TryClaim(out var work);
+                world.EnterLoading();
+                Check(!broker.TryClaim(out _, world), "loading defers a pending registry capture");
+                world.EnterMenu();
+                bool claimed = broker.TryClaim(out var work, world);
                 Check(broker.ReadUsage().ConsumerSlots == 3 && claimed && work != null,
                     "three readers share one actual native capture slot");
                 Check(!broker.TryClaim(out _), "a capturing ticket cannot be claimed twice");
@@ -71,6 +79,9 @@ namespace SkylinesLink.RuntimeProbe
                 using (var page = broker.Page(Profile(1), snapshot, 0))
                     Check((string?)page.Completion.Result["kind"] == "page", "pages remain usable inside the fixed monotonic lifetime");
                 now = 300000;
+                Check(!broker.TryClaim(out _, world), "an expiry frame evicts idle pages without claiming a native capture");
+                int afterExpiry = clockReads;
+                Check(!broker.TryClaim(out _, world) && clockReads == afterExpiry, "expired pages leave the clock-free path");
                 using (var page = broker.Page(Profile(1), snapshot, 0))
                     Check((string?)page.Completion.Result["reason"] == "SNAPSHOT_UNAVAILABLE", "reading a page did not extend the original lifetime");
                 Check(broker.ReadUsage().PublishedSnapshotSlots == 0, "expired retained snapshots are actually detached");

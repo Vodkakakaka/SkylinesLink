@@ -11,8 +11,8 @@
     <!-- NativeAOT 的编译器/RID 依赖图不同，不能与普通开发构建互相改写锁文件。 -->
     <NuGetLockFilePath Condition="'$(PublishAot)' == 'true'">$(MSBuildProjectDirectory)/packages.nativeaot.lock.json</NuGetLockFilePath>
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
-    <Authors>Vodka;SkylinesLink contributors</Authors>
-    <Copyright>Copyright © 2026 Vodka and SkylinesLink contributors</Copyright>
+    <Authors>Vodka</Authors>
+    <Copyright>Copyright © 2026 Vodka</Copyright>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Vodkakakaka/SkylinesLink</RepositoryUrl>
   </PropertyGroup>

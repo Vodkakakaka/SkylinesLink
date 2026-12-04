@@ -7,9 +7,40 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SkylinesLink.Deployment;
+using SkylinesLink.Deployment.Generated;
 
 internal static class HistoryProbe
 {
+    internal static int CheckInitialLocalControl(string fixtureParent)
+    {
+        string parent = Path.GetFullPath(fixtureParent);
+        var fixture = Directory.CreateDirectory(Path.Combine(parent, "skylineslink-local-control-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            const string environment = "probe", profile = "First.Connection";
+            if (!LocalControlSetup.PublishFirstUse(fixture.FullName, environment, profile)) return 2;
+            string connection = Path.Combine(fixture.FullName, "connection");
+            string path = Path.Combine(connection, "authorization.json");
+            var bytes = File.ReadAllBytes(path);
+            try
+            {
+                var record = DeploymentContract.ParseAuthorizationSnapshotV2(Encoding.UTF8.GetString(bytes));
+                var grant = record.Profiles[0];
+                var subject = HistoryReader.ReadSubject(bytes, environment, profile, 1, 1, grant.ProfileInstanceId, 4, grant.InternalToken);
+                if (record.RecordRevision != 1 || record.Profiles.Count != 1 || grant.ScopeMask != 7 ||
+                    grant.ExternalHttpToken != null || subject.Revision != 1 ||
+                    !File.Exists(Path.Combine(connection, "authority.lock")) || File.Exists(Path.Combine(connection, "operations.journal")) ||
+                    LocalControlSetup.PublishFirstUse(fixture.FullName, environment, "Other.Connection") ||
+                    !bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path)) ||
+                    Directory.GetFileSystemEntries(fixture.FullName).Length != 1) return 2;
+                Console.WriteLine("{\"firstControlVerified\":true}");
+                return 0;
+            }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
     internal static int Run(string[] args)
     {
         if (args.Length < 2 || !Regex.IsMatch(args[1], "^probe-[a-f0-9]{24}$")) return 2;

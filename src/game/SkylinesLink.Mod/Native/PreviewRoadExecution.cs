@@ -31,7 +31,7 @@ namespace SkylinesLink.Mod.Native
         {
             if (!CreationReturned || destructionStarted || PendingCount != 2)
                 throw new InvalidOperationException("PREVIEW_ROAD_BUFFER_COUNT_CHANGED");
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var counts = new int[2];
             for (int i = 0; i < counts.Length; i++)
             {
@@ -106,7 +106,7 @@ namespace SkylinesLink.Mod.Native
                 {
                     before = PreviewRoadInputs.Read(source, newGraph!);
                     costs = new PreviewCostObservation(source, newGraph!);
-                    instance.SearchOnce(newGraph!, requireScope, () => bounds.RequireEmpty(source, root, requireScope));
+                    instance.SearchOnce(root, requireScope, () => bounds.RequireEmpty(source, root, requireScope));
                 }
                 else
                 {
@@ -210,12 +210,10 @@ namespace SkylinesLink.Mod.Native
         };
 
         private static void Require(bool condition, string code) { if (!condition) throw new Rejection(code); }
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 }

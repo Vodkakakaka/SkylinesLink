@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -57,6 +58,43 @@ namespace SkylinesLink.RuntimeProbe
                 ConnectionSettingsText.PreparationFailure(new SetupInitializationResult("CANCELLED", null, PreparedInstallationState.MatchesSource)) ==
                 ConnectionNotice.PrepareCancelled,
                 "localized failure projection preserves publication facts and explicit cancellation instead of suggesting universal reinstall"); checks++;
+            Program.Assert(ConnectionSettingsText.PreparationFailure(new SetupInitializationResult("CHILD_EXITED",
+                (uint)SetupInitializationExitCode.InstallAccessDenied, PreparedInstallationState.Unavailable)) == ConnectionNotice.PrepareInstallAccessDenied &&
+                ConnectionSettingsText.PreparationFailure(new SetupInitializationResult("CHILD_EXITED",
+                    (uint)SetupInitializationExitCode.InstallLockBusy, PreparedInstallationState.Unavailable)) == ConnectionNotice.PrepareInstallBusy &&
+                ConnectionSettingsText.PreparationFailure(new SetupInitializationResult("CHILD_EXITED",
+                    (uint)SetupInitializationExitCode.InstallLockBusy, PreparedInstallationState.MatchesSource)) == ConnectionNotice.PrepareVerifiedIncomplete,
+                "the settings distinguish the two Setup failures and preserve a separately verified installation"); checks++;
+            Program.Assert(ConnectionSettingsText.StartupFailure("CONFIGURATION_REQUIRED", true, null) == ConnectionNotice.NotConfigured &&
+                ConnectionSettingsText.StartupFailure("INITIALIZATION_FAILED", true, null) == ConnectionNotice.ConnectionDataUnavailable &&
+                ConnectionSettingsText.StartupFailure("INITIALIZATION_ACCESS_DENIED", true, null) == ConnectionNotice.ConnectionAccessDenied &&
+                ConnectionSettingsText.StartupFailure("INITIALIZATION_ACCESS_DENIED", false, null) == ConnectionNotice.InstallationUnavailable &&
+                ConnectionSettingsText.StartupFailure("INITIALIZATION_FAILED", false, null) == ConnectionNotice.InstallationUnavailable &&
+                ConnectionSettingsText.StartupFailure("ACTIVATION_FAILED", true, null) == ConnectionNotice.ServiceStartFailed &&
+                ConnectionSettingsText.StartupFailure("ENVIRONMENT_BUSY", true, null) == ConnectionNotice.EnvironmentBusy &&
+                ConnectionSettingsText.StartupFailure("CORE_CHANNEL_CONFLICT", false, null) == ConnectionNotice.CoreChannelConflict,
+                "setup, existing data, installation, service activation and an in-use connection have distinct guidance"); checks++;
+            foreach (string locale in new[] { "en-US", "zh-HANS" })
+            {
+                string running = ConnectionSettingsText.Format(ConnectionNotice.ServiceRunning, locale);
+                string applied = ConnectionSettingsText.Format(ConnectionNotice.ProfileApplied, locale);
+                Program.Assert(ConnectionSettingsText.Format(ConnectionNotice.PrepareInstallAccessDenied, locale) !=
+                    ConnectionSettingsText.Format(ConnectionNotice.PrepareInstallBusy, locale) &&
+                    ConnectionSettingsText.Format(ConnectionNotice.PrepareInstallBusy, locale) != ConnectionSettingsText.Format(ConnectionNotice.Unavailable, locale),
+                    "both languages provide distinct messages for installation recovery"); checks++;
+                string local = locale == "zh-HANS" ? "已加载模组来源为本机安装。" : "The game loaded the mod from a local installation.";
+                string market = locale == "zh-HANS" ? "已加载模组来自 Paradox Mods。" : "The game loaded the mod from Paradox Mods.";
+                string unknown = locale == "zh-HANS" ? "已加载模组的来源未确认。" : "The source of the loaded mod could not be verified.";
+                Program.Assert(ConnectionSettingsText.FormatStatus(ConnectionNotice.ServiceRunning, locale, "menu", false, LoadedModSource.Local) ==
+                    running + "\n" + ConnectionSettingsText.Format(ConnectionNotice.CityNotLoaded, locale) + "\n" + local &&
+                    ConnectionSettingsText.FormatStatus(ConnectionNotice.ProfileApplied, locale, "loading", false, LoadedModSource.ParadoxMods) ==
+                    applied + "\n" + ConnectionSettingsText.Format(ConnectionNotice.CityLoading, locale) + "\n" + market &&
+                    ConnectionSettingsText.FormatStatus(ConnectionNotice.ServiceRunning, locale, "ready", false, LoadedModSource.Unknown) ==
+                    running + "\n" + unknown &&
+                    ConnectionSettingsText.FormatStatus(ConnectionNotice.NotConfigured, locale, "menu", false, LoadedModSource.Local) ==
+                    ConnectionSettingsText.Format(ConnectionNotice.NotConfigured, locale) + "\n" + local,
+                    "the observed source is separate from city availability and connection setup"); checks++;
+            }
             return checks;
         }
     }

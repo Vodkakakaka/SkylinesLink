@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-infrastructure-result:1",
+  "description": "道路双方登记、消费系统上次公布的需求与已满足量。零需求不能证明服务，供给数字无趋势时效保证。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "infrastructure"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "building": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "road": {
+          "type": "object",
+          "properties": {
+            "edge": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/Entity"
+                }
+              ]
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "NO_STORED_EDGE",
+                "LINKED",
+                "EDGE_UNAVAILABLE",
+                "BACK_REFERENCE_MISSING",
+                "BACK_REFERENCE_UNAVAILABLE",
+                "WORK_LIMIT"
+              ]
+            }
+          },
+          "required": [
+            "edge",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "services": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string",
+                "enum": [
+                  "electricity",
+                  "freshWater",
+                  "sewage"
+                ]
+              },
+              "reading": {
+                "$ref": "#/$defs/Reading"
+              }
+            },
+            "required": [
+              "service",
+              "reading"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "building",
+        "simulationFrame",
+        "road",
+        "services"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STOPPED",
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "SOURCE_BUSY",
+            "ENTITY_UNAVAILABLE",
+            "NOT_BUILDING"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Reading": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "nativeConnectionFlag": {
+              "type": "boolean",
+              "description": "原生消费组件在上次更新记录的标记。单位需求非零时也受履约影响。"
+            },
+            "wanted": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "description": "原生服务专用数量。只在同种服务内比较。"
+            },
+            "fulfilled": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "description": "原生服务专用数量。只在同种服务内比较。"
+            }
+          },
+          "required": [
+            "kind",
+            "nativeConnectionFlag",
+            "wanted",
+            "fulfilled"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "NO_CONSUMER",
+                "INVALID_QUANTITY"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

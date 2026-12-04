@@ -42,15 +42,6 @@ namespace SkylinesLink.Mod.Native
         internal bool Contains<T>() where T : ComponentSystemBase
         { foreach (var item in systems) if (item is T) return true; return false; }
 
-        internal static bool IsRegistered(World world, ComponentSystemBase expected)
-        {
-            var current = SourceSystems(world, MaxSourceSystems + MaxAppendedSystems);
-            int count = current.Count;
-            for (int index = 0; index < count; index++)
-                if (ReferenceEquals(current[index], expected)) return true;
-            return false;
-        }
-
         internal bool Passed => failure == null && defaultSame && worldsSame && systemsSame && toolSame && activeSame
             && selectedSame && selectedIndexSame && listSame && contentsSame;
 

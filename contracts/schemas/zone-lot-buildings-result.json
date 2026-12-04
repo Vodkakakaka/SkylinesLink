@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:zone-lot-buildings-result:1",
+  "description": "当前原生空间索引中在该范围登记且声明地块与之相交的建筑。施工状态来自建筑组件，无法从单次采集判定建筑如何产生、何时建成或是否运营。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "site"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "block": {
+          "$ref": "#/$defs/Entity"
+        },
+        "lot": {
+          "$ref": "#/$defs/Lot"
+        },
+        "corners": {
+          "type": "array",
+          "maxItems": 4,
+          "minItems": 4,
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "partialReason": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "WORK_LIMIT",
+                "BUILDING_LIMIT",
+                "SOURCE_INCOMPLETE"
+              ]
+            }
+          ]
+        },
+        "buildings": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Building"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "block",
+        "lot",
+        "corners",
+        "simulationFrame",
+        "partialReason",
+        "buildings"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STOPPED",
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "SOURCE_BUSY",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "BLOCK_UNAVAILABLE",
+            "BLOCK_DATA_INCOMPLETE",
+            "LOT_REFRESH_PENDING",
+            "SITE_CHANGED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Lot": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "minimum": -6,
+          "maximum": 15
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+        },
+        "widthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 22
+        },
+        "depthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "zoneType": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "column",
+        "row",
+        "widthCells",
+        "depthCells",
+        "zoneType"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Building": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "$ref": "#/$defs/Entity"
+        },
+        "prefab": {
+          "$ref": "#/$defs/Entity"
+        },
+        "baseY": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "underConstruction": {
+          "type": "boolean"
+        },
+        "roadEdge": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Entity"
+            }
+          ]
+        },
+        "declaredZoneType": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          ]
+        }
+      },
+      "required": [
+        "entity",
+        "prefab",
+        "baseY",
+        "underConstruction",
+        "roadEdge",
+        "declaredZoneType"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Simulation;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Tasks;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -80,6 +81,44 @@ namespace SkylinesLink.RuntimeProbe
                 !completed.Read(context.Read()).CurrentTargetProven && completed.Read(context.Read()).TargetMatch == LoadTargetMatch.Different,
                 "same city and reused World do not merge different save content generations");
             Check(!context.ObserveReady(bGeneration, "same-city"), "old generation never regains world authority");
+
+            var sourceContext = new WorldContextTracker(Instance);
+            var savedSession = new Guid("4363d8cc-339f-454c-9dea-6bcf1e053f6d");
+            var differentSession = new Guid("4363d8cc-339f-454c-9dea-6bcf1e053f6e");
+            string? expectedCity = NativePlaythroughIdentity.FromSession(savedSession);
+            Check(expectedCity != null && NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, savedSession, null, out var verifiedCity) &&
+                verifiedCity == expectedCity, "a matching native session can supply missing city identity");
+            Check(!NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, differentSession, null, out _) &&
+                !NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, differentSession, expectedCity, out _),
+                "native success with a different current session cannot prove the selected playthrough");
+            Check(!NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, Guid.Empty,
+                    NativePlaythroughIdentity.FromSession(differentSession), out _) &&
+                NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, savedSession, expectedCity, out var alreadyKnown) && alreadyKnown == null,
+                "an existing city observation must agree and need not be written back");
+            Check(NativePlaythroughIdentity.TryConfirmLoadedCity(savedSession, Guid.Empty, null, out var unknownCity) && unknownCity == null &&
+                NativePlaythroughIdentity.TryConfirmLoadedCity(Guid.Empty, differentSession, null, out var legacyCity) && legacyCity == null,
+                "an unmarked save or unavailable session still allows independently verified source evidence");
+            var sourceMenu = sourceContext.Read();
+            long loadedGeneration = sourceContext.EnterLoading();
+            Check(sourceContext.ObserveReady(loadedGeneration), "cold metadata can leave the new ready scope without a save source");
+            var boundSource = sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "cloud-asset", "cloud:Steam", "actual-city");
+            Check(boundSource is { SourceSaveAssetId: "cloud-asset", SourceSaveProviderId: "cloud:Steam",
+                    CityId: "actual-city", SourceSaveVersion: null } && boundSource.Generation == loadedGeneration,
+                "native load evidence enriches that scope without inventing a cloud package fingerprint");
+            Check(ReferenceEquals(boundSource, sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "cloud-asset", null, null)),
+                "an unavailable field preserves existing evidence and avoids republishing the scope");
+            Check(sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "cloud-asset", "local", "actual-city") == null &&
+                sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "other-asset", "cloud:Steam", "actual-city") == null &&
+                sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "cloud-asset", "cloud:Steam", "other-city") == null &&
+                ReferenceEquals(sourceContext.Read(), boundSource), "conflicting save, provider or city evidence cannot replace a known source");
+            Check(sourceContext.ObserveLoadedSave(boundSource!, loadedGeneration, "cloud-asset", "cloud:Steam", "actual-city") == null,
+                "a ready observation from the original generation cannot be passed off as a completed load");
+            long laterGeneration = sourceContext.EnterLoading();
+            Check(sourceContext.ObserveReady(laterGeneration) &&
+                sourceContext.ObserveLoadedSave(sourceMenu, loadedGeneration, "cloud-asset", "cloud:Steam", "actual-city") == null &&
+                sourceContext.ObserveLoadedSave(new WorldContextTracker("other-instance").Read(), laterGeneration,
+                    "cloud-asset", "cloud:Steam", "actual-city") == null &&
+                sourceContext.Read().SourceSaveAssetId == null, "late and cross-instance evidence cannot populate another load");
 
             var negativeContext = new WorldContextTracker(Instance);
             var negative = new LoadTransition(new LoadIntent("negative-native", B, negativeContext.Read()));

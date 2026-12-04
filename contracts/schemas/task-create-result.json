@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-create-result:1",
+  "description": "提交和查询共享有限回执。found包含已确认位置，pending仅确认已分配任务身份。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "lookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 5,
+              "const": "found"
+            },
+            "taskId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "journal": {
+              "$ref": "#/$defs/JournalReceipt"
+            }
+          },
+          "required": [
+            "kind",
+            "taskId",
+            "journal"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 7,
+              "const": "pending"
+            },
+            "taskId": {
+              "$ref": "#/$defs/Identity"
+            }
+          },
+          "required": [
+            "kind",
+            "taskId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 11,
+              "maxLength": 11,
+              "const": "unavailable"
+            },
+            "taskId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Identity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "enum": [
+                "JOURNAL_UNAVAILABLE",
+                "JOURNAL_INCOMPATIBLE",
+                "RECOVERY_INCOMPLETE",
+                "CONTEXT_UNKNOWN",
+                "RETENTION_NOT_COVERED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "taskId",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 6,
+              "maxLength": 6,
+              "const": "absent"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 7,
+              "const": "expired"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "submissionKey",
+    "lookup"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "JournalReceipt": {
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "storeId",
+        "sequence"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

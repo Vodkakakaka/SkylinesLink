@@ -1,11 +1,12 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
-using System.Collections.Generic;
 using System.Reflection;
+#if SKYLINESLINK_INTEGRATION_PROBE
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using Unity.Collections;
+#endif
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
@@ -14,6 +15,7 @@ namespace SkylinesLink.Mod.Native
     // Each domain retains one instance before its first temporary allocation.
     internal sealed class NativeEntityArchetypes
     {
+#if SKYLINESLINK_INTEGRATION_PROBE
         private int attempted, acquired, disposed;
         internal bool ResourcesReleased => attempted == acquired && acquired == disposed;
         internal JObject Snapshot() => new JObject { ["attempted"] = attempted, ["acquired"] = acquired, ["disposed"] = disposed };
@@ -51,18 +53,25 @@ namespace SkylinesLink.Mod.Native
             types.Add(TypeManager.GetTypeIndex<ObjectGenerationScope>(), ComponentType.ReadWrite<ObjectGenerationScope>());
             var merged = new ComponentType[types.Count];
             types.Values.CopyTo(merged, 0);
+            return Create(entities, merged);
+        }
+#endif
+
+        internal static EntityArchetype Create(EntityManager entities, ComponentType[] types)
+        {
             // Bind the exact public array overload: net48 cannot resolve this
             // SDK's overload group containing ReadOnlySpan. No private API or
             // pointer is invoked, and no runtime is installed for this seam.
             MethodInfo? method = typeof(EntityManager).GetMethod("CreateArchetype", BindingFlags.Public | BindingFlags.Instance,
                 null, new[] { typeof(ComponentType[]) }, null);
             Require(method != null && method.DeclaringType == typeof(EntityManager) && method.ReturnType == typeof(EntityArchetype)
-                && !method.IsGenericMethod && NativeConstructionBuild.Entities(method.Module),
+                && !method.IsGenericMethod && (NativeConstructionBuild.Entities(method.Module) || NativeConstructionBuild.NetApply),
                 "NATIVE_ARCHETYPE_PUBLIC_API_UNQUALIFIED");
-            return method!.Invoke(entities, new object[] { merged }) is EntityArchetype result
+            return method!.Invoke(entities, new object[] { types }) is EntityArchetype result
                 ? result : throw new InvalidOperationException("NATIVE_ARCHETYPE_CREATE_UNCONFIRMED");
         }
 
+#if SKYLINESLINK_INTEGRATION_PROBE
         internal static void RequireSame(Dictionary<TypeIndex, ComponentType> actual, Dictionary<TypeIndex, ComponentType> expected)
         {
             Require(actual.Count == expected.Count, "NATIVE_ARCHETYPE_TYPE_SET_CHANGED");
@@ -86,8 +95,8 @@ namespace SkylinesLink.Mod.Native
             using (SHA256 hash = SHA256.Create())
                 return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
         }
+#endif
         private static void Require(bool condition, string code)
         { if (!condition) throw new InvalidOperationException(code); }
     }
 }
-#endif

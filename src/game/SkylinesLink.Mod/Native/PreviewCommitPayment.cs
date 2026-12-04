@@ -1,17 +1,12 @@
 #if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Colossal.Core;
-using Game;
-using Game.City;
 using Game.Common;
-using Game.Simulation;
 using Game.Tools;
 using Newtonsoft.Json.Linq;
 using Unity.Collections;
 using Unity.Entities;
-using Unity.Jobs;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -39,7 +34,7 @@ namespace SkylinesLink.Mod.Native
             attempted = true;
             try
             {
-                Require(MainThreadDispatcher.isMainThread && PreviewCommitGraph.IsNewMemberCount(graph.Length),
+                Require(MainThreadDispatcher.isMainThread && graph.Length == PreviewCommitPaymentProducer.MemberCount,
                     "PREVIEW_COMMIT_PAYMENT_CONTEXT_INVALID");
                 requireScope();
                 guardPreparedInputs();
@@ -51,7 +46,15 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_PAYMENT_FAILED";
+                failureCode = error switch
+                {
+                    Rejection rejected => rejected.Code,
+                    OwnedToolPaymentSystem.Rejection rejected => rejected.Message,
+                    PreviewValidationExecution.Rejection rejected => rejected.Code,
+                    PreviewCommitExecution.Rejection rejected => rejected.Code,
+                    PreviewCommitObjects.Rejection rejected => rejected.Code,
+                    _ => "PREVIEW_COMMIT_PAYMENT_FAILED"
+                };
                 throw new Rejection(failureCode, error);
             }
         }
@@ -83,7 +86,7 @@ namespace SkylinesLink.Mod.Native
             requireScope();
             Require(instance.PaymentConfirmed && output.PendingCount == instance.BufferIndex + 1,
                 "PREVIEW_COMMIT_PAYMENT_OUTPUT_UNCONFIRMED");
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var proxy = abi.Constructor.Invoke(new object[] { output.Borrow(instance.BufferIndex) });
             commandCount = ((Array)abi.Commands.GetValue(proxy)!).Length;
             Require(commandCount == 0, "PREVIEW_COMMIT_PAYMENT_UNEXPECTED_COMMAND");
@@ -139,40 +142,34 @@ namespace SkylinesLink.Mod.Native
         internal static void Require(bool condition, string code)
         { if (!condition) throw new Rejection(code); }
 
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal readonly string Code;
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 
     [DisableAutoCreation]
-    public sealed partial class PreviewCommitPaymentProducer : ToolApplySystem
+    public sealed partial class PreviewCommitPaymentProducer : OwnedToolPaymentSystem
     {
+        internal const int MemberCount = 7;
         private int actor;
         private Temp[]? relocation;
+        private int TargetCount => relocation?.Length ?? MemberCount;
         private int ExpectedOutputSlot => relocation == null
             ? PreviewCommitBarrier.PaymentBufferIndex : PreviewCommitBarrier.RelocationPaymentBufferIndex;
-        private const BindingFlags Fields = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-        private FieldInfo? queryField, barrierField, cityField;
         private PreviewCommitBarrier? output;
-        private CitySystem? citySystem;
         private EntityQuery query;
         private Entity[]? members;
         private Action? scope, liveGraph;
         private Temp[]? tempsBefore;
         private bool attempted, creationStarted, creationReturned, destructionStarted, destructionReturned;
-        private bool nativeReturned, nativeJoined, chargeObserved, tempUnchanged;
-        private int? queryCount, chunkCount, expectedCost, treasuryBefore, treasuryAfter;
-        private Entity city;
+        private bool chargeObserved, tempUnchanged;
+        private int? queryCount, chunkCount, expectedCost;
         private DefinitionProducerPatchProbe? patches;
 
-        internal bool EffectEntered { get; private set; }
-        internal bool NativeWorkMayReadSource => EffectEntered && !nativeJoined;
         internal bool StorageReleased => !creationStarted || destructionReturned;
-        internal bool PaymentConfirmed => nativeJoined && chargeObserved && tempUnchanged;
+        internal bool PaymentConfirmed => NativeJoined && chargeObserved && tempUnchanged;
         internal bool RelocationConfigured => relocation != null;
         internal int BufferIndex { get; private set; } = -1;
 
@@ -183,9 +180,6 @@ namespace SkylinesLink.Mod.Native
             this.actor = actor;
             this.relocation = relocation == null ? null : (Temp[])relocation.Clone();
             RequireUnpatched();
-            queryField = Field("m_ApplyQuery", typeof(EntityQuery));
-            barrierField = Field("m_ToolOutputBarrier", typeof(ToolOutputBarrier));
-            cityField = Field("m_CitySystem", typeof(CitySystem));
             output = barrier;
         }
 
@@ -193,11 +187,8 @@ namespace SkylinesLink.Mod.Native
         {
             creationStarted = true;
             Enabled = false;
-            Require(MainThreadDispatcher.isMainThread && output != null && ReferenceEquals(output.World, World)
-                && queryField != null && barrierField != null && cityField != null,
+            Require(MainThreadDispatcher.isMainThread && output != null && ReferenceEquals(output.World, World),
                 "PREVIEW_COMMIT_PAYMENT_CONFIGURATION_MISSING");
-            citySystem = World.GetExistingSystemManaged<CitySystem>()
-                ?? throw new PreviewCommitPayment.Rejection("PREVIEW_COMMIT_PAYMENT_CITY_UNAVAILABLE");
             query = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<ObjectGenerationScope>(), ComponentType.ReadOnly<Unity.Entities.Disabled>() },
@@ -205,10 +196,7 @@ namespace SkylinesLink.Mod.Native
                 Options = EntityQueryOptions.IncludeDisabledEntities
             });
             query.SetSharedComponentFilter(new ObjectGenerationScope { Value = actor });
-            queryField!.SetValue(this, query);
-            barrierField!.SetValue(this, output);
-            cityField!.SetValue(this, citySystem);
-            RequireForUpdate(query);
+            BindToolPayment(query, output!);
             RequireBindings();
             creationReturned = true;
         }
@@ -225,20 +213,19 @@ namespace SkylinesLink.Mod.Native
         internal int AdmitRelocation(Entity[] graph)
         {
             Require(creationReturned && !destructionStarted && !attempted && relocation != null && !Enabled
-                && graph.Length == relocation.Length && ShouldRunSystem(), "PREVIEW_COMMIT_PAYMENT_RELOCATION_NOT_READY");
+                && graph.Length == TargetCount && ShouldRunSystem(), "PREVIEW_COMMIT_PAYMENT_RELOCATION_NOT_READY");
             RequireUnpatched();
             RequireBindings();
             Require(output!.PendingCount == ExpectedOutputSlot, "PREVIEW_COMMIT_PAYMENT_OUTPUT_SLOT_CHANGED");
             RequireMembers(graph);
             int total = ReadCost(graph);
-            Require(ReadFunds(citySystem!.City) >= total, "PREVIEW_COMMIT_PAYMENT_INSUFFICIENT_FUNDS");
+            Require(ReadFunds(CurrentCity) >= total, "PREVIEW_COMMIT_PAYMENT_INSUFFICIENT_FUNDS");
             return total;
         }
 
         internal void Pay(Entity[] graph, Action requireScope, Action before, Action after)
         {
-            Require(creationReturned && !destructionStarted && !attempted
-                && (relocation == null ? PreviewCommitGraph.IsNewMemberCount(graph.Length) : graph.Length == relocation.Length),
+            Require(creationReturned && !destructionStarted && !attempted && graph.Length == TargetCount,
                 "PREVIEW_COMMIT_PAYMENT_PRODUCTION_REJECTED");
             attempted = true;
             members = graph;
@@ -251,15 +238,8 @@ namespace SkylinesLink.Mod.Native
                 Require(ShouldRunSystem(), "PREVIEW_COMMIT_PAYMENT_REQUIRED_QUERY_REJECTED");
                 Enabled = true;
                 Update();
-                Require(EffectEntered && nativeReturned, "PREVIEW_COMMIT_PAYMENT_NATIVE_NOT_RETURNED");
-                JobHandle writer = Dependency;
-                Require(!writer.Equals(default(JobHandle)), "PREVIEW_COMMIT_PAYMENT_WRITER_MISSING");
-                writer.Complete();
-                nativeJoined = true;
-
+                chargeObserved = JoinToolPayment();
                 Guard(requireScope);
-                treasuryAfter = ReadFunds(city);
-                chargeObserved = treasuryAfter == treasuryBefore!.Value - expectedCost!.Value;
                 Require(chargeObserved, "PREVIEW_COMMIT_PAYMENT_BALANCE_DELTA_UNCONFIRMED");
                 after();
                 RequireBindings();
@@ -286,16 +266,8 @@ namespace SkylinesLink.Mod.Native
             BufferIndex = output!.PendingCount;
             Require(BufferIndex == ExpectedOutputSlot, "PREVIEW_COMMIT_PAYMENT_OUTPUT_SLOT_CHANGED");
 
-            // A live PlayerMoney read completes its existing dependencies. No
-            // native scheduling, callbacks or other writes intervene before
-            // entering this scoped payment job on the main thread.
             Guard(requireScope);
-            city = citySystem!.City;
-            treasuryBefore = ReadFunds(city);
-            Require(treasuryBefore.Value >= expectedCost.Value, "PREVIEW_COMMIT_PAYMENT_INSUFFICIENT_FUNDS");
-            EffectEntered = true;
-            base.OnUpdate();
-            nativeReturned = true;
+            EnterToolPayment(expectedCost.Value, write => write());
         }
 
         private int ReadCost(Entity[] graph, Temp[]? capture = null)
@@ -315,10 +287,10 @@ namespace SkylinesLink.Mod.Native
         {
             queryCount = query.CalculateEntityCount();
             chunkCount = query.CalculateChunkCount();
-            Require(queryCount == graph.Length && chunkCount >= 1 && chunkCount <= graph.Length,
+            Require(queryCount == TargetCount && chunkCount >= 1 && chunkCount <= TargetCount,
                 "PREVIEW_COMMIT_PAYMENT_QUERY_BOUND");
             using var values = query.ToEntityArray(Allocator.Temp);
-            Require(values.Length == graph.Length, "PREVIEW_COMMIT_PAYMENT_QUERY_CHANGED");
+            Require(values.Length == TargetCount, "PREVIEW_COMMIT_PAYMENT_QUERY_CHANGED");
             foreach (Entity entity in values)
                 Require(Array.IndexOf(graph, entity) >= 0, "PREVIEW_COMMIT_PAYMENT_FOREIGN_QUERY_MEMBER");
         }
@@ -344,32 +316,17 @@ namespace SkylinesLink.Mod.Native
             return temp;
         }
 
-        private int ReadFunds(Entity expectedCity)
-        {
-            var entities = EntityManager;
-            Require(citySystem != null && ReferenceEquals(citySystem.World, World)
-                && ReferenceEquals(World.GetExistingSystemManaged<CitySystem>(), citySystem)
-                && expectedCity != Entity.Null && citySystem.City == expectedCity
-                && entities.Exists(expectedCity) && entities.HasComponent<PlayerMoney>(expectedCity),
-                "PREVIEW_COMMIT_PAYMENT_CITY_CHANGED");
-            PlayerMoney funds = entities.GetComponentData<PlayerMoney>(expectedCity);
-            Require(!funds.m_Unlimited, "PREVIEW_COMMIT_PAYMENT_UNLIMITED_MONEY");
-            return funds.money;
-        }
-
         private void RequireBindings()
         {
             EntityQuery[] registered = EntityQueries;
-            Require(registered.Length == 1 && registered[0].Equals(query) && query.HasFilter()
-                && ((EntityQuery)queryField!.GetValue(this)!).Equals(query)
-                && output != null && ReferenceEquals(barrierField!.GetValue(this), output)
-                && ReferenceEquals(output.World, World) && ReferenceEquals(cityField!.GetValue(this), citySystem),
+            Require(registered.Length == 1 && registered[0].Equals(query) && query.HasFilter(),
                 "PREVIEW_COMMIT_PAYMENT_BINDINGS_CHANGED");
+            RequirePaymentBindings();
         }
 
         private void RequireUnpatched()
         {
-            patches = PreviewCommitPaymentPatchProbe.Observe();
+            patches = ToolPaymentPatchProbe.Observe();
             Require(patches.Qualified, patches.Reason);
         }
 
@@ -379,21 +336,14 @@ namespace SkylinesLink.Mod.Native
             Require(World != null && World.IsCreated && !destructionStarted, "PREVIEW_COMMIT_PAYMENT_SOURCE_UNAVAILABLE");
         }
 
-        private static FieldInfo Field(string name, Type type)
-        {
-            var field = typeof(ToolApplySystem).GetField(name, Fields);
-            Require(field != null && field.FieldType == type && !field.IsInitOnly, "PREVIEW_COMMIT_PAYMENT_FIELD_ABI_UNQUALIFIED");
-            return field!;
-        }
-
         private static void Require(bool condition, string code) => PreviewCommitPayment.Require(condition, code);
 
         internal JObject Snapshot() => new JObject
         {
-            ["effectEntered"] = EffectEntered, ["nativeReturned"] = nativeReturned, ["nativeJoined"] = nativeJoined,
+            ["effectEntered"] = EffectEntered, ["nativeReturned"] = NativeReturned, ["nativeJoined"] = NativeJoined,
             ["chargeObserved"] = chargeObserved, ["expectedCost"] = expectedCost,
-            ["treasuryBefore"] = treasuryBefore, ["treasuryAfter"] = treasuryAfter,
-            ["city"] = city == Entity.Null ? null : new JArray(city.Index, city.Version),
+            ["treasuryBefore"] = TreasuryBefore, ["treasuryAfter"] = TreasuryAfter,
+            ["city"] = PaymentCity == Entity.Null ? null : new JArray(PaymentCity.Index, PaymentCity.Version),
             ["tempUnchanged"] = tempUnchanged, ["bufferIndex"] = BufferIndex >= 0 ? new JValue(BufferIndex) : JValue.CreateNull(),
             ["queryCount"] = queryCount, ["chunkCount"] = chunkCount, ["patchQualified"] = patches?.Qualified,
             ["methodsChecked"] = patches?.MethodsChecked, ["methodSetSha256"] = patches?.MethodSetSha256,

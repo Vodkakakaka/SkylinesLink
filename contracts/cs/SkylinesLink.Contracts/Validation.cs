@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -42,10 +43,11 @@ namespace SkylinesLink.Contracts
     }
     internal sealed class SchemaNode
     {
+        private static readonly IReadOnlyDictionary<string, SchemaNode> EmptyProperties = new Dictionary<string, SchemaNode>();
         internal string Type = "";
         internal bool Nullable;
         internal string? Boundary;
-        internal Dictionary<string, SchemaNode> Properties = new Dictionary<string, SchemaNode>(StringComparer.Ordinal);
+        internal IReadOnlyDictionary<string, SchemaNode> Properties = EmptyProperties;
         internal string[] Required = Array.Empty<string>();
         internal int MaxProperties, MinItems, MaxItems, MinLength, MaxLength;
         internal SchemaNode? Items;
@@ -84,16 +86,26 @@ namespace SkylinesLink.Contracts
         private static int ScalarLength(string text)
         { var count = 0; for (var i = 0; i < text.Length; i++, count++) if (char.IsHighSurrogate(text[i])) i++; return count; }
         private static bool IsNumber(JToken t) => t.Type == JTokenType.Integer || t.Type == JTokenType.Float;
+        internal static double ReadNumber(JToken token)
+        {
+            if (((JValue)token).Value is not BigInteger integer) return token.Value<double>();
+            // Json.NET stores oversized integer literals as BigInteger. Parse their decimal representation
+            // so halfway rounding agrees with JSON's binary64 value.
+            if (double.TryParse(integer.ToString(CultureInfo.InvariantCulture), NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out double value)) return value;
+            return integer.Sign < 0 ? double.NegativeInfinity : double.PositiveInfinity;
+        }
+
         private static bool SameJson(JToken a, JToken b)
         {
-            if (IsNumber(a) && IsNumber(b)) return a.Value<double>() == b.Value<double>();
+            if (IsNumber(a) && IsNumber(b)) return ReadNumber(a) == ReadNumber(b);
             if (a.Type != b.Type) return false;
             if (a is JObject ao && b is JObject bo) return ao.Count == bo.Count && ao.Properties().All(p => bo.TryGetValue(p.Name, StringComparison.Ordinal, out var other) && SameJson(p.Value, other));
             if (a is JArray aa && b is JArray ba) return aa.Count == ba.Count && aa.Zip(ba, SameJson).All(x => x);
             return JToken.DeepEquals(a, b);
         }
         internal static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding,
-            IReadOnlyDictionary<string, SchemaNode> models, IReadOnlyDictionary<string, JToken> schemas, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
+            IReadOnlyDictionary<string, SchemaNode> models, Func<string, JToken?> parseSchema, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
         {
             var issues = new List<ValidationIssue>();
             bool Error(string path, string code) { if (issues.Count == 0) issues.Add(new ValidationIssue(path, code)); return false; }
@@ -102,7 +114,7 @@ namespace SkylinesLink.Contracts
             {
                 if (++nodes > 16384 || depth > 32) return Error(path, "BUDGET");
                 if (v.Type == JTokenType.Null || v.Type == JTokenType.Boolean) return true;
-                if (IsNumber(v)) { var n = v.Value<double>(); return !double.IsNaN(n) && !double.IsInfinity(n) || Error(path, "NUMBER"); }
+                if (IsNumber(v)) { var n = ReadNumber(v); return !double.IsNaN(n) && !double.IsInfinity(n) || Error(path, "NUMBER"); }
                 if (v.Type == JTokenType.String)
                 {
                     // Json.NET 可在内存构造 String/null；这不是受控 JSON parser 产生的普通字符串。
@@ -127,7 +139,11 @@ namespace SkylinesLink.Contracts
                         if (!(v is JObject obj)) return Error(path, "TYPE");
                         if (obj.Count > s.MaxProperties) return Error(path, "PROPERTIES");
                         if (s.Boundary == "schemaDocument")
-                        { var sid = obj["$id"]?.Type == JTokenType.String ? obj["$id"]!.Value<string>() : null; return sid != null && schemas.TryGetValue(sid, out var expected) && SameJson(expected, obj) || Error(path, "SCHEMA_DOCUMENT"); }
+                        {
+                            var sid = obj["$id"]?.Type == JTokenType.String ? obj["$id"]!.Value<string>() : null;
+                            var expected = sid == null ? null : parseSchema(sid);
+                            return expected != null && SameJson(expected, obj) || Error(path, "SCHEMA_DOCUMENT");
+                        }
                         if (s.Boundary != null)
                         {
                             var cid = binding?.CapabilityId; var revision = binding?.SchemaRevision;
@@ -158,7 +174,7 @@ namespace SkylinesLink.Contracts
                         return true;
                     case "integer": case "number":
                         if (!IsNumber(v)) return Error(path, "TYPE");
-                        var n = v.Value<double>();
+                        var n = ReadNumber(v);
                         if (double.IsNaN(n) || double.IsInfinity(n)) return Error(path, "TYPE");
                         if (s.Type == "integer" && (Math.Truncate(n) != n || Math.Abs(n) > 9007199254740991d)) return Error(path, "INTEGER");
                         return n >= s.Minimum && n <= s.Maximum || Error(path, "RANGE");
@@ -213,61 +229,34 @@ namespace SkylinesLink.Contracts
     public static class ContractJson
     {
         public static JToken Parse(string json) => ParseCore(json, false);
-        internal static JToken ParseHistoryCheckpointV2(string json) => ParseCore(json, true);
+        internal static JToken ParseMixedHistoryCheckpoint(string json) => ParseCore(json, true);
         public static JToken ParseWire(string json, int maximumDepth, int maximumTokens) =>
             ParseCore(json, false, Math.Min(maximumDepth, 33), maximumTokens);
 
         public static void CheckWireTokens(string json, int maximumDepth, int maximumTokens)
         {
-            try
-            {
-                using (var reader = new WireTokenReader(json, maximumDepth, maximumTokens))
-                    while (reader.Read()) { }
-            }
-            catch (JsonException) { throw Invalid("JSON"); }
+            try { StrictJsonSyntax.ValidateWire(json, maximumDepth, maximumTokens); }
+            catch (FormatException error) { throw SyntaxError(error); }
         }
 
-        private static JToken ParseCore(string json, bool checkpointV2, int maximumDepth = 33, int? maximumTokens = null)
+        private static JToken ParseCore(string json, bool mixedCheckpoint, int maximumDepth = 33, int? maximumTokens = null)
         {
             try
             {
-                if (checkpointV2) StrictJsonSyntax.ValidateHistoryCheckpointV2(json); else StrictJsonSyntax.Validate(json);
-                using (JsonTextReader reader = maximumTokens.HasValue
-                    ? new WireTokenReader(json, maximumDepth, maximumTokens.Value)
-                    : new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None, FloatParseHandling = FloatParseHandling.Double, MaxDepth = maximumDepth })
+                if (maximumTokens.HasValue) StrictJsonSyntax.ValidateWire(json, maximumDepth, maximumTokens.Value);
+                else if (mixedCheckpoint) StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json);
+                else StrictJsonSyntax.Validate(json);
+                using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None, FloatParseHandling = FloatParseHandling.Double, MaxDepth = maximumDepth })
                     return JToken.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Replace, CommentHandling = CommentHandling.Ignore, LineInfoHandling = LineInfoHandling.Ignore });
             }
             catch (ContractValidationException) { throw; }
             catch (JsonException) { throw Invalid("JSON"); }
-            catch (FormatException e) { throw Invalid(e.Message == "UNICODE" || e.Message == "BUDGET" ? e.Message : "JSON"); }
+            catch (FormatException error) { throw SyntaxError(error); }
             catch (OverflowException) { throw Invalid("NUMBER"); }
         }
         private static ContractValidationException Invalid(string code) => new ContractValidationException(new[] { new ValidationIssue("", code) });
 
-        // Count the original tokens during load, before a later property can replace an earlier value.
-        private sealed class WireTokenReader : JsonTextReader
-        {
-            private readonly int maximumTokens;
-            private int tokens;
-
-            internal WireTokenReader(string json, int maximumDepth, int maximumTokens) : base(new StringReader(json))
-            {
-                this.maximumTokens = maximumTokens;
-                MaxDepth = maximumDepth;
-                DateParseHandling = DateParseHandling.None;
-                FloatParseHandling = FloatParseHandling.Double;
-            }
-
-            public override bool Read()
-            {
-                if (!base.Read()) return false;
-                if (++tokens > maximumTokens) throw Invalid("JSON_LIMIT");
-                if (TokenType == JsonToken.Comment || TokenType == JsonToken.Undefined || TokenType == JsonToken.StartConstructor || TokenType == JsonToken.Raw ||
-                    TokenType == JsonToken.Float && Value is double number && (double.IsNaN(number) || double.IsInfinity(number)))
-                    throw Invalid("JSON");
-                return true;
-            }
-        }
-
+        private static ContractValidationException SyntaxError(FormatException error) =>
+            Invalid(error.Message is "UNICODE" or "BUDGET" or "JSON_LIMIT" ? error.Message : "JSON");
     }
 }

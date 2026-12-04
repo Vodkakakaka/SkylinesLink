@@ -17,6 +17,7 @@ internal static class LauncherInstallation
         try
         {
             using var session = CoreInstallSession.Open(source, environment, createEnvironment: false, requireComplete: true, ref step);
+            session.RequireNoPendingLocalUpdate();
             step = "verify-prepared";
             using var prepared = CorePreparation.OpenPrepared(session);
             return InstallPrepared(session, prepared, ref step, ref publicationAttempted);
@@ -68,7 +69,7 @@ internal static class LauncherInstallation
         return Matches(prepared, current) ? "matches-core" : "different";
     }
 
-    private static bool Matches(CorePackage prepared, FileStream candidate)
+    internal static bool Matches(CorePackage prepared, FileStream candidate)
     {
         foreach (var item in prepared.Manifest.Files)
         {

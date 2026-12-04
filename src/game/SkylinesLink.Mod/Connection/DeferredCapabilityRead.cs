@@ -20,6 +20,15 @@ namespace SkylinesLink.Mod.Connection
     /// </summary>
     public sealed class DeferredCapabilityRead : IDisposable
     {
+        internal static DeferredCapabilityRead Immediate(JToken value) =>
+            new DeferredCapabilityRead(Task.FromResult(value), EmptyConsumer.Instance);
+
+        private sealed class EmptyConsumer : IDisposable
+        {
+            internal static readonly EmptyConsumer Instance = new EmptyConsumer();
+            public void Dispose() { }
+        }
+
         private IDisposable? consumer;
         private readonly Func<JToken, JToken>? currentResult;
         public DeferredCapabilityRead(Task<JToken> completion, IDisposable consumer, Func<JToken, JToken>? currentResult = null)

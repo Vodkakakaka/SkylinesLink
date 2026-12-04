@@ -1,0 +1,685 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:operation-journal-record:23",
+  "description": "建筑主件施工的受理、提交意图及终态。可分别保留实际费用、建筑引用和事件交付。",
+  "type": "object",
+  "properties": {
+    "sequence": {
+      "$ref": "#/$defs/PositiveSafeInteger"
+    },
+    "environmentId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "entry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 8,
+              "const": "accepted"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "writeContextId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "requestId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "commandHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "profileId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "authorityEpoch": {
+              "$ref": "#/$defs/PositiveSafeInteger"
+            },
+            "grantEpoch": {
+              "$ref": "#/$defs/PositiveSafeInteger"
+            },
+            "source": {
+              "$ref": "#/$defs/ContextSource"
+            },
+            "target": {
+              "$ref": "#/$defs/BuildingBuildCommand"
+            },
+            "actorIdentity": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 8,
+                  "const": "recorded"
+                },
+                "profileInstanceId": {
+                  "$ref": "#/$defs/AssetId"
+                }
+              },
+              "required": [
+                "kind",
+                "profileInstanceId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "writeContextId",
+            "requestId",
+            "commandHash",
+            "profileId",
+            "authorityEpoch",
+            "grantEpoch",
+            "source",
+            "target",
+            "actorIdentity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 12,
+              "maxLength": 12,
+              "const": "commitIntent"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "target": {
+              "$ref": "#/$defs/BuildingBuildCommand"
+            },
+            "nativeHost": {
+              "type": "object",
+              "properties": {
+                "processId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "creationTime": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              },
+              "required": [
+                "processId",
+                "creationTime"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "target",
+            "nativeHost"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 21,
+              "maxLength": 21,
+              "const": "buildingBuildTerminal"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "submissionKnowledge": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12,
+              "enum": [
+                "notSubmitted",
+                "submitted",
+                "unknown"
+              ]
+            },
+            "reasonCode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "charge": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "building": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BuiltBuilding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "notificationQueued": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "submissionKnowledge",
+            "reasonCode",
+            "charge",
+            "building",
+            "notificationQueued"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "sequence",
+    "environmentId",
+    "entry"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "PositiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "ContextSource": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "generation": {
+          "$ref": "#/$defs/Identity"
+        },
+        "gameState": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 5,
+          "enum": [
+            "menu",
+            "ready"
+          ]
+        },
+        "cityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState",
+        "cityId"
+      ],
+      "additionalProperties": false
+    },
+    "AssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "RoadQueryScope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "RoadQueryAsset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "RoadQueryPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "RoadQueryEndpoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ground"
+            },
+            "x": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "z": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "elevationOffset": {
+              "type": "number",
+              "minimum": -2000000,
+              "maximum": 2000000,
+              "description": "自由端点的原生高程偏移，单位米。正数以当地地面或实际水位为基准，负数以地面为基准。省略为普通地面端点。"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "z"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "node"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "edge"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "curvePosition": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "现有三次曲线的 Bézier 参数。边中接点必须严格位于 0 和 1 之间。"
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version",
+            "curvePosition"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RoadBuildQuery": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/RoadQueryScope"
+        },
+        "asset": {
+          "$ref": "#/$defs/RoadQueryAsset"
+        },
+        "start": {
+          "$ref": "#/$defs/RoadQueryEndpoint"
+        },
+        "end": {
+          "$ref": "#/$defs/RoadQueryEndpoint"
+        },
+        "tangentIntersection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoadQueryPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "填写则用游戏简易曲线，给两端切线的参考交点。它不是通过点，也不是 Bezier 控制柄。省略或 null 为直线。"
+        },
+        "includeSplit": {
+          "type": "boolean",
+          "description": "同时运行并回读本次候选的原生拆段阶段。"
+        },
+        "includeNodes": {
+          "type": "boolean",
+          "description": "读取本次分段的原生节点生成结果。启用时同时读取分段。"
+        },
+        "includeEdges": {
+          "type": "boolean",
+          "description": "回读原生道路边候选和实际方向。启用时同时读取分段及节点候选。"
+        },
+        "includeComposition": {
+          "type": "boolean",
+          "description": "读取当前原生道路断面、起终端宽度。启用时同时读取分段、节点和生成边。"
+        },
+        "includeGeometry": {
+          "type": "boolean",
+          "description": "读取原生生成边的三维几何包围范围，单位米。启用时同时读取原生断面。"
+        },
+        "includeCost": {
+          "type": "boolean",
+          "description": "回读新路段本体费用。可确认完整原生收费范围时，同时给出施工前报价和当时的可负担性。"
+        },
+        "includeEdgeValidation": {
+          "type": "boolean",
+          "description": "运行本次新候选边的原生路段检查，回读实际问题与作用对象。启用时同时读取几何。"
+        },
+        "includeLanes": {
+          "type": "boolean",
+          "description": "回读新候选边原生生成的车道曲线和用途。启用时同时读取几何。"
+        },
+        "includeCandidateVersion": {
+          "type": "boolean",
+          "description": "回读完整原生候选、费用、车道和校验，并请求本次范围内的候选事实版本。"
+        }
+      },
+      "required": [
+        "scope",
+        "asset",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildCommand": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "pose": {
+          "$ref": "#/$defs/Pose"
+        },
+        "quote": {
+          "$ref": "#/$defs/BuildingBuildQuote"
+        },
+        "relocation": {
+          "$ref": "#/$defs/BuildingRelocationSource"
+        }
+      },
+      "required": [
+        "scope",
+        "asset",
+        "pose",
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Pose": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "headingDegrees": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 360
+        }
+      },
+      "required": [
+        "x",
+        "z",
+        "headingDegrees"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildQuote": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "cost": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "position",
+        "rotation",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltBuilding": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingRelocationSource": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/$defs/BuiltBuilding"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "building",
+        "position",
+        "rotation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

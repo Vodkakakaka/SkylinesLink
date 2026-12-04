@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-facility-result:1",
+  "description": "当前建筑已登记的公用设备及其原版运行读数。采样帧为读取时刻，原版求解可能在较早帧。空数组表示该建筑没有这些设备组件。量为 null 表示缺少有效数据，不等于零。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "utilityFacility" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "facility": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "equipment": { "type": "array", "items": { "$ref": "#/$defs/Equipment" }, "minItems": 0, "maxItems": 5 }
+      },
+      "required": ["kind", "scope", "facility", "simulationFrame", "equipment"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Equipment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "generator" },
+            "capacityKw": { "$ref": "#/$defs/NonnegativePower" },
+            "producedKw": { "$ref": "#/$defs/NonnegativePower" }
+          },
+          "required": ["kind", "capacityKw", "producedKw"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "battery" },
+            "capacityKwh": { "$ref": "#/$defs/NonnegativePower" },
+            "storedKwh": { "$ref": "#/$defs/NonnegativePower" },
+            "chargeFlowKw": { "type": "number", "minimum": -214748364.8, "maximum": 214748364.7, "description": "正值为电池充电，负值为放电。" }
+          },
+          "required": ["kind", "capacityKwh", "storedKwh", "chargeFlowKw"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "transformer" },
+            "registeredCapacityKw": { "$ref": "#/$defs/NonnegativePower", "description": "已登记高压和低压端口各自容量之和中的较小值。" },
+            "netToLowVoltageKw": { "type": ["number", "null"], "minimum": -9007199254740991, "maximum": 9007199254740991, "description": "向低压侧的净流量。低压登记无法完整核对时为 null。" }
+          },
+          "required": ["kind", "registeredCapacityKw", "netToLowVoltageKw"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "取水和实际供水，单位为每模拟月立方米。",
+          "properties": {
+            "kind": { "type": "string", "const": "waterPump" },
+            "capacity": { "$ref": "#/$defs/WaterQuantity" },
+            "supplied": { "$ref": "#/$defs/WaterQuantity" }
+          },
+          "required": ["kind", "capacity", "supplied"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "污水处理能力、最近处理量和净化量，单位为每模拟月立方米。",
+          "properties": {
+            "kind": { "type": "string", "const": "sewageOutlet" },
+            "capacity": { "$ref": "#/$defs/WaterQuantity" },
+            "processed": { "$ref": "#/$defs/WaterQuantity" },
+            "purified": { "$ref": "#/$defs/WaterQuantity" }
+          },
+          "required": ["kind", "capacity", "processed", "purified"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "equipment": { "type": "string", "enum": ["generator", "battery", "transformer", "waterPump", "sewageOutlet"] },
+            "reason": { "type": "string", "enum": ["SOURCE_BUSY", "GRAPH_UNAVAILABLE", "WORK_LIMIT"] }
+          },
+          "required": ["kind", "equipment", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NonnegativePower": { "type": ["number", "null"], "minimum": 0, "maximum": 9007199254740991 },
+    "WaterQuantity": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 }
+  }
+}

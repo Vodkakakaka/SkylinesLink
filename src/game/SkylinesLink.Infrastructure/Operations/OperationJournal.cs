@@ -43,6 +43,7 @@ namespace SkylinesLink.Infrastructure.Operations
         private RecoveryReservation? recoveryReservation;
         private bool recoveryClaimed;
         private bool retentionApplied;
+        private int compactedSeedFrames;
         private Rotation? rotation;
         public JournalRecovery Recovery { get; }
         public bool IsHealthy { get { lock (sync) return healthy && !stopping; } }
@@ -58,26 +59,21 @@ namespace SkylinesLink.Infrastructure.Operations
             IJournalDurability? durability = null)
             : this(boundary, lease, environment, initializeNew, durability, false) { }
 
-        // 产品组合根与覆盖感知的Operations/查询修订一起使用；旧顺序文件保读，不隐式迁空。
+        // 首建使用混合布局。重开在同一文件句柄识别原布局，再验证完整前缀。
         public static OperationJournal OpenForAuthority(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment,
             bool initializeNew, IJournalDurability? durability = null) =>
-            new OperationJournal(boundary, lease, environment, initializeNew, durability, true);
+            new OperationJournal(boundary, lease, environment, initializeNew, durability, true, fixedLayout: null);
 
-        // 同一façade的显式格式选择；旧构造保留兼容读取/拒绝边界，不构成第二发行形态。
         internal OperationJournal(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment, bool initializeNew,
             IJournalDurability? durability, bool enableBankedStorage)
             : this(boundary, lease, environment, initializeNew, durability, enableBankedStorage, JournalLayout.Legacy) { }
 
-        internal static OperationJournal OpenMixedForAuthority(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment,
-            bool initializeNew, IJournalDurability? durability = null) =>
-            new OperationJournal(boundary, lease, environment, initializeNew, durability, true, JournalLayout.Mixed);
-
         private OperationJournal(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment, bool initializeNew,
-            IJournalDurability? durability, bool enableBankedStorage, JournalLayout layout)
+            IJournalDurability? durability, bool enableBankedStorage, JournalLayout? fixedLayout)
         {
             this.lease = lease; this.environment = AuthorizationState.NormalizeEnvironment(environment);
             this.durability = durability ?? new FileJournalDurability(boundary);
-            this.layout = layout;
+            layout = fixedLayout ?? (initializeNew ? JournalLayout.Mixed : JournalLayout.Legacy);
             var records = new List<JournalRecord>();
             long recoveredFrameBytes = 0;
             bool complete = false, incompatible = false, durableConfirmed = false, constructed = false;
@@ -108,15 +104,19 @@ namespace SkylinesLink.Infrastructure.Operations
                     if (!initializeNew)
                     {
                         file.Position = 0;
-                        var magic = new byte[4]; int count = file.Read(magic, 0, magic.Length); file.Position = 0;
-                        if (count == 4 && magic[0] == 'S' && magic[1] == 'L' && magic[2] == 'J' && magic[3] == 'C')
+                        var header = new byte[5]; int count = file.Read(header, 0, header.Length); file.Position = 0;
+                        if (count >= 4 && header[0] == 'S' && header[1] == 'L' && header[2] == 'J' && header[3] == 'C')
                         {
-                            // Authority/lookup尚未接保留覆盖；默认路径不能提前消费已退役新格式。
                             if (!enableBankedStorage) throw new UnsupportedJournalVersionException();
+                            if (count != header.Length) throw new InvalidDataException("Journal control header is incomplete.");
+                            if (fixedLayout == null)
+                            {
+                                if (header[4] == JournalLayout.Mixed.ControlVersion) layout = JournalLayout.Mixed;
+                                else if (header[4] != JournalLayout.Legacy.ControlVersion) throw new UnsupportedJournalVersionException();
+                            }
                             bankFile = JournalBankFile.Open(file, lease, this.environment, this.durability, layout);
                             durableConfirmed = bankFile.ConfirmRecovery();
                         }
-                        else if (SupportsTaskMetadata) throw new UnsupportedJournalVersionException();
                     }
                     if (bankFile != null)
                     {
@@ -124,6 +124,7 @@ namespace SkylinesLink.Infrastructure.Operations
                         occupiedBytes = bankFile.Current.ThroughBytes;
                         recoveredFrameBytes = occupiedBytes;
                         retentionApplied = bankFile.Current.Descriptor.RetentionApplied;
+                        compactedSeedFrames = bankFile.Current.Descriptor.CompactedSeedFrames;
                     }
                     else
                     {
@@ -157,7 +158,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     try { lease.WhileHeld(() => { this.durability.Flush(file); return true; }); durableConfirmed = true; }
                     catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { durableConfirmed = false; }
                 }
-                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, layout.JournalSchemaRevision);
+                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, layout.JournalSchemaRevision, compactedSeedFrames);
                 if (durableConfirmed)
                 {
                     foreach (var record in records) confirmed[confirmedCount++] = record;
@@ -171,9 +172,15 @@ namespace SkylinesLink.Infrastructure.Operations
             finally { if (!constructed) { try { file?.Dispose(); } finally { signal.Dispose(); } } }
         }
 
-        public ConfirmedJournalPrefix? CaptureConfirmedPrefix()
+        public ConfirmedJournalPrefix? CaptureConfirmedPrefix(string? knownStoreId = null, long knownSequence = 0)
         {
-            lock (sync) return confirmedCount == 0 ? null : new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes);
+            lock (sync)
+            {
+                if (confirmedCount == 0) return null;
+                if (knownStoreId != null && confirmed[0].Entry is StoreOpened header && header.StoreId == knownStoreId &&
+                    confirmed[confirmedCount - 1].Sequence <= knownSequence) return null;
+                return new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
+            }
         }
         public JournalRotationPosition? CaptureRotationPosition()
         {
@@ -197,8 +204,8 @@ namespace SkylinesLink.Infrastructure.Operations
                     reservedFrames != taskStopReserved || confirmedCount == 0 ||
                     !(confirmed[0].Entry is StoreOpened header) || header.StoreId != plan.ExpectedStoreId || sequence != plan.ExpectedThroughSequence)
                     return null;
-                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes);
-                var folded = layout.Fold(prefix.Records);
+                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
+                var folded = layout.Fold(prefix.Records, compactedSeedFrames);
                 if (!folded.AllRecordsValid) return null;
                 var known = new HashSet<string>(folded.Operations.Select(item => item.Intent.OperationId), StringComparer.Ordinal);
                 if (plan.RetainedOperationIds.Any(id => !known.Contains(id)))
@@ -231,15 +238,17 @@ namespace SkylinesLink.Infrastructure.Operations
             catch { lock (sync) notificationFailed = true; } // 旁路失败不能撤销真实持久 ACK。
         }
 
-        public IOperationJournalReservation? TryReserveOperation()
+        public IOperationJournalReservation? TryReserveOperation() => TryReserveOperation(4);
+        public IOperationJournalReservation? TryReserveOverwriteVerification() => SupportsTaskMetadata ? TryReserveOperation(1) : null;
+        private IOperationJournalReservation? TryReserveOperation(int frames)
         {
             lock (sync)
             {
                 if (!healthy || stopping || rotation != null || recoveryReservation != null || reservations >= OperationLimits.MaximumActive ||
-                    sequence + reservedFrames + 4 > OperationLimits.MaximumFrames ||
-                    occupiedBytes + reservedBytes + 4L * OperationLimits.MaximumFrame > BusinessByteLimit) return null;
-                reservations++; reservedFrames += 4; reservedBytes += 4L * OperationLimits.MaximumFrame;
-                return new Reservation(this);
+                    sequence + reservedFrames + frames > OperationLimits.MaximumFrames ||
+                    occupiedBytes + reservedBytes + (long)frames * OperationLimits.MaximumFrame > BusinessByteLimit) return null;
+                reservations++; reservedFrames += frames; reservedBytes += (long)frames * OperationLimits.MaximumFrame;
+                return new Reservation(this, frames);
             }
         }
         public IRecoveryTerminalReservation? TryReserveRecoveryTerminals(long expectedThroughSequence, int terminalCount)
@@ -304,7 +313,7 @@ namespace SkylinesLink.Infrastructure.Operations
                         lock (sync) { if (!healthy) throw new IOException("Journal writer unavailable."); firstSequence = sequence + 1; }
                         for (int i = 0; i < batch.Count; i++)
                         {
-                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry, layout.JournalSchemaRevision);
+                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry, layout.RecordRevision(batch[i].Entry));
                             frames[i] = layout.EncodeRecord(records[i], out lengths[i]);
                             batchBytes += lengths[i];
                         }
@@ -375,6 +384,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     sequence = result.Prefix.ThroughSequence; occupiedBytes = bankFile!.Current.ThroughBytes;
                     confirmedBytes = occupiedBytes;
                     retentionApplied = result.RetentionApplied;
+                    compactedSeedFrames = result.Prefix.CompactedSeedFrames;
                     InstallTaskRetirement(work.Plan);
                 }
                 rotation = null;
@@ -426,7 +436,7 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             try
             {
-                byte[] frame = layout.EncodeRecord(new JournalRecord(OperationLimits.MaximumFrames, environment, entry, layout.JournalSchemaRevision), out _);
+                byte[] frame = layout.EncodeRecord(new JournalRecord(OperationLimits.MaximumFrames, environment, entry, layout.RecordRevision(entry)), out _);
                 Array.Clear(frame, 0, frame.Length);
             }
             catch (Exception error) when (error is IOException || error is InvalidDataException || error is ArgumentException || error is NotSupportedException ||
@@ -455,15 +465,17 @@ namespace SkylinesLink.Infrastructure.Operations
             private readonly OperationJournal owner;
             private readonly bool[] inFlight = new bool[3];
             private readonly int[] used = new int[3];
-            private int remaining = 4, pending;
+            private readonly bool verificationOnly;
+            private int remaining, pending;
             private bool disposed;
-            internal Reservation(OperationJournal owner) { this.owner = owner; }
+            internal Reservation(OperationJournal owner, int frames)
+            { this.owner = owner; remaining = frames; verificationOnly = frames == 1; }
             public void ValidateEntry(JournalEntry entry)
             {
                 lock (owner.sync)
                 {
                     if (disposed || pending != 0) throw new InvalidOperationException("Journal reservation unavailable.");
-                    if (IsTaskMetadata(entry)) throw new ArgumentException("Task metadata requires its own reserved credit.", nameof(entry));
+                    RequireReservedType(entry);
                     owner.ValidateEntry(entry);
                 }
             }
@@ -472,15 +484,21 @@ namespace SkylinesLink.Infrastructure.Operations
                 lock (owner.sync)
                 {
                     int index = (int)slot;
-                    if (IsTaskMetadata(entry)) throw new ArgumentException("Task metadata requires its own reserved credit.", nameof(entry));
+                    RequireReservedType(entry);
                     if (disposed || owner.stopping || !owner.healthy) return Task.FromException<long>(new JournalPersistenceException());
-                    if (index < 0 || index > 2 || inFlight[index] || used[index] >= (slot == JournalSlot.Normal ? 2 : 1))
+                    if (verificationOnly && slot != JournalSlot.Terminal || index < 0 || index > 2 || inFlight[index] ||
+                        used[index] >= (slot == JournalSlot.Normal ? 2 : 1))
                         throw new InvalidOperationException("Journal stage credit exhausted.");
                     used[index]++; inFlight[index] = true; pending++;
                     var work = new OperationWork(this, entry, slot);
                     owner.queue.Enqueue(work); owner.signal.Release();
                     return work.Completion.Task;
                 }
+            }
+            private void RequireReservedType(JournalEntry entry)
+            {
+                if (verificationOnly != (entry is SaveOverwriteOriginalVerified) || IsTaskMetadata(entry))
+                    throw new ArgumentException("Entry does not match its reserved credit.", nameof(entry));
             }
             public void Finish(JournalSlot slot, bool persisted)
             {
@@ -506,18 +524,20 @@ namespace SkylinesLink.Infrastructure.Operations
             internal int Remaining { get; private set; }
             internal bool Pending { get; private set; }
             internal RecoveryReservation(OperationJournal owner, int count) { this.owner = owner; Remaining = count; }
-            public void ValidateEntry(OperationFinished entry)
+            public void ValidateEntry(JournalEntry entry)
             {
                 lock (owner.sync)
                 {
+                    if (entry is not OperationFinished && entry is not NativeMutationFinished) throw new ArgumentException("Expected recovery terminal.", nameof(entry));
                     if (disposed || Pending || Remaining == 0) throw new InvalidOperationException("Recovery terminal reservation unavailable.");
                     owner.ValidateEntry(entry);
                 }
             }
-            public Task<long> AppendAsync(OperationFinished entry)
+            public Task<long> AppendAsync(JournalEntry entry)
             {
                 lock (owner.sync)
                 {
+                    if (entry is not OperationFinished && entry is not NativeMutationFinished) throw new ArgumentException("Expected recovery terminal.", nameof(entry));
                     if (disposed || owner.stopping || !owner.healthy) return Task.FromException<long>(new JournalPersistenceException());
                     if (Pending || Remaining == 0) throw new InvalidOperationException("Recovery terminal stage credit exhausted.");
                     var work = new OperationWork(this, entry, JournalSlot.Terminal);

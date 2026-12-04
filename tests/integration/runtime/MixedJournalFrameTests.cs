@@ -65,6 +65,7 @@ namespace SkylinesLink.RuntimeProbe
                 Reject(() => JournalFrameCodec.Encode(record, out _), "default encoder refuses every record3 kind instead of silently downgrading it");
             Check(!JournalFactsFold.Fold(decoded).AllRecordsValid, "the legacy reducer cannot declare a mixed prefix complete");
             ActorAndVersionBoundaries();
+            NewGameIntentRoundTrip();
             FrameBounds();
             MaximumStatedIntent();
             await RealFileAndLegacyRefusalAsync(records);
@@ -91,6 +92,51 @@ namespace SkylinesLink.RuntimeProbe
                 new JournalRecord(8, EnvironmentId, new TaskStopped("task-one", 1, 2,
                     Decision("stop", menu, TaskCommandHash.Stop("task-one", 1))), 3),
             };
+        }
+
+        private static void NewGameIntentRoundTrip()
+        {
+            var menu = new WorldContextSnapshot("mixed-instance", 7, "menu", null);
+            var ready = Ready(8);
+            string map = new string('a', 32), data = new string('b', 32);
+            var options = new NewGameConfiguration("港湾 🌉", null, "Normal", leftHandTraffic: true, naturalDisasters: false);
+            var target = LoadTarget.NativeNewGame(map, data, options);
+            var altered = LoadTarget.NativeNewGame(map, data,
+                new NewGameConfiguration(options.CityName, options.ThemeId, options.ModeId, options.LeftHandTraffic, naturalDisasters: true));
+            var hash = OperationCommandHash.Compute(menu, target);
+            Check(hash != OperationCommandHash.Compute(menu, altered), "a change to an option changes the original command identity");
+            var intent = new OperationIntent("start-city", menu.InstanceId, new SubmissionKey("menu-write", "start"),
+                hash, "planner", 1, 2, menu, target, Incarnation);
+            var host = new NativeHostIdentity(1, 1);
+            var records = new[]
+            {
+                new JournalRecord(1, EnvironmentId, new StoreOpened("mixed-store")),
+                new JournalRecord(2, EnvironmentId, new OperationAccepted(intent), 18),
+                new JournalRecord(3, EnvironmentId, new CommitIntended(intent.OperationId, target, host), 18),
+                new JournalRecord(4, EnvironmentId, new NativeTerminated(intent.OperationId, NativeLoadTaskState.RanToCompletion, true, target), 3),
+                new JournalRecord(5, EnvironmentId, new OperationFinished(intent.OperationId, "succeeded", true,
+                    SubmissionKnowledge.Submitted, "TARGET_READY_PROVEN",
+                    new PersistedLoadFacts(NativeLoadTaskState.RanToCompletion, true, LoadTargetMatch.Exact, true, true,
+                        LoadObservationEnd.Interrupted, ready)), 3)
+            };
+            using var stream = new MemoryStream();
+            foreach (var record in records)
+            {
+                var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                try { stream.Write(frame, 0, length); }
+                finally { Array.Clear(frame, 0, frame.Length); }
+            }
+            stream.Position = 0;
+            var decoded = records.Select(_ => JournalFrameCodec.ReadMixed(stream)!).ToArray();
+            var folded = JournalFactsFold.FoldMixed(decoded);
+            Check(folded.AllRecordsValid && folded.Operations.Single().Intent.Target is LoadTarget opened &&
+                opened.AssetId == map && opened.ContentVersion == data && options.Equals(opened.NewGame),
+                "new game settings and both asset IDs survive the journal");
+            var bound = ((NativeTerminated)decoded[3].Entry).BoundTarget;
+            Check(bound is { NewGame: null } && bound.SameIdentity(target) && bound.ContentVersion == data,
+                "native proof carries the observed asset without rewriting the requested options");
+            decoded[2] = new JournalRecord(3, EnvironmentId, new CommitIntended(intent.OperationId, altered, host), 18);
+            Check(!JournalFactsFold.FoldMixed(decoded).AllRecordsValid, "journal recovery rejects an altered new game intent");
         }
 
         private static void ActorAndVersionBoundaries()

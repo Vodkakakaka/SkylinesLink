@@ -269,7 +269,7 @@ namespace SkylinesLink.Mod.Native
             inspected = true;
             // Each Orphan can enqueue at most one proposal with its bounded
             // DAG and one SetOrphan. Native deduplication can reduce this bound.
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             object proxy = abi.Constructor.Invoke(new object[] { output!.Borrow() });
             var values = (Array)abi.Commands.GetValue(proxy)!;
             Require(values.Length <= MaximumCommands * admitted!.Length, "COMPOSITION_SELECTION_COMMAND_BUDGET");
@@ -317,7 +317,7 @@ namespace SkylinesLink.Mod.Native
         private void ObserveMiss(Array values, CompositionSelectionPreflight inputs, Action scope)
         {
             Require((values.Length == 6 || values.Length == 7) && after.Equals(before), "COMPOSITION_SELECTION_MISS_SOURCE_CHANGED");
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var records = new JArray(); long recordBytes = 0;
             foreach (object value in values)
             {
@@ -393,7 +393,7 @@ namespace SkylinesLink.Mod.Native
                 false, true, null, null, true, true, scope);
         }
 
-        private static T ComponentValue<T>(ObjectDefinitionCommandProbe.Abi abi, object command, string kind,
+        private static T ComponentValue<T>(NativeDefinitionCommands.Abi abi, object command, string kind,
             Entity target, bool fixup, bool bufferElement) where T : unmanaged
         {
             Require(command.GetType() == abi.Component && Kind(abi, command) == kind, "COMPOSITION_SELECTION_COMPONENT_COMMAND_CHANGED");
@@ -413,10 +413,10 @@ namespace SkylinesLink.Mod.Native
             return (T)value!;
         }
 
-        private static void RequireTarget(ObjectDefinitionCommandProbe.Abi abi, object command, Entity target) =>
+        private static void RequireTarget(NativeDefinitionCommands.Abi abi, object command, Entity target) =>
             Require(abi.Int(command, "BatchCount") == 1 && abi.Int(command, "IdentityIndex") == 0
                 && (Entity)abi.Value(command, "Entity", typeof(Entity)) == target, "COMPOSITION_SELECTION_COMMAND_TARGET_CHANGED");
-        private static string Kind(ObjectDefinitionCommandProbe.Abi abi, object command) =>
+        private static string Kind(NativeDefinitionCommands.Abi abi, object command) =>
             Enum.GetName(abi.CommandType.FieldType, abi.CommandType.GetValue(command)!) ?? "";
 
         private void ObserveBindings(Action? scope)
@@ -511,13 +511,7 @@ namespace SkylinesLink.Mod.Native
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "COMPOSITION_SELECTION_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw Failure(code); }
         private static Rejection Failure(string code) => new Rejection(code);
-        private sealed class Rejection : Exception, INativeProbeFailure
-        {
-            string INativeProbeFailure.Code => Code;
-            internal readonly string Code;
-            internal Rejection(string code) : base(code)
-            { Code = code; }
-        }
+        private sealed class Rejection : Exception { internal readonly string Code; internal Rejection(string code) : base(code) { Code = code; } }
 
         private sealed class MissObservation
         {

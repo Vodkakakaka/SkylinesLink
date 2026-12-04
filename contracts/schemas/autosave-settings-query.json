@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:autosave-settings-query:1",
+  "description": "显式修改当前用户的原生自动存档设置。以当前所见值为前提。可能轮换旧自动档时须确认 allowPruning。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "expected": {
+      "$ref": "#/$defs/AutosaveValues"
+    },
+    "desired": {
+      "$ref": "#/$defs/AutosaveValues"
+    },
+    "allowPruning": {
+      "type": "boolean",
+      "description": "明确允许原版按新保留数清理当前用户库的旧自动档。"
+    }
+  },
+  "required": [
+    "submissionKey",
+    "expected",
+    "desired"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveValues": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "intervalSeconds": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "retentionCount": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "enabled",
+        "intervalSeconds",
+        "retentionCount"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

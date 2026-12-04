@@ -103,6 +103,7 @@ namespace SkylinesLink.Mod.Native
             }
             return new JObject {
                 ["environmentId"] = page.Environment, ["localeId"] = ReadLocale(), ["loadedVersion"] = page.LoadedVersion,
+                ["loadedModSource"] = loadedModSource.ToString(),
                 ["profileDraft"] = page.Profile, ["cityChangesDraft"] = page.AllowCityChanges,
                 ["status"] = page.Status, ["clientFields"] = page.AIClientConnection,
                 ["labels"] = labels, ["preferencesRead"] = readPreferences,

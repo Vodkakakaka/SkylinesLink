@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-search-result:1",
+  "description": "原生静态对象索引的建筑查询结果。三维索引包围盒相交是匹配依据。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "buildings"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "bounds": {
+          "$ref": "#/$defs/Bounds"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "partialReason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "WORK_LIMIT",
+                "BUILDING_LIMIT",
+                "SOURCE_INCOMPLETE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "buildingType": {
+          "type": "string",
+          "enum": [
+            "any",
+            "service",
+            "garbage",
+            "deathcare"
+          ]
+        },
+        "buildings": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Building"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "bounds",
+        "simulationFrame",
+        "partialReason",
+        "buildingType",
+        "buildings"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "STOPPED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "SCOPE_CHANGED",
+            "SOURCE_BUSY"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Bounds": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/Point"
+        },
+        "max": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "EntityRef": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Building": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/$defs/EntityRef"
+        },
+        "indexedBounds": {
+          "$ref": "#/$defs/Bounds"
+        },
+        "service": {
+          "type": "boolean"
+        },
+        "garbage": {
+          "type": "boolean"
+        },
+        "deathcare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "building",
+        "indexedBounds",
+        "service",
+        "garbage",
+        "deathcare"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

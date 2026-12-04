@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:land-purchase-query:1",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "selectionFingerprint": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "tileCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 529
+    },
+    "expectedCost": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "expectedUpkeepChange": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    }
+  },
+  "required": [
+    "submissionKey",
+    "scope",
+    "selectionFingerprint",
+    "tileCount",
+    "expectedCost",
+    "expectedUpkeepChange"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    }
+  }
+}

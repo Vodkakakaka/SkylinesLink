@@ -1,24 +1,68 @@
 using System;
 using Newtonsoft.Json;
 using SkylinesLink.Infrastructure.Installation;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.Mod.Runtime
 {
+    internal enum LoadedModSource { Unknown, Local, ParadoxMods }
+
     // Display choices only; lifecycle and completion facts remain with their owners.
     internal enum ConnectionNotice
     {
         Starting, Applying, CheckingInstalled, InvalidProfile, CleanupIncomplete, Unavailable,
         ConfigurationFailed, ProfileApplied, ServiceRunning, EnvironmentBusy, PrepareCancelled,
-        PrepareVerifiedIncomplete, PrepareDifferentCore, PrepareTimeout, PrepareFailed,
+        PrepareVerifiedIncomplete, PrepareDifferentCore, PrepareTimeout, PrepareFailed, PrepareInstallAccessDenied, PrepareInstallBusy,
         InstallationUnavailable, NotConfigured, WorkFinishing, Stopping, CheckingFiles,
         CheckingConnectionFiles, Preparing, FinishingPreparation, StoppingPreparation,
-        PreferencesUnavailable, Stopped, ClientFieldsUnavailable
+        PreferencesUnavailable, Stopped, ClientFieldsUnavailable, ConnectionDataUnavailable,
+        ServiceStartFailed, ConnectionAccessDenied, CityNotLoaded, CityLoading, CoreChannelConflict, DuplicateModCopy
     }
 
     internal static class ConnectionSettingsText
     {
         internal static string Format(ConnectionNotice notice, string? localeId)
             => IsSimplifiedChinese(localeId) ? Chinese(notice) : English(notice);
+
+        internal static ConnectionNotice StartupFailure(string? code, bool installationVerified, SetupInitializationResult? preparation)
+        {
+            if (code == "CLOSE_FAILED") return ConnectionNotice.CleanupIncomplete;
+            if (code == "ENVIRONMENT_BUSY") return ConnectionNotice.EnvironmentBusy;
+            if (code == "CORE_CHANNEL_CONFLICT") return ConnectionNotice.CoreChannelConflict;
+            if (preparation != null && !preparation.Ready) return PreparationFailure(preparation);
+            if (!installationVerified) return ConnectionNotice.InstallationUnavailable;
+            return code switch
+            {
+                "CONFIGURATION_REQUIRED" => ConnectionNotice.NotConfigured,
+                "INITIALIZATION_ACCESS_DENIED" => ConnectionNotice.ConnectionAccessDenied,
+                "ACTIVATION_FAILED" => ConnectionNotice.ServiceStartFailed,
+                _ => ConnectionNotice.ConnectionDataUnavailable
+            };
+        }
+
+        internal static string FormatStatus(ConnectionNotice notice, string? localeId, string? gameState, bool preferencesUnavailable,
+            LoadedModSource source)
+        {
+            string text = Format(notice, localeId);
+            if (notice is ConnectionNotice.ProfileApplied or ConnectionNotice.ServiceRunning)
+            {
+                if (gameState == "menu") text += "\n" + Format(ConnectionNotice.CityNotLoaded, localeId);
+                else if (gameState == "loading") text += "\n" + Format(ConnectionNotice.CityLoading, localeId);
+            }
+            if (preferencesUnavailable) text += "\n" + Format(ConnectionNotice.PreferencesUnavailable, localeId);
+            string channel = IsSimplifiedChinese(localeId) ? source switch
+            {
+                LoadedModSource.Local => "已加载模组来源为本机安装。",
+                LoadedModSource.ParadoxMods => "已加载模组来自 Paradox Mods。",
+                _ => "已加载模组的来源未确认。"
+            } : source switch
+            {
+                LoadedModSource.Local => "The game loaded the mod from a local installation.",
+                LoadedModSource.ParadoxMods => "The game loaded the mod from Paradox Mods.",
+                _ => "The source of the loaded mod could not be verified."
+            };
+            return text + "\n" + channel;
+        }
 
         // The caller selects this projection only for a completed, non-Ready result.
         // Readback facts precede timeout wording so a partial publication is not hidden.
@@ -29,6 +73,11 @@ namespace SkylinesLink.Mod.Runtime
             if (result.Installation == PreparedInstallationState.MatchesSource) return ConnectionNotice.PrepareVerifiedIncomplete;
             if (result.Installation == PreparedInstallationState.DifferentCore) return ConnectionNotice.PrepareDifferentCore;
             if (result.ProcessCause == "TIMEOUT" || result.ProcessCause == "OUTPUT_DRAIN_TIMEOUT") return ConnectionNotice.PrepareTimeout;
+            if (result.ProcessCause == "CHILD_EXITED")
+            {
+                if (result.ExitCode == (uint)SetupInitializationExitCode.InstallAccessDenied) return ConnectionNotice.PrepareInstallAccessDenied;
+                if (result.ExitCode == (uint)SetupInitializationExitCode.InstallLockBusy) return ConnectionNotice.PrepareInstallBusy;
+            }
             return ConnectionNotice.PrepareFailed;
         }
 
@@ -59,10 +108,19 @@ namespace SkylinesLink.Mod.Runtime
             ConnectionNotice.PrepareCancelled => "Connection preparation was cancelled. Apply the settings when you are ready to retry.",
             ConnectionNotice.PrepareVerifiedIncomplete => "Preparation did not finish normally. The connection files were verified. Apply the settings to retry.",
             ConnectionNotice.PrepareDifferentCore => "The active mod installation changed during preparation. Check the enabled version and restart the game.",
+            ConnectionNotice.CoreChannelConflict => "The Paradox Mods copy differs from the active Core. Check which copy is enabled and align the installation before restarting the game.",
+            ConnectionNotice.DuplicateModCopy => "The game registered multiple SkylinesLink copies. Keep one copy enabled, then restart the game to connect.",
             ConnectionNotice.PrepareTimeout => "Connection preparation took too long. Check the installation, then apply the settings to retry.",
             ConnectionNotice.PrepareFailed => "Connection preparation did not finish. Check the mod installation, then apply the settings to retry.",
+            ConnectionNotice.PrepareInstallAccessDenied => "Setup could not access your Windows account’s installation folder. Check the folder permissions and apply the settings again.",
+            ConnectionNotice.PrepareInstallBusy => "Another installation is in progress. Apply the settings again after it finishes.",
             ConnectionNotice.InstallationUnavailable => "The connection files are unavailable or incompatible. Complete installation before connecting.",
-            ConnectionNotice.NotConfigured => "Connection is not configured or could not be opened. Apply the settings to retry.",
+            ConnectionNotice.NotConfigured => "Set up a connection profile here, then apply it.",
+            ConnectionNotice.ConnectionDataUnavailable => "Connection data could not be opened. Keep the existing records and check them before retrying.",
+            ConnectionNotice.ConnectionAccessDenied => "The private connection files could not be accessed. Keep the files and check their ownership and permissions under the Windows account used to set up this connection.",
+            ConnectionNotice.ServiceStartFailed => "The local connection service could not start. Apply the settings to retry.",
+            ConnectionNotice.CityNotLoaded => "No city is loaded.",
+            ConnectionNotice.CityLoading => "The game is still loading.",
             ConnectionNotice.WorkFinishing => "Connection work is still finishing. Please wait.",
             ConnectionNotice.Stopping => "Connection is stopping.",
             ConnectionNotice.CheckingFiles => "Checking the mod files.",
@@ -91,10 +149,19 @@ namespace SkylinesLink.Mod.Runtime
             ConnectionNotice.PrepareCancelled => "连接准备已取消，需要重试时请点击“应用连接配置”。",
             ConnectionNotice.PrepareVerifiedIncomplete => "准备未正常完成，连接文件已通过核验。请点击“应用连接配置”重试。",
             ConnectionNotice.PrepareDifferentCore => "准备期间连接使用的模组安装发生了变化，请检查启用的版本后重启游戏。",
+            ConnectionNotice.CoreChannelConflict => "Paradox Mods 副本与活动 Core 不一致。请检查启用的是哪份副本，使安装版本一致后再重启游戏。",
+            ConnectionNotice.DuplicateModCopy => "游戏登记了多份天际互联。请只保留一份启用的副本，再重启游戏连接。",
             ConnectionNotice.PrepareTimeout => "连接准备耗时过长，请检查模组安装后点击“应用连接配置”重试。",
             ConnectionNotice.PrepareFailed => "连接准备未能完成，请检查模组安装后点击“应用连接配置”重试。",
+            ConnectionNotice.PrepareInstallAccessDenied => "安装器无法访问当前 Windows 账号的安装目录。请检查目录权限，再点击“应用连接配置”。",
+            ConnectionNotice.PrepareInstallBusy => "另一个安装操作正在进行。请等待它结束，再点击“应用连接配置”。",
             ConnectionNotice.InstallationUnavailable => "连接文件不可用或不兼容，请先完成安装。",
-            ConnectionNotice.NotConfigured => "连接尚未配置或暂时无法开启，请点击“应用连接配置”重试。",
+            ConnectionNotice.NotConfigured => "连接尚未配置，请填写连接名称后点击“应用连接配置”。",
+            ConnectionNotice.ConnectionDataUnavailable => "无法打开连接资料。请保留原记录，检查后再重试。",
+            ConnectionNotice.ConnectionAccessDenied => "无法访问私有连接文件。请保留现有文件，并使用配置此连接的 Windows 账号检查文件归属和权限。",
+            ConnectionNotice.ServiceStartFailed => "本机连接服务未能启动，请点击“应用连接配置”重试。",
+            ConnectionNotice.CityNotLoaded => "当前未加载城市。",
+            ConnectionNotice.CityLoading => "游戏仍在加载。",
             ConnectionNotice.WorkFinishing => "连接操作仍在收尾，请稍候。",
             ConnectionNotice.Stopping => "正在关闭连接。",
             ConnectionNotice.CheckingFiles => "正在检查模组文件。",

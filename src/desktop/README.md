@@ -12,14 +12,38 @@ Launcher 两个固定 worker 各持 16 KiB 缓冲。外侧只接受 pipe，覆�
 
 依据：[Node 标准 IO](https://nodejs.org/api/process.html#a-note-on-process-io)、[Node 26.13 固定实现](https://github.com/nodejs/node/blob/v26.13.0/lib/net.js)、[Microsoft 取消同步 IO](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelsynchronousio)。这些取消 API 不是任意设备驱动的完成保证；当前只对本地管道实证。
 
-当前命令供开发验证使用，尚不是完整玩家安装流程：
+## 玩家首装
+
+玩家委托 AI 安装时，先用包内 Setup 的 `locate-game` 核对目标。游戏已退出且目标唯一时，由 AI 执行 `install-game`。已获玩家首次本机 Control 授权时，用已安装的固定 Launcher 执行 `--cli authorize-local-control`，再用同一连接启动并回查游戏。自主安装的玩家可双击完整包内 `desktop/setup/SkylinesLink.Setup.exe`，选择识别的目录并安装。
+
+图形入口和 `install-game` 使用同一个安装实现。有参数的 Setup 继续提供只读目标识别与 Core 操作。
 
 ```text
 SkylinesLink.Setup.exe verify-core <核心目录>
+SkylinesLink.Setup.exe locate-game
+SkylinesLink.Setup.exe locate-game <游戏程序目录> <游戏用户数据目录>
+SkylinesLink.Setup.exe install-game <核心目录> [<游戏程序目录> <游戏用户数据目录>]
+SkylinesLink.Setup.exe uninstall-local-mod [<游戏程序目录> <游戏用户数据目录>]
 SkylinesLink.Setup.exe prepare-core <核心目录> <环境标识>
+SkylinesLink.Setup.exe remove-prepared-core <版本仓之外的完整原包目录> <环境标识>
+SkylinesLink.Setup.exe initialize-core <核心目录> <环境标识>
 ```
 
+`locate-game` 返回 `found`、`choice-required` 或 `not-found`，每项给出 `gameDirectory`、`userDataDirectory` 和 `modsDirectory`。自动识别核实 Windows 下的 Steam 注册位置、原生文件和游戏记录。指定非默认数据目录时，Setup 在该目录的原生 `Logs/FileSystem.log` 核对实际游戏与数据位置。该命令只读。
+
+`install-game` 在游戏正常退出后执行本地安装或更新。自动选择须有唯一目标，歧义时可传入经 `locate-game` 验证的路径。首装准备并激活完整 Core，再把游戏组件发布到 `Mods/SkylinesLink`。已有 Core 时，安装器核对现有本地组件的归属。仅安装了旧 Core 的环境也沿同一更新流程暂存并核对新组件，再切换活动 Core。中断后使用同一安装包和同一目录重试。更新完成前，专用启动入口会拒绝创建游戏进程。渠道切换和干净玩家机器的验证沿 OpenSpec 第 13 节。
+
+从 Paradox Mods 切回本地安装时，先在游戏中停用订阅副本并正常退出，再打开与活动 Core 清单一致的安装包。正常安装入口会将游戏组件补装到本地目录，沿用现有活动 Core、连接和固定 Launcher。
+
+`uninstall-local-mod` 在游戏退出后，按当前活动 Core 的清单移除本地天际互联模组。固定入口、Core 和连接记录保留，MCP 游戏启动暂停至本地模组恢复。卸载中断时用同一目录续做。重新从旧包或新版包安装会沿用现有连接配置。
+
+这三个命令把 JSON 写入 stdout，人用诊断写入 stderr。安装或卸载未能确定唯一目标时以退出码 1 返回 `not-found` 或 `choice-required` 和 `targets`，与 `locate-game` 使用同样的字段。其他执行失败返回 `failed`、`code`、`step` 和十六进制 `systemCode`。三个 `PublicationAttempted` 字段指本次尝试发布固定入口、激活 Core 或发布模组目录（卸载时指移出目录）。字段为真时先核实际结果，再按原安装或卸载流程续做。遇到 `GAME_RUNNING` 时，如已获准退出当前会话，沿现有正常退出流程处理后再安装。遇到 `ACCESS_DENIED` 时按失败阶段检查访问条件。
+
 `prepare-core` 从持有读取句柄的源包，按清单白名单准备到统一用户根 `.skylineslink/environments/<environment>/releases/<version>`。它不写 `activation.json`、授权、客户端配置或游戏模组目录；返回 `prepared` 或 `already-prepared` 仅说明文件已准备。哈希一致不是发布者认证，完整 Mod/Node/许可及平台接受仍须另验。
+
+`prepare-core` 和 `initialize-core` 执行失败也返回同一结构的 JSON。创建目录失败附带 `operation: create-directory`，`step` 仍指当前安装阶段，`systemCode` 保留 Windows 错误。AI 可据此查明失败位置并按发布尝试字段先回读实际状态。
+
+`remove-prepared-core` 以完整原包确定指定环境内可清理的准确版本。结果 `retained-active` 和 `retained-launcher` 分别表示活动版和固定入口关联版。存在本地待恢复更新、文件被占用、内容有差异或路径出现重解析点时停止。已开始的清理可用同一原包续做，结束返回 `removed`，版本目录已不存在时返回 `not-installed`。
 
 ## 准备的完成边界
 
@@ -40,8 +64,8 @@ Windows 边界依据：[CreateFile 的访问与共享规则](https://learn.micro
 
 `tests/integration/desktop/launcher.test.mjs` 复用实际 Setup 入口，覆盖中文/空格路径、白名单、同版复用与冲突、半写恢复、损坏元数据拒绝、硬链接保护、额外文件保留。独立进程另验证清单发布前后无法改写被持有的文件或替换目录；Setup 短锁竞争明确失败，而连接长锁不阻塞准备。测试仅使用带归属标记的随机环境，结束后清理本次夹具。
 
-18 项当前集成还覆盖官方 SDK 两代协议经 Launcher/随包 Node/产品 Host/net48、撤权、Job 创建时归属、正常 EOF/退出码，以及两种外pipe停读和停读后EOF。默认 ProcessProbe 对同一 relay 观察真实 worker Join、余留容量及 child 结束；NativeAOT 验证中的这些慢读场景改用实际本地构建的 Launcher exe，并核其实际非零退出和子进程树消失，不拿 Managed 探针替代 AOT IO 结果。调用 `pnpm test:desktop:aot` 前先 `pnpm build:aot`。
+桌面集成覆盖官方 SDK 两代协议经 Launcher/随包 Node/产品 Host/net48、撤权、Job 创建时归属、正常 EOF/退出码，以及两种外 pipe 停读和停读后 EOF。默认 ProcessProbe 对同一 relay 观察实际 worker Join、余留容量及子进程结束。NativeAOT 套件使用实际构建的原生 Launcher 核退出与子进程树释放。运行 `pnpm test:desktop:aot` 前先构建 Host、托管桌面、探针和 NativeAOT。
 
 NativeAOT 的 PE CodeView 只保 PDB 文件名；`tools/verification/nativeaot.ps1` 使用 BCL PEReader 和实际字节核验，拒绝目录式 PDB 引用及当前本机仓库/用户目录前缀。PDB 是本地调试产物，尚未列入玩家包；该局部检查不替代正式候选的完整二进制/符号/许可脱敏。
 
-缺少真实普通用户/干净机器、官方 Mod 制品、游戏与 Host 成套激活、启动器自身更新、自动游戏目录识别、双渠道切换及平台订阅交付证据。当前并行 Setup 返回占用失败；设置页重复点击返回同一准备操作的体验需随其实际调用端完成。没有创建后台更新服务。
+普通权限隔离安装、固定入口更新、本机游戏目录识别及图形安装器的目录选择和失败提示已有证据。干净玩家机器上的图形首装、正式 Mod 与 Host 成套激活、双渠道切换及平台订阅继续按 [OpenSpec](../../openspec/changes/establish-project-foundation/tasks.md#13-统一安装与可恢复发布流程) 验收。

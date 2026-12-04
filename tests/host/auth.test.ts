@@ -62,7 +62,7 @@ async function heldRpcFixture(receiveDeadlineMs = 1000, maximum = 2) {
   try { client = await NamedPipeGameClient.connect(connection, limits); }
   catch (error) { for (const socket of sockets) socket.destroy(); await new Promise<void>(resolve => server.close(() => resolve())); throw error; }
   const context = { productVersion: connection.productVersion, contractVersion: '2', instanceId: connection.instanceId,
-    world: null, gameState: 'menu', catalogRevision: 'fixture' };
+    world: null, gameState: 'menu', menuGeneration: '0', catalogRevision: 'fixture' };
   return { client, requests, context,
     async waitFor(count: number) {
       const until = performance.now() + 800;
@@ -95,25 +95,25 @@ test('真实认证pipe模块读取绑定本次instance，语义坏GUID拒绝并�
 test('认证后单RPC取消只保留draining：逆序其他reply成功、满槽不早退、合法原reply后才CANCELLED', { timeout: 5000 }, async () => {
   const f = await heldRpcFixture();
   const abort = new AbortController(); let settled = false;
-  const first = f.client.call('system.context', '2', {}, abort.signal).finally(() => { settled = true; });
+  const first = f.client.call('system.context', '6', {}, abort.signal).finally(() => { settled = true; });
   const cancelled = assert.rejects(first, (error: unknown) => error instanceof GameClientError && error.code === 'CANCELLED' && !error.mayHaveApplied);
-  const second = f.client.call('system.context', '2', {}, new AbortController().signal); void second.catch(() => {});
+  const second = f.client.call('system.context', '6', {}, new AbortController().signal); void second.catch(() => {});
   try {
     await f.waitFor(2); abort.abort(); await immediate();
     assert.equal(settled, false); assert.equal(f.client.usage.pending, 2); assert.equal(f.client.usage.closed, false);
-    await assert.rejects(f.client.call('system.context', '2', {}, new AbortController().signal),
+    await assert.rejects(f.client.call('system.context', '6', {}, new AbortController().signal),
       (error: unknown) => error instanceof GameClientError && error.code === 'BUSY');
     assert.equal(f.requests.length, 2, 'a draining entry retains admission and sends no cancellation/retry frame');
     f.reply(1); assert.deepEqual(await second, f.context); assert.equal(f.client.usage.pending, 1); assert.equal(settled, false);
-    const third = f.client.call('system.context', '2', {}, new AbortController().signal); void third.catch(() => {});
+    const third = f.client.call('system.context', '6', {}, new AbortController().signal); void third.catch(() => {});
     await f.waitFor(3); f.reply(2); assert.deepEqual(await third, f.context); assert.equal(f.client.usage.pending, 1);
     f.reply(0); await cancelled; assert.equal(f.client.usage.pending, 0); assert.equal(f.client.usage.closed, false);
     const before = new AbortController(); before.abort();
-    await assert.rejects(f.client.call('system.context', '2', {}, before.signal),
+    await assert.rejects(f.client.call('system.context', '6', {}, before.signal),
       (error: unknown) => error instanceof GameClientError && error.code === 'CANCELLED');
     await immediate(); assert.equal(f.requests.length, 3, 'pre-aborted calls consume no request or send slot');
     const errorAbort = new AbortController();
-    const lateError = assert.rejects(f.client.call('system.context', '2', {}, errorAbort.signal),
+    const lateError = assert.rejects(f.client.call('system.context', '6', {}, errorAbort.signal),
       (error: unknown) => error instanceof GameClientError && error.code === 'CANCELLED');
     await f.waitFor(4); errorAbort.abort();
     f.send({ kind: 'error', requestId: f.requests[3]!.requestId, code: 'UNAUTHORIZED', message: 'fixture rejection' });
@@ -124,9 +124,9 @@ test('认证后单RPC取消只保留draining：逆序其他reply成功、满槽�
 
 for (const mode of ['malformed', 'unknown-id', 'close'] as const) test(`取消后${mode}仍真实关闭共享连接并清算所有owner`, { timeout: 4000 }, async () => {
   const f = await heldRpcFixture(); const abort = new AbortController();
-  const cancelled = assert.rejects(f.client.call('system.context', '2', {}, abort.signal),
+  const cancelled = assert.rejects(f.client.call('system.context', '6', {}, abort.signal),
     (error: unknown) => error instanceof GameClientError && error.code === 'CANCELLED' && !error.mayHaveApplied);
-  const other = assert.rejects(f.client.call('system.context', '2', {}, new AbortController().signal),
+  const other = assert.rejects(f.client.call('system.context', '6', {}, new AbortController().signal),
     (error: unknown) => error instanceof GameClientError && error.code === 'GAME_DISCONNECTED');
   try {
     await f.waitFor(2); abort.abort(); await immediate(); assert.equal(f.client.usage.pending, 2);
@@ -141,7 +141,7 @@ for (const mode of ['malformed', 'unknown-id', 'close'] as const) test(`取消�
 test('取消不重置已受理RPC的原绝对接收期限，迟迟无reply仍按原期限真实关闭', { timeout: 4000 }, async () => {
   const f = await heldRpcFixture(800); const abort = new AbortController(); const started = performance.now();
   let settled = false;
-  const pending = f.client.call('system.context', '2', {}, abort.signal).finally(() => { settled = true; });
+  const pending = f.client.call('system.context', '6', {}, abort.signal).finally(() => { settled = true; });
   const cancelled = assert.rejects(pending, (error: unknown) => error instanceof GameClientError && error.code === 'CANCELLED');
   try {
     await f.waitFor(1); await delay(600); abort.abort(); await immediate();
@@ -157,7 +157,7 @@ test('真实OS pipe：8普通pending满后8个不同Stop仍发出，重复pair�
   const pending: Promise<unknown>[] = [];
   const cancelled = new AbortController();
   try {
-    for (let i = 0; i < 8; i++) pending.push(f.client.call('system.context', '2', {}, new AbortController().signal));
+    for (let i = 0; i < 8; i++) pending.push(f.client.call('system.context', '6', {}, new AbortController().signal));
     await f.waitFor(8);
     for (let i = 0; i < 8; i++) {
       const args = { taskId: `stop-task-${i}`, expectedControlVersion: 1 };
@@ -339,7 +339,7 @@ test('真实OS proof已送达且合法ACK已消费，connect仍等待proof实际
     assert.equal(settled, false, 'a received valid ACK does not refund the still-owned proof write');
     heldWrite(); client = await connecting;
     assert.equal(client.usage.pendingBytes, 0);
-    for (let i = 0; i < 8; i++) { const call = client.call('system.context', '2', {}, new AbortController().signal); pending.push(call); void call.catch(() => {}); }
+    for (let i = 0; i < 8; i++) { const call = client.call('system.context', '6', {}, new AbortController().signal); pending.push(call); void call.catch(() => {}); }
     const end = performance.now() + 1000;
     while (requests.length !== 8) { assert.ok(performance.now() < end); await immediate(); }
     const peer = [...sockets][0]!;

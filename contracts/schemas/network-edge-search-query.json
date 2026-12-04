@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-edge-search-query:1",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "bounds": {
+      "$ref": "#/$defs/Bounds"
+    }
+  },
+  "required": [
+    "scope",
+    "bounds"
+  ],
+  "additionalProperties": false,
+  "description": "查询同次加载的世界三维边界框，单位为米。X/Z 范围分别最多 1024 米，Y 用于区分重叠高程。",
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Bounds": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/Point"
+        },
+        "max": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

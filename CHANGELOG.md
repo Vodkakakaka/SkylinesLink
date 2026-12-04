@@ -2,23 +2,23 @@
 
 ## Unreleased / 开发中
 
+- Added a fixed CLI alongside MCP for tool discovery, schemas and JSON input. Installation and connection setup provide structured results for automation.
+- Added native session and save observations, scoped city and infrastructure queries, and industrial recipe, inventory, and purchasing observations.
+- Windows game compatibility and controlled construction have pending in-game acceptance. This section records the source checkpoint.
 - Fixed stdio memory growth during long sessions. The Windows Launcher now waits for process and pipe events while idle. Existing output deadlines and worker cleanup still apply.
 - City and building queries share capture lifecycle and encode a result once for consumers of the same sample.
-- Authenticated game pipes survive idle periods, retain the original deadline for started frames, and write each outgoing frame after a single encoding. Operation and stop replies retain the original selector and source. Host close waits for both live and history cleanup and reports failures.
-- Tool replies scan the structured result once and account for the actual escaped text in the existing byte budget.
-- The stdio Host reads frames in chunks and writes queued JSON directly. The request credit is released when the stream reports completion.
+- Authenticated game pipes now survive idle periods and keep the original deadline for started frames. Operation lookups retain the selector and source supplied at call time.
 - Source packaging scans verified Git archive bytes directly. Clean builds record delivery outputs and verify cleanup.
-- The development preview probe compares native member values while a preview is held and preserves the original rejection code from validation.
 
 ### 简体中文
 
+- 新增与 MCP 同源的固定 CLI，支持发现工具、查契约和 JSON 输入。安装及连接配置提供机器可读结果。
+- 新增原生会话与存档观察、按加载隔离的城市和基础设施查询，以及公司配方、库存和采购观察。
+- 当前记录为阶段源码。Windows 游戏兼容及受控施工仍有实机验收项。
 - 修复 stdio 长连接的内存增长。Windows 启动器空闲时等待子进程和管道事件，保留输出超时与工作线程回收。
 - 城市与建筑读取共用采样生命周期，同一份样本的结果只编码一次。
-- 已认证的游戏管道可以继续使用空闲连接，已开始的帧沿原绝对期限收束，出站帧只编码一次。操作与停止回执按原选择器及来源核对。Host 关闭时等活动连接和历史读取实际清理完再报告结果。
-- 工具回执只扫描一次结构化结果，实际转义后的文本仍计入原字节预算。
-- stdio Host 按块读取输入帧，直接发送队列中已编码的 JSON，在流实际写完时释放原请求额度。
+- 已认证的游戏管道可以继续使用空闲连接，已开始的帧沿原绝对期限收束。操作查询固定调用时的选择器和来源。
 - 源码打包直接检查已核对的 Git 归档字节。干净构建记录交付产物，并核对临时输出清理结果。
-- 开发探针在预览保持期间直接比较原生成员值，并保留资格校验的原始拒绝代码。
 
 ## 0.1.0-dev.0 — Developer foundation preview
 

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-demand-query:1",
+  "description": "读取指定加载代次的全城原生建筑需求。",
+  "type": "object",
+  "properties": { "scope": { "$ref": "#/$defs/Scope" } },
+  "required": ["scope"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    }
+  }
+}

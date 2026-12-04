@@ -16,6 +16,7 @@ internal static class CoreActivation
         try
         {
             using var session = CoreInstallSession.Open(source, environment, createEnvironment: false, requireComplete: true, ref step);
+            session.RequireNoPendingLocalUpdate();
             step = "verify-prepared";
             using var prepared = CorePreparation.OpenPrepared(session);
             return ActivatePrepared(session, prepared, createOnly: false, ref step, ref publicationAttempted);
@@ -24,7 +25,7 @@ internal static class CoreActivation
     }
 
     internal static string ActivatePrepared(CoreInstallSession session, CorePackage prepared, bool createOnly,
-        ref string step, ref bool publicationAttempted)
+        ref string step, ref bool publicationAttempted, ActivationRecord? expected = null)
     {
         var root = session.Root;
         var paths = session.Paths;
@@ -32,6 +33,7 @@ internal static class CoreActivation
         step = "inspect-activation";
         if (Directory.Exists(activationPath)) throw new InvalidDataException("激活记录路径是目录");
         bool replacing = File.Exists(activationPath);
+        if (!replacing && expected != null) throw new InvalidDataException("活动核心在更新期间消失");
         if (replacing)
         {
             if (createOnly) throw new InvalidDataException("首次初始化期间出现活动记录，不允许覆盖");
@@ -39,6 +41,8 @@ internal static class CoreActivation
             // must still block the actual rename, including a reader arriving later.
             using var currentFile = paths.OpenRead(activationPath);
             var current = CorePackage.ReadActivationRecord(currentFile);
+            if (expected != null && !SameCore(current, expected))
+                throw new InvalidDataException("活动核心在更新期间已变化");
             if (current.Version.Equals(prepared.Manifest.Version, StringComparison.OrdinalIgnoreCase))
             {
                 if (current.Version != prepared.Manifest.Version ||
@@ -63,6 +67,9 @@ internal static class CoreActivation
         // record/payload handles; the stable setup lock remains until then.
         return "activated";
     }
+
+    internal static bool SameCore(ActivationRecord first, ActivationRecord second) =>
+        first.Version == second.Version && first.CoreManifestSha256.Equals(second.CoreManifestSha256, StringComparison.OrdinalIgnoreCase);
 }
 
 internal sealed class ActivationException : Exception

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-service-status-result:3",
+  "description": "当前建筑的已应用政策、常规操作资格和可选设施运行读数。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "serviceStatus" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "building": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "inactivePolicy": { "type": "boolean" },
+        "emptyingPolicy": { "type": "boolean" },
+        "inactiveChange": { "$ref": "#/$defs/Eligibility" },
+        "emptyingChange": { "$ref": "#/$defs/Eligibility" },
+        "storage": { "type": "array", "items": { "$ref": "#/$defs/Storage" }, "minItems": 0, "maxItems": 2 },
+        "occupancy": {
+          "type": "array",
+          "description": "请求后返回。空数组表示当前建筑没有对应的教育或医疗设施功能。",
+          "items": { "$ref": "#/$defs/Occupancy" },
+          "minItems": 0,
+          "maxItems": 2
+        }
+      },
+      "required": ["kind", "scope", "building", "simulationFrame", "inactivePolicy", "emptyingPolicy", "inactiveChange", "emptyingChange", "storage"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Eligibility": {
+      "type": "string",
+      "description": "原版建筑常规入口此刻的资格。eligible 表示已核对建筑与政策资产。其余值说明原因。",
+      "enum": ["eligible", "NO_POLICY_BUFFER", "NOT_SERVICE_FACILITY", "NOT_LONG_TERM_GARBAGE_STORAGE", "PREFAB_UNAVAILABLE", "POLICY_UNAVAILABLE", "SOURCE_BUSY"]
+    },
+    "Storage": {
+      "type": "object",
+      "properties": {
+        "unit": { "type": "string", "enum": ["garbage", "bodies"] },
+        "amount": { "$ref": "#/$defs/Amount" },
+        "capacity": { "$ref": "#/$defs/Amount" },
+        "ratedProcessingPerDay": { "$ref": "#/$defs/Rate" },
+        "reportedProcessingPerDay": { "$ref": "#/$defs/Rate" }
+      },
+      "required": ["unit", "amount", "capacity", "ratedProcessingPerDay", "reportedProcessingPerDay"],
+      "additionalProperties": false
+    },
+    "Occupancy": {
+      "type": "object",
+      "properties": {
+        "unit": { "type": "string", "enum": ["students", "patients"] },
+        "rosterCount": {
+          "description": "当前原版面板名册记录数。学校名册包含已登记学生，医疗名册包含设施登记的患者。记录数不表示当下到场人数。",
+          "$ref": "#/$defs/Amount"
+        },
+        "configuredCapacity": {
+          "description": "当前建筑计入原版生效升级后的名册容量，以人数计。",
+          "$ref": "#/$defs/Amount"
+        }
+      },
+      "required": ["unit", "rosterCount", "configuredCapacity"],
+      "additionalProperties": false
+    },
+    "Amount": {
+      "description": "原版记录的数量或配置容量。单位取所在条目的 unit。",
+      "type": "object",
+      "properties": {
+        "value": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+        "reason": { "$ref": "#/$defs/Reason" }
+      },
+      "required": ["value", "reason"],
+      "additionalProperties": false
+    },
+    "Rate": {
+      "description": "每模拟日的原版额定值或当前面板报告值，单位取所在条目的 unit。",
+      "type": "object",
+      "properties": {
+        "value": { "type": ["number", "null"], "minimum": 0, "maximum": 9007199254740991 },
+        "reason": { "$ref": "#/$defs/Reason" }
+      },
+      "required": ["value", "reason"],
+      "additionalProperties": false
+    },
+    "Reason": {
+      "type": ["string", "null"],
+      "description": "只有值未知时返回原因。",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  }
+}

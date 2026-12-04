@@ -54,7 +54,7 @@ test('自然EOF清理失败通过同一closed结果报告，其他自有流仍�
 test('产品CLI无relay拒绝；缺端点启动失败，不向任何标准输出写诊断', { timeout: 5000 }, async () => {
   const base = ['--profile', 'probe', '--environment', 'probe', '--core-manifest-sha256', 'a'.repeat(64)];
   for (const [args, expected] of [[base, 2], [[...base, '--stdio-relay', randomBytes(16).toString('hex')], 3]] as const) {
-    const child = spawn(process.execPath, [resolve('../../artifacts/host/host.mjs'), ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [resolve('../../artifacts/host/host.cjs'), ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let bytes = 0;
     child.stdout.on('data', (chunk: Buffer) => { bytes += chunk.length; });
     child.stderr.on('data', (chunk: Buffer) => { bytes += chunk.length; });

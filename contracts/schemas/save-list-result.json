@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:save-list-result:3",
+  "description": "原版列表中的本地与云端存档。续页游标绑定列表版本和加载代次，空页也可有后续。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "const": "page"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "listVersion": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Entry"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "listVersion",
+        "offset",
+        "nextCursor",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18,
+          "enum": [
+            "LOADING",
+            "STOPPED",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "LIST_CHANGED",
+            "SOURCE_UNAVAILABLE",
+            "CAPTURE_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "gameState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "enum": [
+            "menu",
+            "ready"
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState"
+      ],
+      "additionalProperties": false
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "cityId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "cityName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "autoSave": {
+          "type": "boolean"
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "该档的原生只读状态。只读档可选档加载，覆盖保存须另核资格。"
+        },
+        "cloudStorage": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 122,
+          "description": "原版云端存储提供方。null 表示本地存档。"
+        },
+        "cloudCandidateVersion": {
+          "type": ["string", "null"],
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "可用于核对这条云档的原生候选版本。未确认版本或本地档返回 null。"
+        },
+        "lastModified": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "原版记录的修改时间，原生时间若无时区则无偏移。"
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "cityId",
+        "displayName",
+        "cityName",
+        "autoSave",
+        "readOnly",
+        "cloudStorage",
+        "cloudCandidateVersion",
+        "lastModified"
+      ],
+      "additionalProperties": false
+    },
+    "Cursor": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "listVersion": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "listVersion",
+        "offset"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

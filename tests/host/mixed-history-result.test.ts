@@ -70,16 +70,18 @@ test('Native2原决定回执关联原key与sequence，Stop不借用当前Goal或
   assert.equal(requireCaptureV3(version3, { ...input, formatVersion: 3 }), version3);
   for (const decisionKind of ['create', 'reviseGoal'] as const) {
     const knownCity = capture(query, { kind: 'taskDecision', receipt: { ...receipt, decisionKind,
-      goalRevision: decisionKind === 'create' ? 1 : 2,
+      goalRevision: decisionKind === 'create' ? 1 : 2, controlVersion: 1,
       decision: { ...decision, source: { ...decision.source, gameState: 'ready', cityId: 'historical-city' } } } });
     assert.equal(requireCaptureV2(knownCity, input), knownCity);
     if (knownCity.result.kind !== 'taskDecision') throw new Error('Expected decision selection.');
     const knownReceipt = knownCity.result.receipt;
     const unknown = capture(query, { kind: 'taskDecision', receipt: { ...knownReceipt,
       decision: { ...knownReceipt.decision, source: { ...knownReceipt.decision.source, cityId: null } } } });
-    rejects(unknown, input);
-    assert.throws(() => requireCaptureV3({ ...unknown, formatVersion: 3 }, { ...input, formatVersion: 3 }),
-      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_HISTORY_RESULT');
+    assert.equal(requireCaptureV2(unknown, input), unknown);
+    const unknownV3 = { ...unknown, formatVersion: 3 as const };
+    assert.equal(requireCaptureV3(unknownV3, { ...input, formatVersion: 3 }), unknownV3);
+    rejects(capture(query, { kind: 'taskDecision', receipt: { ...knownReceipt,
+      decision: { ...knownReceipt.decision, source: { ...knownReceipt.decision.source, cityId: null, generation: '0' } } } }), input);
   }
   for (const changed of [
     { ...receipt, goalRevision: 2 }, { ...receipt, sequence: 9 },

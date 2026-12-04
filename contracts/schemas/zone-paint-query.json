@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:zone-paint-query:1",
+  "description": "按格心预检世界 XZ 平面上的简单多边形，含边界。矩形传四角，顶点按轮廓顺序且不重复起点。目标为 null 时明确去分区。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "points": { "type": "array", "minItems": 3, "maxItems": 16, "items": { "$ref": "#/$defs/Point" } },
+    "target": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Target" }] },
+    "overwrite": { "type": "boolean", "description": "涂色时是否更改已有用途，省略时保留。清除选区由 target 为 null 显式指定。" }
+  },
+  "required": ["scope", "points", "target"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"]
+    },
+    "Point": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+        "z": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+      },
+      "required": ["x", "z"]
+    },
+    "Target": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "prefab": { "$ref": "#/$defs/Entity" }
+      },
+      "required": ["id", "prefab"]
+    },
+    "Entity": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"]
+    }
+  }
+}

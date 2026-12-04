@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-placement-preflight:2",
+  "description": "确切建筑的资格标记、指定点的地块与表面事实，以及有界的原生主附属声明检查。实际产物、吸附、碰撞和价格由原生预览确认。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "observed"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "point": {
+          "$ref": "#/$defs/Point"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "uniqueness": {
+          "type": "string",
+          "enum": [
+            "repeatable",
+            "notPlaced",
+            "alreadyPlaced",
+            "unknown"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "enum": [
+            "noDeclaredPrerequisite",
+            "prerequisitePresent",
+            "unknown"
+          ]
+        },
+        "placementModes": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "enum": [
+              "ground",
+              "roadside",
+              "ownerSide",
+              "shoreline",
+              "floating",
+              "hovering",
+              "roadNode",
+              "wall",
+              "hanging",
+              "networkObject",
+              "roadEdge",
+              "underwater",
+              "waterway",
+              "subnetSnap",
+              "attached"
+            ]
+          }
+        },
+        "requiresPedestrian": {
+          "type": "boolean"
+        },
+        "tile": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "owned",
+                "unpurchased",
+                "multipleTiles",
+                "noTile",
+                "unavailable"
+              ]
+            },
+            "ref": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EntityRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        "terrain": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "sampled",
+                "outsideGrid",
+                "unavailable"
+              ]
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "normal": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "z": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "height",
+            "normal"
+          ],
+          "additionalProperties": false
+        },
+        "waterDepth": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "template": {
+          "$ref": "#/$defs/Template"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "asset",
+        "point",
+        "locked",
+        "uniqueness",
+        "content",
+        "placementModes",
+        "requiresPedestrian",
+        "tile",
+        "terrain",
+        "waterDepth",
+        "template"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "STOPPED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "SCOPE_CHANGED",
+            "ASSET_UNAVAILABLE",
+            "ASSET_ID_CHANGED",
+            "ASSET_NOT_STANDALONE"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "EntityRef": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Template": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "resolved"
+            },
+            "distinctPrefabs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "rootAttachments": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "rootSubnets": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "rootAreas": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 256
+            },
+            "contentPrerequisitePresent": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "distinctPrefabs",
+            "rootAttachments",
+            "rootSubnets",
+            "rootAreas",
+            "contentPrerequisitePresent"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "REFERENCE_UNAVAILABLE",
+                "DEFINITION_LIMIT",
+                "CYCLIC_DECLARATIONS",
+                "INVALID_DECLARATION",
+                "SOURCE_UNAVAILABLE"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

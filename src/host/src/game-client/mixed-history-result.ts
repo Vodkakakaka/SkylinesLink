@@ -4,7 +4,8 @@ import { requireContract, schemaIds, type NativeHistoryCaptureV2, type NativeHis
 import { isDeploymentIdentifier, canonicalEnvironment } from '../shared/identifiers.ts';
 import { isLowerHex256 } from './auth-proof.ts';
 import { GameClientError } from './game-client.ts';
-import { requireHistorySelection, sameSelector } from './history-result.ts';
+import { requireHistorySelection, requireMixedHistoryRange, sameSelector } from './history-result.ts';
+import { isTaskGoalWindow, matchesTaskGoalPage, sameTaskGoalWindow } from './task-goal-window.ts';
 
 const invalid = () => new GameClientError('INVALID_HISTORY_RESULT', '历史来源或查询关联未满足契约。');
 const incarnation = (value: string): boolean => /^[a-f0-9]{32}$/.test(value);
@@ -19,8 +20,7 @@ function sameQuery(a: NativeHistoryQueryV3, b: NativeHistoryQueryV3): boolean {
     case 'operation': return b.kind === 'operation' && sameSelector(a.selector, b.selector);
     case 'task': return b.kind === 'task' && a.taskId === b.taskId;
     case 'taskDecision': return b.kind === 'taskDecision' && sameKey(a.submissionKey, b.submissionKey);
-    case 'taskGoal': return b.kind === 'taskGoal' && a.taskId === b.taskId && a.goalRevision === b.goalRevision
-      && a.section === b.section && a.offset === b.offset && a.limit === b.limit;
+    case 'taskGoal': return b.kind === 'taskGoal' && sameTaskGoalWindow(a, b);
     case 'tasks': return b.kind === 'tasks';
     case 'taskStopDecision': return b.kind === 'taskStopDecision' && a.taskId === b.taskId
       && a.expectedControlVersion === b.expectedControlVersion;
@@ -52,14 +52,15 @@ function requireSummary(summary: TaskHistorySummary, sequence: (number: number) 
     throw invalid();
 }
 
-function requireReceipt(receipt: TaskHistoryDecisionReceipt, sequence: (number: number) => boolean): void {
+export function requireHistoryDecisionReceipt(receipt: TaskHistoryDecisionReceipt, sequence: (number: number) => boolean): void {
   const decision = receipt.decision, context = decision.source;
   if (!sequence(receipt.sequence) || !isDeploymentIdentifier(decision.actor.profileId) || !incarnation(decision.actor.profileInstanceId) ||
     !isLowerHex256(decision.commandHash) || !generation(context.generation) ||
     context.gameState !== 'ready' && context.cityId !== null ||
     (receipt.decisionKind === 'stop' ? receipt.goalRevision !== null
-      : receipt.goalRevision === null || context.gameState !== 'ready' || context.cityId === null) ||
-    receipt.decisionKind === 'create' && receipt.goalRevision !== 1) throw invalid();
+      : receipt.goalRevision === null || context.gameState !== 'ready' || context.cityId === null && context.generation === '0') ||
+    receipt.decisionKind === 'create' && receipt.goalRevision !== 1 ||
+    receipt.decisionKind === 'reviseGoal' && (receipt.goalRevision ?? 0) < 2) throw invalid();
 }
 
 function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryCaptureV3>(capture: T,
@@ -75,15 +76,11 @@ function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryC
       capture.grantEpoch !== request.expectedGrantEpoch || capture.profileInstanceId !== request.expectedProfileInstanceId) ||
     !sameQuery(query, capture.query)) throw invalid();
   const source = capture.source;
-  if (source.environmentId !== request.environmentId || !isLowerHex256(source.producerCoreManifestSha256) ||
-    source.throughSequence > 129 || source.throughBytes < 45 * source.throughSequence) throw invalid();
+  if (source.environmentId !== request.environmentId || !isLowerHex256(source.producerCoreManifestSha256)) throw invalid();
+  requireMixedHistoryRange(source);
   // The schema bounds each section jointly; enforce its narrower semantic
   // limits even for notCovered so an invalid page cannot pass via a miss.
-  if (query.kind === 'taskGoal') {
-    const items = query.section === 'constraintsText' || query.section === 'acceptanceText';
-    const maximum = items ? 16 : query.section === 'title' ? 128 : 2048;
-    if (query.offset > maximum || query.limit > (items ? 4 : 512)) throw invalid();
-  }
+  if (query.kind === 'taskGoal' && !isTaskGoalWindow(query)) throw invalid();
   const result = capture.result;
   if (result.kind === 'notCovered') { if (query.kind === 'tasks') throw invalid(); return capture; }
   const sequence = (number: number): boolean => number > 1 && number <= source.throughSequence;
@@ -102,14 +99,14 @@ function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryC
   if (query.kind === 'taskDecision' && result.kind === 'taskDecision') {
     const receipt = result.receipt;
     if (!sameKey(receipt.decision.submissionKey, query.submissionKey)) throw invalid();
-    requireReceipt(receipt, sequence);
+    requireHistoryDecisionReceipt(receipt, sequence);
     return capture;
   }
   if (query.kind === 'taskStopDecision' && result.kind === 'taskDecision') {
     const receipt = result.receipt;
     if (receipt.taskId !== query.taskId || receipt.decisionKind !== 'stop' ||
       query.expectedControlVersion >= Number.MAX_SAFE_INTEGER || receipt.controlVersion !== query.expectedControlVersion + 1) throw invalid();
-    requireReceipt(receipt, sequence);
+    requireHistoryDecisionReceipt(receipt, sequence);
     return capture;
   }
   if (query.kind === 'tasks' && result.kind === 'tasks') {
@@ -129,13 +126,7 @@ function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryC
   if (query.kind === 'taskGoal' && result.kind === 'taskGoal') {
     const page = result.page;
     if (page.taskId !== query.taskId || page.goalRevision !== query.goalRevision || page.section !== query.section ||
-      page.offset !== query.offset || !sequence(page.sequence)) throw invalid();
-    const text = query.section === 'title' || query.section === 'requestText';
-    if (text !== (page.kind === 'text')) throw invalid();
-    const count = page.kind === 'text' ? [...page.text].length : page.items.length;
-    const maximum = text ? query.section === 'title' ? 128 : 2048 : 16;
-    if (count > query.limit || page.offset + count > maximum || page.nextOffset !== null &&
-      (count !== query.limit || page.nextOffset !== page.offset + count || page.nextOffset >= maximum)) throw invalid();
+      page.offset !== query.offset || !sequence(page.sequence) || !matchesTaskGoalPage(query, page)) throw invalid();
     return capture;
   }
   throw invalid();

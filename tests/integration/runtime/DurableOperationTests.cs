@@ -34,8 +34,11 @@ namespace SkylinesLink.RuntimeProbe
             await PendingAndDedupe();
             await ConfirmedPrefixAndFold();
             await GuardAndSuccess();
+            await LoadCompletionKeepsItsOwnScope();
+            await ScopeStopWhileWaitingForGrant();
             await NegativeNativeReturn();
             await DeadlineAndClose();
+            await CloseRejectsLateCommit();
             await FlushFailure();
             await RecoveryAndFence();
             await LimitsAndEncoding();
@@ -166,7 +169,7 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "bounded live write-context rotation";
             using (var f = new Fixture())
             {
-                Reject(() => OperationQueryService.ExecuteV3(f.Ops, new JObject { ["source"] = "history", ["selector"] = new JObject {
+                Reject(() => OperationQueryService.Execute(f.Ops, new JObject { ["source"] = "history", ["selector"] = new JObject {
                     ["kind"] = "operationId", ["operationId"] = "missing" } }, f.Subject, f.Context.Read().InstanceId, 1), "HISTORY_UNAVAILABLE");
                 var issued = Enumerable.Range(0, OperationLimits.MaximumContexts).Select(_ => f.Ops.IssueWriteContext(f.Subject, 1000)).ToArray();
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "BUSY");
@@ -236,7 +239,7 @@ namespace SkylinesLink.RuntimeProbe
                 var encoded = QueryCurrent(f, id);
                 Check((bool?)encoded["result"]?["lookup"]?["load"]?["loadReturnValue"] == false &&
                     (string?)encoded["result"]?["lookup"]?["load"]?["physicalTaskState"] == "ranToCompletion",
-                    "active query revision 5 preserves known false in the generated live envelope");
+                    "active query revision 6 preserves known false in the generated live envelope");
                 await f.Reopen();
                 var recovered = f.Ops.Lookup(id, f.Subject);
                 Check(recovered.State == "failed" && recovered.MayHaveApplied && recovered.Load!.LoadReturnValue == false && !f.Ops.HasNativeFence,
@@ -273,9 +276,10 @@ namespace SkylinesLink.RuntimeProbe
                     "old or mixed frame version cannot activate a new writer or partial new index");
                 Check(f.Ops.Lookup(id, f.Subject).Reason == "JOURNAL_INCOMPATIBLE" && f.Ops.Lookup("missing", f.Subject).Kind == "unavailable",
                     "incompatible storage is explicit and never healthy absent");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV3, QueryCurrent(f, id)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV7, QueryCurrent(f, id)).Valid,
                     "incompatible lookup uses the active generated envelope");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV2, OperationQueryService.Encode(f.Ops.Lookup(id, f.Subject))).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV2, ContractCodec.EncodeOperationLookupV2(new OperationLookupV2 {
+                    Lookup = new OperationLookupV2LookupUnavailable { Kind = "unavailable", Reason = "JOURNAL_INCOMPATIBLE" } })).Valid,
                     "immutable prior lookup schema remains an independent codec regression");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Close();
@@ -329,7 +333,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Now = 70000;
                 Check((await f.Ops.SubmitAsync(key, Target, f.Subject)).OperationId == found.OperationId, "known key dedupes before context expiry");
                 Check(f.Ops.Lookup(new SubmissionKey(write, "unused"), f.Subject).Kind == "expired", "known expired context has separate lookup");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV3, QueryCurrent(f, found.OperationId!)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV7, QueryCurrent(f, found.OperationId!)).Valid,
                     "real operation query validates active generated envelope");
                 await f.Grants.UpdateAsync("reader", GrantScope.Read, HandshakeProof.RandomHex(), null);
                 var reader = f.Grants.Read("reader")!;
@@ -407,6 +411,51 @@ namespace SkylinesLink.RuntimeProbe
                 await f.Close();
             }
         }
+        private static async Task ScopeStopWhileWaitingForGrant()
+        {
+            Program.Stage = "menu load cannot enter native after scope stops while waiting for grant";
+            using var f = new Fixture();
+            var receipt = await f.Accept("menu-scope-race");
+            string id = receipt.OperationId!;
+            await f.Ops.PersistCommitIntentAsync(id);
+            var subject = f.Subject;
+            var holdEntered = Completion();
+            using var release = new ManualResetEventSlim(false);
+            var heldGrant = Task.Run(() => f.Grants.TryCommit(subject, GrantScope.Control, () =>
+            {
+                holdEntered.TrySetResult(true);
+                if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("Grant holder did not release.");
+            }));
+            int calls = 0;
+            var gate = new NativeLoadGate(f.Context.Read().InstanceId, _ =>
+            {
+                calls++;
+                return NativeLoadInvocation.NotStarted();
+            });
+            var result = Completion();
+            var contender = new Thread(() =>
+            {
+                try { result.TrySetResult(f.Ops.TryCommitAtSafePoint(id, gate)); }
+                catch (Exception error) { result.TrySetException(error); }
+            }) { IsBackground = true };
+            try
+            {
+                await Program.MustComplete(holdEntered.Task);
+                contender.Start();
+                Check(SpinWait.SpinUntil(() => (contender.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0,
+                    TimeSpan.FromSeconds(2)), "load reached the occupied grant lock");
+                f.Context.Stop();
+            }
+            finally { release.Set(); }
+            await Program.MustComplete(heldGrant);
+            await Program.MustComplete(result.Task);
+            Check(!result.Task.Result && calls == 0, "invalidated scope never enters the native port after grant contention");
+            await Program.MustComplete(f.Ops.DrainAsync(id));
+            var cancelled = f.Ops.Lookup(id, subject);
+            Check(cancelled.State == "cancelled" && !cancelled.MayHaveApplied && cancelled.Durability == "durable",
+                "the stopped scope records a durable not-submitted result");
+        }
+
         private static async Task GuardAndSuccess()
         {
             Program.Stage = "durable commit guard and successful evidence";
@@ -448,13 +497,52 @@ namespace SkylinesLink.RuntimeProbe
                     "new world does not rewrite historical completion");
                 await f.Reopen();
                 var recovered = f.Ops.Lookup(id, f.Subject);
-                Check(recovered.State == "succeeded" && recovered.Durability == "durable" && !recovered.IsObservationCurrent && !f.Ops.HasNativeFence,
+                Check(recovered.State == "succeeded" && recovered.Durability == "durable" && recovered.Reason == "TARGET_READY_PROVEN" &&
+                    !recovered.IsObservationCurrent && !f.Ops.HasNativeFence,
                     "final history recovers without stale current context or fence");
                 var persisted = f.Journal.Recovery.Records.Select(record => record.Entry).OfType<OperationAccepted>().Single().Intent.Source;
                 Check(persisted.State == "ready" && persisted.CityId == null && recovered.Load!.ObservationContext!.CityId == null,
                     "actual journal recovery preserves unknown source and ready observation identity without fabricating a city ID");
                 await f.Close();
             }
+        }
+        private static async Task LoadCompletionKeepsItsOwnScope()
+        {
+            Program.Stage = "readied save evidence survives a later load before journal flush";
+            var flush = new ControlledFlush { PauseAt = 4 };
+            using var f = new Fixture(flush);
+            var target = LoadTarget.ExactLocalSave(new string('a', 32), new string('b', 64), 1024);
+            var replacement = LoadTarget.ExactLocalSave(target.AssetId, new string('c', 64), 1024);
+            var key = new SubmissionKey(f.Ops.IssueWriteContext(f.Subject), "load-before-replacement");
+            string id = (await f.Ops.SubmitAsync(key, target, f.Subject)).OperationId!;
+            await f.Ops.PersistCommitIntentAsync(id);
+            long first = 0;
+            var gate = new NativeLoadGate(f.Context.Read().InstanceId, _ =>
+            {
+                first = f.Context.EnterLoading();
+                return NativeLoadInvocation.Started(Task.FromResult(true), target);
+            });
+            Check(f.Ops.TryCommitAtSafePoint(id, gate), "the selected save entered the native load port");
+            try
+            {
+                await Program.MustComplete(flush.Entered.Task);
+                f.Context.ObserveReady(first, sourceSaveAssetId: target.AssetId, sourceSaveProviderId: "local");
+                f.Ops.ObserveReady(id, new LoadReadyObservation(f.Context.Read(), target, id));
+                f.Context.ObserveReady(f.Context.EnterLoading(), sourceSaveAssetId: replacement.AssetId, sourceSaveProviderId: "local");
+                f.Ops.ObserveReady(id, new LoadReadyObservation(f.Context.Read(), replacement, null));
+            }
+            finally { flush.Release.Set(); }
+            await Program.MustComplete(f.Ops.DrainAsync(id));
+            var result = f.Ops.Lookup(key, f.Subject);
+            Check(result.State == "succeeded" && result.Durability == "durable" && !result.IsObservationCurrent &&
+                result.Load is { TargetMatch: LoadTargetMatch.Exact, ObservationContext: { } source } &&
+                source.Generation == first && f.Context.Read().SourceSaveVersion == null,
+                "the durable receipt identifies the first load and the later generation gets no old fingerprint");
+            await f.Reopen();
+            var recovered = f.Ops.Lookup(key, f.Subject);
+            Check(recovered.State == "succeeded" && recovered.Load?.ObservationContext?.Generation == first &&
+                recovered.Load.TargetMatch == LoadTargetMatch.Exact && !recovered.IsObservationCurrent,
+                "the original key still reads the corresponding ready evidence after a real journal reopen");
         }
         private static async Task DeadlineAndClose()
         {
@@ -476,6 +564,38 @@ namespace SkylinesLink.RuntimeProbe
                 Check(final.State == "unknown" && final.Load!.PhysicalTaskState == NativeLoadTaskState.RanToCompletion && final.Load.ObservationEnd == LoadObservationEnd.Expired,
                     "native success without causal ready remains semantic unknown");
                 await f.Close();
+            }
+        }
+        private static async Task CloseRejectsLateCommit()
+        {
+            Program.Stage = "late native commit while owner-stopped final is flushing";
+            var flush = new ControlledFlush { PauseAt = 4 };
+            using (var f = new Fixture(flush))
+            {
+                string id = (await f.Accept("late-commit")).OperationId!;
+                await f.Ops.PersistCommitIntentAsync(id);
+                Task close = f.Close();
+                int nativeCalls = 0;
+                try
+                {
+                    await Program.MustComplete(flush.Entered.Task);
+                    var gate = new NativeLoadGate(f.Context.Read().InstanceId, _ =>
+                    {
+                        nativeCalls++;
+                        return NativeLoadInvocation.NotStarted();
+                    });
+                    Reject(() => f.Ops.TryCommitAtSafePoint(id, gate), "NOT_COMMITTABLE");
+                    Check(nativeCalls == 0 && !close.IsCompleted && f.Ops.ActiveCount == 1 && f.Journal.ReservedOperationCount == 1,
+                        "the pending final keeps its owner and reservation until actual flush");
+                }
+                finally { flush.Release.Set(); }
+                await Program.MustComplete(close);
+                var final = f.Ops.Lookup(id, f.Subject);
+                var recorded = f.Journal.CaptureConfirmedPrefix()!.Records.Select(record => record.Entry).OfType<OperationFinished>().Single();
+                Check(recorded.OperationId == id && recorded.ReasonCode == "OWNER_STOPPED" &&
+                    final.State == "cancelled" && final.Durability == "durable" && !final.MayHaveApplied &&
+                    f.Ops.ActiveCount == 0 && f.Journal.ReservedOperationCount == 0,
+                    "owner stop has exactly one durable final and never invokes native load");
             }
         }
         private static async Task FlushFailure()
@@ -578,7 +698,7 @@ namespace SkylinesLink.RuntimeProbe
                     "recovery flush failure retains readable proven facts but withholds durable claim");
                 Check(f.Journal.CaptureConfirmedPrefix() == null, "failed recovery durability confirmation exposes no confirmed history prefix");
                 Check(f.Ops.Lookup("missing", f.Subject).Reason == "JOURNAL_UNAVAILABLE" &&
-                    (string?)new SnapshotCapabilityDispatcher(f.Context, Program.ProductVersion, f.Ops).Execute("system.context", "2", new JObject(), f.Subject)["gameState"] == "menu",
+                    (string?)new SnapshotCapabilityDispatcher(f.Context, Program.ProductVersion, f.Ops).Execute("system.context", "6", new JObject(), f.Subject)["gameState"] == "menu",
                     "recovery flush failure blocks journal missing lookup while context reads remain available");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Reopen();
@@ -788,7 +908,8 @@ namespace SkylinesLink.RuntimeProbe
                 await f.Reopen();
                 var restored = f.Journal.Recovery.Records.Select(record => record.Entry).OfType<OperationAccepted>().Select(accepted => accepted.Intent.Target).ToArray();
                 Check(f.Journal.Recovery.Complete && restored.Length == targets.Length &&
-                    restored.Zip(targets, (actual, expected) => actual.SameIdentity(expected) && actual.ContentVersion == expected.ContentVersion).All(equal => equal),
+                    restored.Zip(targets, (actual, expected) => actual is LoadTarget load && load.SameIdentity(expected) &&
+                        load.ContentVersion == expected.ContentVersion).All(equal => equal),
                     "65 and 128 non-BMP scalar targets and whitespace identities survive exact durable roundtrip");
                 Check(ids.All(id => f.Ops.Lookup(id, f.Subject).State == "cancelled"), "valid scalar journal does not become recovery incomplete");
                 Program.Expect<ArgumentException>(() => new LoadTarget("provider", wide129, null)); checks++;
@@ -802,7 +923,7 @@ namespace SkylinesLink.RuntimeProbe
         }
 
         private static JToken QueryCurrent(Fixture fixture, string operationId) => new SnapshotCapabilityDispatcher(fixture.Context, Program.ProductVersion, fixture.Ops).Execute(
-            "operations.get", "5", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
+            "operations.get", "13", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
         private sealed class IdentityProof : INativeHostIdentitySource
         {
             private readonly NativeHostState state;

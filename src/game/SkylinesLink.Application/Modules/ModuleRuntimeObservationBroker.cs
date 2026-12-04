@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Operations;
 
 namespace SkylinesLink.Application.Modules
@@ -18,7 +19,7 @@ namespace SkylinesLink.Application.Modules
         private readonly Func<long> milliseconds;
         private readonly Func<Action, Task> publishWorker;
         private readonly Dictionary<string, Retained> retained = new Dictionary<string, Retained>(StringComparer.Ordinal);
-        private CaptureWork? active;
+        private volatile CaptureWork? active;
         private bool stopped;
         private long nextRetainedExpiry = long.MaxValue;
 
@@ -84,13 +85,18 @@ namespace SkylinesLink.Application.Modules
         }
 
         /// <summary>仅适用游戏线程调用；认领后必须恰好报告Complete或Fail。</summary>
-        public bool TryClaim(out CaptureWork? work)
+        public bool TryClaim(out CaptureWork? work, WorldContextTracker? world = null)
         {
+            long nextExpiry = Volatile.Read(ref nextRetainedExpiry);
+            if (active == null && (nextExpiry == long.MaxValue || milliseconds() < nextExpiry))
+            { work = null; return false; }
             lock (sync)
             {
                 EvictExpired();
                 work = active;
-                if (stopped || work == null || work.Phase != "pending") { work = null; return false; }
+                if (stopped || work == null || work.Phase != "pending" ||
+                    world != null && (world.IsStopped || world.Read().State is not ("menu" or "ready")))
+                { work = null; return false; }
                 work.Phase = "capturing"; return true;
             }
         }
@@ -125,19 +131,17 @@ namespace SkylinesLink.Application.Modules
 
         public void Stop()
         {
-            ModuleRuntimeRead?[] leases;
-            CaptureWork? pending = null;
             lock (sync)
             {
                 if (stopped) return;
-                stopped = true; retained.Clear(); nextRetainedExpiry = long.MaxValue;
-                leases = active == null ? Array.Empty<ModuleRuntimeRead?>() :
-                    active.Slots.Concat(new[] { active.PublishingLease }).ToArray();
-                if (active?.Phase == "pending") { pending = active; active = null; }
+                stopped = true;
+                retained.Clear();
+                Volatile.Write(ref nextRetainedExpiry, long.MaxValue);
+                var work = active;
+                if (work == null) return;
+                foreach (var lease in work.Slots) lease?.Dispose();
+                work.PublishingLease?.Dispose();
             }
-            foreach (var lease in leases) lease?.Dispose();
-            if (pending != null)
-            { Array.Clear(pending.Slots, 0, pending.Slots.Length); pending.Profiles.Clear(); pending.Ended.TrySetResult(true); }
         }
 
         private void Publish(CaptureWork work)
@@ -160,7 +164,7 @@ namespace SkylinesLink.Application.Modules
                         var saved = new Retained(work.SnapshotId, snapshot,
                             checked(work.NativeEndedAt + ModuleRuntimeQueryService.RetentionMilliseconds));
                         retained[lease.ProfileInstanceId] = saved;
-                        nextRetainedExpiry = Math.Min(nextRetainedExpiry, saved.Deadline);
+                        Volatile.Write(ref nextRetainedExpiry, Math.Min(nextRetainedExpiry, saved.Deadline));
                         page = new ModuleRuntimeQueryService.ModulePage(saved.Id, instanceId, snapshot, 0);
                     }
                 }
@@ -180,29 +184,32 @@ namespace SkylinesLink.Application.Modules
 
         private void Finish(CaptureWork work, string? failure)
         {
-            ModuleRuntimeRead?[] leases;
             lock (sync)
             {
                 if (!ReferenceEquals(active, work)) return;
-                active = null; leases = work.Slots.Concat(new[] { work.PublishingLease }).ToArray();
+                string reason = failure ?? (stopped ? "STOPPED" : "CAPTURE_FAILED");
+                foreach (var lease in work.Slots)
+                    if (lease != null && !lease.IsCancelled) lease.TryComplete(ModuleRuntimeQueryService.Unavailable(reason));
+                if (work.PublishingLease is { IsCancelled: false } publishing)
+                    publishing.TryComplete(ModuleRuntimeQueryService.Unavailable(reason));
                 Array.Clear(work.Slots, 0, work.Slots.Length); work.PublishingLease = null;
                 work.Capture = null; work.Profiles.Clear();
+                work.Ended.TrySetResult(true);
+                active = null;
             }
-            foreach (var lease in leases)
-                if (lease != null) lease.TryComplete(ModuleRuntimeQueryService.Unavailable(failure ?? (stopped ? "STOPPED" : "CAPTURE_FAILED")));
-            work.Ended.TrySetResult(true);
         }
 
-        private void Cancel(ModuleRuntimeRead lease, CaptureWork? work)
+        private void Cancel(CaptureWork? work)
         {
-            CaptureWork? pending = null;
             lock (sync)
             {
-                if (ReferenceEquals(active, work) && work != null && work.Phase == "pending" &&
-                    work.Slots.All(item => item == null || item.IsCancelled))
-                { active = null; pending = work; Array.Clear(work.Slots, 0, work.Slots.Length); work.Profiles.Clear(); }
+                if (work == null || !ReferenceEquals(active, work) || work.Phase != "pending" ||
+                    work.Slots.Any(lease => lease != null && !lease.IsCancelled)) return;
+                Array.Clear(work.Slots, 0, work.Slots.Length);
+                work.Profiles.Clear();
+                work.Ended.TrySetResult(true);
+                active = null;
             }
-            if (pending != null) pending.Ended.TrySetResult(true);
         }
 
         private void RequireClaim(CaptureWork work)
@@ -212,11 +219,12 @@ namespace SkylinesLink.Application.Modules
         }
         private void EvictExpired()
         {
+            if (retained.Count == 0) return;
             long now = milliseconds();
             // 主线程空闲轮询不分配LINQ迭代器/数组，也不反复扫描尚未到期的目录。
             if (now < nextRetainedExpiry) return;
             foreach (string key in retained.Where(pair => pair.Value.Deadline <= now).Select(pair => pair.Key).ToArray()) retained.Remove(key);
-            nextRetainedExpiry = retained.Count == 0 ? long.MaxValue : retained.Values.Min(value => value.Deadline);
+            Volatile.Write(ref nextRetainedExpiry, retained.Count == 0 ? long.MaxValue : retained.Values.Min(value => value.Deadline));
         }
         private static bool LowerHex(string? value) => value != null && value.Length == 32 &&
             value.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
@@ -264,7 +272,7 @@ namespace SkylinesLink.Application.Modules
                 completion.TrySetCanceled();
                 var current = Interlocked.Exchange(ref owner, null);
                 var captured = Interlocked.Exchange(ref work, null);
-                current?.Cancel(this, captured);
+                current?.Cancel(captured);
             }
         }
     }

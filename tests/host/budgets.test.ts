@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promiseHooks } from 'node:v8';
 import { startStdioHost, JsonLineBudget } from '../../src/host/src/mcp/transports/stdio.ts';
 import { probeLimits } from '../../src/host/src/shared/limits.ts';
-import { checkRawJson, measureJson } from '../../src/host/src/shared/json-budget.ts';
+import { checkRawJson, measureJson, parseRawContractJson } from '../../src/host/src/shared/json-budget.ts';
 import { BoundedTransport } from '../../src/host/src/mcp/transports/bounded-transport.ts';
 import { MemoryGame, fixtureCapabilities } from './fixture.ts';
 import { syntheticContext } from './fixture.ts';
@@ -23,10 +23,23 @@ import type { Transport, JSONRPCMessage, TransportSendOptions, MessageExtraInfo 
 
 const tiny = { ...probeLimits, receiveDeadlineMs: 80, sendDeadlineMs: 80 };
 
+test('内部响应一次扫描核对转义、重复键、深度和原始 token 预算', () => {
+  const duplicated = Buffer.from('{"city":"\\uD83D\\uDE86","city":"\\u4E2D"}');
+  assert.deepEqual(parseRawContractJson(duplicated, { ...probeLimits, jsonTokens: 5 }), { city: '中' });
+  assert.throws(() => parseRawContractJson(duplicated, { ...probeLimits, jsonTokens: 4 }), { name: 'ContractValidationError' });
+  const nested = Buffer.from('[[]]');
+  assert.deepEqual(parseRawContractJson(nested, { ...probeLimits, jsonDepth: 2, jsonTokens: 2 }), [[]]);
+  assert.throws(() => parseRawContractJson(nested, { ...probeLimits, jsonDepth: 1 }), { name: 'ContractValidationError' });
+  assert.throws(() => parseRawContractJson(Buffer.from('{"city":"\\uD800","city":"valid"}'), probeLimits));
+  assert.throws(() => parseRawContractJson(Buffer.from('{"city":"\\u000z"}'), probeLimits));
+  assert.throws(() => parseRawContractJson(Buffer.from([0xff]), probeLimits));
+  assert.throws(() => parseRawContractJson(duplicated, { ...probeLimits, messageBytes: duplicated.length - 1 }));
+});
+
 test('一个close分支失败仍结束其他自有传输分支，错误显式返回', async () => {
   let innerClosed = 0;
   const inner: Transport = { start: async () => {}, close: async () => { innerClosed++; }, send: async () => {} };
-  const transport = new BoundedTransport(inner, tiny, { settled: async () => {}, close: async () => { throw new Error('fixture close failure'); } });
+  const transport = new BoundedTransport(inner, tiny, { writeEncoded: async () => {}, close: async () => { throw new Error('fixture close failure'); } });
   await transport.start();
   await assert.rejects(transport.close());
   assert.equal(innerClosed, 1);
@@ -122,8 +135,11 @@ test('stdio逐段保留完整原字节帧并守住跨块输入上限', async () 
 test('公开Transport装饰器透传选项，输出租约等实际输出完成', { timeout: 2000 }, async () => {
   let release!: () => void; const settled = new Promise<void>(resolve => { release = resolve; });
   let sentOptions: TransportSendOptions | undefined; let protocol = ''; let supported: string[] = [];
-  const inner: Transport = { sessionId: 'fixture', hasPerRequestStream: true, start: async () => {}, close: async () => {}, send: async (_message, options) => { sentOptions = options; }, setProtocolVersion: version => { protocol = version; }, setSupportedProtocolVersions: versions => { supported = versions; } };
-  const transport = new BoundedTransport(inner, tiny, { settled: () => settled, close: async () => { release(); } });
+  const inner: Transport = { sessionId: 'fixture', hasPerRequestStream: true, start: async () => {}, close: async () => {}, send: async () => {}, setProtocolVersion: version => { protocol = version; }, setSupportedProtocolVersions: versions => { supported = versions; } };
+  const transport = new BoundedTransport(inner, tiny, {
+    writeEncoded: (_json, options) => { sentOptions = options; return settled; },
+    close: async () => { release(); },
+  });
   await transport.start(); transport.setProtocolVersion('fixture-version'); assert.equal(protocol, 'fixture-version'); assert.equal(transport.sessionId, 'fixture');
   const versions = ['2025-11-25', '2026-07-28']; transport.setSupportedProtocolVersions(versions); assert.equal(supported, versions);
   assert.equal(transport.hasPerRequestStream, true); inner.sessionId = 'next-session'; assert.equal(transport.sessionId, 'next-session');
@@ -189,10 +205,11 @@ test('连续发送保持关闭等待有界，实际关流后释放卡住的发�
   const blockedSend = Promise.withResolvers<void>();
   const ownerClose = Promise.withResolvers<void>();
   let block = false;
-  const inner: Transport = { start: async () => {}, close: async () => {},
-    send: async () => { if (block) await blockedSend.promise; } };
-  const transport = new BoundedTransport(inner, probeLimits,
-    { settled: async () => {}, close: () => ownerClose.promise });
+  const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
+  const transport = new BoundedTransport(inner, probeLimits, {
+    writeEncoded: async () => { if (block) await blockedSend.promise; },
+    close: () => ownerClose.promise,
+  });
   const message: JSONRPCMessage = { jsonrpc: '2.0', id: 1, result: {} };
   try {
     await transport.start();
@@ -263,7 +280,7 @@ test('接入层拒绝同块请求洪水与通知洪水，不创建无界错误�
   for (const notifications of [false, true]) {
     let accepted = 0;
     const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
-    const transport = new BoundedTransport(inner, { ...tiny, activeRequests: 2, messagesPerWindow: 3 }, { close: async () => {}, settled: async () => {} });
+    const transport = new BoundedTransport(inner, { ...tiny, activeRequests: 2, messagesPerWindow: 3 }, { close: async () => {}, writeEncoded: async () => {} });
     await transport.start(); transport.onmessage = () => { accepted++; };
     for (let id = 0; id < 100; id++) inner.onmessage?.({ jsonrpc: '2.0', ...(notifications ? {} : { id }), method: notifications ? 'notifications/initialized' : 'ping' });
     await transport.close(); assert.equal(accepted, notifications ? 3 : 2); assert.equal(transport.usage.activeRequests, 0);

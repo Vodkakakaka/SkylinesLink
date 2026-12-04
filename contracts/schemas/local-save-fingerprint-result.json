@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:local-save-fingerprint-result:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "found" },
+        "metadataAssetId": { "type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "fingerprint": { "$ref": "#/$defs/Fingerprint" }
+      },
+      "required": ["kind", "metadataAssetId", "scope", "fingerprint"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["LOADING", "STOPPED", "BUSY", "SCOPE_CHANGED", "SOURCE_UNAVAILABLE", "CAPTURE_FAILED"] }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 },
+        "gameState": { "type": "string", "minLength": 1, "maxLength": 5, "enum": ["menu", "ready"] }
+      },
+      "required": ["instanceId", "generation", "gameState"],
+      "additionalProperties": false
+    },
+    "Fingerprint": {
+      "type": "object",
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["bytes", "sha256"],
+      "additionalProperties": false
+    }
+  }
+}

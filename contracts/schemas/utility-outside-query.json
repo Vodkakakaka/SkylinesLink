@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-outside-query:1",
+  "description": "按当前加载分页读取电力或水务外部连接点及原版实际贸易量。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "outsideNetwork": { "type": "string", "enum": ["electricity", "water"] },
+    "afterNodeIndex": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647, "description": "首屏传 null。后续传上一屏 nextAfterNodeIndex，始终使用同一加载范围。" }
+  },
+  "required": ["scope", "outsideNetwork", "afterNodeIndex"],
+  "additionalProperties": false
+}

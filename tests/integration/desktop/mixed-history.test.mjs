@@ -26,7 +26,8 @@ async function owned(executable, args, input, { maximum = 32768, overlapped = fa
   let failure, exited = false, inputBytes = 0, outputBytes = 0, errorBytes = 0;
   const chunks = [], streams = [child.stdin, child.stdout, child.stderr];
   const role = executable === runtime ? 'runtime' : executable === launcher ? 'launcher' : executable === processProbe ? 'processProbe' : 'unknown';
-  const mode = ['--mixed-history-probe', '--read-history', '--read-history-v2', '--read-history-v3', 'task-rules'].includes(args[0]) ? args[0] : 'unknown';
+  const mode = ['--mixed-history-probe', '--read-history', '--read-history-v2', '--read-history-v3', '--read-operation-history',
+    '--read-operation-history-v3', 'task-rules'].includes(args[0]) ? args[0] : 'unknown';
   const diagnostic = () => JSON.stringify({ role, mode, deadlineMilliseconds,
     elapsedMilliseconds: Math.round(performance.now() - startedAt), exitObserved: exited,
     stdinClosed: child.stdin.closed, stdinEnded: child.stdin.writableEnded, stdinFinished: child.stdin.writableFinished,
@@ -62,11 +63,115 @@ async function owned(executable, args, input, { maximum = 32768, overlapped = fa
     return { code: result.code, bytes, value: result.code === 0 ? JSON.parse(bytes.toString('utf8')) : null };
   } finally { clearTimeout(timer); }
 }
-function frame(document) {
+function frame(document, revision = 2) {
   const body = Buffer.from(JSON.stringify(document));
-  const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(2, 4); head.writeUInt32LE(body.length, 8);
+  const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(revision, 4); head.writeUInt32LE(body.length, 8);
   const prefix = Buffer.concat([head, body]); return Buffer.concat([prefix, digest(prefix)]);
 }
+
+test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回读', { timeout: 40000 }, async () => {
+  const environment = `probe-${randomBytes(12).toString('hex')}`;
+  const directory = join(homedir(), '.skylineslink/environments', environment);
+  const token = randomBytes(32).toString('hex');
+  try {
+    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+      environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeSave: true, includeAutosave: true,
+    }, { maximum: 4096, secret: token });
+    assert.equal(fixture.code, 0);
+    const ready = fixture.value;
+    const history = join(directory, 'connection/operations.history');
+    const raw = await readFile(history);
+    assert.equal(raw.readUInt16LE(4), 4);
+    const checkpoint = JSON.parse(raw.subarray(12, -32));
+    assert.equal(checkpoint.saveRecords.length, 1);
+    assert.equal(checkpoint.autosaveRecords.length, 2);
+    const [verified, unknown] = checkpoint.autosaveRecords;
+    const request = selector => ({ formatVersion: 3, environmentId: environment, profileId: ready.profileId,
+      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
+      expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
+    const read = (selector, mode = '--read-operation-history-v3') =>
+      owned(launcher, [mode], request(selector), { overlapped: true, secret: token });
+    const key = { kind: 'submissionKey', submissionKey: verified.submissionKey };
+    const id = { kind: 'operationId', operationId: verified.operationId };
+    const [byKey, byId] = [await read(key), await read(id)];
+    assert.equal(byKey.code, 0);
+    assert.equal(byId.code, 0);
+    assert.deepEqual(byKey.value, { ...byId.value, selector: key });
+    assert.equal(byKey.value.formatVersion, 6);
+    assert.equal(byKey.value.record, null);
+    assert.equal(byKey.value.saveRecord, null);
+    assert.deepEqual(byKey.value.autosaveRecord, verified);
+    assert.deepEqual(verified.receipt.persisted, { enabled: true, intervalSeconds: 300, retentionCount: 0 });
+    const interrupted = await read({ kind: 'submissionKey', submissionKey: unknown.submissionKey });
+    assert.equal(interrupted.code, 0);
+    assert.equal(interrupted.value.autosaveRecord.receipt.submissionKnowledge, 'unknown');
+    assert.equal(interrupted.value.autosaveRecord.receipt.persisted, null);
+
+    const oldLoad = { kind: 'submissionKey', submissionKey: ready.operationKey };
+    const legacy = await read(oldLoad, '--read-operation-history');
+    assert.equal(legacy.code, 0);
+    assert.equal(legacy.value.record.load.loadReturnValue, false);
+    assert.equal((await read(key, '--read-operation-history')).code, 86);
+    const saved = await read({ kind: 'operationId', operationId: checkpoint.saveRecords[0].operationId });
+    assert.equal(saved.code, 0);
+    assert.equal(saved.value.saveRecord.receipt.artifact.bytes, 4096);
+    assert.equal(saved.value.saveRecord.receipt.reasonCode, 'SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW');
+    assert.deepEqual(await readFile(history), raw);
+
+    for (const change of [
+      bad => { bad.autosaveRecords[0].submissionKey = ready.operationKey; },
+      bad => { bad.autosaveRecords[0].receipt.applied = verified.target.expected; },
+    ]) {
+      const bad = structuredClone(checkpoint);
+      change(bad);
+      await writeFile(history, frame(bad, 4));
+      const rejected = await read(oldLoad);
+      assert.equal(rejected.code, 87);
+      assert.equal(rejected.bytes.length, 0);
+    }
+  } finally { cleanup(directory); }
+});
+test('Launcher 回查固定升级退款及同一检查点内的旧回执', { timeout: 40000 }, async () => {
+  const environment = `probe-${randomBytes(12).toString('hex')}`;
+  const directory = join(homedir(), '.skylineslink/environments', environment);
+  const token = randomBytes(32).toString('hex');
+  try {
+    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+      environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeFixedUpgradeRefund: true,
+    }, { maximum: 4096, secret: token });
+    assert.equal(fixture.code, 0);
+    const ready = fixture.value;
+    const historyPath = join(directory, 'connection/operations.history');
+    const raw = await readFile(historyPath);
+    assert.equal(raw.readUInt16LE(4), 21);
+    const checkpoint = JSON.parse(raw.subarray(12, -32));
+    const [legacy, refund] = checkpoint.fixedUpgradeRecords;
+    assert.equal(legacy.receipt.charge, 230);
+    assert.equal(refund.target.quote.cost, -100);
+    assert.equal(refund.receipt.charge, -40);
+    const read = (record, mode = '--read-operation-history-v20') => owned(launcher, [mode], {
+      formatVersion: 3, environmentId: environment, profileId: ready.profileId,
+      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch, expectedProfileInstanceId: ready.profileInstanceId,
+      query: { kind: 'operation', selector: { kind: 'submissionKey', submissionKey: record.submissionKey } },
+    }, { overlapped: true, secret: token });
+    const receipt = await read(refund);
+    assert.equal(receipt.code, 0);
+    assert.equal(receipt.value.formatVersion, 23);
+    assert.deepEqual(receipt.value.fixedUpgradeRecord, refund);
+    assert.equal((await read(refund, '--read-operation-history-v19')).code, 86);
+    const compatible = await read(legacy, '--read-operation-history-v19');
+    assert.equal(compatible.code, 0);
+    assert.deepEqual(compatible.value.fixedUpgradeRecord, legacy);
+
+    const forged = structuredClone(checkpoint);
+    forged.fixedUpgradeRecords[1].receipt.charge = -101;
+    await writeFile(historyPath, frame(forged, 21));
+    const rejected = await read(legacy);
+    assert.equal(rejected.code, 87);
+    assert.equal(rejected.bytes.length, 0);
+  } finally { cleanup(directory); }
+});
+
 async function fingerprint(directory) {
   const connection = join(directory, 'connection');
   const paths = ['activation.json', 'connection/authorization.json', 'connection/operations.history', 'connection/operations.journal'];
@@ -82,6 +187,120 @@ function cleanup(directory) {
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'remove-owned-probe.ps1'), '-ProbeRoot', directory],
     { windowsHide: true, stdio: 'pipe', timeout: 5000 });
 }
+
+test('Launcher 读回设施改配、设施政策和同一检查点的道路分区退款', { timeout: 40000 }, async () => {
+  const environment = `probe-${randomBytes(12).toString('hex')}`;
+  const directory = join(homedir(), '.skylineslink/environments', environment);
+  const token = randomBytes(32).toString('hex');
+  try {
+    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+      environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
+      includeServiceDistrict: true, includeServicePolicy: true, includeRoadZoningSettlement: true,
+    }, { maximum: 4096, secret: token });
+    assert.equal(fixture.code, 0);
+    const ready = fixture.value;
+    const historyPath = join(directory, 'connection/operations.history');
+    const raw = await readFile(historyPath);
+    assert.equal(raw.readUInt16LE(4), 23);
+    const checkpoint = JSON.parse(raw.subarray(12, -32));
+    const [record] = checkpoint.roadZoningRecords;
+    assert.equal(record.target.expectedNetAmount, -100);
+    assert.equal(record.receipt.settledNetAmount, -40);
+    assert.equal(record.receipt.submissionKnowledge, 'unknown');
+    const request = selector => ({ formatVersion: 3, environmentId: environment, profileId: ready.profileId,
+      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
+      expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
+    const read = (selector, mode = '--read-operation-history-v19') =>
+      owned(launcher, [mode], request(selector), { overlapped: true, secret: token });
+    const key = { kind: 'submissionKey', submissionKey: record.submissionKey };
+    const id = { kind: 'operationId', operationId: record.operationId };
+    const [district] = checkpoint.buildingServiceDistrictRecords;
+    assert.deepEqual(district.target, { building: { index: 44, version: 3 }, district: { index: 18, version: 2 },
+      districtType: 'district', expected: true, desired: false });
+    assert.equal(district.receipt.observed, false);
+    for (const selector of [{ kind: 'submissionKey', submissionKey: district.submissionKey }, { kind: 'operationId', operationId: district.operationId }]) {
+      const answer = await read(selector, '--read-operation-history-v22');
+      assert.equal(answer.code, 0);
+      assert.equal(answer.value.formatVersion, 25);
+      assert.deepEqual(answer.value.selector, selector);
+      assert.deepEqual(answer.value.buildingServiceDistrictRecord, district);
+      assert.equal((await read(selector, '--read-operation-history-v21')).code, 86);
+    }
+    const [policy] = checkpoint.buildingServicePolicyRecords;
+    assert.deepEqual(policy.target, { building: { index: 44, version: 3 }, policy: 'emptying', expected: false, desired: true });
+    for (const selector of [{ kind: 'submissionKey', submissionKey: policy.submissionKey }, { kind: 'operationId', operationId: policy.operationId }]) {
+      const answer = await read(selector, '--read-operation-history-v21');
+      assert.equal(answer.code, 0);
+      assert.equal(answer.value.formatVersion, 24);
+      assert.deepEqual(answer.value.selector, selector);
+      assert.deepEqual(answer.value.buildingServicePolicyRecord, policy);
+      assert.equal((await read(selector)).code, 86);
+    }
+    for (const selector of [key, id]) {
+      const result = await read(selector);
+      assert.equal(result.code, 0);
+      assert.equal(result.value.formatVersion, 22);
+      assert.deepEqual(result.value.selector, selector);
+      assert.deepEqual(result.value.roadZoningRecord, record);
+    }
+    assert.equal((await read(key, '--read-operation-history-v18')).code, 86);
+    const oldLoad = { kind: 'submissionKey', submissionKey: ready.operationKey };
+    const compatible = await read(oldLoad, '--read-operation-history-v18');
+    assert.equal(compatible.code, 0);
+    assert.equal(compatible.value.record.load.loadReturnValue, false);
+    assert.deepEqual(await readFile(historyPath), raw);
+
+    const forged = structuredClone(checkpoint);
+    forged.roadZoningRecords[0].receipt.settledNetAmount = -101;
+    await writeFile(historyPath, frame(forged, 20));
+    const rejected = await read(key);
+    assert.equal(rejected.code, 87);
+    assert.equal(rejected.bytes.length, 0);
+  } finally { cleanup(directory); }
+});
+
+test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 }, async () => {
+  const environment = `probe-${randomBytes(12).toString('hex')}`;
+  const directory = join(homedir(), '.skylineslink/environments', environment);
+  const token = randomBytes(32).toString('hex');
+  try {
+    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+      environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeResume: true,
+    }, { maximum: 4096, secret: token });
+    assert.equal(fixture.code, 0);
+    const ready = fixture.value;
+    const history = join(directory, 'connection/operations.history');
+    const raw = await readFile(history);
+    assert.equal(raw.readUInt16LE(4), 10);
+    const checkpoint = JSON.parse(raw.subarray(12, -32));
+    const [proof] = checkpoint.taskResumeProofs;
+    assert.equal(checkpoint.taskResumeProofs.length, 1);
+    assert.equal(proof.source.operationId, checkpoint.saveRecords[0].operationId);
+
+    const read = query => owned(launcher, ['--read-history-v3'], { formatVersion: 3, environmentId: environment,
+      profileId: ready.profileId, expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
+      expectedProfileInstanceId: ready.profileInstanceId, query }, { overlapped: true, secret: token });
+    const revised = await read({ kind: 'taskDecision', submissionKey: ready.reviseKey });
+    assert.equal(revised.code, 0);
+    assert.equal(revised.value.result.receipt.sequence, proof.sequence);
+    assert.equal(revised.value.result.receipt.goalRevision, 2);
+    assert.equal(revised.value.result.receipt.decision.source.instanceId, 'synthetic-new-source');
+    const task = await read({ kind: 'task', taskId: ready.taskId });
+    assert.equal(task.code, 0);
+    assert.equal(task.value.result.summary.isStopped, true);
+    const originalGoal = { kind: 'taskGoal', taskId: ready.taskId, goalRevision: 1, section: 'title', offset: 0, limit: 32 };
+    const original = await read(originalGoal);
+    assert.equal(original.code, 0);
+    assert.equal(original.value.result.page.text, 'Fixture goal 1');
+    assert.deepEqual(await readFile(history), raw);
+
+    proof.source.version.sha256 = 'b'.repeat(64);
+    await writeFile(history, frame(checkpoint, 10));
+    const rejected = await read(originalGoal);
+    assert.equal(rejected.code, 87);
+    assert.equal(rejected.bytes.length, 0);
+  } finally { cleanup(directory); }
+});
 
 test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页、授权和坏尾全验证', { timeout: 60000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
@@ -120,6 +339,19 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     const byId = await found({ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } });
     const byKey = await found({ kind: 'operation', selector: { kind: 'submissionKey', submissionKey: ready.operationKey } });
     assert.deepEqual(byKey, byId); assert.equal(byId.kind, 'operation');
+    const readOperation = query => owned(launcher, ['--read-operation-history'], { ...request(query), formatVersion: 3 },
+      { overlapped: true, maximum: 32768, secret: token });
+    const selectedKey = { kind: 'submissionKey', submissionKey: ready.operationKey };
+    const fromMixed = await readOperation({ kind: 'operation', selector: selectedKey });
+    assert.equal(fromMixed.code, 0);
+    assert.equal(fromMixed.value.formatVersion, 5); assert.equal(fromMixed.value.profileInstanceId, ready.profileInstanceId);
+    assert.equal(fromMixed.value.saveRecord, null);
+    assert.deepEqual(fromMixed.value.source, { kind: 'mixed', checkpoint: checkpoint.source });
+    assert.deepEqual(fromMixed.value.selector, selectedKey); assert.deepEqual(fromMixed.value.record, byId.record);
+    const noMatch = await readOperation({ kind: 'operation', selector: { kind: 'operationId', operationId: 'not-retained' } });
+    assert.equal(noMatch.code, 0); assert.equal(noMatch.value.record, null); assert.deepEqual(noMatch.value.source, fromMixed.value.source);
+    const otherQuery = await readOperation({ kind: 'task', taskId: ready.taskId });
+    assert.equal(otherQuery.code, 80); assert.equal(otherQuery.bytes.length, 0);
     assert.equal(byId.record.state, 'failed'); assert.equal(byId.record.load.loadReturnValue, false);
     assert.equal(byId.record.mayHaveApplied, true); assert.equal(byId.record.load.isObservationCurrent, false);
     assert.equal(byId.record.sourceContext.gameState, 'ready'); assert.equal(byId.record.sourceContext.cityId, null);
@@ -192,6 +424,9 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
       const corrupted = frame(bad); await writeFile(historyPath, corrupted);
       const before = await fingerprint(directory);
       assert.equal((await read(goalQuery(1, 'requestText', 0, 1))).code, 87, mutation);
+      const operation = await readOperation({ kind: 'operation', selector: selectedKey });
+      assert.equal(operation.code, 87); assert.equal(operation.bytes.length, 0,
+        'selecting a matched operation still validates the entire mixed checkpoint');
       assert.deepEqual(await fingerprint(directory), before, 'a matching early one-scalar page never bypasses complete-file validation or repairs it');
     }
     await writeFile(historyPath, historyBytes);

@@ -53,12 +53,10 @@ namespace SkylinesLink.Mod.Native
             ? MathUtils.Intersect(bounds.m_Bounds.xz, search.xz)
             : MathUtils.Intersect(bounds.m_Bounds, search);
 
-        internal sealed class Rejection : Exception, INativeProbeFailure
+        internal sealed class Rejection : Exception
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code) : base(code)
-            { Code = code; }
+            internal Rejection(string code) : base(code) { Code = code; }
         }
     }
 }

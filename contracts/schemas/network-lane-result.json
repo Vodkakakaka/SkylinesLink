@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-lane-result:1",
+  "description": "已发布车道的原生几何、所属实体、路径地址、车道类型和道路通行标记。几何与标记描述采样帧的局部事实。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "lane"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "lane": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "owner": {
+          "$ref": "#/$defs/Owner"
+        },
+        "curve": {
+          "$ref": "#/$defs/Curve"
+        },
+        "edgeSpan": {
+          "type": ["array", "null"],
+          "description": "车道起点和终点在其所属路段上的原生位置，范围 0 到 1，顺序对应车道曲线。",
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "startPathNode": {
+          "$ref": "#/$defs/PathNode"
+        },
+        "middlePathNode": {
+          "$ref": "#/$defs/PathNode"
+        },
+        "endPathNode": {
+          "$ref": "#/$defs/PathNode"
+        },
+        "master": {
+          "type": "boolean"
+        },
+        "virtual": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "road": {
+          "$ref": "#/$defs/Road"
+        },
+        "track": {
+          "type": "boolean"
+        },
+        "pedestrian": {
+          "type": "boolean"
+        },
+        "parking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "lane",
+        "simulationFrame",
+        "owner",
+        "curve",
+        "edgeSpan",
+        "startPathNode",
+        "middlePathNode",
+        "endPathNode",
+        "master",
+        "virtual",
+        "road",
+        "track",
+        "pedestrian",
+        "parking"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Owner": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "edge",
+            "node",
+            "other"
+          ]
+        },
+        "entity": {
+          "$ref": "#/$defs/Entity"
+        }
+      },
+      "required": [
+        "kind",
+        "entity"
+      ],
+      "additionalProperties": false
+    },
+    "PathNode": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "ownerIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "laneIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "curvePosition": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "secondary": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ownerIndex",
+        "laneIndex",
+        "curvePosition",
+        "secondary"
+      ],
+      "additionalProperties": false
+    },
+    "Curve": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "controlPoints": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -3.4028234663852886e+38,
+              "maximum": 3.4028234663852886e+38
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3.4028234663852886e+38
+        }
+      },
+      "required": [
+        "controlPoints",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "Road": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "unsafe": {
+          "type": "boolean"
+        },
+        "twoWay": {
+          "type": "boolean"
+        },
+        "publicOnly": {
+          "type": "boolean"
+        },
+        "bicyclesForbidden": {
+          "type": "boolean"
+        },
+        "forbidden": {
+          "type": "boolean"
+        },
+        "movements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "left",
+              "right",
+              "gentleLeft",
+              "gentleRight",
+              "uTurnLeft",
+              "uTurnRight"
+            ]
+          },
+          "maxItems": 7
+        }
+      },
+      "required": [
+        "unsafe",
+        "twoWay",
+        "publicOnly",
+        "bicyclesForbidden",
+        "forbidden",
+        "movements"
+      ],
+      "additionalProperties": false,
+      "description": "道路车道的原生标记。movements 按登记标记列出，由路径查找和当前规则最终判断可用性。"
+    }
+  }
+}

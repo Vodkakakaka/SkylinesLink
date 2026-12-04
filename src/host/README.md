@@ -2,6 +2,10 @@
 
 测试夹具位于 `tests/host`，只在隔离的本机 stdio、回环 HTTP 和随机命名管道运行。`probe.submit`、合成城市与合成操作只在测试目录，不能据此声称实际游戏施工、Codex 或 DeepSeek Harness 已通过。
 
+当前工具以生成目录为准。三项本地指南和契约工具可离线使用。游戏内请求经同一认证连接，显式历史读取保留原来源。玩家明确要求启动时，持 Control 权限可经 stdio 或已配置的本机 HTTP 调用 `skylines_game_launch`，提交本次请求 ID 和隐藏、低功耗选项。用 `skylines_game_launch_get` 按原 ID 回查进程创建、当前进程状态和启动时的挂接观测。两项工具在游戏尚未连接时也可调用。已挂接仅确认当时窗口状态，当前呈现和低功耗效果由游戏内的呈现读取提供。
+
+游戏接入后，用 `skylines_game_launch_presentation_get` 按原启动 ID 查当前阶段和原生采样。两者允许区分请求选项、已读到的设置和未知项。玩家明确要求接管时，调用 `skylines_game_launch_release` 并提交原启动 ID。`pending` 表示待游戏线程处理，使用同一 ID 回查。`released` 表示运行覆盖已归还，需要恢复的原窗口已显示。以下测量保留当时的验证范围。[骨架验证记录](../../docs/development/foundation-validation.md)
+
 ## 运行
 
 在仓库根执行：
@@ -18,7 +22,7 @@ pnpm --filter @skylineslink/host test
 
 ## 当前已覆盖的行为
 
-- 同一 generated catalog 同时服务 stdio 和 Streamable HTTP；官方 Client 分别固定验证 2025-11-25 与 2026-07-28，执行 list、读上下文、合成提交/查询、参数错误及结构化/文本一致性。没有声明 Tasks。
+- 同一生成目录服务 stdio 和 Streamable HTTP。官方 Client 固定验证 2025-11-25 与 2026-07-28 协议，覆盖工具目录、读上下文、合成提交查询、参数错误及结构化与文本结果一致性。
 - 官方 Client 2.4.0 默认仍是 legacy。现代协议必须显式 `versionNegotiation.mode: { pin: '2026-07-28' }` 并核对 `getNegotiatedProtocolVersion()`，不能按 SDK 包版本猜协议版本。
 - stdio 在 SDK 解码之前限制字节、结构、绝对半帧期限与同一输入块内的帧洪水；公开 Transport 装饰器限制关联请求、通知速率和发送逻辑租约。输出租约等待真实 Writable 回调或目标流 close，SDK 的 `send()` 返回不独立构成释放证据。
 - HTTP 在公开 Node 请求/响应入口执行凭据、Host/Origin、连接、请求体、期限与输出额度限制；Node 的 header 检查周期显式缩短，半个请求头与零字节连接都会关闭。响应配额由实际 finish/close 释放；body/SDK 适配过程单独占用 pipeline 额度至其 finally；游戏工作配额由实际 handler finally 释放。
@@ -28,15 +32,15 @@ pnpm --filter @skylineslink/host test
 
 ## 原操作查询
 
-`skylines_operation_get` 使用生成目录中的修订 `3`，输入继续采用 `operation-query:2`：`{selector:{kind:"operationId",operationId}}` 或 `{selector:{kind:"submissionKey",submissionKey:{writeContextId,requestId}}}`；旧平面输入显式拒绝。成功返回 `operation-lookup:2` 的 `{lookup:...}`，用 `found/pending/absent/expired/unavailable` 区分领域事实，结构与含义见 `contracts/README.md`。两端授权与唯一操作索引在游戏侧；Host 不建映射表、日志、重试或提交工具。
+`skylines_operation_get` 使用原操作 ID 或提交键查询，默认读活动记录，显式选择 `history` 时读已发布终态。`skylines_saves_list` 从主菜单或就绪城市读取原版本地档和云档。`skylines_save_reopen` 用 Control 和当前写入上下文按资产 ID 加载，本地档可传确切 `fingerprint`，云档传列表给出的 `cloudStorage` 和 null 指纹。`skylines_save_create` 使用就绪城市范围。提交回执报告受理状态，超时或断连后继续查询原操作。[契约说明](../../contracts/README.md)
 
-只读错误只描述本次查询，不附 `mayHaveApplied:false` 来否定原操作。Host 在调用前保留已验证 selector；只有合法 `found/pending` 输出才能补充嵌套 operationId，后续输出预算失败也保留这两个关联值。按 ID 查询收到不同 ID，或只适用于提交键的 `expired/CONTEXT_UNKNOWN`，会作为结果关联错误拒绝，保留原输入 ID；历史 originInstanceId 与当前连接不同仍可合法。写调用的原有不确定性语义保留，测试写工具仅存在于离线 fixture。
+只读错误描述本次查询，不附`mayHaveApplied:false`否定原操作。Host保留已验证selector，只从当前schema／语义核验通过的回执附加关联ID；输出预算失败仍保原关联。按ID查询收到不同ID、错误的selector／来源关联均拒绝；历史originInstanceId与当前实例不同可合法。已选live的失败不静默转历史，仅原有显式历史入口在权威busy时可在同一期限使用活动来源；不重连／换实例。测试提交工具仍只在离线fixture，产品Task Stop使用独立Control资格及有界通道，持久停止决定不等于原生工作已结束。
 
 2026-11-01 的官方 SDK stdio/HTTP 两代协议测试消费新输入/输出，测试内存操作明确标为 `volatile`。预算反例覆盖连接错误、未知结果、合法嵌套 ID、非法结果 ID 和错关联；错误文本与结构化内容一致，查询没有隐式重放。契约更新本身不证明真实 Load、持久恢复或客户端产品验收完成。
 
-修订 3 的四组 SDK 测试同时传递 `physicalTaskState` 与原始 `loadReturnValue`（true/false/null），保留独立 Ready 事实，不从 Task 正常结束推导业务成功。旧 `nativeState:succeeded` 结果形状明确拒绝，并保留原查询身份；`JOURNAL_INCOMPATIBLE` 是正常不可用领域结果。Runtime 对真实 `Task<bool>` 的所有权、跨字段一致性和旧日志拒绝另行验证，Host 夹具不冒充这些执行证据。
+11-01旧修订3的四组SDK测试曾分别传递`physicalTaskState`与`loadReturnValue`（true／false／null），保独立Ready；这些字段语义由现行查询继续保留，历史通过不表示旧cap路由仍开放。当前Runtime对真实`Task<bool>`所有权、跨字段一致性和不兼容日志另验，Host夹具不冒充原生执行证据。
 
-产品探针链使用实际 `host.mjs` 和 net48 `OperationAuthority`/`operations.journal`：只有显式 `operationProbe:true` 的私有测试 stdin 能受理固定合成 Load 意图，并抑制这次受理回执；两个 SDK 客户端经两个产品 Host 用事先保存的原提交键查回同一 durable 操作，按 ID 查询一致，重复同键也保留原 ID。新目录必须完成真实 header flush 才能报告健康空索引，既有目录缺账不能伪装为空。该验证没有执行原生 Load，也没有向生产目录添加提交工具。
+产品探针链使用实际 `host.cjs` 和 net48 `OperationAuthority`/`operations.journal`：只有显式 `operationProbe:true` 的私有测试 stdin 能受理固定合成 Load 意图，并抑制这次受理回执；两个 SDK 客户端经两个产品 Host 用事先保存的原提交键查回同一 durable 操作，按 ID 查询一致，重复同键也保留原 ID。新目录必须完成真实 header flush 才能报告健康空索引，既有目录缺账不能伪装为空。该验证没有执行原生 Load，也没有向生产目录添加提交工具。
 
 ## 资源生命周期与局部测量（原任务 2.14 / 2.16）
 
@@ -52,7 +56,7 @@ pnpm --filter @skylineslink/host test
 
 输入 EOF 沿用官方 SDK 语义，中止未完成请求且不保证其回答，不新增业务 drain。自然 EOF、输出关闭和显式关闭汇入同一 close Promise；`StdioHost.closed` 只观察该结果，不拥有第二套清理。任一清理失败仍结束其他分支，并向产品 composition 报告退出码 4。测试另覆盖缺端点、真实单端接入后失败、输出管道意外反向字节，以及参数/启动失败的无标准输出诊断。
 
-当前可执行预算是通信探针初值，不是已冻结的游戏性能门槛：
+以下为11-01通信探针初值与当时执行边界，不是已冻结的游戏性能门槛或当前全部通道的总预算；当前Task控制有独立的有界lane，确切数值取声明、limits及对应测试：
 
 | Owner | 单位与初值 | 执行边界及结束条件 |
 | --- | --- | --- |
@@ -67,11 +71,11 @@ pnpm --filter @skylineslink/host test
 
 ## 产品入口与剩余范围
 
-`artifacts/host/host.mjs` 是实际生产入口，接受 Launcher 的 `--transport stdio --profile ... --environment ... --core-manifest-sha256 ... --stdio-relay ...`，只公开两个真实 catalog 读工具。核心哈希来自 Launcher 已核验的发行清单，必须是 64 位小写 hex；直接运行 Host 也不能省略。自身编译身份固定产品 `0.1.0-dev.0`、内部契约 `2`，不从发现文件推断自身版本，不回退旧握手。
+`artifacts/host/host.cjs` 是产品入口，接受 Launcher 的 `--transport stdio --profile ... --environment ... --core-manifest-sha256 ... --stdio-relay ...` 并公开当前生成目录。核心哈希来自 Launcher 核验的发行清单，必须为 64 位小写十六进制。产品及契约身份使用构建生成值。Core 采用 Node 专用扩展名，避开原生 `.mjs` UI 模块登记。
 
 `--stdio-relay` 必须是 32 位小写 hex；只派生固定 `skylineslink-stdio-<nonce>-in/out` 两个本机管道名，不能传任意路径。nonce 只是端点关联，不是凭据；Launcher 承担当前用户 ACL 和准确 Node 子 PID 验证。Node 两次连接共用 5 秒绝对启动期限，缺端点/单端失败/反向输出数据都会关闭该对，不重连或回退 fd 1。CLI 拒绝重复选项，参数、启动、关闭失败分别使用退出码 2、3、4；诊断由 Launcher 承担，Host 不打印内部异常或秘密。外部 MCP 客户端仍只使用稳定 Launcher 的标准 stdio。
 
-initialize/tools/list 不连接游戏；首次实际调用惰性地共享一次发现/连接尝试。Host 从 `USERPROFILE/.skylineslink/environments/<env>/connection/` 依次读取固定 `discovery.json`（4 KiB）和 `authorization.json`（64 KiB、最多 64 profiles），先核发行再读取选定 profile，只保留该连接需要的身份与凭据。不创建、修复或写回授权，不启动游戏；失败/断线不在同一会话偷偷换实例或重放请求。新 Host 会话才重新发现。
+initialize、tools/list 和 Host 本地指南及 schema 调用不连接游戏。需要活动连接的请求共享一次惰性发现和认证，由 Host 生命周期持有。单项取消只影响该请求。Host 从用户配置根下所选环境的连接目录读取固定发现与授权，核对发行和档案。发现过程保持只读，游戏启动由明确的启动请求触发。认证后可空闲等待下一请求，首字节后的整帧期限有固定上限。已认证实例发生变化时，使用新的 Host 会话重新发现。
 
 统一根位于用户配置目录下，避免不同 AI 客户端的 MSIX 包身份将 AppData 写入各自私有位置。本次桌面实测中，逻辑 LocalAppData 路径的祖先没有可见链接，`realpath` 却指向包内 LocalCache；严格路径检查正确拒绝了两套不同位置。[Windows 官方文档](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)说明了该重定向与私有位置优先读取行为。修正是全产品统一固定根，保留现有身份与路径检查；不扫描、迁移或回退旧 AppData 存储，也不修改 AI 客户端包配置。
 
@@ -81,9 +85,9 @@ C# publisher 承担私有 Windows ACL 的创建与核验。Node 仅补充有限�
 
 CLI 的部署选择标识与 Desktop 对齐：ASCII 字母、数字、`.`、`_`、`-`，长度 1–64，拒绝 `.`、`..` 和尾部点。环境再拒绝 Windows 保留设备名并转为小写；profile 是授权快照内的大小写敏感精确键，不进入路径。这是部署参数边界，不能将其误用为所有 Wire 身份字符串的约束。
 
-当前稳定 SDK 的有限接入探针已覆盖双协议/双传输正常结果与逆序回复基线、公开选项透传、洪泛/取消及真实系统 IO 关闭；2.14 的完成状态和证据统一见原 tasks.md 与骨架验证。它不覆盖普通用户、完整 HTTP 产品生命周期、全部 allocation 峰值、游戏帧/GC 或真实 Codex/DSH，这些仍由 2.5/2.10/2.11/2.16 等原任务跟踪。`product-discovery.test.ts` 使用真实产品 Host、测试专用异步 pipe server、官方 Client 的公开 Transport 和 C# publisher 独立存储，验证两个 Host、两个 MCP 协议版本、惰性连接和撤权；该 fixture 没有证明 Native Launcher 的 ACL/PID，也不是游戏实载或 Codex/DSH 产品验收。HTTP 入口可通过测试注入配置启动，产品 HTTP profile 生命周期和游戏设置入口仍未交付；HTTP 配置的 scopes 不能代替 C# 执行边界的当前授权。
+当前 SDK 接入探针覆盖双协议与双传输结果、逆序回复、公开选项、洪泛、取消及真实系统 IO 关闭。2.14 的完成状态见任务账与骨架验证。普通用户、完整 HTTP 产品生命周期、分配峰值、游戏帧和真实 Codex/DSH 由 2.5、2.10、2.11 和 2.16 等原任务跟踪。`product-discovery.test.ts` 验证产品 Host、官方 Client 与隔离 C# publisher 的惰性连接和撤权。`launcher.test.mjs` 经固定 Launcher、随包 Host 与官方 Client 验证本机 HTTP 端口、授权变更和启动回执回查。C# 执行边界继续核对当前授权。
 
-SDK 依据是本次安装的公开声明与实现：`@modelcontextprotocol/server` 2.4.0 的 `CreateMcpHandlerOptions`、公开 `Transport`、`serveStdio`，及 `@modelcontextprotocol/node` 2.1.2 的 `toNodeHandler`。实现没有修改 SDK 私有对象。`build.mjs` 生成的 `host.mjs.LEGAL.txt` 只收集部分源码注释，不是完整许可证清单；完整原文另写入 `host.THIRD_PARTY_NOTICES.txt`，两者均须随 Host 分发。
+SDK 依据是本次安装的公开声明与实现：`@modelcontextprotocol/server` 2.4.0 的 `CreateMcpHandlerOptions`、公开 `Transport`、`serveStdio`，及 `@modelcontextprotocol/node` 2.1.2 的 `toNodeHandler`。`build.mjs` 生成的 `host.cjs.LEGAL.txt` 收集源码版权注释，完整原文写入 `host.THIRD_PARTY_NOTICES.txt`，两者均须随 Host 分发。
 
 固定版本可复核位置（均相对于本包 `node_modules`）：
 
@@ -98,7 +102,7 @@ SDK 依据是本次安装的公开声明与实现：`@modelcontextprotocol/serve
 
 server/core 的包元数据为 Apache-2.0，其各自的 `LICENSE` 内容相同：完整的 MIT→Apache 过渡说明、Apache-2.0 全文、保留的原 MIT 许可和文档许可说明。不能缩写成单独的 MIT 或用通用 Apache 文本覆盖原文件；应原样分发官方包的组合文本。[官方 SDK 原始 LICENSE](https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/LICENSE) 可交叉核对，但具体发行以固定版本包内文件为准。
 
-当前 176 字节 `host.mjs.LEGAL.txt` 只有 content-type 的短版权注释。esbuild 的 [legalComments 文档](https://esbuild.github.io/api/#legal-comments) 描述的是特定源码注释的收集与输出，不会读取所有包根的 LICENSE/NOTICE，也不会补齐 SDK 已经预打包的第三方许可。
+当前 176 字节 `host.cjs.LEGAL.txt` 记录 content-type 的短版权注释。esbuild 的 `legalComments` 按指定规则收集源码注释。仓库另外核验包根的许可证和 SDK 预打包依赖的许可。[esbuild legalComments](https://esbuild.github.io/api/#legal-comments)
 
 | 来源 | 本次固定版本 | 原许可文件与来源 |
 | --- | --- | --- |
@@ -126,7 +130,7 @@ content-type@1.0.5          257aed98914108e91a337912727b6a802eef218248507f74b76f
 
 已保存的输入位于 `licenses/`：九个包的原始 LICENSE 文件保持上游字节内容，`manifest.json` 记录精确版本、官方 tarball、校验过的 SHA-512 integrity、许可 SHA-256，以及两份 SDK 内嵌模块文件的 SHA-256 与包版本标记。SDK/server 与 core 虽然许可文本相同，仍分别保存，以明确对应关系。采集是一次性的官方包读取；正常构建不联网。
 
-`build.mjs` 先在内存生成候选 bundle，核对实际输出输入涉及的包/版本、已安装原 LICENSE、六项 SDK 内嵌标记集合及源码证据 hash，再核九份本地许可原文。缺失、版本漂移或内容变化都会在写制品前失败。通过后生成 `host.mjs`、`host.mjs.LEGAL.txt` 与 `host.THIRD_PARTY_NOTICES.txt`；Core manifest 应同时包含三者。通知包含明确包名、版本、固定来源与完整原文，保守覆盖六项 SDK 预打包模块，没有建立通用许可扫描框架。
+`build.mjs` 先在内存生成候选 bundle，核对实际输出涉及的包和版本、已安装原 LICENSE、SDK 内嵌标记集合及源码证据哈希，再核本地许可原文。缺失、版本漂移或内容变化都会在写制品前失败。通过后生成 `host.cjs`、`host.cjs.LEGAL.txt` 与 `host.THIRD_PARTY_NOTICES.txt`，Core 清单包含三者。通知包含包名、版本、固定来源与完整原文，并覆盖 SDK 预打包模块。
 
 构建验证通过；内存注入的缺失许可、许可内容变化、包版本漂移、SDK 内嵌源码变化四个负例均拒绝，原有三个制品的哈希保持不变。负例没有修改已安装依赖或许可证源文件。
 

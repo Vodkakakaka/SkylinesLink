@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
@@ -11,8 +13,89 @@ namespace SkylinesLink.Launcher;
 
 internal static class OwnedProcess
 {
+    private static readonly byte[] MissingCliResult = "{\"ok\":false,\"error\":{\"code\":\"CLI_RESULT_UNAVAILABLE\",\"message\":\"No result was received. Check any attempted operation using its original key.\"}}\n"u8.ToArray();
+
+    public static int RunCli(string executable, IReadOnlyList<string> arguments, string workingDirectory, GameLaunchBridge gameLaunch, bool readInput)
+    {
+        using var capture = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        using var output = new SafeFileHandle(capture.ClientSafePipeHandle.DangerousGetHandle(), ownsHandle: false);
+        using var input = readInput && GetFileType(GetStdHandle(-10)) is 1 or 3
+            ? DuplicateStandardHandle(-10, forChild: true) : WindowsOwnedChild.OpenNull();
+        using var error = WindowsOwnedChild.OpenNull();
+        using var child = WindowsOwnedChild.CreateSuspended(executable, arguments, workingDirectory, input, output, error,
+            gameLaunch.BuildHostEnvironment());
+        capture.DisposeLocalCopyOfClientHandle();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        using var timeout = deadline.Token.Register(() => child.Terminate(124));
+        ConsoleCancelEventHandler cancel = (_, args) => { args.Cancel = true; child.Terminate(130); };
+        Console.CancelKeyPress += cancel;
+        try
+        {
+            gameLaunch.Start(child.ProcessId);
+            child.Resume();
+            using var response = new MemoryStream();
+            var buffer = new byte[8192];
+            for (int read; (read = capture.Read(buffer, 0, buffer.Length)) != 0;)
+            {
+                if (response.Length + read > 256 * 1024) throw new InvalidDataException("CLI output exceeds its limit.");
+                response.Write(buffer, 0, read);
+            }
+            if (!child.WaitForExit(StdioRelay.CleanupMilliseconds)) throw new InvalidOperationException("CLI child did not exit.");
+            int code = unchecked((int)child.ExitCode);
+            if (response.Length == 0 || code is 124 or 130)
+            {
+                if (code == 0) code = 1;
+                return SendCliResult(MissingCliResult, MissingCliResult.Length) ? code : 74;
+            }
+            return SendCliResult(response.GetBuffer(), checked((int)response.Length)) ? code : 74;
+        }
+        catch
+        {
+            child.Terminate(74);
+            child.WaitForExit(StdioRelay.CleanupMilliseconds);
+            throw;
+        }
+        finally { Console.CancelKeyPress -= cancel; }
+    }
+
+    private static bool SendCliResult(byte[] bytes, int length)
+    {
+        if (GetFileType(GetStdHandle(-11)) == 3)
+        {
+            using var stdoutPipe = DuplicateStandardHandle(-11);
+            return StdioRelay.TrySendResult(stdoutPipe, bytes, length);
+        }
+        using var stdout = Console.OpenStandardOutput();
+        stdout.Write(bytes, 0, length);
+        return true;
+    }
+
     // Job 归属与允许继承的标准流在 CreateProcess 内原子确定，进程创建后没有补绑窗口。
-    public static int Run(string executable, IReadOnlyList<string> arguments, string workingDirectory) => RunStdio(executable, arguments, workingDirectory).Code;
+    public static int RunHttp(string executable, IReadOnlyList<string> arguments, string workingDirectory, GameLaunchBridge? gameLaunch = null)
+    {
+        using var input = WindowsOwnedChild.OpenNull();
+        using var output = WindowsOwnedChild.OpenNull();
+        using var error = WindowsOwnedChild.OpenNull();
+        using var child = WindowsOwnedChild.CreateSuspended(executable, arguments, workingDirectory, input, output, error,
+            gameLaunch?.BuildHostEnvironment());
+        ConsoleCancelEventHandler cancel = (_, eventArgs) => { eventArgs.Cancel = true; child.Terminate(130); };
+        Console.CancelKeyPress += cancel;
+        try
+        {
+            using var exited = child.BorrowExitSignal();
+            gameLaunch?.Start(child.ProcessId);
+            child.Resume();
+            exited.WaitOne();
+            return unchecked((int)child.ExitCode);
+        }
+        catch
+        {
+            child.Terminate(74);
+            child.WaitForExit(StdioRelay.CleanupMilliseconds);
+            throw;
+        }
+        finally { Console.CancelKeyPress -= cancel; }
+    }
 
     internal sealed class RunResult
     {
@@ -25,7 +108,7 @@ internal static class OwnedProcess
         public bool ChildExited { get; }
     }
 
-    public static RunResult RunStdio(string executable, IReadOnlyList<string> arguments, string workingDirectory)
+    public static RunResult RunStdio(string executable, IReadOnlyList<string> arguments, string workingDirectory, GameLaunchBridge? gameLaunch = null)
     {
         using var externalInput = DuplicateStandardHandle(-10);
         using var externalOutput = DuplicateStandardHandle(-11);
@@ -34,13 +117,15 @@ internal static class OwnedProcess
         using var output = WindowsOwnedChild.OpenNull();
         using var error = WindowsOwnedChild.OpenNull();
         var childArguments = new List<string>(arguments) { "--stdio-relay", relay.Nonce };
-        using var child = WindowsOwnedChild.CreateSuspended(executable, childArguments, workingDirectory, input, output, error);
+        using var child = WindowsOwnedChild.CreateSuspended(executable, childArguments, workingDirectory, input, output, error,
+            gameLaunch?.BuildHostEnvironment());
         ConsoleCancelEventHandler cancel = (_, eventArgs) => { eventArgs.Cancel = true; child.Terminate(130); };
         var cancelRegistered = false;
         try
         {
             Console.CancelKeyPress += cancel;
             cancelRegistered = true;
+            gameLaunch?.Start(child.ProcessId);
             child.Resume();
             try { relay.Connect(child.ProcessId); }
             catch
@@ -96,13 +181,14 @@ internal static class OwnedProcess
 
     internal static string Quote(string value) => WindowsOwnedChild.Quote(value);
 
-    private static SafeFileHandle DuplicateStandardHandle(int number)
+    private static SafeFileHandle DuplicateStandardHandle(int number, bool forChild = false)
     {
         var source = GetStdHandle(number);
         if (source == IntPtr.Zero || source == new IntPtr(-1)) throw new InvalidOperationException("缺少标准流");
-        if (GetFileType(source) != 3) throw new InvalidOperationException("STDIO_REQUIRES_PIPE");
+        var type = GetFileType(source);
+        if (type != 3 && !(forChild && type == 1)) throw new InvalidOperationException("STDIO_REQUIRES_PIPE");
         var current = GetCurrentProcess();
-        if (!DuplicateHandle(current, source, current, out var copy, 0, false, 2)) throw new Win32Exception();
+        if (!DuplicateHandle(current, source, current, out var copy, 0, forChild, 2)) throw new Win32Exception();
         return copy;
     }
 

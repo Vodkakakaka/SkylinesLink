@@ -7,3 +7,4 @@ allowBuilds:
   esbuild: true
 saveExact: true
 engineStrict: true
+pmOnFail: error

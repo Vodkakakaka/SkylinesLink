@@ -1,4 +1,3 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,18 +16,33 @@ namespace SkylinesLink.Mod.Native
         internal bool Qualified;
         internal int MethodsChecked, PatchedMethods;
         internal string Reason = "PATCH_OBSERVATION_UNAVAILABLE", HarmonyMvid = "", MethodSetSha256 = "";
-        internal bool PatchSampleObserved, PatchSampleIncomplete, PatchSampleFieldsMissing, PatchSampleTruncated;
-        internal int PatchSampleMethodPatchCount;
-        internal string? PatchSampleOriginalIdentity, PatchSampleOriginalName, PatchSampleCategory, PatchSampleOwner;
-        internal string? PatchSampleMethodIdentity, PatchSampleMethodName;
 
-        internal static DefinitionProducerPatchProbe Observe()
+        internal static DefinitionProducerPatchProbe Observe(bool allowMissingHarmony = false)
         {
             MethodInfo[] methods = typeof(NetToolSystem.CreateDefinitionsJob).GetMethods(
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
             bool entryFound = false;
             foreach (var method in methods) entryFound |= method.Name == "Execute" && method.IsPublic && !method.IsStatic && method.GetParameters().Length == 0;
-            return ObserveMethods(methods, entryFound, "PRODUCER");
+            return ObserveMethods(methods, entryFound, "PRODUCER", allowMissingHarmony);
+        }
+
+#if SKYLINESLINK_INTEGRATION_PROBE
+        // Availability only. Qualification still observes the exact public API
+        // and patch table immediately before the one-shot native experiment.
+        internal static bool HasLoadedHarmonyAssembly()
+        {
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+                if (assembly.GetName().Name == "0Harmony") return true;
+            return false;
+        }
+
+        internal static DefinitionProducerPatchProbe ObserveRoadEndInputs()
+        {
+            var methods = new List<MethodBase>();
+            foreach (var method in typeof(NetToolSystem).GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                if (method.Name is "CreatePath" or "AddControlPoints" or "AllowUpgrade" or "IsNearEnd") methods.Add(method);
+            return ObserveMethods(methods.ToArray(), methods.Count == 5, "ROAD_END_INPUTS");
         }
 
         internal static DefinitionProducerPatchProbe ObserveScopedClear()
@@ -37,7 +51,8 @@ namespace SkylinesLink.Mod.Native
             if (job == null || job.DeclaringType != typeof(ToolClearSystem)) return new DefinitionProducerPatchProbe();
             var methods = new List<MethodBase>();
             bool entryFound = false;
-            foreach (Type type in new[] { typeof(ToolClearSystem), job, typeof(ToolOutputBarrier), typeof(Game.SafeCommandBufferSystem) })
+            foreach (Type type in new[] { typeof(ToolClearSystem), job, typeof(ToolOutputBarrier),
+                typeof(Game.SafeCommandBufferSystem), typeof(Game.Common.CleanUpSystem) })
             {
                 foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 {
@@ -46,10 +61,19 @@ namespace SkylinesLink.Mod.Native
                 }
                 methods.AddRange(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly));
             }
+            foreach (string name in new[] { "OnCreate", "OnDestroy" })
+            {
+                var method = typeof(Game.GameSystemBase).GetMethod(name,
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                if (method == null || method.IsStatic || method.ReturnType != typeof(void) || method.GetParameters().Length != 0)
+                    return new DefinitionProducerPatchProbe();
+                methods.Add(method);
+            }
             return ObserveMethods(methods.ToArray(), entryFound, "SCOPED_CLEAR");
         }
 
-        internal static DefinitionProducerPatchProbe ObserveMethods(MethodBase[] methods, bool entryFound, string kind)
+#endif
+        internal static DefinitionProducerPatchProbe ObserveMethods(MethodBase[] methods, bool entryFound, string kind, bool allowMissingHarmony = false)
         {
             var result = new DefinitionProducerPatchProbe();
             try
@@ -68,7 +92,12 @@ namespace SkylinesLink.Mod.Native
                 // This finite experiment uses the already present, inspected
                 // 2.2.2 API. Missing/other providers are not a player dependency
                 // and are not silently treated as unmodified native code.
-                if (harmony == null) { result.Reason = "HARMONY_NOT_LOADED"; return result; }
+                if (harmony == null)
+                {
+                    result.Qualified = allowMissingHarmony;
+                    result.Reason = "HARMONY_NOT_LOADED";
+                    return result;
+                }
                 if (harmony.GetName().Version != new Version(2, 2, 2, 0))
                 { result.Reason = "HARMONY_ABI_UNQUALIFIED"; return result; }
                 result.HarmonyMvid = harmony.ManifestModule.ModuleVersionId.ToString("N");
@@ -87,46 +116,40 @@ namespace SkylinesLink.Mod.Native
                     if (field == null || !typeof(ICollection).IsAssignableFrom(field.FieldType)) return result;
                     categories[i] = field;
                 }
-                // Tokens are only unique inside one module; generic definitions
-                // and their closed keys also share a token. Preserve every exact
-                // key supplied to GetPatchInfo in this canonical identity set.
-                var identities = new string[methods.Length];
-                for (int i = 0; i < methods.Length; i++)
+                if (!allowMissingHarmony)
                 {
-                    identities[i] = MethodIdentity(methods[i]);
-                    if (identities[i].Length > 2048) return result;
+                    // Tokens are only unique inside one module; generic definitions
+                    // and their closed keys also share a token. Preserve every exact
+                    // key supplied to GetPatchInfo in this canonical identity set.
+                    var identities = new string[methods.Length];
+                    for (int i = 0; i < methods.Length; i++)
+                    {
+                        identities[i] = MethodIdentity(methods[i]);
+                        if (identities[i].Length > 2048) return result;
+                    }
+                    Array.Sort(identities, StringComparer.Ordinal);
+                    string identityText = string.Join("\n", identities);
+                    if (identityText.Length > 32768) return result;
+                    byte[] identityBytes = Encoding.UTF8.GetBytes(identityText);
+                    if (identityBytes.Length > 65536) return result;
+                    using (var sha = SHA256.Create())
+                        result.MethodSetSha256 = BitConverter.ToString(sha.ComputeHash(identityBytes)).Replace("-", "").ToLowerInvariant();
                 }
-                Array.Sort(identities, StringComparer.Ordinal);
-                string identityText = string.Join("\n", identities);
-                if (identityText.Length > 32768) return result;
-                byte[] identityBytes = Encoding.UTF8.GetBytes(identityText);
-                if (identityBytes.Length > 65536) return result;
-                using (var sha = SHA256.Create())
-                    result.MethodSetSha256 = BitConverter.ToString(sha.ComputeHash(identityBytes)).Replace("-", "").ToLowerInvariant();
                 foreach (MethodBase method in methods)
                 {
-                    // GetPatchInfo and the inspected public PatchMethod getter
-                    // only expose metadata. Producer/patch bodies are not invoked.
+                    // Only public GetPatchInfo is invoked. Private producer
+                    // methods are metadata keys, never invoked by reflection.
                     object? info = getInfo.Invoke(null, new object[] { method });
                     result.MethodsChecked++;
                     if (info == null) continue;
                     if (info.GetType() != patches) return result;
                     bool patched = false;
-                    int methodPatchCount = 0;
                     foreach (FieldInfo category in categories)
                     {
-                        if (!(category.GetValue(info) is ICollection values)) return result;
-                        int count = values.Count;
-                        if (count < 0 || count > 4096) return result;
-                        patched |= count > 0;
-                        methodPatchCount += count;
+                        if (!(category.GetValue(info) is ICollection values) || values.Count < 0 || values.Count > 4096) return result;
+                        patched |= values.Count > 0;
                     }
-                    if (patched)
-                    {
-                        result.PatchedMethods++;
-                        if (!result.PatchSampleObserved)
-                            result.ObserveFirstPatch(method, info, categories, methodPatchCount, harmony);
-                    }
+                    if (patched) result.PatchedMethods++;
                 }
                 result.Qualified = result.PatchedMethods == 0;
                 result.Reason = result.Qualified ? "NO_REGISTERED_" + kind + "_PATCH_OBSERVED" : kind + "_PATCHES_UNQUALIFIED";
@@ -135,81 +158,6 @@ namespace SkylinesLink.Mod.Native
             // This is not a native-detour detector, lock, sandbox or guarantee
             // against arbitrary code/TOCTOU. Provider qualification stays open.
             return result;
-        }
-
-        private void ObserveFirstPatch(MethodBase original, object info, FieldInfo[] categories, int patchCount, Assembly harmony)
-        {
-            PatchSampleObserved = PatchSampleIncomplete = true;
-            PatchSampleMethodPatchCount = patchCount;
-            try
-            {
-                // Declaration IDs are compact; canonical qualification keys above
-                // still retain the complete declaring/generic context separately.
-                PatchSampleOriginalIdentity = MetadataIdentity(original);
-                PatchSampleOriginalName = DiagnosticText(original.Name, 64);
-                object? first = null;
-                foreach (FieldInfo category in categories)
-                {
-                    if (!(category.GetValue(info) is ICollection values) || values.Count < 0 || values.Count > 4096)
-                    { PatchSampleFieldsMissing = true; return; }
-                    if (values.Count == 0) continue;
-                    PatchSampleCategory = category.Name;
-                    // First record in fixed category order, not execution order
-                    // or a complete patch list. Never enumerate additional rows.
-                    foreach (object value in values) { first = value; break; }
-                    break;
-                }
-                Type? patchType = harmony.GetType("HarmonyLib.Patch", false);
-                if (first == null || patchType == null || first.GetType() != patchType)
-                { PatchSampleFieldsMissing = true; return; }
-                FieldInfo? owner = patchType.GetField("owner", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-                PropertyInfo? method = patchType.GetProperty("PatchMethod", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-                MethodInfo? getter = method?.GetGetMethod();
-                if (owner == null || owner.FieldType != typeof(string) || method == null || method.PropertyType != typeof(MethodInfo)
-                    || getter == null || getter.IsStatic || getter.GetParameters().Length != 0)
-                { PatchSampleFieldsMissing = true; return; }
-                if (owner.GetValue(first) is string ownerText) PatchSampleOwner = DiagnosticText(ownerText, 128);
-                else PatchSampleFieldsMissing = true;
-                // In inspected 2.2.2 this getter resolves metadata from loaded
-                // modules only. Patch.GetMethod may invoke a factory; never use it.
-                if (!(method.GetValue(first, null) is MethodInfo patchMethod))
-                { PatchSampleFieldsMissing = true; return; }
-                PatchSampleMethodIdentity = MetadataIdentity(patchMethod);
-                PatchSampleMethodName = DiagnosticText(patchMethod.Name, 64);
-            }
-            catch (Exception) { PatchSampleFieldsMissing = true; }
-            // Diagnostic availability never changes qualification or retirement.
-        }
-
-        internal void CopyPatchSampleFrom(DefinitionProducerPatchProbe source)
-        {
-            PatchSampleObserved = source.PatchSampleObserved; PatchSampleIncomplete = source.PatchSampleIncomplete;
-            PatchSampleFieldsMissing = source.PatchSampleFieldsMissing; PatchSampleTruncated = source.PatchSampleTruncated;
-            PatchSampleMethodPatchCount = source.PatchSampleMethodPatchCount;
-            PatchSampleOriginalIdentity = source.PatchSampleOriginalIdentity; PatchSampleOriginalName = source.PatchSampleOriginalName;
-            PatchSampleCategory = source.PatchSampleCategory; PatchSampleOwner = source.PatchSampleOwner;
-            PatchSampleMethodIdentity = source.PatchSampleMethodIdentity; PatchSampleMethodName = source.PatchSampleMethodName;
-        }
-
-        private static string MetadataIdentity(MethodBase method) =>
-            method.Module.ModuleVersionId.ToString("N") + ":" + method.MetadataToken.ToString("x8");
-
-        private string DiagnosticText(string value, int encodedBudget)
-        {
-            int length = 0, used = 0;
-            while (length < value.Length)
-            {
-                char c = value[length];
-                // Six bytes per non-ASCII/control code unit also bounds JSON
-                // escaping. Quotes/backslashes need two; printable ASCII one.
-                int cost = c < 32 || c >= 127 ? 6 : c == '"' || c == '\\' ? 2 : 1;
-                if (used + cost > encodedBudget) break;
-                used += cost; length++;
-            }
-            if (length == value.Length) return value;
-            if (length > 0 && char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length])) length--;
-            PatchSampleTruncated = true;
-            return value.Substring(0, length);
         }
 
         private static bool AllowedModule(MethodBase method, string kind)
@@ -248,4 +196,3 @@ namespace SkylinesLink.Mod.Native
         }
     }
 }
-#endif

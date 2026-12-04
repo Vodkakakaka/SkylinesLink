@@ -8,7 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { fixtureCapabilities, MemoryGame, syntheticContext, syntheticLoadQueries, syntheticSubmissionKey, liveLookup } from './fixture.ts';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { requireContract, schemaIds, type OperationLookupV3, type OperationStatus } from '../../contracts/ts/index.ts';
+import { requireContract, schemaIds, type OperationLookupV14, type OperationStatus } from '../../contracts/ts/index.ts';
 
 async function exercise(client: Client) {
   const tools = await client.listTools();
@@ -23,10 +23,10 @@ async function exercise(client: Client) {
   const queried = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'operationId', operationId: (submitted.structuredContent as { operationId: string }).operationId } } }) as CallToolResult;
   const submittedId = (submitted.structuredContent as OperationStatus).operationId;
   assert.deepEqual(queried.structuredContent, liveLookup({ kind: 'operationId', operationId: submittedId }, { lookup: { kind: 'found', ...(submitted.structuredContent as OperationStatus), originInstanceId: syntheticContext.instanceId, durability: 'volatile' } }));
-  requireContract(schemaIds.OperationLookupV3, queried.structuredContent);
+  requireContract(schemaIds.OperationLookupV14, queried.structuredContent);
   assert.deepEqual(JSON.parse((queried.content[0] as { text: string }).text), queried.structuredContent);
   const byKey = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'submissionKey', submissionKey: syntheticSubmissionKey } } }) as CallToolResult;
-  assert.deepEqual(byKey.structuredContent, { selector: { kind: 'submissionKey', submissionKey: syntheticSubmissionKey }, result: (queried.structuredContent as OperationLookupV3).result });
+  assert.deepEqual(byKey.structuredContent, { selector: { kind: 'submissionKey', submissionKey: syntheticSubmissionKey }, result: (queried.structuredContent as OperationLookupV14).result });
   const missing = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'operationId', operationId: 'missing' } } }) as CallToolResult;
   assert.notEqual(missing.isError, true);
   assert.deepEqual(missing.structuredContent, liveLookup({ kind: 'operationId', operationId: 'missing' }, { lookup: { kind: 'absent' } }));
@@ -67,7 +67,7 @@ for (const modern of [false, true]) test(`官方 SDK stdio ${modern ? '2026' : '
 for (const modern of [false, true]) test(`官方 SDK Streamable HTTP ${modern ? '2026' : '2025'}：同一工具契约，认证/Origin/Host与拒绝参数`, { timeout: 15000 }, async () => {
   const token = randomBytes(32).toString('hex');
   const game = new MemoryGame();
-  const host = await startHttpHost({ game, capabilities: fixtureCapabilities, authorization: { token, profileId: 'offline', scopes: ['read', 'write'] }, port: 0 });
+  const host = await startHttpHost({ game, capabilities: fixtureCapabilities, authorization: { token, profileId: 'offline', scopes: ['read', 'control'] }, port: 0 });
   const client = new Client({ name: 'skylineslink-offline-test', version: '0.1.0' }, { capabilities: {}, versionNegotiation: { mode: modern ? { pin: '2026-07-28' } : 'legacy' } });
   try {
     await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));

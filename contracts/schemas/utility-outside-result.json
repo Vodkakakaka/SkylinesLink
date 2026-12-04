@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-outside-result:1",
+  "description": "外部连接按实际路网节点去重。每一页观察当前登记及流量。电力的单位为千瓦，水务为每模拟月立方米。读数表示实际外联流量。物理接入链的容量和规则沿同一范围另查。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "utilityOutside" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "outsideNetwork": { "type": "string", "enum": ["electricity", "water"] },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "unit": { "type": "string", "enum": ["kW", "m3PerGameMonth"] },
+        "unresolvedOwnerCount": { "type": "integer", "minimum": 0, "maximum": 256, "description": "无法解析到当前物理路网节点的原生外联登记数。" },
+        "nextAfterNodeIndex": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/Node" }, "minItems": 0, "maxItems": 16 }
+      },
+      "required": ["kind", "scope", "outsideNetwork", "simulationFrame", "unit", "unresolvedOwnerCount", "nextAfterNodeIndex", "nodes"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Node": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "object",
+          "properties": {
+            "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+          },
+          "required": ["index", "version"],
+          "additionalProperties": false
+        },
+        "flows": { "type": "array", "items": { "$ref": "#/$defs/Flow" }, "minItems": 2, "maxItems": 3 }
+      },
+      "required": ["node", "flows"],
+      "additionalProperties": false
+    },
+    "Flow": {
+      "type": "object",
+      "properties": {
+        "direction": { "type": "string", "enum": ["import", "export", "sewageExport"] },
+        "flow": { "type": ["number", "null"], "minimum": 0, "maximum": 2147483647 },
+        "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["direction", "flow", "reason"],
+      "additionalProperties": false
+    }
+  }
+}

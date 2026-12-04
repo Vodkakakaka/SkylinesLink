@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:zone-types-result:1",
+  "description": "当前加载的分区类型页。锁定是采集时原生锁标记，具体地块资格和写入仍需重新核对。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "types" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "afterId": { "$ref": "#/$defs/Cursor" },
+        "nextAfterId": { "$ref": "#/$defs/Cursor" },
+        "complete": { "type": "boolean", "description": "该次采集能确认全部候选的登记。存在下一页时仍需续读。" },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Entry" } }
+      },
+      "required": ["kind", "scope", "afterId", "nextAfterId", "complete", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["STOPPED", "MENU", "LOADING", "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "BUSY", "SCOPE_CHANGED", "CAPTURE_FAILED", "CATALOG_LIMIT"] }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Cursor": {
+      "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 65535 }]
+    },
+    "Prefab": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "当前加载中与格子 zoneType 对应的用途 ID。" },
+        "prefab": { "$ref": "#/$defs/Prefab" },
+        "name": { "anyOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 128 }] },
+        "category": { "type": "string", "enum": ["residential", "commercial", "industrial", "office", "other"] },
+        "locked": { "type": "boolean" }
+      },
+      "required": ["id", "prefab", "name", "category", "locked"],
+      "additionalProperties": false
+    }
+  }
+}

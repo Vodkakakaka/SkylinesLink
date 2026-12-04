@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-submission-decision-query:1",
+  "description": "按原提交键和选定来源查询该能力对应的任务决定。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 7,
+      "enum": [
+        "live",
+        "history"
+      ],
+      "description": "缺省live；只有显式history消费已确认出版物。"
+    }
+  },
+  "required": [
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

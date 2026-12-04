@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:new-game-map-list-query:3",
+  "description": "读取原版新建地图列表。首页传 null，续页原样传 nextCursor。",
+  "type": "object",
+  "properties": {
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "includeOptions": {
+      "type": "boolean",
+      "description": "同时读取发布的模式和可加载主题；续页保持此设置，每个来源一页最多读取 8 个位置。"
+    }
+  },
+  "required": [
+    "limit",
+    "cursor"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Cursor": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "listVersion": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 66
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "listVersion",
+        "offset"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -27,7 +27,7 @@ namespace SkylinesLink.Mod.Native
         private ToolSystem? tools;
         private Game.Net.SearchSystem? search;
         private TerrainSystem? terrain;
-        private NodeGenerationBarrier? output;
+        private ScopedModificationBarrier? output;
         private ObjectGenerationProducer? objects;
         private Bindings? fields;
         private ObjectDefinitionPayload? admittedPayload;
@@ -53,7 +53,7 @@ namespace SkylinesLink.Mod.Native
         internal bool CompletedFor(ObjectDefinitionPayload payload) => nativeReturned && completed && !DestructionStarted
             && ReferenceEquals(admittedPayload, payload) && commandUpperBound == 14 + (payload.CourseCreation.m_SubPrefab != Entity.Null ? 1 : 0);
 
-        internal void Configure(int actor, NodeGenerationBarrier barrier, ObjectGenerationProducer objectProducer)
+        internal void Configure(int actor, ScopedModificationBarrier barrier, ObjectGenerationProducer objectProducer)
         {
             RequireMainThread();
             Require(!configured && !CreationStarted && World == null && actor > 0 && barrier != null && objectProducer != null,
@@ -140,7 +140,9 @@ namespace SkylinesLink.Mod.Native
             Require(payload.RootCreation.m_Flags == 0 && payload.CourseCreation.m_Flags == 0
                 && payload.RootCreation.m_Original == Entity.Null && payload.CourseCreation.m_Original == Entity.Null
                 && payload.CourseCreation.m_Owner == Entity.Null && payload.CourseOwner.m_Prefab == payload.RootCreation.m_Prefab
-                && payload.IsDetachedSingleNodeCourse,
+                && payload.Course.m_StartPosition.m_Entity == Entity.Null && payload.Course.m_EndPosition.m_Entity == Entity.Null
+                && payload.Course.m_StartPosition.m_Position.Equals(payload.Course.m_EndPosition.m_Position)
+                && ((payload.Course.m_StartPosition.m_Flags | payload.Course.m_EndPosition.m_Flags) & CoursePosFlags.DontCreate) == 0,
                 "NODE_GENERATION_SINGLE_POINT_REQUIRED");
             RequirePrefab(payload.CourseCreation.m_Prefab);
             if (payload.CourseCreation.m_SubPrefab != Entity.Null) RequirePrefab(payload.CourseCreation.m_SubPrefab);
@@ -193,7 +195,7 @@ namespace SkylinesLink.Mod.Native
                 && search != null && ReferenceEquals(World.GetExistingSystemManaged<Game.Net.SearchSystem>(), search)
                 && terrain != null && ReferenceEquals(World.GetExistingSystemManaged<TerrainSystem>(), terrain)
                 && output != null && ReferenceEquals(output.World, World)
-                && ReferenceEquals(World.GetExistingSystemManaged<NodeGenerationBarrier>(), output)
+                && ReferenceEquals(World.GetExistingSystemManaged<ScopedModificationBarrier>(), output)
                 && objects != null && ReferenceEquals(objects.World, World)
                 && ReferenceEquals(World.GetExistingSystemManaged<ObjectGenerationProducer>(), objects)
                 && ObjectGenerationProducer.HasRelocationMembers(definitions, input)
@@ -354,37 +356,5 @@ namespace SkylinesLink.Mod.Native
         }
     }
 
-    [DisableAutoCreation]
-    public sealed partial class NodeGenerationBarrier : ModificationBarrier1
-    {
-        internal bool CreationStarted { get; private set; }
-        internal bool CreationReturned { get; private set; }
-        internal bool DestructionStarted { get; private set; }
-        internal bool DestructionReturned { get; private set; }
-        internal int PendingCount => PendingBuffers.Length;
-        protected override void OnCreate()
-        {
-            CreationStarted = true;
-            if (!MainThreadDispatcher.isMainThread) throw new InvalidOperationException("NODE_GENERATION_BARRIER_MAIN_THREAD_REQUIRED");
-            base.OnCreate(); CreationReturned = true;
-        }
-        protected override void OnUpdate() => throw new InvalidOperationException("NODE_GENERATION_BARRIER_CANNOT_PLAYBACK");
-        protected override void OnDestroy()
-        {
-            DestructionStarted = true;
-            if (CreationStarted)
-            {
-                if (!CreationReturned) throw new InvalidOperationException("NODE_GENERATION_BARRIER_CREATION_UNRESOLVED");
-                base.OnDestroy();
-            }
-            DestructionReturned = true;
-        }
-        internal EntityCommandBuffer BorrowSingle()
-        {
-            if (!CreationReturned || DestructionStarted || PendingCount != 1)
-                throw new InvalidOperationException("NODE_GENERATION_SINGLE_BUFFER_REQUIRED");
-            return PendingBuffers[0];
-        }
-    }
 }
 #endif

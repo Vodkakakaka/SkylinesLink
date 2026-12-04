@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-asset-result:1",
+  "description": "当前网络资产的原生声明。连接层描述资产的类型与可用层，现场端口兼容、方向、完整断面与价格须按实际场景确认。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "asset"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "networkKind": {
+          "type": "string",
+          "enum": [
+            "road",
+            "publicTransportRoad",
+            "track",
+            "pathway",
+            "waterway",
+            "other"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "requiresContent": {
+          "type": "boolean"
+        },
+        "trackModes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 3,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "train",
+                  "tram",
+                  "subway"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layers": {
+          "$ref": "#/$defs/Layers"
+        },
+        "geometry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Geometry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "placement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Placement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groundStraightDefinition": {
+          "type": "string",
+          "enum": [
+            "availableForAsset",
+            "unsupportedAsset",
+            "unsupportedGameBuild"
+          ],
+          "description": "是否满足本工具地面直线定义的资产侧条件，含已核游戏版本与当前锁。地点、外部补丁和运行繁忙仍由请求当时判定。"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "asset",
+        "networkKind",
+        "locked",
+        "requiresContent",
+        "trackModes",
+        "layers",
+        "geometry",
+        "placement",
+        "groundStraightDefinition"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "STOPPED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "SCOPE_CHANGED",
+            "ENTITY_UNAVAILABLE",
+            "ASSET_ID_CHANGED",
+            "NOT_NETWORK_ASSET"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Layers": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LayerList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LayerList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "localConnect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LayerList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "required",
+        "connect",
+        "localConnect"
+      ],
+      "additionalProperties": false
+    },
+    "LayerList": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 19,
+      "items": {
+        "type": "string",
+        "enum": [
+          "road",
+          "lowVoltagePower",
+          "highVoltagePower",
+          "waterPipe",
+          "sewagePipe",
+          "stormwaterPipe",
+          "train",
+          "pathway",
+          "waterway",
+          "taxiway",
+          "tram",
+          "subway",
+          "fence",
+          "markerPathway",
+          "markerTaxiway",
+          "publicTransportRoad",
+          "laneEditor",
+          "resourceLine",
+          "networkFence",
+          "all"
+        ]
+      }
+    },
+    "Geometry": {
+      "type": "object",
+      "properties": {
+        "defaultWidthMetres": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "elevatedWidthMetres": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxSlopeRatio": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edgeLengthMetres": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Range"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "defaultWidthMetres",
+        "elevatedWidthMetres",
+        "maxSlopeRatio",
+        "edgeLengthMetres"
+      ],
+      "additionalProperties": false
+    },
+    "Placement": {
+      "type": "object",
+      "properties": {
+        "onGround": {
+          "type": "boolean"
+        },
+        "floating": {
+          "type": "boolean"
+        },
+        "upgrade": {
+          "type": "boolean"
+        },
+        "upgradeOnly": {
+          "type": "boolean"
+        },
+        "allowParallel": {
+          "type": "boolean"
+        },
+        "relativeElevationMetres": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Range"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "onGround",
+        "floating",
+        "upgrade",
+        "upgradeOnly",
+        "allowParallel",
+        "relativeElevationMetres"
+      ],
+      "additionalProperties": false
+    },
+    "Range": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "max": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

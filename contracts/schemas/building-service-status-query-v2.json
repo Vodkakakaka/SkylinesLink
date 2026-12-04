@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-service-status-query:2",
+  "description": "按确切建筑和加载代次读取已应用的运行政策，可选读取垃圾和遗体存量、学校和医疗设施名册。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "building": {
+      "$ref": "#/$defs/Entity"
+    },
+    "includeStorage": {
+      "type": "boolean",
+      "description": "是否读取垃圾或殡葬设施的存量。"
+    },
+    "includeOccupancy": {
+      "type": "boolean",
+      "description": "是否读取教育和医疗设施原版名册人数及配置容量。省略时不读取。"
+    }
+  },
+  "required": [
+    "scope",
+    "building",
+    "includeStorage"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

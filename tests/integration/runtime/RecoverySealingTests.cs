@@ -241,7 +241,8 @@ namespace SkylinesLink.RuntimeProbe
             var submission = kind == Prefix.Accepted ? SubmissionKnowledge.NotSubmitted : kind == Prefix.Commit ? SubmissionKnowledge.Unknown : SubmissionKnowledge.Submitted;
             Check(fact.Final != null && fact.Final.Submission == submission && fact.Intent.OperationId == original.OperationId &&
                 fact.Intent.Key.Equals(original.Key) && fact.Intent.CommandHash == original.CommandHash &&
-                fact.Intent.Target.SameIdentity(original.Target) && fact.Intent.Target.ContentVersion == original.Target.ContentVersion &&
+                fact.Intent.Target is LoadTarget restored && original.Target is LoadTarget expected &&
+                restored.SameIdentity(expected) && restored.ContentVersion == expected.ContentVersion &&
                 fact.Intent.Source.InstanceId == original.Source.InstanceId && fact.Intent.Source.Generation == original.Source.Generation &&
                 fact.Intent.Source.CityId == original.Source.CityId && fact.Intent.Source.State == original.Source.State &&
                 (kind == Prefix.Accepted ? fact.Commit == null : fact.Commit != null) &&

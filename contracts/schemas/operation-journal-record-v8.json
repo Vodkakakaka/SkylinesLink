@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:operation-journal-record:8",
+  "description": "已经取得确切旧包恢复点的覆盖提交意图。",
+  "type": "object",
+  "properties": {
+    "sequence": {
+      "$ref": "#/$defs/PositiveSafeInteger"
+    },
+    "environmentId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "commitIntent"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "target": {
+          "$ref": "#/$defs/SaveTarget"
+        },
+        "nativeHost": {
+          "type": "object",
+          "properties": {
+            "processId": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "creationTime": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          "required": [
+            "processId",
+            "creationTime"
+          ],
+          "additionalProperties": false
+        },
+        "overwriteRecovery": {
+          "type": "object",
+          "properties": {
+            "dataAssetId": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "outerCid": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "dataOffset": {
+              "$ref": "#/$defs/PositiveSafeInteger"
+            },
+            "dataBytes": {
+              "$ref": "#/$defs/PositiveSafeInteger"
+            }
+          },
+          "required": [
+            "dataAssetId",
+            "outerCid",
+            "dataOffset",
+            "dataBytes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "operationId",
+        "target",
+        "nativeHost",
+        "overwriteRecovery"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "sequence",
+    "environmentId",
+    "entry"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "PositiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "SaveTarget": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Identity"
+        },
+        "maximumBytes": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "capturePreview": {
+          "type": "boolean"
+        },
+        "previous": {
+          "$ref": "#/$defs/PreviousVersion"
+        }
+      },
+      "required": [
+        "name",
+        "maximumBytes",
+        "capturePreview",
+        "previous"
+      ],
+      "additionalProperties": false
+    },
+    "PreviousVersion": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "bytes": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

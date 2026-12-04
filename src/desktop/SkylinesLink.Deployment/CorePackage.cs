@@ -11,7 +11,7 @@ namespace SkylinesLink.Deployment;
 /// <summary>只读取和核验既有核心制品；不下载、不安装、不写授权。</summary>
 public sealed class CorePackage : IDisposable
 {
-    private const int MaximumManifestBytes = 1024 * 1024;
+    internal const int MaximumManifestBytes = 1024 * 1024;
     private const long MaximumCoreBytes = 1024L * 1024 * 1024;
     private readonly Dictionary<string, FileStream> filePins = new(StringComparer.OrdinalIgnoreCase);
     private FileStream? manifestPin;
@@ -72,6 +72,11 @@ public sealed class CorePackage : IDisposable
 
     public string RequireFile(string relativePath) => RequireRuntimePin(relativePath).Name;
 
+    public string RequireHostEntry() => RequireFile(CorePayloadFiles.ResolveHostEntry(filePins.ContainsKey));
+
+    public IReadOnlyList<CoreManifestFilesItem> GetWindowsGameAssets() =>
+        Manifest.Files.FindAll(item => CorePayloadFiles.IsWindowsGameAsset(item.Path));
+
     private FileStream RequireRuntimePin(string relativePath)
     {
         ObjectDisposedException.ThrowIf(manifestPin is null, this);
@@ -84,7 +89,7 @@ public sealed class CorePackage : IDisposable
     public void RequireCompletePayload()
     {
         RequireSupportedContract();
-        foreach (var path in CorePayloadFiles.Required)
+        foreach (var path in CorePayloadFiles.RequiredPaths(filePins.ContainsKey))
             if (RequireRuntimePin(path).Length == 0) throw new InvalidDataException("核心必要文件为空");
     }
 
@@ -150,7 +155,33 @@ public sealed class CorePackage : IDisposable
         return package;
     }
 
+    internal FileStream HoldActivation(string root)
+    {
+        string path = Path.Combine(root, "activation.json");
+        RejectReparseAncestors(path);
+        var activation = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var active = ReadActivationRecord(activation);
+            if (!StringComparer.OrdinalIgnoreCase.Equals(active.CoreManifestSha256, ManifestSha256) ||
+                active.Version != Manifest.Version ||
+                !StringComparer.OrdinalIgnoreCase.Equals(Root, Path.Combine(root, "releases", active.Version)))
+                throw new InvalidDataException("The active Core changed before the operation.");
+            return activation;
+        }
+        catch { activation.Dispose(); throw; }
+    }
+
     public static string EnvironmentRoot(string environment) => CoreInstallationPaths.EnvironmentRoot(environment);
+
+    internal const string LocalUpdateRecordName = "local-update.txt";
+
+    internal static void RequireNoPendingLocalUpdate(string root)
+    {
+        try { _ = File.GetAttributes(Path.Combine(root, LocalUpdateRecordName)); }
+        catch (FileNotFoundException) { return; }
+        throw new InvalidDataException("本地更新尚未结束，请从原安装包重试");
+    }
 
     public static string StableLauncherPath(string environment) => CoreInstallationPaths.StableLauncherPath(environment);
 

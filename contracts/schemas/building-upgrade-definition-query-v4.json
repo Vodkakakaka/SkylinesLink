@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-upgrade-definition-query:4",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ]
+    },
+    "building": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/PositiveInt"
+        },
+        "version": {
+          "$ref": "#/$defs/PositiveInt"
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ]
+    },
+    "upgrade": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/PositiveInt"
+        },
+        "version": {
+          "$ref": "#/$defs/PositiveInt"
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ]
+    },
+    "slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "同一建筑的升级目录条目 slot。"
+    },
+    "includeCost": {
+      "type": "boolean",
+      "description": "额外读取待装升级对象的原生初始费用。省略时只读取定义。"
+    },
+    "includeObjectSite": {
+      "type": "boolean",
+      "description": "检查待装升级对象及主体关系与当前城市场址。新增区域和路网各自校验。"
+    },
+    "includeAreaValidation": {
+      "type": "boolean",
+      "description": "额外校验该升级的新区域及其所有者与当前城市的关系。"
+    },
+    "includeNetworkValidation": {
+      "type": "boolean",
+      "description": "额外校验该固定升级新生成的附属路网。"
+    }
+  },
+  "required": [
+    "scope",
+    "building",
+    "upgrade",
+    "slot"
+  ],
+  "$defs": {
+    "PositiveInt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  }
+}

@@ -1,5 +1,8 @@
+export type GameClosing = 'quitting' | 'disconnected';
+
 export interface GameClient {
   call(capabilityId: string, schemaRevision: string, args: unknown, signal: AbortSignal): Promise<unknown>;
+  onGameClosing?(listener: (reason: GameClosing) => void): () => void;
   close(): Promise<void>;
 }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -33,6 +34,7 @@ namespace SkylinesLink.RuntimeProbe
             await LatePublication();
             await FailureAndRepeat();
             await NativeClose();
+            await PresentationAdmission();
             await RecoveryFlushClose();
             await RecoveryConstructionFailure();
             return checks;
@@ -65,7 +67,7 @@ namespace SkylinesLink.RuntimeProbe
                         ReferenceEquals(owner.Operations, dispatchedOperations) && owner.Discovery.InstanceId == instance,
                         "factory owner dispatcher and discovery share the caller context and instance");
                     Check(ReferenceEquals(ready, owner.Context.Read()), "connection construction preserves the earlier native ready observation");
-                    var value = dispatcher!.Execute("system.context", "2", new JObject(), owner.Authority.Read("probe")!);
+                    var value = dispatcher!.Execute("system.context", "6", new JObject(), owner.Authority.Read("probe")!);
                     var world = value["world"] as JObject;
                     Check((string?)value["instanceId"] == instance && (string?)value["gameState"] == "ready" && world != null &&
                         (string?)world["generation"] == generation.ToString(System.Globalization.CultureInfo.InvariantCulture) && world["cityId"]!.Type == JTokenType.Null,
@@ -233,16 +235,20 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     await Program.MustComplete(flush.Entered.Task);
                     var owner = lifecycle.Owner ?? throw new InvalidOperationException("Recovery owner was not attached.");
-                    Check(!start.IsCompleted && !owner.IsActive && owner.Server.Completion.IsCompleted && !File.Exists(fixture.Discovery),
-                        "recovery final IO precedes listener and discovery activation");
+                    Check(!start.IsCompleted && owner.IsActive && !owner.Operations.IsRecoveryReady && File.Exists(fixture.Discovery),
+                        "recovery final IO does not block the same owner's bounded read connection");
+                    await ReadDuringRecovery(owner, fixture.Token, ids[0]);
+                    try { owner.Operations.IssueWriteContext(owner.Authority.Read("probe")!); throw new InvalidOperationException("Recovery admitted a new write context."); }
+                    catch (OperationRejectedException error) { Check(error.Code == "JOURNAL_UNAVAILABLE", "recovery still rejects new write admission"); }
                     lifecycle.RequestStop(); Task<bool> close = lifecycle.CloseAsync();
-                    Check(owner.StopRequested && !close.IsCompleted && !owner.FullyReleased && owner.Server.Completion.IsCompleted,
-                        "stop during recovery final waits real writer without opening listener");
+                    Check(owner.StopRequested && !owner.IsActive && !close.IsCompleted && !owner.FullyReleased,
+                        "stop invalidates the read connection but still waits the real recovery writer");
                     var boundary = new PrivateConnectionStorage(fixture.DirectoryPath);
                     using (var contested = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority())
                         Check(contested == null, "pending recovery final retains actual exclusive environment lease");
                     flush.Release.Set(); await Program.MustComplete(close);
-                    Check(!await start && await close && owner.FullyReleased && !owner.NativeLeaseRetained && !File.Exists(fixture.Discovery),
+                    Check(!await start && await close && owner.FullyReleased && !owner.NativeLeaseRetained && !File.Exists(fixture.Discovery) &&
+                        owner.Server.Completion.IsCompleted && owner.Server.ConnectedCount == 0,
                         "released recovery flush completes abandoned activation and actual close");
                     Check(flush.Calls == 2 && ReferenceEquals(close, lifecycle.CloseAsync()),
                         "recovery stop admits no second final and reuses one close task");
@@ -271,6 +277,115 @@ namespace SkylinesLink.RuntimeProbe
                     await Program.MustComplete(lifecycle.CloseAsync());
                 }
             }
+        }
+
+        private static async Task ReadDuringRecovery(ConnectionAuthorityOwner owner, string token, string operationId)
+        {
+            var limits = Program.Limits();
+            var discovery = owner.Discovery;
+            using (var client = new NamedPipeClientStream(".", discovery.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+            {
+                await Authenticate(client, owner, token, limits);
+                foreach (bool operation in new[] { false, true })
+                {
+                    var binding = operation ? RuntimeSelfTests.OperationLookupBinding : new RegisteredBinding("system.context", "6");
+                    string capability = binding.CapabilityId;
+                    await FrameCodec.WriteAsync(client, new JObject { ["kind"] = "request", ["requestId"] = capability,
+                        ["capabilityId"] = capability, ["schemaRevision"] = binding.SchemaRevision,
+                        ["arguments"] = operation ? new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } } : new JObject() },
+                        limits, CancellationToken.None);
+                    var response = await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireResult, binding);
+                    var result = response["result"]!;
+                    Check(operation ? (string?)result["result"]?["lookup"]?["operationId"] == operationId
+                        : (string?)result["instanceId"] == discovery.InstanceId && (string?)result["gameState"] == "menu",
+                        operation ? "original operation remains readable while final Flush is pending" : "current context remains readable while final Flush is pending");
+                }
+            }
+        }
+
+        private static async Task PresentationAdmission()
+        {
+            Program.Stage = "presentation release uses the live Control pipe";
+            var limits = Program.Limits();
+            const string release = "game.launch.release", observe = "game.launch.presentation.get", revision = "1";
+            foreach (var scope in new[] { GrantScope.Read, GrantScope.Read | GrantScope.Control })
+            using (var fixture = new Fixture())
+            {
+                Guid original = Guid.NewGuid();
+                int calls = 0;
+                var owner = await fixture.Create(scope: scope, dispatcher: (operations, context, version) =>
+                    new SnapshotCapabilityDispatcher(context, version, operations, releasePresentation: (id, subject) =>
+                    {
+                        Interlocked.Increment(ref calls);
+                        return id == original && subject.ProfileId == "probe" ? "pending" : "unavailable";
+                    }, readPresentation: id =>
+                    {
+                        Interlocked.Increment(ref calls);
+                        return id != original ? null : DeferredCapabilityRead.Immediate(ContractCodec.EncodeGameLaunchPresentationResult(
+                            new GameLaunchPresentationResult { RequestId = id.ToString("N"), Stage = "holding", HideWindowRequested = true,
+                                LowPowerRequested = false, WindowHidden = true, ListenerVolume = 0, SampledAtUnixMs = 1700000000000 }));
+                    })) ?? throw new InvalidOperationException("No live presentation fixture.");
+                try
+                {
+                    await owner.ActivateAsync();
+                    foreach (string capability in new[] { release, observe })
+                    {
+                        using var client = new NamedPipeClientStream(".", owner.Discovery.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                        await Authenticate(client, owner, fixture.Token, limits);
+                        foreach (Guid id in new[] { original, Guid.NewGuid() })
+                        {
+                            string requestId = id.ToString("N");
+                            await FrameCodec.WriteAsync(client, new JObject { ["kind"] = "request", ["requestId"] = requestId,
+                                ["capabilityId"] = capability, ["schemaRevision"] = revision,
+                                ["arguments"] = new JObject { ["requestId"] = requestId } }, limits, CancellationToken.None);
+                            if ((scope & GrantScope.Control) == 0)
+                            {
+                                var denied = await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireError);
+                                Check((string?)denied["code"] == "UNAUTHORIZED" && Volatile.Read(ref calls) == 0,
+                                    "read-only grant never reaches presentation observation or release");
+                                break;
+                            }
+                            var response = await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding(capability, revision));
+                            if (capability == release)
+                            {
+                                var result = ContractCodec.DecodeGameLaunchReleaseResult(response["result"]!);
+                                Check(result.RequestId == requestId && result.Status == (id == original ? "pending" : "unavailable"),
+                                    "the live Control route retains the exact launch identity and status");
+                            }
+                            else
+                            {
+                                var result = ContractCodec.DecodeGameLaunchPresentationResult(response["result"]!);
+                                Check(result.RequestId == requestId && (id == original ?
+                                    result.Stage == "holding" && result.WindowHidden == true && result.ListenerVolume == 0 &&
+                                        result.SampledAtUnixMs == 1700000000000 && !result.TargetFrameRate.HasValue :
+                                    result.Stage == "unavailable" && !result.WindowHidden.HasValue && !result.HideWindowRequested.HasValue),
+                                    "presentation keeps zero, unknown and wrong launch identity distinct");
+                            }
+                        }
+                    }
+                    Check(Volatile.Read(ref calls) == ((scope & GrantScope.Control) == 0 ? 0 : 4),
+                        "only authenticated Control reaches the presentation owner");
+                }
+                finally { await Program.MustComplete(owner.CloseAsync()); }
+            }
+        }
+
+        private static async Task Authenticate(NamedPipeClientStream client, ConnectionAuthorityOwner owner, string token, PipeLimits limits)
+        {
+            var discovery = owner.Discovery;
+            var grant = owner.Authority.State.Find("probe")!;
+            await client.ConnectAsync(1500);
+            var hello = new WireAuthenticateV2 { Kind = "authenticate", RequestId = "lifecycle-auth", EnvironmentId = discovery.EnvironmentId,
+                ProfileId = "probe", ExpectedInstanceId = discovery.InstanceId, ProductVersion = discovery.ProductVersion,
+                ContractVersion = discovery.ContractVersion, CoreManifestSha256 = discovery.CoreManifestSha256,
+                ExpectedAuthorityEpoch = discovery.AuthorityEpoch, ExpectedGrantEpoch = grant.GrantEpoch, ClientNonce = HandshakeProof.RandomHex() };
+            await FrameCodec.WriteAsync(client, ContractCodec.EncodeWireAuthenticateV2(hello), limits, CancellationToken.None);
+            var challenge = ContractCodec.DecodeWireChallengeV2((await FrameCodec.ReadAsync(client, limits, limits.FrameTimeout, CancellationToken.None))!.Value.Document);
+            Check(HandshakeProof.EqualsProof(challenge.ServerProof, HandshakeProof.Compute(token, "server", challenge)),
+                "client authenticates the original owner's actual pipe");
+            await FrameCodec.WriteAsync(client, ContractCodec.EncodeWireProofV2(new WireProofV2 { Kind = "proof", RequestId = hello.RequestId,
+                ClientProof = HandshakeProof.Compute(token, "client", challenge) }), limits, CancellationToken.None);
+            await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireAuthenticatedV2);
         }
 
         private static async Task RecoveryConstructionFailure()

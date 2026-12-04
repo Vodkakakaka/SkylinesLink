@@ -8,6 +8,7 @@ import { checkRawJson } from '../../shared/json-budget.ts';
 import { probeLimits, TransportBudgetError, validateLimits, type TransportLimits } from '../../shared/limits.ts';
 import { ControlClassifier, LaneBudget, MessageRate, controlTransportProfile, setupMethod } from '../../shared/control-admission.ts';
 import { measureJson } from '../../shared/json-budget.ts';
+import { drainHeader, quitDrainMs, replyToDrainProbe, type HttpDrainIdentity } from './http-handoff.ts';
 
 export interface HttpAuthorization {
   /** 外部客户端凭据，不能复用内部管道 token；由受保护配置的所有者提供。 */
@@ -20,6 +21,8 @@ export interface HttpHostOptions extends HostOptions {
   authorization: HttpAuthorization;
   port: number;
   allowedOrigins?: readonly string[];
+  authorizationSignal?: AbortSignal;
+  handoff?: HttpDrainIdentity;
 }
 
 async function readBody(req: IncomingMessage, limits: TransportLimits): Promise<{ value: unknown; bytes: number }> {
@@ -48,6 +51,7 @@ function hasToken(req: IncomingMessage, token: string): boolean {
 export interface HttpHost {
   server: Server;
   url: URL;
+  closed: Promise<void>;
   usage(): { requests: number; pipelines: number; connections: number; handlers: number };
   close(): Promise<void>;
 }
@@ -60,12 +64,15 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
   const socketClosing = new Set<Promise<void>>();
   const work = options.workBudget ?? new WorkBudget(limits.activeRequests);
   const classifier = new ControlClassifier(options.capabilities);
-  const rate = new MessageRate(limits, classifier.binding !== undefined);
+  const rate = new MessageRate(limits, classifier.enabled);
   const lanes = new LaneBudget(limits.activeRequests);
-  const maximumRequests = limits.activeRequests + (classifier.binding ? controlTransportProfile.maximumControlRequests : 0)
+  const maximumRequests = limits.activeRequests + (classifier.enabled ? controlTransportProfile.maximumControlRequests : 0)
     + controlTransportProfile.maximumSetupRequests;
+  let drainDeadline: number | undefined;
+  let drainTimer: NodeJS.Timeout | undefined;
+  let unsubscribe: (() => void) | undefined;
   let setupRequests = 0;
-  const handler = createMcpHandler(() => createMcpServer({ ...options, workBudget: work }), {
+  const handler = createMcpHandler(() => createMcpServer({ ...options, workBudget: work, historyOnly: () => drainDeadline !== undefined }), {
     legacy: 'stateless', maxRequestBodySize: limits.messageBytes, maxSubscriptions: 1, keepAliveMs: 0,
   });
   const nodeHandler = toNodeHandler(handler, { maxRequestBodySize: limits.messageBytes, onerror: () => {} });
@@ -75,6 +82,10 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
   let windowRequests = 0;
   let closed = false;
   let closing: Promise<void> | undefined;
+  let resolveClosed!: () => void;
+  let rejectClosed!: (reason: unknown) => void;
+  const completion = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject; });
+  void completion.catch(() => {});
   let listenPort = options.port;
   const responseDone = new Set<Promise<void>>();
   // A closed response does not prove body parsing / SDK adapter continuations ended.
@@ -85,8 +96,9 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
     connectionsCheckingInterval: Math.max(1, Math.min(1000, Math.floor(limits.receiveDeadlineMs / 4))),
   }, (req, res) => {
     const now = performance.now();
+    if (drainDeadline !== undefined && now >= drainDeadline) { void close(); req.socket.destroy(); return; }
     if (now - windowStart >= limits.windowMs) { windowStart = now; windowRequests = 0; }
-    const rawMaximum = limits.messagesPerWindow + (classifier.binding ? controlTransportProfile.maximumControlMessagesPerWindow : 0);
+    const rawMaximum = limits.messagesPerWindow + (classifier.enabled ? controlTransportProfile.maximumControlMessagesPerWindow : 0);
     // Unknown input has a finite staging owner. It does not borrow the ordinary
     // eight full-response reservations before its complete body can be classified.
     let responseReservation = controlTransportProfile.maximumOutputMetadataBytes * 3;
@@ -128,6 +140,17 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
       if (!host || !allowedHosts.has(host.toLowerCase())) { res.writeHead(403).end(); return; }
       const origin = req.headers.origin;
       if (origin !== undefined && !(options.allowedOrigins ?? []).includes(origin)) { res.writeHead(403).end(); return; }
+      const probe = req.headers[drainHeader];
+      if (req.method === 'GET' && req.url === '/mcp' && probe !== undefined) {
+        const reply = options.handoff && drainDeadline !== undefined && performance.now() < drainDeadline
+          ? replyToDrainProbe(probe, options.authorization.token, options.handoff, listenPort) : undefined;
+        if (!reply) { res.writeHead(401).end(); return; }
+        // The existing request and socket stay owned until the original drain closes them.
+        clearTimeout(timer);
+        res.writeHead(200, { [drainHeader]: reply, 'Cache-Control': 'no-store', Connection: 'close' });
+        res.flushHeaders();
+        return;
+      }
       if (!hasToken(req, options.authorization.token)) { res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end(); return; }
       if (req.url !== '/mcp') { res.writeHead(404).end(); return; }
       if (req.method === 'POST' && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) { res.writeHead(415).end(); return; }
@@ -213,20 +236,24 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
     socket.on('error', () => socket.destroy());
   });
   server.on('clientError', (_error, socket) => socket.destroy());
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(options.port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
-  });
+  try {
+    options.authorizationSignal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(options.port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+    });
+  } catch (error) { await handler.close(); throw error; }
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('HTTP 监听状态无效。');
   listenPort = address.port;
-  return {
-    server,
-    url: new URL(`http://127.0.0.1:${listenPort}/mcp`),
-    usage: () => ({ requests, pipelines: pipelines.size, connections: sockets.size, handlers: work.active }),
-    close() {
-      closing ??= (async () => {
-        closed = true;
+  const authorizationChanged = () => { void close(); };
+  function close(): Promise<void> {
+    if (!closing) {
+      closed = true;
+      clearTimeout(drainTimer);
+      unsubscribe?.();
+      options.authorizationSignal?.removeEventListener('abort', authorizationChanged);
+      closing = (async () => {
         const stopped = new Promise<void>((resolve) => server.close(() => resolve()));
         for (const socket of sockets) socket.destroy();
         // Start both shutdown paths: neither may depend on the other already having finished.
@@ -235,7 +262,25 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
           work.waitIdle(), Promise.all(pipelines)]);
         if (cleanup.some(result => result.status === 'rejected')) throw new Error('HTTP 连接清理未全部成功。');
       })();
-      return closing;
-    },
+      void closing.then(resolveClosed, rejectClosed);
+    }
+    return closing;
+  }
+
+  unsubscribe = options.game.onGameClosing?.(reason => {
+    if (closed || drainDeadline !== undefined) return;
+    if (reason === 'disconnected') { void close(); return; }
+    drainDeadline = performance.now() + quitDrainMs;
+    drainTimer = setTimeout(() => { void close(); }, quitDrainMs);
+  });
+  if (closed) unsubscribe?.();
+  else if (options.authorizationSignal?.aborted) authorizationChanged();
+  else options.authorizationSignal?.addEventListener('abort', authorizationChanged, { once: true });
+  return {
+    server,
+    url: new URL(`http://127.0.0.1:${listenPort}/mcp`),
+    closed: completion,
+    usage: () => ({ requests, pipelines: pipelines.size, connections: sockets.size, handlers: work.active }),
+    close,
   };
 }

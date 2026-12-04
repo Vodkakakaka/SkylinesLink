@@ -1,6 +1,5 @@
 #if SKYLINESLINK_INTEGRATION_PROBE
 using System;
-using System.Reflection;
 using Colossal.Core;
 using Game;
 using Game.Common;
@@ -17,7 +16,7 @@ namespace SkylinesLink.Mod.Native
     [DisableAutoCreation]
     public sealed partial class NodeCostProducer : CostSystem
     {
-        private Bindings? bindings;
+        private NetCostBindings? bindings;
         private ToolSystem? tools;
         private SimulationSystem? simulation;
         private EntityQuery nodes, economy;
@@ -43,7 +42,8 @@ namespace SkylinesLink.Mod.Native
             Require(bindings == null && !creationStarted && World == null && actor > 0,
                 "NODE_COST_CONFIGURATION_REJECTED");
             RequireUnpatched();
-            bindings = new Bindings();
+            try { bindings = new NetCostBindings(); }
+            catch (InvalidOperationException error) { throw new Rejection(error.Message); }
             this.actor = actor;
         }
 
@@ -227,36 +227,12 @@ namespace SkylinesLink.Mod.Native
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "NODE_COST_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw new Rejection(code); }
 
-        private sealed class Rejection : Exception, INativeProbeFailure
+        private sealed class Rejection : Exception
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code) : base(code)
-            { Code = code; }
+            internal Rejection(string code) : base(code) { Code = code; }
         }
 
-        private sealed class Bindings
-        {
-            internal readonly FieldInfo Tools, Simulation, Nodes, Economy;
-
-            internal Bindings()
-            {
-                Require(NativeConstructionBuild.Game(typeof(CostSystem).Module)
-                    && NativeConstructionBuild.Entities(typeof(World).Module),
-                    "NODE_COST_NATIVE_BUILD_UNQUALIFIED");
-                Tools = Field("m_ToolSystem", typeof(ToolSystem));
-                Simulation = Field("m_SimulationSystem", typeof(SimulationSystem));
-                Nodes = Field("m_UpdatedTempNetQuery", typeof(EntityQuery));
-                Economy = Field("m_EconomyParameterQuery", typeof(EntityQuery));
-            }
-
-            private static FieldInfo Field(string name, Type type)
-            {
-                var field = typeof(CostSystem).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-                Require(field != null && field.FieldType == type && !field.IsInitOnly, "NODE_COST_FIELD_ABI_UNQUALIFIED");
-                return field!;
-            }
-        }
     }
 }
 #endif

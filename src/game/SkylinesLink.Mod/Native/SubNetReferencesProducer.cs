@@ -420,13 +420,7 @@ namespace SkylinesLink.Mod.Native
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "SUBNET_REFERENCES_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw Failure(code); }
         private static Rejection Failure(string code) => new Rejection(code);
-        private sealed class Rejection : Exception, INativeProbeFailure
-        {
-            string INativeProbeFailure.Code => Code;
-            internal readonly string Code;
-            internal Rejection(string code) : base(code)
-            { Code = code; }
-        }
+        private sealed class Rejection : Exception { internal readonly string Code; internal Rejection(string code) : base(code) { Code = code; } }
 
         private sealed class Bindings
         {

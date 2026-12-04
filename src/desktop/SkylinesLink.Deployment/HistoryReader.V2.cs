@@ -26,9 +26,9 @@ public static partial class HistoryReader
         // Own one value snapshot before the first await; callers cannot change
         // the checked principal, selector or page while file IO is in flight.
         var frozen = FreezeRequestV2(request);
-        var captured = await CaptureMixedAsync(frozen.EnvironmentId, frozen.ProfileId, frozen.ExpectedAuthorityEpoch,
-            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId,
-            bytes => HistoryCheckpointV2.Select(bytes, frozen.EnvironmentId, frozen.Query), cancellation).ConfigureAwait(false);
+        var captured = await CaptureProtectedAsync(frozen.EnvironmentId, frozen.ProfileId, frozen.ExpectedAuthorityEpoch,
+            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, 2,
+            (_, bytes) => HistoryCheckpointV2.Select(bytes, frozen.EnvironmentId, frozen.Query), cancellation).ConfigureAwait(false);
         var subject = captured.Subject;
         var selected = captured.Selection;
         return new NativeHistoryCaptureV2 { FormatVersion = 2, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
@@ -37,11 +37,11 @@ public static partial class HistoryReader
             Source = selected.Source, Query = frozen.Query, Result = selected.Result };
     }
 
-    // Both mixed protocols own the same lease, complete CP2 validation scope
-    // and recheck. Only their frozen selectors and bounded DTOs differ.
-    private static async Task<(Subject Subject, TSelection Selection)> CaptureMixedAsync<TSelection>(
-        string environment, string profile, long? authority, long? grant, string? instance,
-        Func<byte[], TSelection> select, CancellationToken cancellation)
+    // All read protocols share one lease, authorization read, pinned history
+    // read and recheck. The selected format determines its validation limits.
+    private static async Task<(Subject Subject, TSelection Selection)> CaptureProtectedAsync<TSelection>(
+        string environment, string profile, long? authority, long? grant, string? instance, int? expectedFormat,
+        Func<int, byte[], TSelection> select, CancellationToken cancellation)
     {
         byte[]? authorizationBytes = null, historyBytes = null;
         try
@@ -53,8 +53,9 @@ public static partial class HistoryReader
             authorizationBytes = await ReadLimited(files.OpenAuthorization(), 65536, cancellation).ConfigureAwait(false);
             var subject = ReadSubject(authorizationBytes, environment, profile, authority, grant, instance);
             Array.Clear(authorizationBytes); authorizationBytes = null;
-            historyBytes = await ReadHistoryBytes(files.OpenHistory(), 2, cancellation).ConfigureAwait(false);
-            var selected = select(historyBytes);
+            var checkpoint = await ReadHistoryBytes(files.OpenHistory(), expectedFormat, cancellation).ConfigureAwait(false);
+            historyBytes = checkpoint.Bytes;
+            var selected = select(checkpoint.Format, historyBytes);
             Array.Clear(historyBytes); historyBytes = null;
             cancellation.ThrowIfCancellationRequested();
             files.Recheck();
@@ -136,7 +137,7 @@ public static partial class HistoryReader
         }
     }
 
-    private static async Task<byte[]> ReadHistoryBytes(FileStream file, int expectedFormat, CancellationToken cancellation)
+    private static async Task<(int Format, byte[] Bytes)> ReadHistoryBytes(FileStream file, int? expectedFormat, CancellationToken cancellation)
     {
         if (file.Length < 45 || file.Length > HistoryCheckpointV2.MaximumFileBytes) throw Corrupt();
         var header = new byte[12];
@@ -145,14 +146,16 @@ public static partial class HistoryReader
         {
             await file.ReadExactlyAsync(header.AsMemory(), cancellation).ConfigureAwait(false);
             if (!header.AsSpan(0, 4).SequenceEqual("SLHC"u8) || BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6, 2)) != 0) throw Corrupt();
-            if (BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4, 2)) != expectedFormat)
+            int format = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4, 2));
+            if (format is < 1 or > HistoryCheckpointV2.MaximumRevision ||
+                expectedFormat.HasValue && format != expectedFormat.Value && !(expectedFormat.Value == 2 && format >= 2))
                 throw new HistoryReadException(HistoryReadCode.Incompatible);
-            int maximum = expectedFormat == 1 ? HistoryCheckpoint.MaximumFileBytes : HistoryCheckpointV2.MaximumFileBytes;
+            int maximum = format == 1 ? HistoryCheckpoint.MaximumFileBytes : HistoryCheckpointV2.MaximumFileBytes;
             if (file.Length > maximum) throw Corrupt();
             bytes = new byte[checked((int)file.Length)];
             header.CopyTo(bytes, 0);
             await file.ReadExactlyAsync(bytes.AsMemory(header.Length), cancellation).ConfigureAwait(false);
-            return bytes;
+            return (format, bytes);
         }
         catch { if (bytes is not null) Array.Clear(bytes); throw; }
         finally { Array.Clear(header); }

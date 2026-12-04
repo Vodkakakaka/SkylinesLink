@@ -199,9 +199,11 @@ test('raw取消通知不等于SDK采纳：非法reason不abort公开signal，旧
 
 test('唯一owned输出pump：normal当前帧后优先Stop，已认领但未物理开始的回复不因迟到cancel退款', async () => {
   const writes: JSONRPCMessage[] = [], finishers: Array<() => void> = [];
-  const inner: Transport = { start: async () => {}, close: async () => { for (const finish of finishers.splice(0)) finish(); },
-    send: message => { writes.push(message); return new Promise<void>(resolve => { finishers.push(resolve); }); } };
-  const transport = new BoundedTransport(inner, probeLimits, { settled: async () => {}, close: async () => { for (const finish of finishers.splice(0)) finish(); } });
+  const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
+  const transport = new BoundedTransport(inner, probeLimits, {
+    writeEncoded: json => { writes.push(JSON.parse(json) as JSONRPCMessage); return new Promise<void>(resolve => { finishers.push(resolve); }); },
+    close: async () => { for (const finish of finishers.splice(0)) finish(); },
+  });
   await transport.start();
   const pending: Promise<void>[] = [];
   try {
@@ -230,6 +232,13 @@ test('Stop完整raw4KiB包括空白；工具名/参数/当前连接catalog决定
   const classifier = new ControlClassifier(); const message = JSON.parse(frame) as JSONRPCMessage;
   assert.ok(classifier.raw(message, Buffer.byteLength(frame)));
   assert.equal(new ControlClassifier(capabilities.filter(c => c.id !== 'tasks.stop')).message(message), undefined);
+  const cancel = { jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'skylines_simulation_advance_cancel', arguments: { operationId: selector().taskId } } } as const;
+  const cancelKey = classifier.message(cancel);
+  assert.ok(cancelKey);
+  assert.notEqual(cancelKey, classifier.message(message));
+  assert.equal(new ControlClassifier(capabilities.filter(c => c.id !== 'simulation.advance.cancel')).message(cancel), undefined);
+  assert.equal(classifier.message({ ...cancel, params: { ...cancel.params, arguments: { operationId: '' } } }), undefined);
   const rate = new MessageRate(probeLimits, true);
   for (let n = 0; n < 64; n++) rate.accept(false);
   for (let n = 0; n < 8; n++) rate.accept(true);
@@ -250,9 +259,11 @@ test('共享Stop vectors：结构合法不代替latch/原控制版本/持久/历
 
 test('stdio setup只多1个真实owner：8普通+8Stop+1setup共17输出仍限同2MiB，迟后callback不提前释放', async () => {
   const writes: JSONRPCMessage[] = [], finishers: Array<() => void> = [];
-  const inner: Transport = { start: async () => {}, close: async () => { for (const done of finishers.splice(0)) done(); },
-    send: async value => { writes.push(value); await new Promise<void>(r => { finishers.push(r); }); } };
-  const transport = new BoundedTransport(inner, probeLimits, { close: async () => { for (const done of finishers.splice(0)) done(); }, settled: async () => {} });
+  const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
+  const transport = new BoundedTransport(inner, probeLimits, {
+    writeEncoded: json => { writes.push(JSON.parse(json) as JSONRPCMessage); return new Promise<void>(r => { finishers.push(r); }); },
+    close: async () => { for (const done of finishers.splice(0)) done(); },
+  });
   const pending: Promise<void>[] = [];
   const output = (id: string | number, maximum: number) => {
     const value = { jsonrpc: '2.0' as const, id, result: { padding: '' } };
@@ -268,7 +279,9 @@ test('stdio setup只多1个真实owner：8普通+8Stop+1setup共17输出仍限�
     for (let i = 0; i < 8; i++) send({ jsonrpc: '2.0', id: `stop-${i}`, method: 'tools/call',
       params: { name: 'skylines_task_stop', arguments: selector(`task-${i}`) } }, controlTransportProfile.maximumResponseBytes);
     assert.equal(transport.usage.sendCount, 17); assert.equal(transport.usage.activeRequests, 17);
-    assert.equal(transport.usage.sendBytes, 2_015_232); assert.ok(transport.usage.sendBytes <= probeLimits.sendBytes);
+    const reservedBytes = 3 * (controlTransportProfile.maximumSetupResponseBytes +
+      8 * probeLimits.messageBytes + 8 * controlTransportProfile.maximumResponseBytes);
+    assert.equal(transport.usage.sendBytes, reservedBytes); assert.ok(transport.usage.sendBytes <= probeLimits.sendBytes);
     assert.equal(writes.length, 1, 'all other frames remain in the single owned pump');
     while (transport.usage.sendCount > 0) { finishers.shift()?.(); await delay(0); }
     await Promise.all(pending); assert.equal(transport.usage.activeRequests, 0); assert.equal(transport.usage.sendBytes, 0);
@@ -278,9 +291,11 @@ test('stdio setup只多1个真实owner：8普通+8Stop+1setup共17输出仍限�
 test('stdio另一种首次setup可占普通槽，重复或首次非setup RPC之后的setup不再旁路', async () => {
   for (const afterRpc of [false, true]) {
     const finishers: Array<() => void> = [];
-    const inner: Transport = { start: async () => {}, close: async () => { for (const done of finishers.splice(0)) done(); },
-      send: () => new Promise<void>(r => { finishers.push(r); }) };
-    const transport = new BoundedTransport(inner, probeLimits, { close: async () => { for (const done of finishers.splice(0)) done(); }, settled: async () => {} });
+    const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
+    const transport = new BoundedTransport(inner, probeLimits, {
+      writeEncoded: () => new Promise<void>(r => { finishers.push(r); }),
+      close: async () => { for (const done of finishers.splice(0)) done(); },
+    });
     await transport.start();
     try {
       inner.onmessage?.({ jsonrpc: '2.0', id: 'modern', method: 'server/discover' });

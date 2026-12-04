@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-service-districts-query:1",
+  "description": "按本次加载的确切建筑、地区种类和原生槽位读取设施的服务地区分配。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "building": {
+      "$ref": "#/$defs/Entity"
+    },
+    "districtType": {
+      "$ref": "#/$defs/DistrictType"
+    },
+    "offset": {
+      "$ref": "#/$defs/Slot"
+    }
+  },
+  "required": [
+    "scope",
+    "building",
+    "districtType",
+    "offset"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "DistrictType": {
+      "type": "string",
+      "enum": [
+        "district",
+        "overlay"
+      ],
+      "description": "选择普通地区或叠加地区的原生服务分配登记。"
+    }
+  }
+}

@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Operations;
-using SchemaIds = SkylinesLink.Contracts.SchemaIds;
+using SkylinesLink.Application.Simulation;
 
 namespace SkylinesLink.Infrastructure.Operations
 {
@@ -20,8 +20,7 @@ namespace SkylinesLink.Infrastructure.Operations
         internal static byte[] EncodeMixed(JournalRecord record, out int length)
         {
             if (record.SchemaRevision == 2) return Encode(record, out length);
-            if (record.SchemaRevision != 3) throw new UnsupportedJournalVersionException();
-            return EncodeDocument(ToMixedJson(record), SchemaIds.OperationJournalRecordV3, 3,
+            return EncodeDocument(ToMixedJson(record), Schema(record.SchemaRevision), (byte)record.SchemaRevision,
                 IsTaskMetadata(record.Entry) ? MaximumMixedMetadataPayload : OperationLimits.MaximumRecordPayload, out length);
         }
 
@@ -32,6 +31,109 @@ namespace SkylinesLink.Infrastructure.Operations
             JObject body;
             switch (record.Entry)
             {
+                case BuildingServicePolicyFinished policy:
+                    body = new JObject { ["kind"] = "buildingServicePolicyTerminal", ["operationId"] = policy.OperationId,
+                        ["submissionKnowledge"] = Word(policy.Submission), ["reasonCode"] = policy.ReasonCode,
+                        ["observed"] = (JToken?)policy.Observed };
+                    break;
+                case BuildingServiceDistrictFinished district:
+                    body = new JObject { ["kind"] = "buildingServiceDistrictTerminal", ["operationId"] = district.OperationId,
+                        ["submissionKnowledge"] = Word(district.Submission), ["reasonCode"] = district.ReasonCode,
+                        ["observed"] = (JToken?)district.Observed };
+                    break;
+                case BuildingBuildFinished building:
+                    body = new JObject { ["kind"] = "buildingBuildTerminal", ["operationId"] = building.OperationId,
+                        ["submissionKnowledge"] = Word(building.Submission), ["reasonCode"] = building.ReasonCode,
+                        ["charge"] = building.Charge, ["notificationQueued"] = building.NotificationQueued,
+                        ["building"] = building.Building is { } built
+                            ? new JObject { ["index"] = built.Index, ["version"] = built.Version } : (JToken)JValue.CreateNull() };
+                    if (building.IsFixedUpgrade)
+                    {
+                        body["kind"] = "fixedUpgradeTerminal";
+                        body["upgrade"] = building.Upgrade is { } added
+                            ? new JObject { ["index"] = added.Index, ["version"] = added.Version } : (JToken)JValue.CreateNull();
+                        body["registered"] = building.Registered;
+                    }
+                    break;
+                case RoadBuildFinished road:
+                    body = new JObject { ["kind"] = "roadBuildTerminal", ["operationId"] = road.OperationId,
+                        ["submissionKnowledge"] = Word(road.Submission), ["reasonCode"] = road.ReasonCode,
+                        ["charge"] = road.Charge,
+                        ["edges"] = new JArray(road.Edges.Select(edge => new JObject { ["index"] = edge.Index, ["version"] = edge.Version })) };
+                    if (road.Replacements.Count != 0) body["replacements"] = RoadBuildHistorySnapshot.WriteReplacementRows(road);
+                    break;
+                case ZonePaintFinished paint:
+                    body = new JObject { ["kind"] = "zonePaintTerminal", ["operationId"] = paint.OperationId,
+                        ["submissionKnowledge"] = Word(paint.Submission), ["reasonCode"] = paint.ReasonCode,
+                        ["plannedCells"] = paint.PlannedCells, ["verifiedCells"] = paint.VerifiedCells };
+                    break;
+                case RoadZoningFinished zoning:
+                    body = new JObject { ["kind"] = "roadZoningTerminal", ["operationId"] = zoning.OperationId,
+                        ["submissionKnowledge"] = Word(zoning.Submission), ["reasonCode"] = zoning.ReasonCode,
+                        ["observedEnabledSides"] = zoning.ObservedEnabledSides == null
+                            ? JValue.CreateNull() : new JValue(zoning.ObservedEnabledSides),
+                        ["cellsVerified"] = zoning.CellsVerified, ["entrancesVerified"] = zoning.EntrancesVerified };
+                    if (zoning.SettledNetAmount is int settled) body["settledNetAmount"] = settled;
+                    break;
+                case ObjectNameChangeFinished naming:
+                    body = new JObject { ["kind"] = "objectNameChangeTerminal", ["operationId"] = naming.OperationId,
+                        ["submissionKnowledge"] = Word(naming.Submission), ["reasonCode"] = naming.ReasonCode,
+                        ["readback"] = naming.Readback is { } observedName ? new JObject {
+                            ["customName"] = observedName.CustomName == null ? JValue.CreateNull() : new JValue(observedName.CustomName),
+                            ["nativeLabel"] = observedName.NativeLabel } : (JToken)JValue.CreateNull() };
+                    break;
+                case GameExitFinished exit:
+                    body = new JObject { ["kind"] = "gameExitTerminal", ["operationId"] = exit.OperationId,
+                        ["submissionKnowledge"] = Word(exit.Submission), ["reasonCode"] = exit.ReasonCode };
+                    break;
+                case LandPurchaseFinished land:
+                    body = new JObject { ["kind"] = "landPurchaseTerminal", ["operationId"] = land.OperationId,
+                        ["submissionKnowledge"] = Word(land.Submission), ["reasonCode"] = land.ReasonCode,
+                        ["evidence"] = land.Evidence is LandPurchaseEvidence readback ? new JObject {
+                            ["cashBefore"] = readback.CashBefore, ["cashAfter"] = readback.CashAfter,
+                            ["permitsBefore"] = readback.PermitsBefore, ["permitsAfter"] = readback.PermitsAfter,
+                            ["ownedTiles"] = readback.OwnedTiles } : (JToken)JValue.CreateNull(),
+                        ["purchased"] = land.Purchased };
+                    break;
+                case DevelopmentUnlockFinished development:
+                    body = new JObject { ["kind"] = "developmentUnlockTerminal", ["operationId"] = development.OperationId,
+                        ["submissionKnowledge"] = Word(development.Submission), ["reasonCode"] = development.ReasonCode,
+                        ["points"] = development.Points is DevelopmentPointReadback points ?
+                            new JObject { ["before"] = points.Before, ["after"] = points.After } : (JToken)JValue.CreateNull(),
+                        ["unlocked"] = development.Unlocked };
+                    break;
+                case MilestoneCloseFinished milestone:
+                    body = new JObject { ["kind"] = "milestoneCloseTerminal", ["operationId"] = milestone.OperationId,
+                        ["submissionKnowledge"] = Word(milestone.Submission), ["reasonCode"] = milestone.ReasonCode, ["closed"] = milestone.Closed };
+                    break;
+                case SimulationSpeedFinished speed:
+                    body = new JObject { ["kind"] = "simulationSpeedTerminal", ["operationId"] = speed.OperationId,
+                        ["submissionKnowledge"] = Word(speed.Submission), ["reasonCode"] = speed.ReasonCode,
+                        ["selectedSpeed"] = (JToken?)speed.SelectedSpeed };
+                    break;
+                case SimulationAdvanceFinished advance:
+                    body = new JObject { ["kind"] = "simulationAdvanceTerminal", ["operationId"] = advance.OperationId,
+                        ["submissionKnowledge"] = Word(advance.Submission), ["reasonCode"] = advance.ReasonCode,
+                        ["evidence"] = advance.Evidence is SimulationAdvanceEvidence evidence ? new JObject {
+                            ["startFrame"] = evidence.StartFrame, ["endFrame"] = evidence.EndFrame,
+                            ["elapsedMilliseconds"] = evidence.ElapsedMilliseconds } : (JToken)JValue.CreateNull() };
+                    break;
+                case SaveOverwriteOriginalVerified verified:
+                    body = new JObject { ["kind"] = "overwriteOriginalVerified", ["operationId"] = verified.OperationId }; break;
+                case SaveOperationFinished saved:
+                    body = new JObject { ["kind"] = "saveTerminal", ["operationId"] = saved.OperationId,
+                        ["submissionKnowledge"] = Word(saved.Submission), ["reasonCode"] = saved.ReasonCode,
+                        ["nativeReturnValue"] = (JToken?)saved.NativeReturnValue, ["completionEventSuccess"] = (JToken?)saved.CompletionEventSuccess,
+                        ["artifact"] = saved.Artifact == null ? JValue.CreateNull() : new JObject {
+                            ["metadataAssetId"] = saved.Artifact.MetadataAssetId, ["dataAssetId"] = saved.Artifact.DataAssetId,
+                            ["bytes"] = saved.Artifact.Bytes, ["sha256"] = saved.Artifact.Sha256 } };
+                    break;
+                case AutosaveSettingsFinished settings:
+                    body = new JObject { ["kind"] = "autosaveTerminal", ["operationId"] = settings.OperationId,
+                        ["submissionKnowledge"] = Word(settings.Submission), ["reasonCode"] = settings.ReasonCode,
+                        ["applied"] = settings.Applied.HasValue ? Settings(settings.Applied.Value) : (JToken)JValue.CreateNull(),
+                        ["persisted"] = settings.Persisted.HasValue ? Settings(settings.Persisted.Value) : (JToken)JValue.CreateNull() };
+                    break;
                 case TaskCreated created:
                     body = new JObject { ["kind"] = "taskCreated", ["taskId"] = created.TaskId, ["goalRevision"] = 1,
                         ["controlVersion"] = 1, ["decision"] = Decision(created.Decision), ["goal"] = Goal(created.Goal) };
@@ -40,6 +142,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     body = new JObject { ["kind"] = "taskGoalRevised", ["taskId"] = revised.TaskId,
                         ["expectedGoalRevision"] = revised.ExpectedGoalRevision, ["goalRevision"] = revised.GoalRevision,
                         ["expectedControlVersion"] = revised.ExpectedControlVersion, ["decision"] = Decision(revised.Decision), ["goal"] = Goal(revised.Goal) };
+                    if (revised.ResumeSource is { } resume) body["taskSaveSource"] = TaskSourceProof(resume);
                     break;
                 case TaskStopped stopped:
                     body = new JObject { ["kind"] = "taskStopped", ["taskId"] = stopped.TaskId,
@@ -55,35 +158,131 @@ namespace SkylinesLink.Infrastructure.Operations
                     return ordinary;
             }
             return new JObject { ["sequence"] = record.Sequence, ["environmentId"] = record.EnvironmentId, ["entry"] = body };
+
         }
 
-        private static JournalRecord FromMixedJson(JObject value)
+        private static JournalRecord FromMixedJson(JObject value, int revision)
         {
             var body = (JObject)value["entry"]!;
             string kind = (string)body["kind"]!;
             JournalEntry entry;
             switch (kind)
             {
+                case "buildingServicePolicyTerminal":
+                    entry = new BuildingServicePolicyFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (bool?)body["observed"]);
+                    break;
+                case "buildingServiceDistrictTerminal":
+                    entry = new BuildingServiceDistrictFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (bool?)body["observed"]);
+                    break;
+                case "fixedUpgradeTerminal":
+                    entry = BuildingBuildFinished.FixedUpgrade((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["building"] is JObject parent ? ((int)parent["index"]!, (int)parent["version"]!) : ((int, int)?)null,
+                        body["upgrade"] is JObject upgrade ? ((int)upgrade["index"]!, (int)upgrade["version"]!) : ((int, int)?)null,
+                        (int?)body["charge"], (bool)body["notificationQueued"]!, (bool)body["registered"]!);
+                    break;
+                case "buildingBuildTerminal":
+                    entry = new BuildingBuildFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["building"] is JObject built ? ((int)built["index"]!, (int)built["version"]!) : ((int, int)?)null,
+                        (int?)body["charge"], (bool)body["notificationQueued"]!);
+                    break;
+                case "roadBuildTerminal":
+                    entry = new RoadBuildFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        ((JArray)body["edges"]!).Select(ReadEdge).ToArray(),
+                        (int?)body["charge"], (body["replacements"] as JArray)?.Select(row => new RoadSplitEvidence(
+                            ReadEdge(row["original"]!), ((int)row["junction"]!["index"]!, (int)row["junction"]!["version"]!),
+                            ReadEdge(row["before"]!), ReadEdge(row["after"]!))).ToArray());
+                    break;
+                case "zonePaintTerminal":
+                    entry = new ZonePaintFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        (int?)body["plannedCells"], (int?)body["verifiedCells"]);
+                    break;
+                case "roadZoningTerminal":
+                    entry = new RoadZoningFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        (string?)body["observedEnabledSides"], (bool)body["cellsVerified"]!, (bool)body["entrancesVerified"]!,
+                        (int?)body["settledNetAmount"]);
+                    break;
+                case "objectNameChangeTerminal":
+                    entry = new ObjectNameChangeFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["readback"] is JObject naming ? new ObjectNameReadback((string?)naming["customName"],
+                            (string)naming["nativeLabel"]!) : null);
+                    break;
+                case "gameExitTerminal":
+                    entry = new GameExitFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!);
+                    break;
+                case "landPurchaseTerminal":
+                    entry = new LandPurchaseFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["evidence"] is JObject readback ? new LandPurchaseEvidence((int)readback["cashBefore"]!,
+                            (int)readback["cashAfter"]!, (int)readback["permitsBefore"]!, (int)readback["permitsAfter"]!,
+                            (int)readback["ownedTiles"]!) : null, (bool)body["purchased"]!);
+                    break;
+                case "developmentUnlockTerminal":
+                    entry = new DevelopmentUnlockFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["points"] is JObject points ? new DevelopmentPointReadback((int)points["before"]!, (int)points["after"]!) : null,
+                        (bool)body["unlocked"]!);
+                    break;
+                case "milestoneCloseTerminal":
+                    entry = new MilestoneCloseFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (bool)body["closed"]!);
+                    break;
+                case "simulationSpeedTerminal":
+                    entry = new SimulationSpeedFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["selectedSpeed"]);
+                    break;
+                case "simulationAdvanceTerminal":
+                    entry = new SimulationAdvanceFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["evidence"] is JObject evidence ? new SimulationAdvanceEvidence((uint)evidence["startFrame"]!,
+                            (uint)evidence["endFrame"]!, (long)evidence["elapsedMilliseconds"]!) : null);
+                    break;
+                case "overwriteOriginalVerified": entry = new SaveOverwriteOriginalVerified((string)body["operationId"]!); break;
+                case "saveTerminal":
+                    var artifact = body["artifact"] as JObject;
+                    entry = new SaveOperationFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        (bool?)body["nativeReturnValue"], (bool?)body["completionEventSuccess"],
+                        artifact == null ? null : new SaveArtifactProof((string)artifact["metadataAssetId"]!, (string)artifact["dataAssetId"]!,
+                            (long)artifact["bytes"]!, (string)artifact["sha256"]!));
+                    break;
+                case "autosaveTerminal":
+                    entry = new AutosaveSettingsFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["applied"] is JObject applied ? Settings(applied) : (AutosaveSettingsValues?)null,
+                        body["persisted"] is JObject persisted ? Settings(persisted) : (AutosaveSettingsValues?)null);
+                    break;
                 case "taskCreated": entry = new TaskCreated((string)body["taskId"]!, Decision((JObject)body["decision"]!), Goal((JObject)body["goal"]!)); break;
                 case "taskGoalRevised": entry = new TaskGoalRevised((string)body["taskId"]!, (long)body["expectedGoalRevision"]!,
-                    (long)body["goalRevision"]!, (long)body["expectedControlVersion"]!, Decision((JObject)body["decision"]!), Goal((JObject)body["goal"]!)); break;
+                    (long)body["goalRevision"]!, (long)body["expectedControlVersion"]!, Decision((JObject)body["decision"]!), Goal((JObject)body["goal"]!),
+                    body["taskSaveSource"] is JObject resume ? TaskSourceProof(resume) : null); break;
                 case "taskStopped": entry = new TaskStopped((string)body["taskId"]!, (long)body["expectedControlVersion"]!,
                     (long)body["controlVersion"]!, Decision((JObject)body["decision"]!)); break;
-                default:
-                    var ordinary = FromJson(value);
-                    entry = ordinary.Entry;
-                    if (entry is OperationAccepted accepted)
-                    {
-                        var identity = (JObject)body["actorIdentity"]!;
-                        var intent = accepted.Intent;
-                        string? profileInstanceId = (string)identity["kind"]! == "recorded" ? (string)identity["profileInstanceId"]! : null;
-                        entry = new OperationAccepted(new OperationIntent(intent.OperationId, intent.OriginInstanceId, intent.Key,
-                            intent.CommandHash, intent.ProfileId, intent.AuthorityEpoch, intent.GrantEpoch, intent.Source, intent.Target, profileInstanceId));
-                    }
+                case "accepted":
+                    var identity = (JObject)body["actorIdentity"]!;
+                    entry = ReadAccepted(body, revision, (string)identity["kind"]! == "recorded" ? (string)identity["profileInstanceId"]! : null);
                     break;
+                default: entry = FromJson(value, revision).Entry; break;
             }
-            return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry, 3);
+            return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry, revision);
         }
+
+        private static RoadBuiltEdge ReadEdge(JToken value) => new((int)value["index"]!, (int)value["version"]!);
+
+        private static JObject Settings(AutosaveSettingsValues value) => new JObject
+        {
+            ["enabled"] = value.Enabled, ["intervalSeconds"] = value.IntervalSeconds, ["retentionCount"] = value.RetentionCount
+        };
+        private static AutosaveSettingsValues Settings(JObject value) => new AutosaveSettingsValues(
+            (bool)value["enabled"]!, (int)value["intervalSeconds"]!, (int)value["retentionCount"]!);
 
         private static JObject Decision(TaskDecision value) => new JObject {
             ["submissionKey"] = new JObject { ["writeContextId"] = value.Key.WriteContextId, ["requestId"] = value.Key.RequestId },

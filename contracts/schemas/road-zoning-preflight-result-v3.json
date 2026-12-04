@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-zoning-preflight-result:3",
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "zoningPreflight" },
+        "scope": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"]
+        },
+        "edge": { "$ref": "#/$defs/Entity" },
+        "startNode": { "$ref": "#/$defs/Entity" },
+        "endNode": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "currentEnabledSides": { "$ref": "#/$defs/Sides" },
+        "requestedEnabledSides": { "$ref": "#/$defs/Sides" },
+        "left": { "$ref": "#/$defs/Impact" },
+        "right": { "$ref": "#/$defs/Impact" },
+        "candidateVersion": {
+          "anyOf": [
+            { "type": "string", "minLength": 64, "maxLength": 64 },
+            { "type": "null" }
+          ],
+          "description": "原版定义已核实后返回。绑定本次加载、确切道路和目标侧、受影响格块及连接建筑。"
+        },
+        "nativeDefinition": {
+          "type": "object", "additionalProperties": false,
+          "description": "原版道路升级定义的只读验证结果。prepared 表示已核对目标、曲线和升级定义。",
+          "properties": {
+            "state": { "type": "string", "enum": ["prepared", "unchanged", "unavailable"] },
+            "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
+          },
+          "required": ["state", "reason"]
+        },
+        "entrances": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "description": "当前与该路段双向登记的建筑。取样最多 16 个。开关已经符合请求时此字段为空。",
+          "properties": {
+            "connectedBuildingCount": { "type": "integer", "minimum": 0, "maximum": 256 },
+            "sample": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Entity" } }
+          },
+          "required": ["connectedBuildingCount", "sample"]
+        }
+      },
+      "required": ["kind", "scope", "edge", "startNode", "endNode", "simulationFrame", "currentEnabledSides", "requestedEnabledSides", "left", "right", "candidateVersion", "nativeDefinition", "entrances"]
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"]
+    }
+  ],
+  "$defs": {
+    "Entity": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"]
+    },
+    "Sides": { "type": "string", "enum": ["both", "left", "right", "neither"] },
+    "Impact": {
+      "type": "object", "additionalProperties": false,
+      "description": "原版作业归到此侧的现有受影响格块。计数描述当前状态。",
+      "properties": {
+        "blockCount": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "cellCount": { "type": "integer", "minimum": 0, "maximum": 3840 },
+        "occupiedCellCount": { "type": "integer", "minimum": 0, "maximum": 3840 },
+        "occupiedBlockSample": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/Entity" } }
+      },
+      "required": ["blockCount", "cellCount", "occupiedCellCount", "occupiedBlockSample"]
+    }
+  }
+}

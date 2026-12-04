@@ -39,8 +39,7 @@ namespace SkylinesLink.Mod.Native
         private readonly UpdateSystem sourceUpdate;
         private readonly IMod sourceMod;
         private readonly Action<string>? report;
-        private readonly Task initialization;
-        private Guid updater;
+        private Task initialization = Task.CompletedTask;
         private Configuration? configuration;
         private PrivateConnectionStorage? evidence;
         private GameConnectionLifecycle? lifecycle;
@@ -49,6 +48,9 @@ namespace SkylinesLink.Mod.Native
         private DefinitionContainerProbe? definitionContainer;
         private StraightDefinitionProbe? straightDefinition;
         private ScopedClearProbe? scopedClear;
+        private OwnedGamePresentation? presentation;
+        private string? presentationFailure;
+        private bool waitingForHarmonyAssembly;
         private MapIdentityProbe? mapIdentity;
         private TestCityLifecycleProbe? testCity;
         private NormalSettingsProbe? normalSettings;
@@ -85,11 +87,8 @@ namespace SkylinesLink.Mod.Native
             actualUserData = EnvPath.kUserDataPath;
             using (var process = Process.GetCurrentProcess())
             { processId = process.Id; processStart = Utc(process.StartTime.ToUniversalTime()); }
-            // 构造器只由 OnLoad 显式 new 的 Start 调用；不依赖 IMod 构造器运行。
-            updater = MainThreadDispatcher.RegisterUpdater(Tick);
-            initialization = Task.Run(InitializeAsync);
         }
-        public static MenuProbeSession? TryStart(IMod mod, UpdateSystem updateSystem, Action<string>? report = null)
+        public static MenuProbeSession? TryCreate(IMod mod, UpdateSystem updateSystem, Action<string>? report = null)
         {
             // Normal launches do not read stale probe files, register updaters,
             // change rendering, hide windows or schedule a game quit.
@@ -97,10 +96,55 @@ namespace SkylinesLink.Mod.Native
             RequireMainThread(); return new MenuProbeSession(runId, mod, updateSystem, report);
         }
 
+        // Mod owns this root before any SDK registration or worker can fail.
+        internal void Start()
+        {
+            RequireMainThread();
+            try
+            {
+                lock (sync)
+                {
+                    Guid registered = MainThreadDispatcher.RegisterUpdater(Tick);
+                    if (registered == Guid.Empty) throw new InvalidOperationException("The probe updater was not registered.");
+                    if (stopIntent.Requested) { RequestStop(); return; }
+                    initialization = Task.Run(InitializeAsync);
+                }
+            }
+            catch (Exception failure)
+            {
+                lock (sync) SetFailure("PROBE_START_FAILED", failure.GetType().Name);
+                try { RequestStop(); }
+                catch (Exception closeFailure) { throw new AggregateException("Probe startup and release failed.", failure, closeFailure); }
+                throw;
+            }
+        }
+
         public void RequestStop()
         {
             RequireMainThread();
-            lock (sync) RequestHostStop(StopReason.ExternalRequest, denyQuit: true);
+            lock (sync)
+            {
+                RequestHostStop(StopReason.ExternalRequest, denyQuit: true);
+                // No configuration was ever published and the worker really
+                // ended (or never started): there is no native/IO owner to pump.
+                if (configuration == null && initialization.IsCompleted && lifecycle == null && statusWork.IsCompleted &&
+                    (closing == null || closing.IsCompleted))
+                {
+                    RemoveUpdater();
+                    connectionReleased = true;
+                    phase = HostPhase.Stopped;
+                }
+            }
+        }
+
+        internal bool IsFullyReleased
+        {
+            get
+            {
+                RequireMainThread();
+                lock (sync) return phase == HostPhase.Stopped && initialization.IsCompleted && statusWork.IsCompleted &&
+                    (closing == null || closing.IsCompleted) && ResourcesReleased && MainThreadDispatcher.GetUpdaterGuid(Tick) == Guid.Empty;
+            }
         }
         private async Task InitializeAsync()
         {
@@ -197,14 +241,11 @@ namespace SkylinesLink.Mod.Native
             RequireMainThread();
             lock (sync)
             {
-                if (PumpFinished) return true;
+                if (PumpFinished) return false;
                 if (phase == HostPhase.WritingFinalStatus) return FinishFinalWrite();
 
                 long now = Stopwatch.GetTimestamp();
                 IntakeDeadline(now);
-                // This bounded prefix releases only our still-owned test
-                // selection; it never gates the city's existing safe drain.
-                normalConnection?.ReleaseSelectionBeforeCity(stopIntent.Requested);
                 // This remains first even after an auxiliary failure. The child
                 // alone decides whether its native responsibility is released.
                 AdvanceCity();
@@ -224,7 +265,7 @@ namespace SkylinesLink.Mod.Native
 
                 if (phase != HostPhase.WritingFinalStatus && !PumpFinished) SampleWhenDue(now);
                 ReportFailure();
-                return PumpFinished;
+                return false;
             }
         }
 
@@ -236,7 +277,7 @@ namespace SkylinesLink.Mod.Native
                 testCity.SuspendAutomaticReturnForNativeUnknown();
                 return;
             }
-            try { testCity.Step(stopIntent.Requested && normalConnection?.HoldingCityForPreviewCleanup != true); }
+            try { testCity.Step(stopIntent.Requested); }
             catch (Exception error) { SetFailure("PROBE_CITY_STEP_FAILED", error.GetType().Name); }
         }
 
@@ -287,11 +328,11 @@ namespace SkylinesLink.Mod.Native
 
                 if (!stopIntent.Requested)
                 {
-                    if (menu && ReadOwnedWindows(out _)) RunSelectedExperiment(config);
+                    if (menu && (UsesInstancePresentation(config.Experiment)
+                        ? presentation?.QualifiedForExperiment == true : ReadOwnedWindows(out _))) RunSelectedExperiment(config);
                     CaptureRequestedModules(menu);
                 }
-                if (testCity != null && testCity.ResourcesReleased && config.Experiment != "normalCityOverview"
-                    && config.Experiment != "normalCityParallelPreview")
+                if (testCity != null && testCity.ResourcesReleased && config.Experiment != "normalCityOverview")
                     RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
                 if (normalSettings != null && normalSettings.ChecksPassed && normalSettings.ResourcesReleased)
                     RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
@@ -303,15 +344,44 @@ namespace SkylinesLink.Mod.Native
 
         private void RunSelectedExperiment(Configuration config)
         {
+            if ((config.Experiment == "scopedClear" && scopedClear == null
+                || config.Experiment == "straightDefinition" && straightDefinition == null
+                || config.Experiment == "sdkQualification" && scopedClear == null)
+                && !DefinitionProducerPatchProbe.HasLoadedHarmonyAssembly())
+            {
+                waitingForHarmonyAssembly = true;
+                return;
+            }
+            waitingForHarmonyAssembly = false;
             switch (config.Experiment)
             {
+                case "sdkQualification":
+                    if (scopedClear == null)
+                    {
+                        scopedClear = new ScopedClearProbe(sourceWorld); scopedClear.Run();
+                        if (!scopedClear.ChecksPassed || !scopedClear.ResourcesReleased)
+                            RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
+                        break;
+                    }
+                    if (!scopedClear.ChecksPassed || !scopedClear.ResourcesReleased)
+                    { RequestHostStop(StopReason.ExperimentFinished, denyQuit: false); break; }
+                    if (straightDefinition == null)
+                    {
+                        straightDefinition = new StraightDefinitionProbe(sourceWorld); straightDefinition.Run();
+                        if (!straightDefinition.ChecksPassed || !straightDefinition.ResourcesReleased)
+                            RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
+                        break;
+                    }
+                    if (!straightDefinition.ChecksPassed || !straightDefinition.ResourcesReleased)
+                    { RequestHostStop(StopReason.ExperimentFinished, denyQuit: false); break; }
+                    if (mapIdentity == null) { mapIdentity = new MapIdentityProbe(sourceWorld); mapIdentity.Run(); }
+                    RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
+                    break;
                 case "normalCityOverview":
-                case "normalCityParallelPreview":
                     if (normalConnection == null)
                     {
                         normalConnection = new NormalConnectionProbe(sourceMod, sourceUpdate, config.EnvironmentId,
-                            config.ProfileId, productVersion, report, cityOverview: true,
-                            parallelPreview: config.Experiment == "normalCityParallelPreview");
+                            config.ProfileId, productVersion, report, cityOverview: true);
                         AdvanceNormalConnection();
                     }
                     if (testCity == null && normalConnection.ReadyToLoadCity)
@@ -380,6 +450,20 @@ namespace SkylinesLink.Mod.Native
         private void ObserveHost()
         {
             if (configuration == null) return;
+            if (UsesInstancePresentation(configuration.Experiment))
+            {
+                try
+                {
+                    if (presentation == null && presentationFailure == null && !stopIntent.Requested)
+                    {
+                        presentation = ((global::SkylinesLink.Mod.Mod)sourceMod).AcquireProbePresentation(configuration.RunId, processId, processStart);
+                        presentation.Start(); // Both roots now retain uncertain registration.
+                    }
+                    presentation?.Refresh();
+                }
+                catch (Exception) { presentationFailure = "presentationStartUnavailable"; }
+                return;
+            }
             try { HoldRendering(); HideOwnedWindows(); }
             catch (Exception error) { SetFailure("PROBE_NATIVE_OBSERVATION_FAILED", error.GetType().Name); }
         }
@@ -390,6 +474,9 @@ namespace SkylinesLink.Mod.Native
         private bool NormalConnectionReleased => normalConnection == null || normalConnection.ResourcesReleased;
         private bool NormalConnectionFinished => normalConnection == null || normalConnection.Finished;
         private bool PumpFinished => phase == HostPhase.Stopped || phase == HostPhase.QuitScheduled || phase == HostPhase.QuitRequested;
+        private static bool UsesInstancePresentation(string? experiment) =>
+            experiment == "scopedClear" || experiment == "straightDefinition" || experiment == "mapIdentity" ||
+            experiment == "sdkQualification" || experiment == "normalCityOverview";
         private static bool IsReadyMenu(GameManager? manager) => manager != null && manager.state == GameManager.State.WorldReady
             && manager.gameMode == GameMode.MainMenu && !manager.isGameLoading;
 
@@ -450,12 +537,22 @@ namespace SkylinesLink.Mod.Native
             bool loading = manager != null && manager.isGameLoading;
             string state = IsReadyMenu(manager) ? "menu" : loading ? "loading"
                 : manager != null && manager.state == GameManager.State.WorldReady && manager.gameMode == GameMode.Game ? "game" : "unavailable";
-            bool hidden = ReadOwnedWindows(out int windowCount);
+            bool usesInstancePresentation = UsesInstancePresentation(config.Experiment);
+            int windowCount;
+            bool hidden;
+            if (usesInstancePresentation)
+            {
+                presentation?.Refresh(allowMaintenance: false);
+                hidden = presentation?.ReadAllNativeWindowsHidden() == true;
+                windowCount = presentation?.WindowCount ?? 0;
+            }
+            else hidden = ReadOwnedWindows(out windowCount);
             int frameRate = UnityApplication.targetFrameRate, vSync = UnityEngine.QualitySettings.vSyncCount;
             bool background = UnityApplication.runInBackground;
             string sampledAt = Utc(DateTime.UtcNow);
             var city = testCity?.CaptureSnapshot();
             var life = lifecycle?.Read(); var owner = lifecycle?.Owner; var usage = owner?.Server.OwnedPayloadUsage;
+            var contextSnapshot = owner?.Context.Read();
             var ingress = owner?.Server.IngressPayloadUsage; var egress = owner?.Server.EgressPayloadUsage;
             var replies = owner?.Server.ReplyUsage; var moduleUsage = modules?.ReadUsage();
             var status = new JObject
@@ -465,10 +562,11 @@ namespace SkylinesLink.Mod.Native
                 ["connectionMode"] = config.ConnectionMode, ["ownerPresent"] = owner != null,
                 ["experiment"] = config.Experiment,
                 ["nativeGameState"] = state, ["userDataPathVerified"] = true,
-                ["gameState"] = owner?.Context.Read().State ?? "unavailable", ["world"] = JValue.CreateNull(),
+                ["gameState"] = contextSnapshot?.State ?? "unavailable", ["world"] = JValue.CreateNull(),
                 ["targetFrameRate"] = frameRate, ["vSyncCount"] = vSync, ["runInBackground"] = background,
                 ["windowHiddenVerified"] = hidden, ["windowCount"] = windowCount,
-                ["contextInstanceId"] = owner == null ? JValue.CreateNull() : new JValue(owner.Context.Read().InstanceId),
+                ["waitingForHarmonyAssembly"] = waitingForHarmonyAssembly,
+                ["contextInstanceId"] = (JToken?)contextSnapshot?.InstanceId,
                 ["lifecyclePhase"] = life == null ? (CloseStarted ? "stopped" : "starting") : LowerFirst(life.Phase.ToString()),
                 ["connectedCount"] = owner?.Server.ConnectedCount ?? 0, ["authenticatedCount"] = owner?.Server.AuthenticatedCount ?? 0,
                 ["ownedPayloadCount"] = usage?.Count ?? 0, ["ownedPayloadCapacity"] = usage?.Capacity ?? 0,
@@ -492,8 +590,17 @@ namespace SkylinesLink.Mod.Native
                 ["failureCode"] = failureCode == null ? JValue.CreateNull() : new JValue(failureCode),
                 ["exceptionType"] = exceptionType == null ? JValue.CreateNull() : new JValue(exceptionType)
             };
-            if (config.Experiment == "normalSettings" || config.Experiment == "normalConnection" || config.Experiment == "normalCityOverview"
-                || config.Experiment == "normalCityParallelPreview")
+            if (usesInstancePresentation)
+            {
+                status["fullyReleasedScope"] = "probeSession";
+                status["presentationLifetimeRetained"] = presentation != null;
+                status["windowProfile"] = presentation?.Read() ?? new JObject
+                {
+                    ["kind"] = "ownedGamePresentationTrial", ["state"] = presentationFailure == null ? "notStarted" : "unavailable",
+                    ["failureReason"] = presentationFailure == null ? JValue.CreateNull() : new JValue(presentationFailure)
+                };
+            }
+            if (config.Experiment == "normalSettings" || config.Experiment == "normalConnection" || config.Experiment == "normalCityOverview")
             {
                 if (config.Experiment == "normalSettings")
                     status["normalSettings"] = normalSettings == null ? JValue.CreateNull() : normalSettings.Read();
@@ -501,7 +608,7 @@ namespace SkylinesLink.Mod.Native
                 // Existing zero counters describe only the legacy probe Owner.
                 status["connectionMetricsScope"] = "legacyProbeOwner";
             }
-            return new NativeSnapshot(config.RunId, status, discoverWindows);
+            return new NativeSnapshot(config.RunId, status, discoverWindows && !usesInstancePresentation);
         }
 
         private bool CloseStarted => phase == HostPhase.ClosingIo || phase == HostPhase.WritingFinalStatus || PumpFinished;
@@ -590,17 +697,28 @@ namespace SkylinesLink.Mod.Native
                 try { ScheduleQuitAfterFrame(0); }
                 catch (Exception error)
                 {
-                    SetFailure("PROBE_QUIT_FAILED", error.GetType().Name); ReportFailure(); phase = HostPhase.Stopped;
+                    SetFailure("PROBE_QUIT_FAILED", error.GetType().Name); phase = HostPhase.Stopped; ReportFailure();
                 }
             }
             else phase = HostPhase.Stopped;
-            return true;
+            // Explicit removal was verified; do not ask the SDK enumerator to
+            // unregister this delegate a second time.
+            return false;
         }
 
         private void RemoveUpdater()
         {
-            if (updater == Guid.Empty) return;
-            MainThreadDispatcher.UnregisterUpdater(updater); updater = Guid.Empty;
+            // Register/Unregister may change the dictionary before their logger
+            // throws. Resolve our exact delegate rather than trusting a returned
+            // or stale Guid, and decide release from the actual registry.
+            Guid owned = MainThreadDispatcher.GetUpdaterGuid(Tick);
+            if (owned != Guid.Empty)
+            {
+                try { MainThreadDispatcher.UnregisterUpdater(owned); }
+                catch { if (MainThreadDispatcher.GetUpdaterGuid(Tick) != Guid.Empty) throw; }
+            }
+            if (MainThreadDispatcher.GetUpdaterGuid(Tick) != Guid.Empty)
+                throw new InvalidOperationException("The probe updater remains registered.");
         }
         private void ScheduleQuitAfterFrame(int attempt)
         {
@@ -619,7 +737,7 @@ namespace SkylinesLink.Mod.Native
                             if (!MainThreadDispatcher.isMainThread)
                             {
                                 if (attempt == 0) MainThreadDispatcher.RunOnMainThread(() => ScheduleQuitAfterFrame(1));
-                                else { SetFailure("PROBE_QUIT_THREAD_UNAVAILABLE", null); ReportFailure(); phase = HostPhase.Stopped; }
+                                else { SetFailure("PROBE_QUIT_THREAD_UNAVAILABLE", null); phase = HostPhase.Stopped; ReportFailure(); }
                                 return;
                             }
                             if (!CanQuit()) return;
@@ -630,7 +748,7 @@ namespace SkylinesLink.Mod.Native
                         }
                     }
                     catch (Exception error)
-                    { lock (sync) { SetFailure("PROBE_QUIT_FAILED", error.GetType().Name); ReportFailure(); phase = HostPhase.Stopped; } }
+                    { lock (sync) { SetFailure("PROBE_QUIT_FAILED", error.GetType().Name); phase = HostPhase.Stopped; ReportFailure(); } }
                 }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
         }
@@ -640,7 +758,7 @@ namespace SkylinesLink.Mod.Native
             { if (phase == HostPhase.QuitScheduled) phase = HostPhase.Stopped; return false; }
             var manager = GameManager.instance;
             if (!IsReadyMenu(manager))
-            { SetFailure("PROBE_QUIT_CONTEXT_CHANGED", null); ReportFailure(); phase = HostPhase.Stopped; return false; }
+            { SetFailure("PROBE_QUIT_CONTEXT_CHANGED", null); phase = HostPhase.Stopped; ReportFailure(); return false; }
             return true;
         }
         private void SetFailure(string code, string? type)
@@ -689,7 +807,7 @@ namespace SkylinesLink.Mod.Native
                     WriteStatus(storage, snapshot.RunId, snapshot.Status);
                     // Discovery only supplies handles for a later main-thread
                     // observation; it never changes this immutable status frame.
-                    if (snapshot.DiscoverWindows)
+            if (snapshot.DiscoverWindows)
                     {
                         var discovered = DiscoverWindows();
                         lock (sync) if (!CloseStarted) windows = discovered;
@@ -714,13 +832,6 @@ namespace SkylinesLink.Mod.Native
             var encoding = new UTF8Encoding(false, true);
             byte[] bytes = encoding.GetBytes(status.ToString(Formatting.None));
             bool cityObservation = (string?)status["experiment"] == "normalCityOverview";
-            if ((string?)status["experiment"] == "normalCityParallelPreview")
-            {
-                JToken? preview = (status["normalConnection"] as JObject)?["parallelPreview"];
-                if (preview != null && preview.Type != JTokenType.Null && (!(preview is JObject)
-                    || encoding.GetByteCount(preview.ToString(Formatting.None)) > 8192))
-                    throw new ProbeFailure("PROBE_STATUS_BUDGET");
-            }
             if (cityObservation)
             {
                 // The closed geometry projection has at most 256 records, each
@@ -744,10 +855,6 @@ namespace SkylinesLink.Mod.Native
                 JToken? relocationPreview = roundTrip?["relocationPreview"];
                 JToken? relocationCommit = roundTrip?["relocationCommit"];
                 JToken? rebuild = roundTrip?["rebuild"];
-                JToken? rebuildChoice = roundTrip?["rebuildChoice"];
-                JToken? selectionFixture = connection?["selectionFixture"];
-                int selectionFixtureBytes = selectionFixture == null ? 0 : encoding.GetByteCount(selectionFixture.ToString(Formatting.None));
-                int rebuildChoiceBytes = rebuildChoice == null ? 0 : encoding.GetByteCount(rebuildChoice.ToString(Formatting.None));
                 int relocationCommitBytes = relocationCommit == null ? 0 : encoding.GetByteCount(relocationCommit.ToString(Formatting.None));
                 int rebuildBytes = rebuild == null ? 0 : encoding.GetByteCount(rebuild.ToString(Formatting.None));
                 var relocationSuccessors = (relocationPreview as JObject)?["successors"] as JObject;
@@ -791,7 +898,10 @@ namespace SkylinesLink.Mod.Native
                 // Detailed native object/network output and course geometry share the
                 // existing output pool. The remaining lifecycle receipts keep
                 // their smaller profile; no subtree is deducted twice.
-                int otherBytes = bytes.Length - geometryBytes + 2;
+                if (!(status["windowProfile"] is JObject profile)) throw new ProbeFailure("PROBE_PRESENTATION_BUDGET");
+                int presentationBytes = encoding.GetByteCount(profile.ToString(Formatting.None));
+                if (presentationBytes > 4096) throw new ProbeFailure("PROBE_PRESENTATION_BUDGET");
+                int otherBytes = bytes.Length - geometryBytes + 2 - presentationBytes + 4;
                 if (postGeneration != null) otherBytes = otherBytes - postGenerationBytes + 4;
                 if (subObjectSurvey != null) otherBytes = otherBytes - surveyBytes + 4;
                 if (rootReceipt != null) otherBytes = otherBytes - rootReceiptBytes + 4;
@@ -804,19 +914,16 @@ namespace SkylinesLink.Mod.Native
                 if (relocationPreview != null) otherBytes = otherBytes - relocationPreviewBytes + 4;
                 if (relocationCommit != null) otherBytes = otherBytes - relocationCommitBytes + 4;
                 if (rebuild != null) otherBytes = otherBytes - rebuildBytes + 4;
-                if (rebuildChoice != null) otherBytes = otherBytes - rebuildChoiceBytes + 4;
                 // The first-layer survey has two exact owners and a finite row
                 // budget. Its 16KiB profile keeps the full file below 512KiB
                 // even with the maximum geometry and post-generation profiles.
                 int sharedBytes = geometryBytes + subObjectBytes + subNetBytes + compositionBytes
                     + rootReceiptBytes + nodeReceiptBytes + siteBytes + followupBytes + commitBytes + relocationBytes
-                    + relocationGenerationBytes + relocationPreviewBytes + relocationCommitBytes + rebuildBytes + rebuildChoiceBytes;
+                    + relocationGenerationBytes + relocationPreviewBytes + relocationCommitBytes + rebuildBytes;
                 if ((geometry?.Count ?? 0) > 256 || sharedBytes > 465409 ||
-                    selectionFixtureBytes > 1024 || selectionFixture != null && selectionFixture.Type != JTokenType.Null && !(selectionFixture is JObject) ||
                     rootReceiptBytes > 4096 || nodeReceiptBytes > 8192 || siteBytes > 2048 || followupBytes > 12288 || commitBytes > 8192 ||
                     relocationCommitBytes > 4096 || relocationCommit != null && relocationCommit.Type != JTokenType.Null && !(relocationCommit is JObject) ||
                     rebuildBytes > 8192 || rebuild != null && rebuild.Type != JTokenType.Null && !(rebuild is JObject) ||
-                    rebuildChoiceBytes > 2048 || rebuildChoice != null && rebuildChoice.Type != JTokenType.Null && !(rebuildChoice is JObject) ||
                     relocationBytes > 2048 || relocation != null && relocation.Type != JTokenType.Null && !(relocation is JObject) ||
                     relocationGenerationBytes > 2048 || relocationGeneration != null && relocationGeneration.Type != JTokenType.Null
                         && !(relocationGeneration is JObject) ||
@@ -842,8 +949,35 @@ namespace SkylinesLink.Mod.Native
                     subObjectSurvey != null && subObjectSurvey.Type != JTokenType.Null && !(subObjectSurvey is JObject))
                     throw new ProbeFailure("PROBE_STATUS_BUDGET");
             }
+            bool instancePresentation = UsesInstancePresentation((string?)status["experiment"]);
+            if (instancePresentation && !cityObservation)
+            {
+                var baseline = new JObject(status);
+                baseline.Remove("windowProfile");
+                baseline.Remove("fullyReleasedScope");
+                baseline.Remove("presentationLifetimeRetained");
+                baseline.Remove("waitingForHarmonyAssembly");
+                int baselineBytes = new UTF8Encoding(false, true).GetByteCount(baseline.ToString(Formatting.None));
+                if ((string?)status["experiment"] == "sdkQualification")
+                {
+                    foreach (string selected in new[] { "scopedClear", "straightDefinition", "mapIdentity" })
+                    {
+                        var single = new JObject(baseline);
+                        foreach (string other in new[] { "scopedClear", "straightDefinition", "mapIdentity" })
+                            if (other != selected) single[other] = JValue.CreateNull();
+                        if (new UTF8Encoding(false, true).GetByteCount(single.ToString(Formatting.None)) > 4096)
+                            throw new ProbeFailure("PROBE_STATUS_BUDGET");
+                    }
+                    if (baselineBytes > 12288) throw new ProbeFailure("PROBE_STATUS_BUDGET");
+                }
+                else if (baselineBytes > 4096) throw new ProbeFailure("PROBE_STATUS_BUDGET");
+                if (!(status["windowProfile"] is JObject) || bytes.Length - baselineBytes > 4096)
+                    throw new ProbeFailure("PROBE_PRESENTATION_BUDGET");
+            }
+            // The existing 4KiB menu result plus an independently bounded 4KiB
+            // instance observation. Native entity/input bounds are unchanged.
             int maximum = cityObservation ? 524288 :
-                status["normalSettings"] is JObject || status["normalConnection"] is JObject ? 16384 : 4096;
+                status["normalSettings"] is JObject || status["normalConnection"] is JObject || (string?)status["experiment"] == "sdkQualification" ? 16384 : instancePresentation ? 8192 : 4096;
             if (bytes.Length > maximum) throw new ProbeFailure("PROBE_STATUS_BUDGET");
             string target = Path.Combine(storage.DirectoryPath, "menu-probe-" + runId + ".status.json");
             PublishStatus(storage, target, bytes);
@@ -974,9 +1108,9 @@ namespace SkylinesLink.Mod.Native
                 if (value["experiment"] != null)
                 {
                     result.Experiment = String("experiment");
-                    if ((result.Experiment != "definitionContainer" && result.Experiment != "straightDefinition" && result.Experiment != "scopedClear" && result.Experiment != "mapIdentity" && result.Experiment != "testCity" && result.Experiment != "normalSettings" && result.Experiment != "normalConnection" && result.Experiment != "normalCityOverview" && result.Experiment != "normalCityParallelPreview") || result.ConnectionMode != "noOwner") throw new ProbeFailure("PROBE_CONFIGURATION_INVALID");
+                    if ((result.Experiment != "definitionContainer" && result.Experiment != "straightDefinition" && result.Experiment != "scopedClear" && result.Experiment != "mapIdentity" && result.Experiment != "sdkQualification" && result.Experiment != "testCity" && result.Experiment != "normalSettings" && result.Experiment != "normalConnection" && result.Experiment != "normalCityOverview") || result.ConnectionMode != "noOwner") throw new ProbeFailure("PROBE_CONFIGURATION_INVALID");
                 }
-                if (result.Experiment == "testCity" || result.Experiment == "normalCityOverview" || result.Experiment == "normalCityParallelPreview")
+                if (result.Experiment == "testCity" || result.Experiment == "normalCityOverview")
                 {
                     result.TestMapMetadataGuid = String("testMapMetadataGuid"); result.TestMapDataGuid = String("testMapDataGuid");
                     foreach (string id in new[] { result.TestMapMetadataGuid, result.TestMapDataGuid })
@@ -987,8 +1121,7 @@ namespace SkylinesLink.Mod.Native
                 if (!string.Equals(result.RunId, launchRunId, StringComparison.Ordinal)) throw new ProbeFailure("PROBE_LAUNCH_MISMATCH");
                 if (!Guid.TryParseExact(result.RunId, "N", out Guid run) || run.ToString("N") != result.RunId || AuthorizationState.NormalizeEnvironment(result.EnvironmentId) != result.EnvironmentId)
                     throw new ProbeFailure("PROBE_CONFIGURATION_INVALID");
-                if ((result.Experiment == "normalSettings" || result.Experiment == "normalConnection" || result.Experiment == "normalCityOverview"
-                    || result.Experiment == "normalCityParallelPreview") && result.EnvironmentId != "probe-" + result.RunId)
+                if ((result.Experiment == "normalSettings" || result.Experiment == "normalConnection" || result.Experiment == "normalCityOverview") && result.EnvironmentId != "probe-" + result.RunId)
                     throw new ProbeFailure("PROBE_CONFIGURATION_INVALID");
                 AuthorizationState.ValidateIdentifier(result.ProfileId); AuthorizationState.ValidateHex(result.CoreHash);
                 string expected = String("expectedUserDataPath");

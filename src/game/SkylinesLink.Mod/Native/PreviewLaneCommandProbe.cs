@@ -123,10 +123,10 @@ namespace SkylinesLink.Mod.Native
             if (!MainThreadDispatcher.isMainThread || !buffer.IsCreated)
                 throw Failure("PREVIEW_LANE_COMMAND_CONTEXT_UNAVAILABLE");
             // The two isolated nodes were independently admitted before native entry.
-            return ReadCommands(buffer, new ObjectDefinitionCommandProbe.Abi(), 2 * CommandLimit).Length;
+            return ReadCommands(buffer, new NativeDefinitionCommands.Abi(), 2 * CommandLimit).Length;
         }
 
-        private static Array ReadCommands(EntityCommandBuffer buffer, ObjectDefinitionCommandProbe.Abi abi, int limit)
+        private static Array ReadCommands(EntityCommandBuffer buffer, NativeDefinitionCommands.Abi abi, int limit)
         {
             object proxy = abi.Constructor.Invoke(new object[] { buffer });
             var observed = (Array)abi.Commands.GetValue(proxy)!;
@@ -136,7 +136,7 @@ namespace SkylinesLink.Mod.Native
 
         private sealed class Reader
         {
-            private readonly ObjectDefinitionCommandProbe.Abi abi = new ObjectDefinitionCommandProbe.Abi();
+            private readonly NativeDefinitionCommands.Abi abi = new NativeDefinitionCommands.Abi();
             private readonly Array commands;
             private readonly Type typeSetView;
             internal int Ordinal { get; private set; }

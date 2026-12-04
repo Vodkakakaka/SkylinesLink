@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:zone-lot-buildings-query:1",
+  "description": "将原版空置地块回包的格块、定位字段和四个有序世界角点送回当前加载，查询现在相交的已登记建筑。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "block": {
+      "$ref": "#/$defs/Entity"
+    },
+    "lot": {
+      "$ref": "#/$defs/Lot"
+    },
+    "corners": {
+      "type": "array",
+      "maxItems": 4,
+      "minItems": 4,
+      "items": {
+        "$ref": "#/$defs/Point"
+      }
+    }
+  },
+  "required": [
+    "scope",
+    "block",
+    "lot",
+    "corners"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Lot": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "minimum": -6,
+          "maximum": 15
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+        },
+        "widthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 22
+        },
+        "depthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "zoneType": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "column",
+        "row",
+        "widthCells",
+        "depthCells",
+        "zoneType"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

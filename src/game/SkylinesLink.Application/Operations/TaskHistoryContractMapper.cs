@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SkylinesLink.Application.Context;
@@ -13,8 +14,8 @@ namespace SkylinesLink.Application.Operations
     {
         internal static TaskMetadataRow ToContract(JournalRecord record)
         {
-            if (record.SchemaRevision != 3)
-                throw new ArgumentException("Task metadata requires record revision 3.", nameof(record));
+            if (record.SchemaRevision != 3 && record.SchemaRevision != 17)
+                throw new ArgumentException("Task metadata revision is unsupported.", nameof(record));
             TaskMetadataEntry entry;
             switch (record.Entry)
             {
@@ -47,8 +48,10 @@ namespace SkylinesLink.Application.Operations
         }
 
         // The enclosing generated CP2 contract is checked before this method.
-        internal static JournalRecord FromContract(TaskMetadataRow row)
+        internal static JournalRecord FromContract(TaskMetadataRow row, TaskSaveSource? resume = null)
         {
+            if (resume != null && row.Entry is not TaskMetadataEntryTaskGoalRevised)
+                throw new ArgumentException("A task save can justify only a goal revision.", nameof(row));
             JournalEntry entry;
             switch (row.Entry)
             {
@@ -57,7 +60,7 @@ namespace SkylinesLink.Application.Operations
                     break;
                 case TaskMetadataEntryTaskGoalRevised revised:
                     entry = new TaskGoalRevised(revised.TaskId, revised.ExpectedGoalRevision, revised.GoalRevision,
-                        revised.ExpectedControlVersion, ReadDecision(revised.Decision), ReadGoal(revised.Goal));
+                        revised.ExpectedControlVersion, ReadDecision(revised.Decision), ReadGoal(revised.Goal), resume);
                     break;
                 case TaskMetadataEntryTaskStopped stopped:
                     entry = new TaskStopped(stopped.TaskId, stopped.ExpectedControlVersion, stopped.ControlVersion,
@@ -65,7 +68,21 @@ namespace SkylinesLink.Application.Operations
                     break;
                 default: throw new ArgumentException("History row is not Task metadata.", nameof(row));
             }
-            return new JournalRecord(row.Sequence, row.EnvironmentId, entry, 3);
+            return new JournalRecord(row.Sequence, row.EnvironmentId, entry, resume == null ? 3 : 17);
+        }
+
+        internal static List<OperationHistoryCheckpointV10TaskResumeProofsItem> WriteResumeProofs(IEnumerable<JournalRecord> records)
+        {
+            var result = new List<OperationHistoryCheckpointV10TaskResumeProofsItem>();
+            foreach (var row in records)
+            {
+                if (row.Entry is not TaskGoalRevised { ResumeSource: { } resume }) continue;
+                result.Add(new OperationHistoryCheckpointV10TaskResumeProofsItem { Sequence = row.Sequence,
+                    Source = new OperationHistoryCheckpointV10TaskResumeProofsItemSource { OperationId = resume.OperationId,
+                        Version = new OperationHistoryCheckpointV10TaskResumeProofsItemSourceVersion { MetadataAssetId = resume.Version.MetadataAssetId,
+                            Bytes = resume.Version.Bytes, Sha256 = resume.Version.Sha256 } } });
+            }
+            return result;
         }
 
         internal static ContractTaskDecision WriteDecision(TaskDecision value) => new ContractTaskDecision

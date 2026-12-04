@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-overview-query:1",
+  "type": "object",
+  "description": "读取确切当前加载的城市级电力、供水和污水原版汇总。",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["scope"],
+  "additionalProperties": false
+}

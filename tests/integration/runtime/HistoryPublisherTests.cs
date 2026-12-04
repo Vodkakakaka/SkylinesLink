@@ -111,9 +111,9 @@ namespace SkylinesLink.RuntimeProbe
                 var owner = await fixture.Create();
                 Check(await owner.History.InitialAttempt, "initial empty confirmed checkpoint is actually published");
                 var subject = owner.Authority.Read("probe")!;
-                JToken live = OperationQueryService.ExecuteV3(owner.Operations, Query("missing"), subject, owner.Context.Read().InstanceId, 1);
+                JToken live = OperationQueryService.Execute(owner.Operations, Query("missing"), subject, owner.Context.Read().InstanceId, 1);
                 Check((string?)live["result"]?["kind"] == "live" && (string?)live["result"]?["lookup"]?["kind"] == "absent", "omitted source keeps live query semantics");
-                JToken missing = OperationQueryService.ExecuteV3(owner.Operations, Query("missing", true), subject, owner.Context.Read().InstanceId, 1);
+                JToken missing = OperationQueryService.Execute(owner.Operations, Query("missing", true), subject, owner.Context.Read().InstanceId, 1);
                 Check((string?)missing["result"]?["lookup"]?["reason"] == "HISTORY_NOT_COVERED", "valid empty history reports uncovered rather than absent");
 
                 var key = new SubmissionKey(owner.Operations.IssueWriteContext(subject), "negative");
@@ -128,11 +128,11 @@ namespace SkylinesLink.RuntimeProbe
                 Check(selected.Record!.State == "failed" && selected.Record.MayHaveApplied && selected.Record.Load.LoadReturnValue == false &&
                     ReferenceEquals(selected.Record, byKey.Record), "published immutable history preserves actual false and identical key/ID selection");
                 var source = selected.Source; long now = source.PublishedAtUnixMs;
-                var queryId = OperationQueryService.ExecuteV3(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now);
-                var queryKey = OperationQueryService.ExecuteV3(owner.Operations, Query(key), subject, owner.Context.Read().InstanceId, now);
+                var queryId = OperationQueryService.Execute(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now);
+                var queryKey = OperationQueryService.Execute(owner.Operations, Query(key), subject, owner.Context.Read().InstanceId, now);
                 Check(JToken.DeepEquals(queryId["result"], queryKey["result"]) && (bool?)queryId["result"]?["lookup"]?["record"]?["load"]?["isObservationCurrent"] == false,
-                    "real revision 4 consumer returns same historical record and never current observation");
-                var clockBack = OperationQueryService.ExecuteV3(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now - 1);
+                    "real revision 6 consumer returns same historical record and never current observation");
+                var clockBack = OperationQueryService.Execute(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now - 1);
                 Check(clockBack["result"]?["ageMs"]?.Type == JTokenType.Null, "backwards wall clock yields unknown history age");
                 var copy = selected.Record.ToContract(); copy.State = "unknown"; copy.SourceContext.Generation = "9";
                 Check(selected.Record.State == "failed" && selected.Record.SourceContext.Generation == 0, "mutable generated DTO never aliases published values");
@@ -149,7 +149,7 @@ namespace SkylinesLink.RuntimeProbe
                 var reader = owner.Authority.Read("reader")!;
                 Check(owner.Operations.ReadHistory(id, reader).Record!.OperationId == id, "same environment current Read may query another submitting profile history");
                 await owner.Authority.UpdateAsync("probe", GrantScope.None, HandshakeProof.RandomHex(), null);
-                Reject(() => OperationQueryService.ExecuteV3(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now), "UNAUTHORIZED");
+                Reject(() => OperationQueryService.Execute(owner.Operations, Query(id, true), subject, owner.Context.Read().InstanceId, now), "UNAUTHORIZED");
                 Check(owner.Operations.ReadHistory(id, reader).Record!.OperationId == id, "unrelated reader remains authorized after original profile revocation");
                 fixture.Store.Fail = false;
                 await owner.CloseAsync();
@@ -174,8 +174,8 @@ namespace SkylinesLink.RuntimeProbe
         }
         private static void CheckFrames(HistoryProjection projection)
         {
-            byte[] frame = new byte[HistoryFrameCodec.MaximumFileBytes]; int length = HistoryFrameCodec.Encode(projection, frame);
-            Check(length <= HistoryFrameCodec.MaximumFileBytes && HistoryFrameCodec.Decode(frame, length).Records[0].Load.LoadReturnValue == false,
+            byte[] frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)]; int length = HistoryFrameCodec.Encode(projection, frame);
+            Check(frame[4] == 2 && HistoryFrameCodec.Decode(frame, length).Records[0].Load.LoadReturnValue == false,
                 "SLHC exact bounded frame roundtrips known native return");
             foreach (int index in new[] { 0, 4, 6, 8, 15, length - 1 })
             {
@@ -183,11 +183,11 @@ namespace SkylinesLink.RuntimeProbe
             }
             Invalid(() => HistoryFrameCodec.Decode(frame, length - 1), "SLHC rejects truncated trailer");
             Invalid(() => HistoryFrameCodec.Decode(frame, length + 1), "SLHC rejects bytes after complete frame");
-            var bad = projection.ToContract(); bad.Records[0].SourceContext.Generation = "00";
+            var bad = projection.ToContractV2(); bad.Records[0].SourceContext.Generation = "00";
             Invalid(() => HistoryProjection.FromContract(bad), "history generation obeys canonical journal decimal semantics");
-            bad = projection.ToContract(); bad.Records[0].Load.IsObservationCurrent = true;
+            bad = projection.ToContractV2(); bad.Records[0].Load.IsObservationCurrent = true;
             Invalid(() => HistoryProjection.FromContract(bad), "historical projection rejects current observation claim");
-            bad = projection.ToContract(); bad.Records.Add(bad.Records[0]);
+            bad = projection.ToContractV2(); bad.Records.Add(bad.Records[0]);
             Invalid(() => HistoryProjection.FromContract(bad), "history rejects duplicate identity and sequence");
         }
         private static async Task ValidPrefixWithoutEofInference()
@@ -220,8 +220,11 @@ namespace SkylinesLink.RuntimeProbe
                         "semantic-invalid tail publishes exact valid watermark without a prior checkpoint");
                     Check(publisher.Current!.Records.Count == 1 && publisher.Current.Select("complete").Record != null && publisher.Current.Select("pending").Record == null,
                         "accepted-only valid prefix never invents a terminal from recovered EOF policy");
+                    int publications = store.PublishCount;
                     await journal.StopAsync(); await publisher.StopAsync();
-                    Check(publisher.Current!.Source.ThroughSequence == 4 && store.Atomic.FrameUsage.Count == 0, "final publication does not attach invalid higher watermark");
+                    Check(publisher.Current!.Source.ThroughSequence == 4 && store.Atomic.FrameUsage.Count == 0 &&
+                        store.PublishCount == publications,
+                        "shutdown keeps the same verified prefix without rewriting or attaching its invalid higher watermark");
                 }
             }
         }

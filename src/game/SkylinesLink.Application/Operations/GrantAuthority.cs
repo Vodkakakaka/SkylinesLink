@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SkylinesLink.Shared.Installation;
 using System.Threading.Tasks;
 
 namespace SkylinesLink.Application.Operations
@@ -69,6 +70,11 @@ namespace SkylinesLink.Application.Operations
         public long RecordRevision { get; }
         public long AuthorityEpoch { get; }
         public IReadOnlyList<AuthorizationProfile> Profiles { get; }
+        public bool IsPreparedLocalControl =>
+            RecordRevision == InitialLocalControl.Revision && AuthorityEpoch == InitialLocalControl.Epoch &&
+            Profiles.Count == 1 && Profiles[0].GrantEpoch == InitialLocalControl.GrantEpoch &&
+            (int)Profiles[0].Scope == InitialLocalControl.ScopeMask && Profiles[0].ExternalHttpToken == null;
+
         public AuthorizationProfile? Find(string profile) => Profiles.FirstOrDefault(p => p.ProfileId == profile);
         public AuthorizationState Activate() => new AuthorizationState(EnvironmentId, Next(RecordRevision), Next(AuthorityEpoch), Profiles);
         public static long Next(long value) { if (value < 0 || value >= MaximumCounter) throw new InvalidOperationException("Authorization epoch exhausted."); return value + 1; }
@@ -139,6 +145,11 @@ namespace SkylinesLink.Application.Operations
         }
         public bool Allows(GrantSnapshot subject, GrantScope required)
         { lock (sync) return AllowsLocked(subject, required); }
+        public bool MayNotifyGameQuit(GrantSnapshot subject)
+        {
+            lock (sync) return stopping && AllowsLocked(subject,
+                (subject.Scope & GrantScope.Read) != 0 ? GrantScope.Read : GrantScope.Control, duringStop: true);
+        }
         // 仅冻结已存在的普通值；回调不可执行 IO 或等待，捕获和当前 Read 判定共享线性点。
         public bool TryRead<T>(GrantSnapshot subject, Func<T> capture, out T value)
         {
@@ -221,16 +232,16 @@ namespace SkylinesLink.Application.Operations
             return pending;
         }
         public Task StopAsync() { lock (sync) { stopping = true; return pending; } }
-        private AuthorizationProfile? Available(string profileId)
+        private AuthorizationProfile? Available(string profileId, bool duringStop = false)
         {
-            if (stopping || blockedProfile == profileId) return null;
+            if ((stopping && !duringStop) || blockedProfile == profileId) return null;
             var profile = current.Find(profileId);
             return profile?.Scope == GrantScope.None ? null : profile;
         }
-        private bool AllowsLocked(GrantSnapshot subject, GrantScope required)
+        private bool AllowsLocked(GrantSnapshot subject, GrantScope required, bool duringStop = false)
         {
             if (subject == null || required == GrantScope.None || (required & ~(GrantScope.Read | GrantScope.Write | GrantScope.Control)) != 0) return false;
-            var profile = Available(subject.ProfileId);
+            var profile = Available(subject.ProfileId, duringStop);
             return subject.AuthorityEpoch == current.AuthorityEpoch && profile != null && profile.ProfileInstanceId == subject.ProfileInstanceId && profile.GrantEpoch == subject.Epoch &&
                 (subject.Scope & required) == required && (profile.Scope & required) == required;
         }

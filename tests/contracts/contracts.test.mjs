@@ -26,6 +26,22 @@ for (const sample of cases) test('共享契约：'+sample.name,()=>{
   assert.equal(outcome.valid,sample.valid);
   if(sample.code)assert.equal(outcome.issues[0]?.code,sample.code);
 });
+test('大整数字面量按 binary64 舍入后交给 number 契约',()=>{
+  const sample=cases.find(sample=>sample.name==='numeric/binary64-rounds-large-integer');
+  const value=contracts.parseContractJson(sample.json);
+  const bits=new BigUint64Array(new Float64Array([value.selectedSimulationSpeed]).buffer)[0];
+  assert.equal(bits,0x43f0000000000001n);
+});
+test('Schema 原文比较允许对象键重排并拒绝数组重排及未知文档',()=>{
+  const { Empty, ContextV6, CapabilityDescription } = contracts.schemaIds;
+  const schema = contracts.schemaById[ContextV6];
+  const outputSchema = Object.fromEntries(Object.entries(schema).reverse());
+  const description = { capabilityId: 'system.context', schemaRevision: '6', inputSchema: contracts.schemaById[Empty], outputSchema };
+  assert.equal(contracts.validateContract(CapabilityDescription, description).valid, true);
+  for (const changed of [{ ...outputSchema, required: [...schema.required].reverse() }, { $id: 'constructor' }]) {
+    assert.equal(contracts.validateContract(CapabilityDescription, { ...description, outputSchema: changed }).issues[0]?.code, 'SCHEMA_DOCUMENT');
+  }
+});
 test('授权2只增加明确格式与profile incarnation，原授权1结构保留',()=>{
   const previous=contracts.schemaById[contracts.schemaIds.AuthorizationSnapshot];
   const next=contracts.schemaById[contracts.schemaIds.AuthorizationSnapshotV2];
@@ -163,23 +179,24 @@ test('Stop与MCP初始化预算只有一份可信源并绑定正式写能力，�
   assert.equal(checked.maximumOutputMetadataBytes,1024);
   assert.equal(checked.maximumSetupRequests,1);
   assert.equal(checked.maximumSetupRequestBytes,4096);
-  assert.equal(checked.maximumSetupResponseBytes,16384);
+  assert.equal(checked.maximumSetupResponseBytes,31744);
   const descriptors=checked.maximumSetupRequests+checked.ordinaryActiveRequests+checked.maximumControlRequests;
   const replyBytes=3*(checked.maximumSetupRequests*checked.maximumSetupResponseBytes
     +checked.ordinaryActiveRequests*65536+checked.maximumControlRequests*checked.maximumResponseBytes);
   assert.equal(descriptors,17);
-  assert.equal(replyBytes,2015232);
+  assert.equal(replyBytes,2061312);
   assert(replyBytes<=2097152);
   const stop=contracts.capabilities.find(item=>item.id===checked.capabilityId&&item.schemaRevision===checked.schemaRevision);
   assert.equal(stop.effect,'write');
   assert.equal(stop.toolName,'skylines_task_stop');
   assert.equal(contracts.capabilities.find(item=>item.id==='tasks.stop.get').effect,'read');
-  assert.equal(contracts.capabilities.some(item=>item.id==='tasks.create'),false);
+  assert.equal(contracts.capabilities.find(item=>item.id==='tasks.create').effect,'write');
+  assert.equal(contracts.capabilities.find(item=>item.id==='tasks.context.issue').effect,'write');
   for(const change of [
-    {priority:true},{capabilityId:'tasks.stop.get'},{schemaRevision:'2'},
+    {priority:true},{capabilityId:'tasks.stop.get'},{capabilityId:'tasks.create'},{capabilityId:'tasks.context.issue'},{schemaRevision:'2'},
     {maximumControlRequests:0},{maximumControlRequests:1.5},{windowMilliseconds:Infinity},
     {maximumSetupRequests:0},{maximumSetupRequests:1.5},{maximumSetupRequestBytes:0},
-    {maximumSetupRequestBytes:20000},{maximumSetupResponseBytes:1048577},
+    {maximumSetupRequestBytes:31745},{maximumSetupResponseBytes:1048577},
     {maximumRequestBytes:20000},{maximumResponseBytes:1048577},{maximumOutputMetadataBytes:16384},
     {maximumControlMessagesPerWindow:1},
   ]) assert.throws(()=>requireControlTransportProfile({...source,...change},contracts.capabilities),/INVALID_CONTROL_TRANSPORT_PROFILE/);

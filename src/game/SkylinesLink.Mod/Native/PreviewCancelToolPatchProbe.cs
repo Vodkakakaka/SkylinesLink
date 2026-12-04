@@ -60,7 +60,7 @@ namespace SkylinesLink.Mod.Native
             if (bulk == null) return false;
             methods.Add(bulk);
             methods.Add(bulk.MakeGenericMethod(typeof(Deleted)));
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             methods.Add(abi.Constructor);
             var getter = abi.Commands.GetGetMethod(false);
             if (getter == null) return false;

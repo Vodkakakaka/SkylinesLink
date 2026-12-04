@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:save-reopen-query:5",
+  "description": "从主菜单或就绪城市显式选择本地、云端或只读参考存档。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "metadataAssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "cloudStorage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 122,
+      "description": "云档使用选档列表返回的提供方，并将 fingerprint 设为 null。"
+    },
+    "cloudCandidateVersion": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "选档列表返回的云档版本。传入时，原版加载前必须重新核对。"
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fingerprint"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "确切重开本地包时传指纹。其他存档及当前本地包传 null。"
+    },
+    "referenceCandidateVersion": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "参考存档使用列表所示的确切候选版本，并将 fingerprint 设为 null。"
+    }
+  },
+  "required": [
+    "submissionKey",
+    "metadataAssetId",
+    "fingerprint"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Fingerprint": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -19,35 +19,29 @@ namespace SkylinesLink.Mod.Native
     internal sealed class NormalConnectionProbe
     {
         private const double ServingSeconds = 45;
-        private const double SelectionPublishSeconds = 5;
-        private double RequiredServingSeconds => parallelPreview ? 0 : ServingSeconds;
         private readonly object sync = new object();
         private readonly IMod mod;
         private readonly UpdateSystem updateSystem;
         private readonly string environment, profile, expectedVersion;
         private readonly Action<string>? report;
         private readonly bool cityOverview;
-        private readonly bool parallelPreview;
         private NormalModSession? root;
         private TestCityLifecycleProbe? city;
         private JObject? before, active, afterStop;
         private JObject? configuredMenu, returnedMenu;
         private JObject? objectInputSurvey;
         private CompositionRoundTrip? compositionRoundTrip;
-        private FixtureSelectionQualification? selectionFixture;
-        private ParallelPreviewProbe? externalPreview;
         private Action? definitionScopeGuard;
         private bool startAttempted, applyAttempted, applyObservedBusy, servingCompleted, stopping, resourcesReleased;
         private bool staleGuardRejected;
         private long guardChecks, fullUICaptures;
         private long servingStarted;
-        private long selectionStarted;
         private long menuObservationStarted;
         private long nextScopeSampleTimestamp;
         private string? failureCode, exceptionType;
 
         internal NormalConnectionProbe(IMod mod, UpdateSystem updateSystem, string environment,
-            string profile, string expectedVersion, Action<string>? report, bool cityOverview = false, bool parallelPreview = false)
+            string profile, string expectedVersion, Action<string>? report, bool cityOverview = false)
         {
             this.mod = mod ?? throw new ArgumentNullException(nameof(mod));
             this.updateSystem = updateSystem ?? throw new ArgumentNullException(nameof(updateSystem));
@@ -57,25 +51,18 @@ namespace SkylinesLink.Mod.Native
             this.expectedVersion = expectedVersion ?? throw new ArgumentNullException(nameof(expectedVersion));
             this.report = report;
             this.cityOverview = cityOverview;
-            if (parallelPreview && !cityOverview) throw new ArgumentException("The external preview requires the owned test city.");
-            this.parallelPreview = parallelPreview;
         }
 
-        internal bool ResourcesReleased { get { lock (sync) return resourcesReleased && (compositionRoundTrip?.ResourcesReleased ?? true)
-            && (externalPreview?.ResourcesReleased ?? true) && (selectionFixture?.ResourcesReleased ?? true); } }
-        internal bool Finished { get { lock (sync) return resourcesReleased && (compositionRoundTrip?.WorkersFinished ?? true)
-            && (externalPreview?.WorkersFinished ?? true) && (selectionFixture?.IntentEnded ?? true); } }
-        internal bool SuppressAutomaticReturn { get { lock (sync) return compositionRoundTrip?.NativeStateUncertain == true
-            || externalPreview?.NativeStateUncertain == true; } }
-        internal bool HoldingCityForPreviewCleanup { get { lock (sync) return externalPreview?.CleanupPending == true; } }
+        internal bool ResourcesReleased { get { lock (sync) return resourcesReleased && (compositionRoundTrip?.ResourcesReleased ?? true); } }
+        internal bool Finished { get { lock (sync) return resourcesReleased && (compositionRoundTrip?.WorkersFinished ?? true); } }
+        internal bool SuppressAutomaticReturn { get { lock (sync) return compositionRoundTrip?.NativeStateUncertain == true; } }
         internal bool ChecksPassed { get { lock (sync) return Passed; } }
         internal string? FailureCode { get { lock (sync) return failureCode; } }
         internal string? ExceptionType { get { lock (sync) return exceptionType; } }
         private bool Passed => resourcesReleased && before != null && active != null && afterStop != null
             && applyObservedBusy && servingCompleted && failureCode == null
             && (!cityOverview || configuredMenu != null && returnedMenu != null && city?.ChecksPassed == true
-                && staleGuardRejected && (parallelPreview ? externalPreview?.Passed == true
-                    : compositionRoundTrip?.Passed == true && compositionRoundTrip.ResourcesReleased && selectionFixture?.Passed == true));
+                && staleGuardRejected && compositionRoundTrip?.Passed == true && compositionRoundTrip.ResourcesReleased);
 
         internal bool ReadyToLoadCity
         { get { lock (sync) return cityOverview && configuredMenu != null && city == null && !stopping && failureCode == null; } }
@@ -101,7 +88,7 @@ namespace SkylinesLink.Mod.Native
             RequireMainThread();
             lock (sync)
             {
-                if (resourcesReleased) { ReleaseOwnedSelection(); return; }
+                if (resourcesReleased) return;
                 if (hostStopping)
                 {
                     stopping = true;
@@ -203,7 +190,7 @@ namespace SkylinesLink.Mod.Native
                 if (!city.QualifiedForRead || root!.IsBusy()) return;
                 // This is the original protection deadline, not a renewed lease.
                 // Leave ten seconds for the owned return-to-menu prefix.
-                Check(city.CanHoldReadWindow(RequiredServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT");
+                Check(city.CanHoldReadWindow(ServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT");
                 if (!ScopeSampleDue()) return;
                 var sample = Capture();
                 CheckConnectionIdentity(sample, configuredMenu!);
@@ -212,52 +199,16 @@ namespace SkylinesLink.Mod.Native
                 if (Text(sample, "contextState") != "ready") return;
                 CheckActiveScope(sample, "ready", configuredMenu!);
                 Check(Generation(sample) > Generation(configuredMenu!), "NORMAL_CITY_LOADING_GENERATION_MISSING");
-                if (parallelPreview)
+                if (compositionRoundTrip == null)
                 {
-                    if (externalPreview == null)
-                    {
-                        var source = updateSystem.World;
-                        Guid session = Game.PSI.Telemetry.GetCurrentSession();
-                        Check(session != Guid.Empty && definitionScopeGuard == null, "EXTERNAL_PREVIEW_SCOPE_UNAVAILABLE");
-                        definitionScopeGuard = BindDefinitionScopeGuard(sample, source, GameManager.instance, session);
-                        externalPreview = new ParallelPreviewProbe(source, updateSystem, definitionScopeGuard);
-                    }
-                    externalPreview.Advance();
-                    Check(externalPreview.FailureCode == null, externalPreview.FailureCode ?? "EXTERNAL_PREVIEW_FAILED");
-                    if (!externalPreview.Passed) return;
+                    objectInputSurvey = CaptureObjectInputSurvey(sample, out var areaCandidate);
+                    Check(city.CanHoldReadWindow(ServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT_AFTER_SURVEY");
+                    compositionRoundTrip = BindCompositionRoundTrip(sample);
+                    compositionRoundTrip.RunAreaFixture(areaCandidate);
                 }
-                else
-                {
-                    if (compositionRoundTrip == null)
-                    {
-                        objectInputSurvey = CaptureObjectInputSurvey(sample);
-                        Check(city.CanHoldReadWindow(ServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT_AFTER_SURVEY");
-                        compositionRoundTrip = BindCompositionRoundTrip(sample);
-                    }
-                    compositionRoundTrip.Advance();
-                    if (!compositionRoundTrip.Passed) return;
-                    Check(compositionRoundTrip.ResourcesReleased && compositionRoundTrip.WorkersFinished
-                        && !compositionRoundTrip.NativeStateUncertain, "SELECTION_FIXTURE_CONSTRUCTION_NOT_RELEASED");
-                    compositionRoundTrip.ReleaseInputSnapshot();
-                    if (selectionFixture == null)
-                    {
-                        Check(city.CanHoldReadWindow(ServingSeconds + SelectionPublishSeconds + 10),
-                            "NORMAL_CITY_READ_WINDOW_INSUFFICIENT_BEFORE_SELECTION");
-                        var fixture = compositionRoundTrip.RequireOwnedRebuiltBuilding();
-                        selectionFixture = new FixtureSelectionQualification(updateSystem.World, updateSystem,
-                            definitionScopeGuard!, fixture.Root, fixture.Prefab);
-                        selectionStarted = Stopwatch.GetTimestamp();
-                        selectionFixture.Start();
-                    }
-                    selectionFixture.Observe();
-                    Check(selectionFixture.FailureCode == null, selectionFixture.FailureCode ?? "SELECTION_FIXTURE_FAILED");
-                    if (!selectionFixture.Published)
-                    {
-                        Check(ElapsedSeconds(selectionStarted) < SelectionPublishSeconds, "SELECTION_FIXTURE_PUBLICATION_TIMEOUT");
-                        return;
-                    }
-                }
-                Check(city.CanHoldReadWindow(RequiredServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT_AFTER_DEFINITION");
+                compositionRoundTrip.Advance();
+                if (!compositionRoundTrip.Passed) return;
+                Check(city.CanHoldReadWindow(ServingSeconds + 10), "NORMAL_CITY_READ_WINDOW_INSUFFICIENT_AFTER_DEFINITION");
                 active = sample;
                 servingStarted = Stopwatch.GetTimestamp();
                 return;
@@ -265,17 +216,10 @@ namespace SkylinesLink.Mod.Native
             if (!servingCompleted)
             {
                 Check(city.QualifiedForRead, "NORMAL_CITY_READ_QUALIFICATION_LOST");
-                if (ElapsedSeconds(servingStarted) < RequiredServingSeconds)
-                {
-                    selectionFixture?.Observe();
-                    Check(selectionFixture?.FailureCode == null, selectionFixture?.FailureCode ?? "SELECTION_FIXTURE_FAILED");
-                    return;
-                }
+                if (ElapsedSeconds(servingStarted) < ServingSeconds) return;
                 var sample = Capture();
                 CheckActiveScope(sample, "ready", active!);
                 Check(Generation(sample) == Generation(active!), "NORMAL_CITY_READ_SCOPE_CHANGED");
-                ReleaseOwnedSelection();
-                Check(selectionFixture?.FailureCode == null, selectionFixture?.FailureCode ?? "SELECTION_FIXTURE_FAILED");
                 servingCompleted = true;
                 city.RequestReturnFromRead();
                 return;
@@ -304,8 +248,9 @@ namespace SkylinesLink.Mod.Native
             stopping = true;
         }
 
-        private JObject CaptureObjectInputSurvey(JObject scope)
+        private JObject CaptureObjectInputSurvey(JObject scope, out ObjectDefinitionInputProbe.CandidateStatistics? areaCandidate)
         {
+            areaCandidate = null;
             var source = updateSystem.World;
             var manager = GameManager.instance;
             Check(source != null && source.IsCreated && manager != null &&
@@ -317,6 +262,7 @@ namespace SkylinesLink.Mod.Native
             var timer = Stopwatch.StartNew();
             var patch = ObjectDefinitionPatchProbe.Observe();
             var surveys = new JArray();
+            var entities = source!.EntityManager;
             foreach (var purpose in new[] { ObjectDefinitionInputProbe.Purpose.Medical, ObjectDefinitionInputProbe.Purpose.Transformer,
                 ObjectDefinitionInputProbe.Purpose.WaterTower, ObjectDefinitionInputProbe.Purpose.WindPower })
             {
@@ -325,6 +271,16 @@ namespace SkylinesLink.Mod.Native
                 reading.Stop();
                 Check(ReferenceEquals(input.Source, source), "OBJECT_INPUT_SURVEY_SOURCE_CHANGED");
                 surveys.Add(InputSurveyReport(input, reading.Elapsed.TotalMilliseconds));
+                if (!input.Complete) continue;
+                foreach (var candidate in input.Candidates)
+                {
+                    if (!candidate.Eligible || !candidate.InspectedReferencesComplete || candidate.RootSubAreaCount == 0 ||
+                        candidate.AreaOutputNodeUpperBound == 0 ||
+                        areaCandidate != null && candidate.AreaOutputNodeUpperBound >= areaCandidate.AreaOutputNodeUpperBound) continue;
+                    var asset = new Entity { Index = candidate.RootIndex, Version = candidate.RootVersion };
+                    if (NativePlacementSurface.SupportsGround(entities, asset, entities.GetComponentData<PlaceableObjectData>(asset)))
+                        areaCandidate = candidate;
+                }
             }
             timer.Stop();
             var after = Capture();
@@ -448,12 +404,8 @@ namespace SkylinesLink.Mod.Native
 
         private void AdvanceStop()
         {
-            ReleaseOwnedSelection();
             compositionRoundTrip?.ReleaseInputSnapshot();
-            externalPreview?.RequestStop();
-            externalPreview?.Advance();
             if (SuppressAutomaticReturn) city?.SuspendAutomaticReturnForNativeUnknown();
-            if (HoldingCityForPreviewCleanup) return;
             // Stop intent does not revoke the city's actual load/return owner.
             // Keep the ordinary connection alive until that owner truly releases.
             if (city != null && !city.ResourcesReleased && !SuppressAutomaticReturn)
@@ -486,36 +438,6 @@ namespace SkylinesLink.Mod.Native
             catch (Exception error) { RecordFailure("NORMAL_CONNECTION_CLOSE_OBSERVATION_FAILED", error.GetType().Name); }
         }
 
-        // Runs before AdvanceCity so its own deadline/stop cannot start the
-        // menu transition ahead of this one main-thread selection cleanup.
-        // It never extends the city's window or delays its safe return.
-        internal void ReleaseSelectionBeforeCity(bool hostStopping)
-        {
-            RequireMainThread();
-            lock (sync)
-            {
-                if (selectionFixture == null || selectionFixture.IntentEnded) return;
-                selectionFixture.Observe();
-                bool serviceDone = servingStarted != 0 && ElapsedSeconds(servingStarted) >= RequiredServingSeconds;
-                bool publicationExpired = !selectionFixture.Published && ElapsedSeconds(selectionStarted) >= SelectionPublishSeconds;
-                bool windowEnding = city == null || !city.CanHoldReadWindow(1);
-                if (!hostStopping && !stopping && !serviceDone && !publicationExpired && !windowEnding
-                    && selectionFixture.FailureCode == null) return;
-                if (publicationExpired) RecordFailure("SELECTION_FIXTURE_PUBLICATION_TIMEOUT", null);
-                if (windowEnding && !hostStopping && !stopping && !serviceDone)
-                    RecordFailure("SELECTION_FIXTURE_CITY_WINDOW_ENDING", null);
-                ReleaseOwnedSelection();
-                if (selectionFixture.FailureCode != null) RecordFailure(selectionFixture.FailureCode, null);
-                if (failureCode != null) stopping = true;
-            }
-        }
-
-        private void ReleaseOwnedSelection()
-        {
-            selectionFixture?.ReleaseOwnedSelection();
-            if (selectionFixture?.FailureCode is string code) RecordFailure(code, null);
-        }
-
         private JObject Capture()
         {
             fullUICaptures++;
@@ -538,13 +460,12 @@ namespace SkylinesLink.Mod.Native
         internal JObject Read()
         {
             lock (sync)
-            {
-                var result = new JObject {
+                return new JObject {
                     ["phase"] = PhaseName(),
                     ["checksPassed"] = Passed, ["resourcesReleased"] = ResourcesReleased, ["finished"] = Finished,
                     ["applySource"] = "ConnectionSettings.ApplyConnection", ["applyAttempted"] = applyAttempted,
-                    ["applyObservedBusy"] = applyObservedBusy, ["servingWindowSeconds"] = RequiredServingSeconds,
-                    ["servingWindowCompleted"] = servingCompleted, ["externalClientResultRequired"] = !parallelPreview,
+                    ["applyObservedBusy"] = applyObservedBusy, ["servingWindowSeconds"] = ServingSeconds,
+                    ["servingWindowCompleted"] = servingCompleted, ["externalClientResultRequired"] = true,
                     ["guardChecks"] = guardChecks, ["fullUICaptures"] = fullUICaptures,
                     ["staleGuardRejected"] = staleGuardRejected,
                     ["before"] = ProjectSample(before),
@@ -555,14 +476,10 @@ namespace SkylinesLink.Mod.Native
                     ["objectDefinition"] = (JToken?)compositionRoundTrip?.DefinitionSnapshot() ?? JValue.CreateNull(),
                     ["objectGeneration"] = (JToken?)compositionRoundTrip?.GenerationSnapshot() ?? JValue.CreateNull(),
                     ["compositionRoundTrip"] = compositionRoundTrip == null ? JValue.CreateNull() : compositionRoundTrip.Snapshot(),
-                    ["selectionFixture"] = selectionFixture == null ? JValue.CreateNull() : selectionFixture.Snapshot(),
                     ["afterStop"] = ProjectSample(afterStop),
                     ["failureCode"] = failureCode == null ? JValue.CreateNull() : new JValue(failureCode),
                     ["exceptionType"] = exceptionType == null ? JValue.CreateNull() : new JValue(exceptionType)
                 };
-                if (parallelPreview) result["parallelPreview"] = externalPreview == null ? JValue.CreateNull() : externalPreview.Snapshot();
-                return result;
-            }
         }
 
         private JToken ProjectSample(JObject? sample)
@@ -611,13 +528,8 @@ namespace SkylinesLink.Mod.Native
         private static void Check(bool condition, string code) { if (!condition) throw new CheckFailure(code); }
         private static void RequireMainThread()
         { if (!MainThreadDispatcher.isMainThread) throw new InvalidOperationException("The connection probe requires the main thread."); }
-        private sealed class CheckFailure : Exception, INativeProbeFailure
-        {
-            string INativeProbeFailure.Code => Code;
-            internal string Code { get; }
-            internal CheckFailure(string code)
-            { Code = code; }
-        }
+        private sealed class CheckFailure : Exception
+        { internal CheckFailure(string code) { Code = code; } internal string Code { get; } }
     }
 }
 #endif

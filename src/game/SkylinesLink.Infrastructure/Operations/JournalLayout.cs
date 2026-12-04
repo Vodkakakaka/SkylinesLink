@@ -26,6 +26,7 @@ namespace SkylinesLink.Infrastructure.Operations
         internal int MaximumBusinessBytes { get; }
         internal int MaximumRecordPayload { get; }
         internal int MaximumFrames => OperationLimits.MaximumFrames;
+        internal int RecordRevision(JournalEntry entry) => JournalRecord.RevisionFor(entry, JournalSchemaRevision);
         internal long BankStart(int bank)
         {
             if (bank < 0 || bank > 1) throw new ArgumentOutOfRangeException(nameof(bank));
@@ -34,7 +35,7 @@ namespace SkylinesLink.Infrastructure.Operations
         internal byte[] EncodeRecord(JournalRecord record, out int length) => JournalSchemaRevision == 3
             ? JournalFrameCodec.EncodeMixed(record, out length) : JournalFrameCodec.Encode(record, out length);
         internal JournalRecord? ReadRecord(Stream source) => JournalSchemaRevision == 3 ? JournalFrameCodec.ReadMixed(source) : JournalFrameCodec.Read(source);
-        internal JournalFactsFoldResult Fold(IReadOnlyList<JournalRecord> records) => JournalSchemaRevision == 3
-            ? JournalFactsFold.FoldMixed(records) : JournalFactsFold.Fold(records);
+        internal JournalFactsFoldResult Fold(IReadOnlyList<JournalRecord> records, int compactedSeedFrames) => JournalSchemaRevision == 3
+            ? JournalFactsFold.FoldMixed(records, compactedSeedFrames) : JournalFactsFold.Fold(records);
     }
 }

@@ -24,14 +24,15 @@ namespace SkylinesLink.Infrastructure.Installation
 
         /// <summary>绑定已有Core；保留仅含托管角色的既有读取语义，不要求完整桌面安装。</summary>
         public static InstalledCoreBinding Open(string environment, IReadOnlyCollection<LoadedManagedComponent> loaded,
-            CancellationToken cancellationToken = default) => OpenCore(environment, loaded, false, cancellationToken);
+            CancellationToken cancellationToken = default, ModBundleOrigin? requiredBundle = null) =>
+            OpenCore(environment, loaded, false, cancellationToken, requiredBundle);
 
         /// <summary>绑定完整Core及字节一致的固定启动入口；入口pin随本绑定持有至Dispose。</summary>
         public static InstalledCoreBinding OpenComplete(string environment, IReadOnlyCollection<LoadedManagedComponent> loaded,
             CancellationToken cancellationToken = default) => OpenCore(environment, loaded, true, cancellationToken);
 
         private static InstalledCoreBinding OpenCore(string environment, IReadOnlyCollection<LoadedManagedComponent> loaded,
-            bool completeInstallation, CancellationToken cancellationToken)
+            bool completeInstallation, CancellationToken cancellationToken, ModBundleOrigin? requiredBundle = null)
         {
             if (loaded == null) throw new ArgumentNullException(nameof(loaded));
             var binding = new InstalledCoreBinding(environment, loaded, cancellationToken);
@@ -41,6 +42,8 @@ namespace SkylinesLink.Infrastructure.Installation
                 var activation = binding.ReadActivation(Path.Combine(root, "activation.json"));
                 CoreInstallationPaths.ValidateIdentifier(activation.Version);
                 if (CoreInstallationPaths.IsReservedDeviceName(activation.Version)) throw new InvalidDataException("Invalid active version.");
+                if (requiredBundle != null)
+                    binding.core.RequireMatchingBundle(requiredBundle, activation.CoreManifestSha256, cancellationToken);
                 string release = CoreInstallationPaths.ResolveCorePath(Path.Combine(root, "releases"), activation.Version);
                 binding.core.Read(release, cancellationToken, activation.Version, activation.CoreManifestSha256);
                 if (completeInstallation)
@@ -82,5 +85,10 @@ namespace SkylinesLink.Infrastructure.Installation
     public sealed class MissingCoreActivationException : IOException
     {
         internal MissingCoreActivationException() : base("The Core activation record is missing.") { }
+    }
+
+    public sealed class CoreChannelConflictException : IOException
+    {
+        internal CoreChannelConflictException() : base("The loaded bundle and active Core manifests differ.") { }
     }
 }

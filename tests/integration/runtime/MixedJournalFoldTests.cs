@@ -71,7 +71,7 @@ namespace SkylinesLink.RuntimeProbe
             Invalid(() => new TaskStatedGoal("title", "request", new[] { "\ud800" }, Array.Empty<string>()), "unpaired surrogate cannot become a different UTF8 intent");
             Invalid(() => Intent(identity: new string('b', 32), profile: "invalid/name"), "recorded operation actor has a valid profile identity");
             Invalid(() => Intent(identity: new string('b', 32), epoch: 0), "recorded operation actor epochs are positive");
-            Invalid(() => new JournalRecord(1, "probe", new StoreOpened("store"), 4), "journal ordinary values retain an explicit supported schema marker");
+            Invalid(() => new JournalRecord(1, "probe", new StoreOpened("store"), 4), "the save frame revision rejects ordinary header values");
             var a = new TaskStatedGoal("title", "request", new[] { "a", "bc" }, Array.Empty<string>());
             var b = new TaskStatedGoal("title", "request", new[] { "ab", "c" }, Array.Empty<string>());
             Check(TaskCommandHash.Create(Source, a) != TaskCommandHash.Create(Source, b), "length-prefixed task hashing distinguishes delimiter-like string partitions");

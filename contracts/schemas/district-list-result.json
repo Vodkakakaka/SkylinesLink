@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:district-list-result:1",
+  "description": "本次加载中所选地区种类的一个原生登记页。重读时可能发生新增、删除或顺序变化。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "districts" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "districtType": { "type": "string", "enum": ["district", "overlay"] },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/District" } }
+      },
+      "required": ["kind", "scope", "districtType", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "District": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "district": { "$ref": "#/$defs/Entity" },
+        "nativeLabel": {
+          "type": "object",
+          "properties": {
+            "value": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
+            "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
+          },
+          "required": ["value", "reason"],
+          "additionalProperties": false
+        },
+        "center": {
+          "description": "原生地区几何中心，单位为世界米。暂不可读时为 null。",
+          "anyOf": [{ "$ref": "#/$defs/Point" }, { "type": "null" }]
+        }
+      },
+      "required": ["slot", "district", "nativeLabel", "center"],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": { "$ref": "#/$defs/Coordinate" },
+        "y": { "$ref": "#/$defs/Coordinate" },
+        "z": { "$ref": "#/$defs/Coordinate" }
+      },
+      "required": ["x", "y", "z"],
+      "additionalProperties": false
+    },
+    "Coordinate": { "type": "number", "minimum": -2000000, "maximum": 2000000 }
+  }
+}

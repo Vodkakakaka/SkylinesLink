@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-resume-query:3",
+  "type": "object",
+  "properties": {
+    "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "saveOperationId": {
+      "type": "string", "minLength": 1, "maxLength": 128,
+      "description": "Optional original operation ID of the local save receipt to compare with the current load."
+    },
+    "checkpointPage": {
+      "type": "object",
+      "description": "Page through retained verified save receipts bound to this task. Use an empty object for the first page.",
+      "properties": {
+        "afterOperationId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": ["taskId"],
+  "additionalProperties": false
+}

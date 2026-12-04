@@ -67,7 +67,7 @@ namespace SkylinesLink.Mod.Native
         internal void RunOnce(World source, Entity[] members, List<ComponentSystemBase> appended, Action requireScope,
             Action guardLiveGraph, Action observeProtection, Action? confirmWorldOwnership, PreviewValidationExecution? eligibility = null)
         {
-            Require(!attempted && MainThreadDispatcher.isMainThread && PreviewCommitGraph.IsNewMemberCount(members.Length)
+            Require(!attempted && MainThreadDispatcher.isMainThread && members.Length == 7
                 && (confirmWorldOwnership == null) == (eligibility == null),
                 "PREVIEW_COMMIT_UNAVAILABLE");
             attempted = true;
@@ -107,7 +107,7 @@ namespace SkylinesLink.Mod.Native
                 net.RunOnce(source, members, barrier.Instance, triggerSink.Instance, appended, requireScope, guardLiveGraph, observeProtection);
                 Require(net.Passed && !NativeWorkMayReadSource && barrier.Instance.PendingCount == PreviewCommitBarrier.PaymentBufferIndex,
                     "PREVIEW_COMMIT_NET_UNCONFIRMED");
-                var actions = triggerSink.Instance.CaptureJoined(objects.CompletedDependency, net.CompletedDependency, members.Length);
+                var actions = triggerSink.Instance.CaptureJoined(objects.CompletedDependency, net.CompletedDependency);
                 events = graph.ObserveEvents(actions);
                 RequirePreparedInputs();
                 costsBeforePreparation.RequireFundsUnchanged(source);
@@ -139,8 +139,14 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? objects.FailureCode ?? net.FailureCode
-                    ?? "PREVIEW_COMMIT_EXECUTION_FAILED";
+                failureCode = error switch {
+                    Rejection rejected => rejected.Code,
+                    PreviewCommitPayment.Rejection paymentError => paymentError.Code,
+                    OwnedToolPaymentSystem.Rejection paymentError => paymentError.Message,
+                    PreviewCommitObjects.Rejection objectsError => objectsError.Code,
+                    PreviewCommitNet.Rejection netError => netError.Code,
+                    _ => (string?)objects.Snapshot()["failureCode"] ?? (string?)net.Snapshot()["failureCode"] ?? "PREVIEW_COMMIT_EXECUTION_FAILED"
+                };
                 throw new Rejection(failureCode, error);
             }
             finally
@@ -164,7 +170,7 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_PROTECTION_UNCONFIRMED";
+                failureCode = error is Rejection rejected ? rejected.Code : "PREVIEW_COMMIT_PROTECTION_UNCONFIRMED";
                 throw new Rejection(failureCode, error);
             }
         }
@@ -232,7 +238,7 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_WORLD_READBACK_FAILED";
+                failureCode = error is Rejection rejected ? rejected.Code : "PREVIEW_COMMIT_WORLD_READBACK_FAILED";
                 throw new Rejection(failureCode, error);
             }
         }
@@ -280,12 +286,10 @@ namespace SkylinesLink.Mod.Native
         };
 
         private static void Require(bool condition, string code) { if (!condition) throw new Rejection(code); }
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 }

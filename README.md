@@ -1,12 +1,12 @@
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [GitHub](https://github.com/Vodkakakaka/SkylinesLink) | [Gitee](https://gitee.com/mercurialmemory/skylineslink)
 
 # SkylinesLink · 天际互联
 
-Connect AI tools to your city.
+Plan, build and run your city with help from AI.
 
-SkylinesLink is an independent Model Context Protocol (MCP) project for **Cities: Skylines II**, designed to let AI assistants and agents read, understand, and operate a city. It is being designed and developed from scratch.
+SkylinesLink connects players, their AI assistants and **Cities: Skylines II**. Ask how your city is doing, compare plans, or delegate in-game work through your AI client. You can play normally and take over as needed.
 
-The goal is a framework linking useful game information, normal gameplay actions, planning, and verifiable results. Public, task-specific AI guidance will ship with the product; player preferences belong to the current task rather than its default rules. These are product commitments, not implemented-capability claims.
+SkylinesLink gives AI clients structured game facts, authorized actions, mod integrations, and verifiable receipts. It reuses existing game actions and adds capabilities where play requires them. Clients can plan around the current save and use retained task and operation IDs to pick up work after a load.
 
 **Developer preview: [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases).** Source downloads include a commit-bound manifest, checksums and validation summary. See the [preview guide](docs/development/preview.md) for the source layout, build commands and known limitations. There is no game-validated player installation release yet. Source archives are contributor downloads, not player installation packages.
 
@@ -16,7 +16,7 @@ The goal is a framework linking useful game information, normal gameplay actions
 
 ## Current status
 
-The project is in foundation development and feasibility validation. It has a modular codebase, bounded connections, durable-operation and history experiments, and desktop entry points. The current source declares ten tools: `skylines_context`, `skylines_operation_get`, `skylines_guidance_search`, `skylines_guidance_get`, `skylines_capability_describe`, `skylines_task_stop`, `skylines_task_stop_decision_get`, `skylines_module_runtime_get`, `skylines_city_overview`, and `skylines_building_inspect`.
+The project is in foundation development and feasibility validation. It has bounded connections, durable operation records, history and desktop entry points. The MCP catalogue uses standard pagination with complete input and output schemas. Tests cover task registration and recovery by original submission key when the persistent city ID is unknown. The task keeps its original instance and loading generation for goal revisions, and an explicit history query can read the published creation decision after exit. In-game acceptance remains open. [Capability declarations](contracts/capabilities.json)
 
 The module observation API captures loader facts and pages the same immutable observation. Its native adapter uses the configured normal mod connection; an unconfigured source reports unavailable. It does not enumerate every installed or subscribed mod, establish enabled state, or certify health and integration support. Complete coverage and frame-cost acceptance are still pending.
 
@@ -24,9 +24,9 @@ Building inspection reads one building from an exact reference in the current lo
 
 The city overview reads native population, player money, selected simulation speed and the game clock in the current city. It reports loading scope, capture frames and unavailable values. Source refresh times, pause causes and actual simulation throughput remain unknown. A bounded new-city fixture read all four groups over the normal mod connection and both tested MCP protocol versions on the qualifying build. Full city coverage, player/AI coexistence and performance acceptance remain open.
 
-Task Stop requests use Control permission; full decision reads use Read permission and explicitly select live or history. Production task creation and execution are not enabled, and runtimes without Task support report unavailable. An accepted Stop is a request to stop subsequent work, not proof that all native work has ended; it does not stop the AI client or undo committed game actions.
+`skylines_tasks_list` uses Read permission to find retained tasks and their confirmed control versions on a connected authority that supports task journals. A pending creation has no confirmed title or control version. Stop requests need Control permission and may await persistence. They affect subsequent task work. Committed actions and the AI client have their own lifecycles. The full decision query uses Read permission and supports explicit live or historical lookup. Production task creation and execution remain in development, and legacy journals return `TASKS_UNAVAILABLE` for the list.
 
-The three public-data tools provide bundled English/Simplified Chinese guidance and the exact declared input/output schemas without contacting the game. Start with `skylines_guidance_search` using `{}`, then read a returned guide ID with `skylines_guidance_get`. They describe this build, not current city facts or permission to execute an action. Construction tools and player-ready installation are still being developed; these additions do not upgrade an older Core candidate.
+The three public-data tools provide bundled English/Simplified Chinese guidance and the exact declared input/output schemas without contacting the game. Start with `skylines_guidance_search` using `{}`, then read a returned guide ID with `skylines_guidance_get`. The `building-inspection` guide describes how to build a road, zone its frontage, place a standalone building and verify each result with the current source build. These actions need a ready city and Control permission at runtime. Player installation and in-game acceptance of the complete workflow are still in progress.
 
 Offline checks cover the Launcher, bundled Node.js/Host, and an independent C# runtime probe. Isolated Codex and DeepSeek Harness checks provide evidence for the specific tested client and artifact combinations; they do not establish compatibility with every client, the current source revision, real model decisions, or the running game. See the [architecture and current implementation](docs/architecture.md).
 
@@ -36,7 +36,9 @@ The product aims to provide useful game information and reliable normal-play act
 
 ## Architecture and product goals
 
-The architecture is **a C# game mod + a TypeScript/Node.js MCP Host**, in separate processes. The Host uses the official TypeScript MCP SDK and communicates with the C# runtime over authenticated Windows named pipes. The stable Launcher is the external stdio entry point. Streamable HTTP has an implementation and offline checks; its complete player-facing startup and lifecycle integration remains work in progress.
+The architecture is **a C# game mod + a TypeScript/Node.js MCP Host**, in separate processes. The Host uses the official TypeScript MCP SDK and communicates with the C# runtime over authenticated Windows named pipes. The same stable Launcher serves stdio and, with an explicitly enabled profile and port, local Streamable HTTP. The HTTP launcher and shutdown have been tested with isolated Windows processes. [Connection details](docs/architecture.md#local-stdio)
+
+The local CLI in the current source build lets AI assistants discover the same tools, read their schemas, call them and recover receipts using the existing profile. [CLI commands and examples](docs/architecture.md#local-cli)
 
 The intended player experience is:
 
@@ -49,7 +51,7 @@ The intended player experience is:
 
 ## Development
 
-Use Windows and stable Node.js, pnpm, and .NET SDK versions meeting the minimums in the [toolchain guide](docs/development/toolchain.md). Newer stable development tools are accepted; dependencies remain locked. TypeScript is a project dependency and does not need a global installation. pnpm is the primary package manager; npm is a fallback.
+Use Windows with stable Node.js 26, pnpm 12, and .NET SDK 10 versions meeting the minimums in the [toolchain guide](docs/development/toolchain.md). Development tools can follow stable updates within those major versions; dependencies remain locked. TypeScript is a project dependency and does not need a global installation. Project installation and scripts use pnpm.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -57,7 +59,9 @@ pnpm build
 pnpm test
 ```
 
-These commands build and check the game-independent foundation. `pnpm build:mod` additionally requires the official game toolchain. NativeAOT desktop publishing has separate native build prerequisites. Ordinary builds do not deploy a mod or publish a release. These are contributor commands, not player installation instructions.
+These commands build and check the game-independent foundation. The Windows development workflow uses PowerShell 7 (`pwsh`) for scripts and test cleanup, under its effective execution policy. `pnpm build:mod` additionally requires the official game toolchain. NativeAOT desktop publishing has separate native build prerequisites. Ordinary builds do not deploy a mod or publish a release. These are contributor commands, not player installation instructions.
+
+The reviewed Node executable distributed to players is a separate input with an exact version, checksum, and original license. When its patch differs from the development Node, set `SKYLINESLINK_NODE_RUNTIME` to that reviewed executable for packaging and desktop integration tests. CI prepares this input separately and keeps the development tools on their supported major versions.
 
 ## Documentation
 
@@ -74,6 +78,6 @@ Player downloads will be published through this repository's [GitHub Releases](h
 
 The project's own content is licensed under the [Mozilla Public License 2.0](LICENSE). Third-party materials retain their respective licenses.
 
-Copyright © 2026 Vodka and SkylinesLink contributors. See the [brand guidelines](BRANDING.md).
+Copyright © 2026 Vodka. See the [brand guidelines](BRANDING.md).
 
 SkylinesLink is an independent community project and is not affiliated with or endorsed by Paradox Interactive, Colossal Order, OpenAI, or DeepSeek. Product names and trademarks belong to their respective owners.

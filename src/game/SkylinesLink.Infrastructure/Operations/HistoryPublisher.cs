@@ -30,6 +30,9 @@ namespace SkylinesLink.Infrastructure.Operations
         private readonly Task worker;
         private readonly TaskCompletionSource<bool> initial = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         private HistoryProjection? current;
+        // Owned by the publisher worker. A verified prefix can end before the journal watermark.
+        private string? observedStore;
+        private long observedSequence;
         private bool dirty = true, stopping, stopped, publishing;
         private long failures;
         private string? lastFailure;
@@ -49,7 +52,7 @@ namespace SkylinesLink.Infrastructure.Operations
         private void WakeLocked() { if (signal.CurrentCount == 0) signal.Release(); }
         private void Notify()
         { lock (sync) { if (stopping || stopped) return; dirty = true; WakeLocked(); } }
-        // Operations 仍是 journal 的关闭 owner；这里等待它真实结束，再作最后一次确认前缀出版。
+        // Operations owns the journal. Check for any remaining publication after it has actually closed.
         public Task StopAsync()
         { lock (sync) return closing ?? (closing = StopCoreAsync()); }
         private async Task StopCoreAsync()
@@ -75,15 +78,15 @@ namespace SkylinesLink.Infrastructure.Operations
                 catch { Failed("HISTORY_READ_FAILED"); }
                 while (true)
                 {
-                    bool work, final;
+                    bool work;
                     lock (sync)
                     {
-                        work = dirty; final = stopping;
+                        work = dirty;
                         if (work) { dirty = false; publishing = true; }
                         else if (stopping) return;
                     }
                     if (!work) { await signal.WaitAsync().ConfigureAwait(false); continue; }
-                    try { PublishLatest(final); }
+                    try { PublishLatest(); }
                     catch { Failed("HISTORY_PUBLISH_FAILED"); }
                     finally { lock (sync) publishing = false; initial.TrySetResult(Current != null); }
                 }
@@ -96,21 +99,29 @@ namespace SkylinesLink.Infrastructure.Operations
                 initial.TrySetResult(Current != null); signal.Dispose();
             }
         }
-        private void PublishLatest(bool final)
+        private void PublishLatest()
         {
-            var prefix = journal.CaptureConfirmedPrefix();
-            if (prefix == null) { Failed("HISTORY_SOURCE_UNAVAILABLE"); return; }
+            var prefix = journal.CaptureConfirmedPrefix(observedStore, observedSequence);
+            if (prefix == null)
+            {
+                if (observedStore == null) Failed("HISTORY_SOURCE_UNAVAILABLE");
+                return;
+            }
             var candidate = prefix.JournalSchemaRevision == 3
                 ? HistoryProjection.FromMixedConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds())
                 : HistoryProjection.FromConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds());
             var previous = Current;
-            // 同一 store 的无新通知无需重写；关闭时仍重新 capture 并确认最终前缀。
-            if (!final && previous != null && previous.Source.ThroughSequence == candidate.Source.ThroughSequence &&
-                previous.Source.StoreId == candidate.Source.StoreId && previous.Source.FormatVersion == candidate.Source.FormatVersion &&
-                previous.Source.JournalSchemaRevision == candidate.Source.JournalSchemaRevision &&
-                previous.Source.Selection == candidate.Source.Selection && previous.Source.ThroughBytes == candidate.Source.ThroughBytes) return;
-            store.Publish(candidate); // 慢 IO 完全在旁路 worker，未持 journal/lease/publisher monitor。
-            lock (sync) current = candidate;
+            // A checkpoint loaded from disk can belong to an earlier publisher.
+            if (observedStore == null || previous == null || previous.Source.ThroughSequence != candidate.Source.ThroughSequence ||
+                previous.Source.StoreId != candidate.Source.StoreId || previous.FrameVersion != candidate.FrameVersion ||
+                previous.Source.JournalSchemaRevision != candidate.Source.JournalSchemaRevision ||
+                previous.Source.Selection != candidate.Source.Selection || previous.Source.ThroughBytes != candidate.Source.ThroughBytes)
+            {
+                store.Publish(candidate); // Slow IO stays on this worker, outside the publisher and journal locks.
+                lock (sync) current = candidate;
+            }
+            observedStore = candidate.Source.StoreId;
+            observedSequence = prefix.ThroughSequence;
         }
         private void Failed(string code)
         { lock (sync) { lastFailure = code; if (failures < long.MaxValue) failures++; } }

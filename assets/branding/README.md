@@ -1,6 +1,6 @@
 # SkylinesLink brand assets / 天际互联品牌素材
 
-Original identity and concept artwork for SkylinesLink. The vector files are marks and wordmarks; the separately listed city illustration is generated promotional concept art, not a game screenshot. They do not indicate affiliation with a game publisher or AI provider, or a registered trademark. Copyright © 2026 Vodka and SkylinesLink contributors; [MPL-2.0](../../LICENSE) and the [brand guidelines](../../BRANDING.md) apply.
+Original identity and concept artwork for SkylinesLink. The vector files are marks and wordmarks; the separately listed city illustration is generated promotional concept art, not a game screenshot. They do not indicate affiliation with a game publisher or AI provider, or a registered trademark. Copyright © 2026 Vodka; [MPL-2.0](../../LICENSE) and the [brand guidelines](../../BRANDING.md) apply.
 
 本目录包含 SkylinesLink 原创矢量标识及另行列明的生成式概念插画，均非游戏截图，不代表游戏厂商、AI 厂商背书或已注册商标。版权、许可和品牌边界见以上链接。
 

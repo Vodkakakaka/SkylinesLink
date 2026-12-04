@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-zoning-preflight-result:1",
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "zoningPreflight" },
+        "scope": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"]
+        },
+        "edge": { "$ref": "#/$defs/Entity" },
+        "startNode": { "$ref": "#/$defs/Entity" },
+        "endNode": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "currentEnabledSides": { "$ref": "#/$defs/Sides" },
+        "requestedEnabledSides": { "$ref": "#/$defs/Sides" },
+        "left": { "$ref": "#/$defs/Impact" },
+        "right": { "$ref": "#/$defs/Impact" },
+        "entrances": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "description": "当前与该路段双向登记的建筑。取样最多 16 个。开关已经符合请求时此字段为空。",
+          "properties": {
+            "connectedBuildingCount": { "type": "integer", "minimum": 0, "maximum": 256 },
+            "sample": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Entity" } }
+          },
+          "required": ["connectedBuildingCount", "sample"]
+        }
+      },
+      "required": ["kind", "scope", "edge", "startNode", "endNode", "simulationFrame", "currentEnabledSides", "requestedEnabledSides", "left", "right", "entrances"]
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"]
+    }
+  ],
+  "$defs": {
+    "Entity": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"]
+    },
+    "Sides": { "type": "string", "enum": ["both", "left", "right", "neither"] },
+    "Impact": {
+      "type": "object", "additionalProperties": false,
+      "description": "原版作业归到此侧的现有受影响格块。计数描述当前状态。",
+      "properties": {
+        "blockCount": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "cellCount": { "type": "integer", "minimum": 0, "maximum": 3840 },
+        "occupiedCellCount": { "type": "integer", "minimum": 0, "maximum": 3840 },
+        "occupiedBlockSample": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/Entity" } }
+      },
+      "required": ["blockCount", "cellCount", "occupiedCellCount", "occupiedBlockSample"]
+    }
+  }
+}

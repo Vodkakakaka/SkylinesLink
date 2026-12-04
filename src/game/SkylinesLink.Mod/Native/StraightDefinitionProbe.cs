@@ -17,13 +17,12 @@ namespace SkylinesLink.Mod.Native
 {
     // A developer-only, synchronous native definition producer experiment.
     // No source/live ECB playback, native Tool activation or city qualification.
-    internal sealed class StraightDefinitionProbe
+    internal sealed partial class StraightDefinitionProbe
     {
+        internal bool ChecksPassed => checksPassed && selectionCompleted && ResourcesReleased && defaultUnchanged && worldsUnchanged && systemsUnchanged && toolUnchanged && selectionUnchanged && failureCode == null;
         // Qualified local SDK builds for this development experiment. Launch
         // evidence also hashes the actual on-disk binaries; an MVID alone is
         // neither a file-integrity check nor a runtime-patch proof.
-        private const string QualifiedGameMvid = "e15551e93dea48558dde1da3cea7d7ef";
-        private const string QualifiedEntitiesMvid = "3d6b23aeb28144a6a5f4cbd5fd3d75e6";
         private const int MaximumSubObjectsPerPrefab = 64;
         private const int MaximumSubObjectReads = 4096;
         private readonly World? source;
@@ -67,7 +66,7 @@ namespace SkylinesLink.Mod.Native
             try
             {
                 gameMvid = typeof(NetToolSystem).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-                Check(gameMvid == QualifiedGameMvid && typeof(World).Assembly.ManifestModule.ModuleVersionId.ToString("N") == QualifiedEntitiesMvid,
+                Check(NativeConstructionBuild.Game(typeof(NetToolSystem).Module) && NativeConstructionBuild.Entities(typeof(World).Assembly.ManifestModule),
                     "NATIVE_BUILD_UNQUALIFIED");
                 CheckMenu();
                 Check(source != null && source.IsCreated, "SOURCE_WORLD_UNAVAILABLE");
@@ -125,6 +124,7 @@ namespace SkylinesLink.Mod.Native
                         && Finite(curveD) && Finite(length) && Math.Abs(length - 64f) <= 0.001f && course.m_FixedIndex == -1,
                         "OUTPUT_GEOMETRY_OR_REFERENCES_MISMATCH");
                 }
+                CheckRoadEndDefinitions(output);
                 checksPassed = true;
             }
             catch (Exception error)
@@ -285,7 +285,7 @@ namespace SkylinesLink.Mod.Native
         internal JObject Read() => new JObject
         {
             ["kind"] = "straightDefinition", ["ran"] = ran,
-            ["passed"] = checksPassed && selectionCompleted && ResourcesReleased && defaultUnchanged && worldsUnchanged && systemsUnchanged && toolUnchanged && selectionUnchanged && failureCode == null,
+            ["passed"] = ChecksPassed,
             ["resourcesReleased"] = ResourcesReleased, ["constructorUncertain"] = constructorUncertain, ["nativeUncertain"] = nativeUncertain,
             ["produced"] = produced, ["playedBackToOwnedOutput"] = playedBack, ["outputCount"] = outputCount,
             ["sourceSequence"] = sourceSequence, ["gameMvid"] = gameMvid,
@@ -297,13 +297,14 @@ namespace SkylinesLink.Mod.Native
             ["selectionCompleted"] = selectionCompleted, ["selection"] = selection.Read(),
             ["curve"] = new JArray(Vector(curveA), Vector(curveB), Vector(curveC), Vector(curveD)), ["length"] = length,
             ["prefabMatched"] = prefabMatched, ["noOwnerOrOriginal"] = noOwner, ["endpointsMatched"] = endpointsMatched,
+            ["roadEndDefinitions"] = roadEndDefinitions, ["parallelEdgeRejected"] = parallelEdgeRejected,
             ["defaultUnchanged"] = defaultUnchanged, ["worldMembersUnchanged"] = worldsUnchanged, ["sourceSystemsUnchanged"] = systemsUnchanged,
             ["toolUnchanged"] = toolUnchanged, ["selectionUnchanged"] = selectionUnchanged,
             ["harmony"] = new JObject { ["qualifiedObservation"] = patch.Qualified, ["reason"] = patch.Reason, ["methods"] = patch.MethodsChecked,
                 ["patchedMethods"] = patch.PatchedMethods, ["mvid"] = patch.HarmonyMvid, ["methodSetSha256"] = patch.MethodSetSha256 },
             ["timingMilliseconds"] = new JObject { ["total"] = elapsed, ["readSetupAndJoin"] = dependencyMilliseconds, ["producer"] = producerMilliseconds },
             ["failureCode"] = Value(failureCode), ["exceptionType"] = Value(exceptionType), ["releaseExceptionType"] = Value(releaseExceptionType),
-            ["scope"] = "native synchronous NoFlow definition only; city qualification/water/Temp/validation/fees/live Apply/Cancel/async/player concurrency/performance unknown"
+            ["scope"] = "native synchronous NoFlow straight definition and isolated single-end turn upgrade definitions; city qualification/water/Temp/validation/fees/live Apply/Cancel/async/player concurrency/performance unknown"
         };
 
         // Fixed-size development diagnostics, not a retained prefab inventory.

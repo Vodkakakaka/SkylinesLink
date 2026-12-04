@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:game-launch-release-result:1",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending", "released", "unavailable", "restore-incomplete", "outcome-unknown"]
+    }
+  },
+  "required": ["requestId", "status"],
+  "additionalProperties": false
+}

@@ -14,7 +14,7 @@ namespace SkylinesLink.Application.Observation
 
         private protected override WorldContextSnapshot ScopeOf(CityOverviewCapture capture) => capture.Scope;
         private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "overview";
-        private protected override JToken Encode(CityOverviewCapture capture) => CityOverviewQueryService.Encode(capture);
+        private protected override JToken Encode(CityOverviewCapture capture, CaptureWork work) => CityOverviewQueryService.Encode(capture);
         private protected override JToken Unavailable(string reason) => CityOverviewQueryService.Unavailable(reason);
     }
 }

@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, copyFile, lstat, rm } fro
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readContractSchemas } from '../../tools/contracts/schemas.mjs';
 
 const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const rawPath = 'contracts/schema-identities.generated.json';
@@ -61,10 +62,19 @@ async function withFixture(work) {
     const config = await json(source, 'contracts/capabilities.json');
     config.decimalFields.push(...['amount', 'other'].map(field => ({ schema: 'identity-money', path: '/properties/' + field, signed: true, scale: 2, maxDigits: 8 })));
     await put(root, 'contracts/capabilities.json', config);
-    const schemas = await Promise.all((await readdir(path.join(root, 'contracts/schemas'))).filter(name => name.endsWith('.json')).sort().map(async name => ({ name: name.slice(0, -5), schema: await json(root, 'contracts/schemas/' + name) })));
+    const schemas = readContractSchemas(path.join(root, 'contracts/schemas'));
     const documents = await json(source, rawPath); documents[moneyId] = hash(money);
     await put(root, rawPath, documents);
-    await put(root, semanticPath, semanticOracle(schemas, config));
+    const historical = await json(source, semanticPath);
+    const active = semanticOracle(schemas, config);
+    const capabilityBindings = { ...historical.capabilityBindings };
+    for (const [id, revisions] of Object.entries(active.capabilityBindings))
+      capabilityBindings[id] = { ...capabilityBindings[id], ...revisions };
+    await put(root, semanticPath, {
+      formatVersion: active.formatVersion,
+      schemaMetadata: { ...historical.schemaMetadata, ...active.schemaMetadata },
+      capabilityBindings,
+    });
     const baseline = run(root); assert.equal(baseline.status, 0, baseline.output);
     await work(root);
   } finally {
@@ -80,7 +90,9 @@ async function withFixture(work) {
 }
 
 async function rejectedBeforeWrite(root, expected) {
-  const outputs = [rawPath, semanticPath, 'contracts/ts/index.ts', 'contracts/ts/private-history-limits.generated.ts', 'contracts/cs/SkylinesLink.Contracts/Contracts.generated.cs', 'contracts/cs/SkylinesLink.Contracts/ControlTransportProfile.generated.cs',
+  const outputs = [rawPath, semanticPath, 'contracts/ts/index.ts', 'contracts/ts/private-history-limits.generated.ts', 'contracts/cs/SkylinesLink.Contracts/ContractCatalog.generated.cs',
+    'contracts/cs/SkylinesLink.Contracts/ContractModels.generated.cs', 'contracts/cs/SkylinesLink.Contracts/ContractCodec.generated.cs',
+    'contracts/cs/SkylinesLink.Contracts/ControlTransportProfile.generated.cs',
     'tests/contracts/FixtureContracts.generated.cs', 'contracts/cs/SkylinesLink.Contracts/StrictJsonSyntax.generated.cs',
     'src/desktop/SkylinesLink.Deployment/Generated/StrictJsonSyntax.generated.cs', 'src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs'];
   const before = await Promise.all(outputs.map(async name => [name, await readFile(path.join(root, name)).catch(error => { if (error.code === 'ENOENT') return null; throw error; })]));
@@ -124,7 +136,7 @@ test('混合日志沿用的Load事实不能随新文档漂移，真实生成写�
     document=>{document.properties.entry.oneOf.find(branch=>branch.properties.kind.const==='commitIntent').properties.nativeHost.properties.creationTime.maxLength=31;},
     document=>{document.properties.entry.oneOf.find(branch=>branch.properties.kind.const==='nativeTerminal').properties.physicalTaskState.enum.push('unknown');},
   ]) {
-    const document=structuredClone(original);document.$id='urn:skylineslink:contract:operation-journal-record:4';
+    const document=structuredClone(original);document.$id='urn:skylineslink:contract:operation-journal-record:999';
     change(document);await put(root,name,document);
     await rejectedBeforeWrite(root,/共享契约形状漂移/);
   }
@@ -151,7 +163,7 @@ test('保留lookup只扩展未覆盖原因，真实生成拒绝其他事实漂�
     document => { document.$defs.LiveLookup.oneOf.find(branch => branch.properties.kind.const === 'unavailable').properties.reason.enum.push('UNDECLARED_REASON'); },
     document => { document.$defs.LoadObservation.properties.isObservationCurrent.type = ['boolean', 'null']; },
   ]) {
-    const document = structuredClone(original); document.$id = 'urn:skylineslink:contract:operation-lookup:5';
+    const document = structuredClone(original); document.$id = 'urn:skylineslink:contract:operation-lookup:999';
     change(document); await put(root, name, document);
     await rejectedBeforeWrite(root, /共享契约形状漂移/);
   }

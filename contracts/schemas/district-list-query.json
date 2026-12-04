@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:district-list-query:1",
+  "description": "按当前加载范围读取普通地区或叠加地区。从偏移 0 开始并沿返回的 nextOffset 继续。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "districtType": { "type": "string", "enum": ["district", "overlay"] },
+    "offset": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+  },
+  "required": ["scope", "districtType", "offset"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -35,12 +35,13 @@ namespace SkylinesLink.Application.Buildings
                     ["reason"] = Value(data.PrefabLocalBounds.Reason) };
                 result["transform"] = new JObject { ["position"] = new JArray(data.Position), ["rotation"] = new JArray(data.Rotation),
                     ["positionUnit"] = "world-meters", ["rotationConvention"] = "quaternion-xyzw" };
-                result["building"] = new JObject { ["roadEdge"] = Reference(data.RoadEdge), ["roadEdgeExists"] = data.RoadEdgeExists,
+                result["building"] = new JObject { ["nativeLabel"] = Field(data.NativeLabel.Value, data.NativeLabel.Reason),
+                    ["roadEdge"] = Reference(data.RoadEdge), ["roadEdgeExists"] = data.RoadEdgeExists,
                     ["curvePosition"] = data.CurvePosition, ["optionMask"] = data.OptionMask, ["flags"] = data.Flags };
                 result["relations"] = new JObject { ["subObjects"] = Relations(data.SubObjects), ["subNets"] = Relations(data.SubNets),
                     ["installedUpgrades"] = Relations(data.InstalledUpgrades) };
             }
-            if (!ContractCatalog.Validate("urn:skylineslink:contract:building-inspection:1", result).Valid ||
+            if (!ContractCatalog.Validate(SchemaIds.BuildingInspection, result).Valid ||
                 Utf8.GetByteCount(result.ToString(Formatting.None)) > MaximumRawResultBytes) return Unavailable("CAPTURE_FAILED");
             return result;
         }

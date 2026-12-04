@@ -1,0 +1,1506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:operation-lookup:9",
+  "type": "object",
+  "properties": {
+    "selector": {
+      "$ref": "#/$defs/Selector"
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "live"
+            },
+            "instanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "lookup": {
+              "$ref": "#/$defs/LiveLookup"
+            }
+          },
+          "required": [
+            "kind",
+            "instanceId",
+            "lookup"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "history"
+            },
+            "access": {
+              "type": "string",
+              "enum": [
+                "activeAuthority",
+                "offlineLease"
+              ]
+            },
+            "source": {
+              "$ref": "#/$defs/HistoryOrigin"
+            },
+            "ageMs": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Counter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "integrity": {
+              "type": "string",
+              "const": "sha256Verified"
+            },
+            "lookup": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "found"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/HistoryRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "unavailable"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "const": "HISTORY_NOT_COVERED"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "saveFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/Saved"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "autosaveFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/AutosaveHistoryRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "simulationFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/SimulationSpeedRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "simulationAdvanceFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/SimulationAdvanceRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "access",
+            "source",
+            "ageMs",
+            "integrity",
+            "lookup"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "selector",
+    "result"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Legacy": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "productId": {
+          "type": "string",
+          "const": "skylineslink"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "storeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "throughSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "producerVersion": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "producerInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "producerCoreManifestSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "journalSchemaRevision": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2
+        },
+        "publishedAtUnixMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "selection": {
+          "type": "string",
+          "const": "durableTerminalOnly"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "productId",
+        "environmentId",
+        "storeId",
+        "throughSequence",
+        "producerVersion",
+        "producerInstanceId",
+        "producerCoreManifestSha256",
+        "journalSchemaRevision",
+        "publishedAtUnixMs",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
+    "World": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Id"
+        },
+        "gameState": {
+          "type": "string",
+          "enum": [
+            "menu",
+            "loading",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "cityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState",
+        "cityId"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryLoad": {
+      "type": "object",
+      "properties": {
+        "physicalTaskState": {
+          "$ref": "#/$defs/PhysicalState"
+        },
+        "loadReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "targetMatch": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "different",
+            "identityOnly",
+            "exact"
+          ]
+        },
+        "isObservationCurrent": {
+          "type": "boolean"
+        },
+        "correlatedTargetReady": {
+          "type": "boolean"
+        },
+        "historicalCompletionProven": {
+          "type": "boolean"
+        },
+        "observationEnd": {
+          "type": "string",
+          "enum": [
+            "open",
+            "expired",
+            "interrupted",
+            "ownerStopped"
+          ]
+        },
+        "observationContext": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/World"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "physicalTaskState",
+        "loadReturnValue",
+        "targetMatch",
+        "isObservationCurrent",
+        "correlatedTargetReady",
+        "historicalCompletionProven",
+        "observationEnd",
+        "observationContext"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/Key"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "originInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "mayHaveApplied": {
+          "type": "boolean"
+        },
+        "durability": {
+          "type": "string",
+          "const": "durable"
+        },
+        "load": {
+          "$ref": "#/$defs/HistoryLoad"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "originInstanceId",
+        "sourceContext",
+        "state",
+        "mayHaveApplied",
+        "durability",
+        "load"
+      ],
+      "additionalProperties": false
+    },
+    "Selector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "operationId"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "submissionKey"
+            },
+            "submissionKey": {
+              "$ref": "#/$defs/Key"
+            }
+          },
+          "required": [
+            "kind",
+            "submissionKey"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LiveLookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "found"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "durable",
+                "volatile",
+                "unavailable"
+              ]
+            },
+            "load": {
+              "$ref": "#/$defs/LiveLoad"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pending"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "absent"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "expired"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "CONTEXT_UNKNOWN",
+                "RECOVERY_INCOMPLETE",
+                "JOURNAL_UNAVAILABLE",
+                "JOURNAL_INCOMPATIBLE",
+                "RETENTION_NOT_COVERED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "saveFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "durable",
+                "volatile",
+                "unavailable"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/SaveTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Receipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "autosaveFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "durable",
+                "volatile",
+                "unavailable"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/AutosaveChange"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutosaveHistoryReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simulationFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "durable",
+                "volatile",
+                "unavailable"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/SpeedTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SimulationSpeedReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simulationAdvanceFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "durable",
+                "volatile",
+                "unavailable"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/SimulationAdvanceTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SimulationAdvanceReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LiveLoad": {
+      "type": "object",
+      "properties": {
+        "physicalTaskState": {
+          "$ref": "#/$defs/PhysicalState"
+        },
+        "loadReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "targetMatch": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "different",
+            "identityOnly",
+            "exact"
+          ]
+        },
+        "isObservationCurrent": {
+          "type": "boolean"
+        },
+        "correlatedTargetReady": {
+          "type": "boolean"
+        },
+        "historicalCompletionProven": {
+          "type": "boolean"
+        },
+        "observationEnd": {
+          "type": "string",
+          "enum": [
+            "open",
+            "expired",
+            "interrupted",
+            "ownerStopped"
+          ]
+        }
+      },
+      "required": [
+        "physicalTaskState",
+        "loadReturnValue",
+        "targetMatch",
+        "isObservationCurrent",
+        "correlatedTargetReady",
+        "historicalCompletionProven",
+        "observationEnd"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryOrigin": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "legacy"
+            },
+            "checkpoint": {
+              "$ref": "#/$defs/Legacy"
+            }
+          },
+          "required": [
+            "kind",
+            "checkpoint"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mixed"
+            },
+            "checkpoint": {
+              "$ref": "#/$defs/Mixed"
+            }
+          },
+          "required": [
+            "kind",
+            "checkpoint"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Mixed": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2
+        },
+        "productId": {
+          "type": "string",
+          "const": "skylineslink"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "storeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "throughSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "producerVersion": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "producerInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "producerCoreManifestSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "journalSchemaRevision": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 3
+        },
+        "publishedAtUnixMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "selection": {
+          "type": "string",
+          "const": "confirmedTaskMetadataAndOperationTerminals"
+        },
+        "throughBytes": {
+          "type": "integer",
+          "minimum": 45,
+          "maximum": 2097152
+        }
+      },
+      "required": [
+        "formatVersion",
+        "productId",
+        "environmentId",
+        "storeId",
+        "throughSequence",
+        "producerVersion",
+        "producerInstanceId",
+        "producerCoreManifestSha256",
+        "journalSchemaRevision",
+        "publishedAtUnixMs",
+        "selection",
+        "throughBytes"
+      ],
+      "additionalProperties": false
+    },
+    "AssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "Sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "Positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "SaveTarget": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Id"
+        },
+        "maximumBytes": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "required": [
+        "name",
+        "maximumBytes"
+      ],
+      "additionalProperties": false
+    },
+    "SaveArtifact": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "$ref": "#/$defs/AssetId"
+        },
+        "dataAssetId": {
+          "$ref": "#/$defs/AssetId"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "dataAssetId",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Saved": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/Key"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "target": {
+          "$ref": "#/$defs/SaveTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "Receipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "type": "string",
+          "enum": [
+            "notSubmitted",
+            "submitted",
+            "unknown"
+          ]
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "nativeReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "completionEventSuccess": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaveArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "nativeReturnValue",
+        "completionEventSuccess",
+        "artifact"
+      ],
+      "additionalProperties": false
+    },
+    "Key": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Id"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ShortText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "PhysicalState": {
+      "type": "string",
+      "enum": [
+        "notStarted",
+        "running",
+        "ranToCompletion",
+        "faulted",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "State": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "waiting",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "partial",
+        "unknown"
+      ]
+    },
+    "AutosaveChange": {
+      "type": "object",
+      "properties": {
+        "expected": {
+          "$ref": "#/$defs/AutosaveValues"
+        },
+        "desired": {
+          "$ref": "#/$defs/AutosaveValues"
+        }
+      },
+      "required": [
+        "expected",
+        "desired"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveValues": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "intervalSeconds": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "retentionCount": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "enabled",
+        "intervalSeconds",
+        "retentionCount"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveHistoryReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "enum": [
+            "notSubmitted",
+            "submitted",
+            "unknown"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "applied": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutosaveValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "persisted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutosaveValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "applied",
+        "persisted"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveHistoryRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/Key"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "target": {
+          "$ref": "#/$defs/AutosaveChange"
+        },
+        "receipt": {
+          "$ref": "#/$defs/AutosaveHistoryReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "Speed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "SpeedTarget": {
+      "type": "object",
+      "properties": {
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        }
+      },
+      "required": [
+        "speed"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationSpeedReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "enum": [
+            "notSubmitted",
+            "submitted",
+            "unknown"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "selectedSpeed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "selectedSpeed"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationSpeedRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/SpeedTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/SimulationSpeedReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryContext": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "generation": {
+          "$ref": "#/$defs/Identity"
+        },
+        "gameState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 11,
+          "enum": [
+            "menu",
+            "loading",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "cityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState",
+        "cityId"
+      ],
+      "additionalProperties": false
+    },
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "PositiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceTarget": {
+      "type": "object",
+      "properties": {
+        "speed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "maximumFrames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "maximumMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      },
+      "required": [
+        "speed",
+        "maximumFrames",
+        "maximumMilliseconds"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceEvidence": {
+      "type": "object",
+      "properties": {
+        "startFrame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "endFrame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "elapsedMilliseconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "startFrame",
+        "endFrame",
+        "elapsedMilliseconds"
+      ],
+      "additionalProperties": false
+    },
+    "Frame": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "SimulationAdvanceReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "enum": [
+            "notSubmitted",
+            "submitted",
+            "unknown"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulationAdvanceEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/SimulationAdvanceTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/SimulationAdvanceReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "description": "按原身份查询读档、保存、设置、模拟档位或有界推进。"
+}

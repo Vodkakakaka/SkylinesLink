@@ -5,7 +5,7 @@
   "maximumControlRequests": 8,
   "maximumSetupRequests": 1,
   "maximumSetupRequestBytes": 4096,
-  "maximumSetupResponseBytes": 16384,
+  "maximumSetupResponseBytes": 31744,
   "ordinaryMessagesPerWindow": 64,
   "maximumControlMessagesPerWindow": 8,
   "windowMilliseconds": 1000,

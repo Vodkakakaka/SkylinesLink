@@ -30,6 +30,19 @@
     "valid": true
   },
   {
+    "name": "numeric/integer-beyond-int64",
+    "schemaId": "urn:skylineslink:contract:profile-fixture:1",
+    "json": "{\"amount\":\"12.30\",\"count\":9223372036854775808,\"distance\":1.5,\"enabled\":true,\"tags\":[\"\\u4e2d\"],\"choice\":{\"kind\":\"none\",\"note\":null}}",
+    "valid": false,
+    "code": "INTEGER"
+  },
+  {
+    "name": "numeric/binary64-rounds-large-integer",
+    "schemaId": "urn:skylineslink:contract:continue-game-result:6",
+    "json": "{\"kind\":\"runningGame\",\"scope\":{\"instanceId\":\"fixture\",\"generation\":\"1\",\"gameState\":\"ready\"},\"cityId\":null,\"cityName\":null,\"mapName\":null,\"sourceSaveAssetId\":null,\"sourceSaveProviderId\":null,\"selectedSimulationSpeed\":18446744073709553665}",
+    "valid": true
+  },
+  {
     "name": "\u8d1f\u5b89\u5168\u6574\u6570\u8fb9\u754c",
     "schemaId": "urn:skylineslink:contract:profile-fixture:1",
     "json": "{\"amount\":\"12.30\",\"count\":-9007199254740991,\"distance\":1.5,\"enabled\":true,\"tags\":[\"\\u4e2d\"],\"choice\":{\"kind\":\"point\",\"point\":{\"x\":1,\"y\":2,\"mode\":{\"kind\":\"fast\",\"count\":1}}}}",
@@ -257,13 +270,13 @@
   {
     "name": "\u5df2\u6ce8\u518c\u5185\u5c42\u6709\u6548",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"req-1\",\"capabilityId\":\"system.context\",\"schemaRevision\":\"2\",\"arguments\":{}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"req-1\",\"capabilityId\":\"system.context\",\"schemaRevision\":\"6\",\"arguments\":{}}",
     "valid": true
   },
   {
     "name": "\u5185\u5c42\u591a\u4f59\u5b57\u6bb5",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"req-1\",\"capabilityId\":\"system.context\",\"schemaRevision\":\"2\",\"arguments\":{\"bad\":1}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"req-1\",\"capabilityId\":\"system.context\",\"schemaRevision\":\"6\",\"arguments\":{\"bad\":1}}",
     "valid": false,
     "code": "PROPERTIES"
   },
@@ -284,11 +297,11 @@
   {
     "name": "\u7ed3\u679c\u6355\u83b7\u7ed1\u5b9a",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
-    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"1\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"catalogRevision\":\"1\"}}",
+    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"6\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"menuGeneration\":\"1\",\"catalogRevision\":\"1\"}}",
     "valid": true,
     "binding": {
       "capabilityId": "system.context",
-      "schemaRevision": "2"
+      "schemaRevision": "6"
     }
   },
   {

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:industry-resource-result:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "industryResources" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295,
+          "description": "读取帧。各来源沿原版节奏更新，可来自不同统计周期。" },
+        "quantityUnit": { "type": "string", "const": "nativeResourceUnits" },
+        "resources": { "type": "array", "items": { "$ref": "#/$defs/Resource" }, "minItems": 1, "maxItems": 64 }
+      },
+      "required": ["kind", "scope", "simulationFrame", "quantityUnit", "resources"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Resource": {
+      "type": "object",
+      "properties": {
+        "resourceName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "processingConsumedPerSimulationDay": { "$ref": "#/$defs/Quantity", "description": "经营单位生产事件产生的原版平滑日加工消耗。" },
+        "producedPerSimulationDay": { "$ref": "#/$defs/Quantity", "description": "经营单位生产事件产生的原版平滑日产出。" },
+        "reportedCapacityPerSimulationDay": { "$ref": "#/$defs/Quantity", "description": "原版面板计算的生产容量，取估算量与已统计产出较大值。" },
+        "cityStored": { "$ref": "#/$defs/Quantity", "description": "原版城市资源存量统计，含符合该统计的各类存货。" },
+        "outsideNetExportPerSimulationDay": { "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647,
+          "description": "原版外联库存结算平滑值。正为净出口，负为净进口。" }
+      },
+      "required": ["resourceName", "processingConsumedPerSimulationDay", "producedPerSimulationDay", "reportedCapacityPerSimulationDay", "cityStored", "outsideNetExportPerSimulationDay"],
+      "additionalProperties": false
+    },
+    "Quantity": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 }
+  }
+}

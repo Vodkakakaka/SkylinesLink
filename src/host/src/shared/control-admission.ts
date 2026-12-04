@@ -18,24 +18,30 @@ export function setupMethod(message: JSONRPCMessage): 'initialize' | 'server/dis
 
 /** A transport class is derived from this connection's registered, validated binding. */
 export class ControlClassifier {
-  readonly binding: Capability | undefined;
+  readonly #taskStop: Capability | undefined;
+  readonly #advanceCancel: Capability | undefined;
   constructor(catalog: readonly Capability[] = productCapabilities) {
-    this.binding = catalog.find(value => value.id === controlTransportProfile.capabilityId
+    this.#taskStop = catalog.find(value => value.id === controlTransportProfile.capabilityId
       && value.schemaRevision === controlTransportProfile.schemaRevision && value.effect === 'write');
+    this.#advanceCancel = catalog.find(value => value.id === 'simulation.advance.cancel' &&
+      value.schemaRevision === '1' && value.effect === 'write');
   }
+  get enabled(): boolean { return this.#taskStop !== undefined || this.#advanceCancel !== undefined; }
   capability(id: string, revision: string, args: unknown): string | undefined {
-    const binding = this.binding;
+    const binding = this.#taskStop?.id === id ? this.#taskStop : this.#advanceCancel;
     if (!binding || binding.id !== id || binding.schemaRevision !== revision || !binding.validateInput(args).valid) return undefined;
+    if (binding === this.#advanceCancel) return JSON.stringify([(args as { operationId: string }).operationId, 0]);
     const value = args as { taskId: string; expectedControlVersion: number };
     return JSON.stringify([value.taskId, value.expectedControlVersion]);
   }
   message(message: JSONRPCMessage): string | undefined {
-    const binding = this.binding;
-    if (!binding) return undefined;
     if (!('method' in message) || !('id' in message) || message.jsonrpc !== '2.0' || message.method !== 'tools/call'
       || typeof message.id !== 'string' && (typeof message.id !== 'number' || !Number.isSafeInteger(message.id))) return undefined;
     const params = message.params;
-    if (!params || params.name !== binding.toolName) return undefined;
+    if (!params) return undefined;
+    const binding = params.name === this.#taskStop?.toolName ? this.#taskStop :
+      params.name === this.#advanceCancel?.toolName ? this.#advanceCancel : undefined;
+    if (!binding) return undefined;
     return this.capability(binding.id, binding.schemaRevision, params.arguments);
   }
   raw(message: JSONRPCMessage, bytes: number): string | undefined {

@@ -138,8 +138,8 @@ for (const modern of [false, true]) test(`官方SDK HTTP模块读取 ${modern ? 
 
 test('合法近64KiB请求id可能令模块双投影响应超额；真实bounded输出关闭且不改普通id规则', async () => {
   let writes = 0, closes = 0;
-  const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => { writes++; } };
-  const transport = new BoundedTransport(inner, probeLimits, { close: async () => { closes++; }, settled: async () => {} });
+  const inner: Transport = { start: async () => {}, close: async () => {}, send: async () => {} };
+  const transport = new BoundedTransport(inner, probeLimits, { close: async () => { closes++; }, writeEncoded: async () => { writes++; } });
   const id = 'i'.repeat(64000);
   const request: JSONRPCMessage = { jsonrpc: '2.0', id, method: 'tools/call',
     params: { name: 'skylines_module_runtime_get', arguments: capture } };

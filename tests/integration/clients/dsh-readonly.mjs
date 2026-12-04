@@ -6,6 +6,7 @@ import { readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, isAbsolute, join, resolve, relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { reservePort, waitForHttp, requireHttpClosed } from './loopback-http.mjs';
 
 const supportedVersion = '0.2.1-rc.5';
 const supportedBuildCommit = 'd4db512a969fccf0c5cc7ec8fe38e9c1d27af916';
@@ -21,6 +22,7 @@ node tests/integration/clients/dsh-readonly.mjs
   --expected-source-commit <40-lowercase-hex>
   --candidate-kind <managed|nativeaot>
   --runtime-probe <absolute-SkylinesLink.RuntimeProbe.exe>
+  [--transport <stdio|http>]
   [--pwsh-bin <absolute-pwsh.exe>]
 
 Supports only reviewed DSH ${supportedVersion}, build ${supportedBuildCommit},
@@ -37,7 +39,7 @@ try {
     'expected-client-version': { type: 'string' }, 'expected-build-commit': { type: 'string' },
     'core-root': { type: 'string' }, 'expected-manifest-sha256': { type: 'string' },
     'expected-source-commit': { type: 'string' }, 'candidate-kind': { type: 'string' },
-    'runtime-probe': { type: 'string' }, 'pwsh-bin': { type: 'string' },
+    'runtime-probe': { type: 'string' }, 'pwsh-bin': { type: 'string' }, transport: { type: 'string', default: 'stdio' },
   } });
   args = parsed.values;
   assert.equal(new Set(parsed.tokens.map(token => token.name)).size, parsed.tokens.length);
@@ -51,6 +53,7 @@ try {
     assert.equal(args['expected-client-version'], supportedVersion); assert.equal(args['expected-build-commit'], supportedBuildCommit);
     assert.match(args['expected-manifest-sha256'], /^[a-f0-9]{64}$/); assert.match(args['expected-source-commit'], /^[a-f0-9]{40}$/);
     assert.ok(['managed', 'nativeaot'].includes(args['candidate-kind']));
+    assert.ok(['stdio', 'http'].includes(args.transport));
   }
 } catch { console.error('Invalid arguments or unsupported client/platform. Use --help.'); process.exit(2); }
 if (args.help) { console.log(usage); process.exit(0); }
@@ -73,7 +76,7 @@ const syntheticKey = 'skylineslink-local-fixture-not-a-real-credential';
 const namespace = 'mcp__skylineslink_probe__';
 const contextTool = namespace + 'skylines_context';
 const operationTool = namespace + 'skylines_operation_get';
-const operationInput = { selector: { kind: 'operationId', operationId: '仅隔离检查-不存在-操作' } };
+const operationInput = { selector: { kind: 'operationId', operationId: '仅隔离检查-不存在-操作' }, source: 'live' };
 const calls = [
   { id: 'sl_dsh_read_context', name: contextTool, input: {} },
   { id: 'sl_dsh_read_operation', name: operationTool, input: operationInput },
@@ -135,7 +138,7 @@ function checkInstallation() {
     return { version: pkg.version, buildCommit: pkg.dshBuildCommit, inspectedEntries: Object.keys(sourcePins).length, yamlVersion: '4.3.2', yamlTreeSha256: hash(JSON.stringify(records)) };
   } finally { closeSync(fd); }
 }
-function overlayFor(baseURL, launcher, cwd, environment) {
+function overlayFor(baseURL, connection, cwd) {
   return [
     ...disabledIds.map(id => ({ id, disabled: true })),
     { id: 'tools', config: { mode: 'native' } },
@@ -144,8 +147,8 @@ function overlayFor(baseURL, launcher, cwd, environment) {
       maxTokens: 1024, defaultContextWindow: 65536, streamIdleTimeoutMs: 5000, models: [{ id: model, inputModalities: ['text'] }] } },
     { id: 'approval', config: { policy: 'never' } },
     { id: 'sandbox-policy', config: { mode: 'read-only', workspaceRoot: cwd } },
-    { insert: [{ id: 'skylineslink-readonly', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'skylineslink_probe', transport: 'stdio',
-      command: launcher, args: ['--profile', 'Dsh.ReadOnly', '--environment', environment], cwd, toolCallTimeoutMs: 10000, failOnStartupError: true, reconnect: { enabled: false } } }] },
+    { insert: [{ id: 'skylineslink-readonly', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'skylineslink_probe',
+      ...connection, toolCallTimeoutMs: 10000, failOnStartupError: true, reconnect: { enabled: false } } }] },
   ];
 }
 function validateSummary(summary, overlay) {
@@ -187,19 +190,27 @@ function verifyResult(index, text, error, instanceId) {
   if (index < 2) {
     assert.notEqual(error, true); const value = JSON.parse(text);
     if (index === 0) { assert.equal(value.instanceId, instanceId); assert.equal(value.gameState, 'menu'); assert.equal(value.world, null); }
-    else assert.deepEqual(value, { lookup: { kind: 'absent' } });
+    else assert.deepEqual(value, {
+      selector: operationInput.selector, result: { kind: 'live', instanceId, lookup: { kind: 'absent' } },
+    });
   } else {
-    assert.equal(error, true); const value = JSON.parse(text.replace(/^Error: /, ''));
-    assert.equal(value.error.code, 'UNAUTHORIZED'); assert.ok(!Object.hasOwn(value.error, 'mayHaveApplied'));
+    assert.equal(error, true);
+    if (args.transport === 'http') assert.ok(text.trim());
+    else {
+      const value = JSON.parse(text.replace(/^Error: /, ''));
+      assert.equal(value.error.code, 'UNAUTHORIZED'); assert.ok(!Object.hasOwn(value.error, 'mayHaveApplied'));
+    }
   }
 }
 function inspectRequest(body, round, instanceId) {
   assert.equal(body.model, model); assert.equal(body.stream, true); assert.ok(Array.isArray(body.messages) && body.messages.length <= 32);
   assert.ok(Array.isArray(body.tools) && body.tools.length <= 256);
   const ours = body.tools.filter(tool => typeof tool.name === 'string' && tool.name.startsWith(namespace));
-  assert.deepEqual(ours.map(tool => tool.name).sort(), [contextTool, operationTool].sort());
-  assert.equal(ours.find(tool => tool.name === contextTool).input_schema.type, 'object');
-  const operationSchema = ours.find(tool => tool.name === operationTool).input_schema;
+  const tools = new Map(ours.map(tool => [tool.name, tool.input_schema]));
+  assert.equal(tools.size, ours.length);
+  assert.equal(tools.get(contextTool)?.type, 'object');
+  const operationSchema = tools.get(operationTool);
+  assert.ok(operationSchema);
   assert.equal(operationSchema.type, 'object'); assert.deepEqual(operationSchema.required, ['selector']); assert.ok(operationSchema.properties.selector);
   const toolCalls = [], results = [];
   for (const message of body.messages) {
@@ -214,10 +225,14 @@ function inspectRequest(body, round, instanceId) {
     assert.equal(toolCalls[i].id, calls[i].id); assert.equal(toolCalls[i].name, calls[i].name); assert.deepEqual(toolCalls[i].input, calls[i].input);
     assert.equal(results[i].tool_use_id, calls[i].id); verifyResult(i, textContent(results[i].content), results[i].is_error, instanceId);
   }
+  return tools.size;
 }
 
 if (args['self-test']) {
-  const overlay = overlayFor('http://127.0.0.1:12345/v1', 'C:\\fixture\\Launcher.exe', 'C:\\fixture\\cwd', 'probe-' + '0'.repeat(24));
+  const cwd = 'C:\\fixture\\cwd';
+  const connection = { transport: 'stdio', command: 'C:\\fixture\\Launcher.exe', cwd,
+    args: ['--profile', 'Dsh.ReadOnly', '--environment', 'probe-' + '0'.repeat(24)] };
+  const overlay = overlayFor('http://127.0.0.1:12345/v1', connection, cwd);
   const summary = { rows: [...overlay.map(p => p.insert?.[0] ?? { ...p, name: '@fixture/' + p.id }),
     { id: 'headless-runner', name: '@deepseek-ai/dsh-headless' }, { id: 'headless-startup', name: '@deepseek-ai/dsh-headless/startup' }] };
   summary.rowCount = summary.rows.length; validateSummary(summary, overlay);
@@ -233,10 +248,13 @@ if (args['self-test']) {
   console.log('Pure fixture checks passed; no process, service, or client session started.'); process.exit(0);
 }
 const environment = 'probe-' + randomBytes(12).toString('hex'), internalToken = randomBytes(32).toString('hex');
+const externalToken = args.transport === 'http' ? randomBytes(32).toString('hex') : null;
+const containsCredential = (text, allowHttpHeader = false) => text.includes(internalToken)
+  || (!allowHttpHeader && externalToken !== null && text.includes(externalToken));
 const metadata = { candidateCommit: expectedCommit, candidateKindDeclared: args['candidate-kind'], candidateManifestSha256: expectedHash,
-  clientVersion: expectedDshVersion, dshBuildCommit: expectedDshCommit, realModelCalled: false, syntheticProvider: true, gameStarted: false,
+  clientVersion: expectedDshVersion, dshBuildCommit: expectedDshCommit, transport: args.transport, realModelCalled: false, syntheticProvider: true, gameStarted: false,
   passed: false, stage: 'preflight', ownedEnvironment: environment, applicationDisposerSuccessProven: false };
-let fixture, runtime, app, provider, ready, failure, failureResolve;
+let fixture, runtime, app, provider, http, httpUrl, httpClosedNormally = false, ready, failure, failureResolve;
 let requestCount = 0, responseCount = 0, requestBytes = 0, observedProducts = [], appExit, runtimeStopped = false, providerClosed = false;
 let closingProvider = false, runtimeBusy = false, activeRequests = 0, totalConnections = 0;
 const sockets = new Set(), handlers = new Set(), children = new Set(), initialHeaderTimers = new Map();
@@ -258,7 +276,7 @@ function cleanEnv(dsh = false) {
     DSH_AGENTS_HOME: join(fixture.environmentRoot, 'dsh-agents-home'), DSH_TELEMETRY_DISABLED: '1', SKYLINESLINK_SYNTHETIC_KEY: syntheticKey });
   return env;
 }
-function ownChild(exe, argv, { mode = 'text', onLine, env = cleanEnv(), cwd = fixture?.environmentRoot } = {}) {
+function ownChild(exe, argv, { mode = 'text', onLine, env = cleanEnv(), cwd = fixture?.environmentRoot, allowHttpHeader = false } = {}) {
   const child = spawn(exe, argv, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env, cwd });
   children.add(child);
   const closed = new Promise(resolve => child.once('close', (code, signal) => { children.delete(child); resolve({ code, signal }); }));
@@ -271,7 +289,7 @@ function ownChild(exe, argv, { mode = 'text', onLine, env = cleanEnv(), cwd = fi
     try {
       outBytes += chunk.length; assert.ok(outBytes <= 1048576); if (rejected) return;
       const decoded = decoder.decode(chunk, { stream: true });
-      const inspected = secretSuffix + decoded; assert.ok(!inspected.includes(internalToken)); secretSuffix = inspected.slice(-internalToken.length + 1);
+      const inspected = secretSuffix + decoded; assert.ok(!containsCredential(inspected, allowHttpHeader)); secretSuffix = inspected.slice(-internalToken.length + 1);
       tail += decoded;
       if (mode === 'text') { output += tail; tail = ''; return; }
       for (let end = tail.indexOf('\n'); end >= 0; end = tail.indexOf('\n')) {
@@ -285,7 +303,7 @@ function ownChild(exe, argv, { mode = 'text', onLine, env = cleanEnv(), cwd = fi
   child.stderr.on('data', chunk => {
     try {
       errBytes += chunk.length; assert.ok(errBytes <= 65536);
-      const text = errTail + errorDecoder.decode(chunk, { stream: true }); assert.ok(!text.includes(internalToken));
+      const text = errTail + errorDecoder.decode(chunk, { stream: true }); assert.ok(!containsCredential(text));
       assert.ok(!/transport closure could not be confirmed|server shutdown may be incomplete/i.test(text));
       errTail = text.slice(-256);
     } catch { reject(); }
@@ -294,7 +312,7 @@ function ownChild(exe, argv, { mode = 'text', onLine, env = cleanEnv(), cwd = fi
     try { tail += decoder.decode(); if (mode === 'text') { output += tail; tail = ''; } else assert.equal(tail, ''); } catch { reject(); }
     ended = true; for (const waiter of waiting.splice(0)) waiter.reject(new Error('OutputEnded'));
   });
-  child.stderr.once('end', () => { try { const last = errTail + errorDecoder.decode(); assert.ok(!last.includes(internalToken)); } catch { reject(); } errorEnded = true; });
+  child.stderr.once('end', () => { try { const last = errTail + errorDecoder.decode(); assert.ok(!containsCredential(last)); } catch { reject(); } errorEnded = true; });
   for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on('error', reject);
   return { child, closed, text: () => output, stderrBytes: () => errBytes, outputAccepted: () => ended && errorEnded && !rejected,
     next: () => rejected ? Promise.reject(new Error('OutputRejected')) : queued.length ? Promise.resolve(queued.shift()) : ended ? Promise.reject(new Error('OutputEnded')) : new Promise((resolve, reject) => waiting.push({ resolve, reject })),
@@ -360,9 +378,13 @@ async function providerRequest(req, res, launcher) {
     timer = setTimeout(() => { fail('ProviderRequestTimeout'); req.destroy(); res.destroy(); }, 15000);
     metadata.providerStage = 'request-body'; const chunks = []; let bytes = 0;
     for await (const chunk of req) { bytes += chunk.length; requestBytes += chunk.length; assert.ok(bytes <= 1048576 && requestBytes <= 4194304); chunks.push(chunk); }
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); assert.ok(!text.includes(internalToken));
-    metadata.providerStage = 'history-and-tools'; inspectRequest(JSON.parse(text), round, ready.instanceId);
-    if (round === 1) { const metrics = await runtimeCommand('metrics'); assert.equal(metrics.connected, 0); assert.equal(metrics.authenticated, 0); metadata.lazyDiscoveryConfirmed = true; }
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); assert.ok(!containsCredential(text));
+    metadata.providerStage = 'history-and-tools'; metadata.projectedTools = inspectRequest(JSON.parse(text), round, ready.instanceId);
+    if (round === 1) {
+      const metrics = await runtimeCommand('metrics');
+      assert.equal(metrics.connected, http ? 1 : 0); assert.equal(metrics.authenticated, http ? 1 : 0);
+      metadata.lazyDiscoveryConfirmed = !http;
+    }
     if (round === 3) {
       metadata.providerStage = 'product-processes';
       observedProducts = inspectProcesses();
@@ -371,6 +393,11 @@ async function providerRequest(req, res, launcher) {
       assert.equal(observedProducts.length, 2);
       metadata.providerStage = 'revoke';
       assert.equal((await runtimeCommand('revoke')).kind, 'revoked'); metadata.revoked = true;
+      if (http) {
+        await requireHttpClosed(httpUrl, await within(http.closed, 5000, 'HttpRevokeTimeout'));
+        assert.ok(http.outputAccepted());
+        httpClosedNormally = true;
+      }
     }
     metadata.providerStage = 'response'; res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
     await new Promise((resolve, reject) => { res.once('finish', resolve); res.once('error', reject); res.once('close', () => { if (!res.writableFinished) reject(new Error('ResponseClosed')); }); res.end(sseFor(round)); });
@@ -413,18 +440,31 @@ try {
   provider.on('error', () => fail('ProviderServerFailed'));
   await within(new Promise(resolve => provider.listen({ host: '127.0.0.1', port: 0, exclusive: true }, resolve)), 5000, 'ProviderListenTimeout');
   const baseURL = `http://127.0.0.1:${provider.address().port}/v1`;
-  const overlay = overlayFor(baseURL, launcher, cwd, environment), overlayPath = join(fixture.environmentRoot, 'dsh-overlay.json');
+  const launcherArgs = ['--profile', 'Dsh.ReadOnly', '--environment', environment];
+  const httpPort = externalToken === null ? null : await reservePort();
+  if (httpPort !== null) httpUrl = `http://127.0.0.1:${httpPort}/mcp`;
+  const connection = httpPort === null ? { transport: 'stdio', command: launcher, args: launcherArgs, cwd }
+    : { transport: 'streamable-http', url: httpUrl, headers: { Authorization: `Bearer ${externalToken}` } };
+  const overlay = overlayFor(baseURL, connection, cwd), overlayPath = join(fixture.environmentRoot, 'dsh-overlay.json');
   await writeFile(overlayPath, JSON.stringify(overlay, null, 2), { flag: 'wx' });
   const overlayHash = hash(await readBounded(overlayPath, 65536));
   metadata.stage = 'composition-preflight';
-  const dump = await command(executable, ['--expose-internals', carrier, '--profile', 'headless', '--patch', overlayPath, '--dump-config'], { env: cleanEnv(true), cwd });
-  const summary = JSON.parse(await command(executable, [parser, asar], { env: cleanEnv(true), cwd }, dump));
+  // The disposable HTTP header is only read back through these private config-verification streams.
+  const inspection = { env: cleanEnv(true), cwd, allowHttpHeader: httpPort !== null };
+  const dump = await command(executable, ['--expose-internals', carrier, '--profile', 'headless', '--patch', overlayPath, '--dump-config'], inspection);
+  const summary = JSON.parse(await command(executable, [parser, asar], inspection, dump));
   validateSummary(summary, overlay); metadata.compositionRows = summary.rowCount; metadata.compositionVerified = true;
   assert.equal(requestCount, 0); assert.equal(hash(await readBounded(overlayPath, 65536)), overlayHash);
   runtime = ownChild(runtimeExe, ['--serve'], { mode: 'json' }); metadata.runtimeProbePid = runtime.child.pid;
-  ready = await runtimeCommand({ initialize: true, operationProbe: false, internalToken, externalHttpToken: null, profileId: 'Dsh.ReadOnly',
+  ready = await runtimeCommand({ initialize: true, operationProbe: false, internalToken, externalHttpToken: externalToken, profileId: 'Dsh.ReadOnly',
     environmentId: environment, coreManifestSha256: expectedHash, privateDirectory: join(fixture.environmentRoot, 'connection'), deadlineMilliseconds: 5000 });
   assert.equal(ready.kind, 'ready'); assert.equal(ready.coreManifestSha256, expectedHash); assert.equal(ready.environmentId, environment);
+  if (httpPort !== null) {
+    metadata.stage = 'start-verified-http';
+    http = ownChild(launcher, [...launcherArgs, '--http-port', String(httpPort)]);
+    http.child.stdin.end();
+    await waitForHttp(httpUrl, http.child);
+  }
   metadata.stage = 'headless-application';
   app = ownChild(executable, ['--expose-internals', carrier, '--profile', 'headless', '--patch', overlayPath, '--json', 'Run the fixed local read-only integration sequence.'],
     { mode: 'json', onLine: headlessEvent, env: cleanEnv(true), cwd }); metadata.headlessPid = app.child.pid;
@@ -452,6 +492,16 @@ try {
     try { await within(Promise.allSettled([...handlers]), 10000, 'ProviderHandlersRemain', false); assert.equal(activeRequests, 0); assert.equal(sockets.size, 0); providerClosed = !provider.listening; }
     catch { fail('ProviderOwnersRemain'); }
   }
+  if (http && !httpClosedNormally) {
+    try {
+      if (http.child.exitCode === null && http.child.signalCode === null) await runtimeCommand('disable-http', false);
+      await within(http.closed, 5000, 'HttpCleanupTimeout', false);
+    } catch {
+      fail('HttpEndpointDidNotStop');
+      if (http.child.exitCode === null && http.child.signalCode === null) http.child.kill();
+      await within(http.closed, 5000, 'HttpKillClose', false).catch(() => fail('HttpEndpointStreamsRemain'));
+    }
+  }
   if (fixture) {
     try {
       for (let i = 0; i < 20; i++) {
@@ -476,7 +526,9 @@ try {
   metadata.headlessExit = appExit ?? null; metadata.headlessStderrBytes = app?.stderrBytes() ?? null;
   metadata.providerClosed = providerClosed; metadata.runtimeStopped = runtimeStopped; metadata.requests = requestCount; metadata.responses = responseCount;
   metadata.requestBytes = requestBytes; metadata.observedProductProcessCount = observedProducts.length; metadata.projection = projection;
-  metadata.passed = failure === undefined && appExit?.code === 0 && appExit.signal === null && runtimeStopped && providerClosed && observedProducts.length === 2;
+  metadata.passed = failure === undefined && appExit?.code === 0 && appExit.signal === null && runtimeStopped && providerClosed
+    && observedProducts.length === 2 && (externalToken === null || httpClosedNormally);
+  if (externalToken !== null) metadata.httpClosedNormally = httpClosedNormally;
   metadata.failureCategory = failure ?? null;
   if (fixture) {
     try { await writeFile(join(fixture.environmentRoot, 'dsh-validation-result.json'), JSON.stringify(metadata, null, 2), { flag: 'wx' }); }

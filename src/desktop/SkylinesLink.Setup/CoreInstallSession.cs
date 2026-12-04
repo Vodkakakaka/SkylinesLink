@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Win32.SafeHandles;
 using SkylinesLink.Deployment;
 
 namespace SkylinesLink.Setup;
@@ -10,27 +11,46 @@ internal sealed class CoreInstallSession : IDisposable
 {
     private CorePackage? selected;
     private PreparationFiles? paths;
-    private FileStream? setupLock;
+    private SafeFileHandle? setupLock;
     private CoreInstallSession() { }
     internal string EnvironmentId { get; private set; } = "";
     internal string Root { get; private set; } = "";
+    internal string LocalUpdatePath => Path.Combine(Root, CorePackage.LocalUpdateRecordName);
     internal CorePackage Selected => selected ?? throw new ObjectDisposedException(nameof(CoreInstallSession));
     internal PreparationFiles Paths => setupLock != null && paths != null ? paths : throw new ObjectDisposedException(nameof(CoreInstallSession));
 
-    internal static CoreInstallSession Open(string source, string environment, bool createEnvironment, bool requireComplete, ref string step)
+    internal void RequireNoPendingLocalUpdate() => CorePackage.RequireNoPendingLocalUpdate(Root);
+
+    internal static CoreInstallSession Open(string? source, string environment, bool createEnvironment, bool requireComplete, ref string step)
     {
         var session = new CoreInstallSession();
         try
         {
-            step = "verify-source";
-            session.selected = CorePackage.Open(source);
-            if (requireComplete) session.selected.RequireCompletePayload();
-            step = "open-environment";
+            if (source != null)
+            {
+                step = "verify-source";
+                session.selected = CorePackage.Open(source);
+                if (requireComplete) session.selected.RequireCompletePayload();
+            }
+            step = "resolve-environment";
             session.EnvironmentId = CorePackage.NormalizeEnvironment(environment);
             session.Root = CorePackage.EnvironmentRoot(session.EnvironmentId);
+            step = "open-environment";
             session.paths = new PreparationFiles();
             session.paths.HoldDirectory(session.Root, createEnvironment);
-            session.setupLock = session.paths.OpenWritable(Path.Combine(session.Root, "setup.lock"));
+            step = "open-setup-lock";
+            session.setupLock = session.paths.OpenSetupLock(Path.Combine(session.Root, "setup.lock"));
+            if (source == null)
+            {
+                step = "verify-active";
+                using var record = session.paths.OpenRead(Path.Combine(session.Root, "activation.json"));
+                var active = CorePackage.ReadActivationRecord(record);
+                string release = CorePackage.ResolveCorePath(Path.Combine(session.Root, "releases"), active.Version);
+                session.selected = CorePackage.Open(release, active.CoreManifestSha256);
+                if (!CoreActivation.SameCore(session.selected.CreateActivationRecord(), active))
+                    throw new InvalidDataException("激活记录与核心发行不匹配");
+                if (requireComplete) session.selected.RequireCompletePayload();
+            }
             return session;
         }
         catch (Exception failure)

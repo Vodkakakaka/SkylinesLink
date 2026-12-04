@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { setImmediate as immediate } from 'node:timers/promises';
 import type { NativeHistoryCaptureV3, NativeHistoryRequestV3, TaskStopDecisionLookup, TaskStopDecisionQuery } from '../../contracts/ts/index.ts';
 import { DiscoveredGameClient, type LiveGameConnection } from '../../src/host/src/game-client/discovered-game-client.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { offlineStopLookup, requireStopDecisionLookup } from '../../src/host/src/game-client/task-stop-result.ts';
-import { historyCapture, historyCaptureV3, historyQuery } from './history-values.ts';
+import { operationCapture, historyCaptureV3, historyQuery } from './history-values.ts';
 
 const selection = { environment: 'fixture', profile: 'reader', coreManifestSha256: 'a'.repeat(64), userProfile: resolve('.') };
 const connection: PipeConnection = { environmentId: 'fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
@@ -51,7 +50,7 @@ test('Stop显式离线history复用同一Native3 owner，保原停止键/生产�
   const requests: NativeHistoryRequestV3[] = []; let closed = 0, discoveries = 0;
   let fail: GameClientError | undefined;
   let changeForwardedTask = false;
-  const reader = { read: async () => structuredClone(historyCapture), readV3: async (request: NativeHistoryRequestV3) => {
+  const reader = { readV3: async (request: NativeHistoryRequestV3) => {
     requests.push(structuredClone(request)); if (fail) throw fail;
     if (changeForwardedTask) {
       Object.assign(request.query, { taskId: 'changed-by-history-reader' });
@@ -81,61 +80,27 @@ test('Stop显式离线history复用同一Native3 owner，保原停止键/生产�
   assert.equal(closed, 1);
 });
 
-test('Native1已绑定四值升级：Auth2仅提供候选，Native3全expected/CAS成功后才补PID，失败不绑定', async () => {
-  let finish!: (value: NativeHistoryCaptureV3) => void; const requests: NativeHistoryRequestV3[] = [];
-  let candidates = 0;
-  const reader = { read: async () => structuredClone(historyCapture), readV3: (request: NativeHistoryRequestV3) => {
+test('操作历史绑定完整身份，停止历史同样用该身份执行lease/CAS', async () => {
+  let finish!: (value: NativeHistoryCaptureV3) => void;
+  const requests: NativeHistoryRequestV3[] = [];
+  const reader = { readOperation: async () => structuredClone(operationCapture), readV3: (request: NativeHistoryRequestV3) => {
     requests.push(structuredClone(request)); return new Promise<NativeHistoryCaptureV3>(resolve => { finish = resolve; });
   }, close: async () => {} };
-  const game = new DiscoveredGameClient(selection, { historyReader: reader, authorizationCandidate: async (_selection, expected) => {
-    candidates++; assert.equal(expected.profileInstanceId, undefined); return { ...expected, profileInstanceId: connection.profileInstanceId };
-  } });
+  const game = new DiscoveredGameClient(selection, { historyReader: reader });
   try {
-    await game.call('operations.get', '5', historyQuery, waiting()); const legacy = game.subject!;
-    const pending = game.call('tasks.stop.get', '1', query, waiting()); await immediate();
-    assert.equal(game.subject, legacy); assert.equal(game.subject?.profileInstanceId, undefined);
-    assert.equal(requests[0]?.expectedAuthorityEpoch, legacy.authorityEpoch);
-    assert.equal(requests[0]?.expectedGrantEpoch, legacy.grantEpoch);
+    await game.call('operations.get', '20', historyQuery, waiting());
+    const bound = game.subject!;
+    const pending = game.call('tasks.stop.get', '1', query, waiting());
+    assert.equal(requests[0]?.expectedAuthorityEpoch, bound.authorityEpoch);
+    assert.equal(requests[0]?.expectedGrantEpoch, bound.grantEpoch);
     assert.equal(requests[0]?.expectedProfileInstanceId, connection.profileInstanceId);
     finish({ ...capture(requests[0]!), profileInstanceId: 'c'.repeat(32) });
     await assert.rejects(pending, code('INVALID_HISTORY_RESULT'));
-    assert.equal(game.subject, legacy, 'a rejected capture cannot install the local candidate');
-    const retry = game.call('tasks.stop.get', '1', query, waiting()); await immediate(); finish(capture(requests[1]!)); await retry;
-    assert.equal(game.subject?.profileInstanceId, connection.profileInstanceId); assert.equal(candidates, 2);
-    const bound = game.subject;
-    const next = game.call('tasks.stop.get', '1', query, waiting()); await immediate(); finish(capture(requests[2]!)); await next;
-    assert.equal(candidates, 2, 'known PID does not get reread or replaced'); assert.equal(game.subject, bound);
+    assert.equal(game.subject, bound);
+    const retry = game.call('tasks.stop.get', '1', query, waiting());
+    finish(capture(requests[1]!)); await retry;
+    assert.equal(game.subject, bound);
   } finally { await game.close(); }
-});
-
-test('Native1升级候选四值不符在Native3之前拒绝，已知主体不被清空', async () => {
-  let nativeReads = 0;
-  const game = new DiscoveredGameClient(selection, { historyReader: { read: async () => structuredClone(historyCapture),
-    readV3: async request => { nativeReads++; return capture(request); }, close: async () => {} },
-  authorizationCandidate: async (_selection, expected) => ({ ...expected, grantEpoch: expected.grantEpoch + 1, profileInstanceId: connection.profileInstanceId }) });
-  try {
-    await game.call('operations.get', '5', historyQuery, waiting()); const original = game.subject;
-    await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('SUBJECT_CHANGED'));
-    assert.equal(nativeReads, 0); assert.equal(game.subject, original);
-  } finally { await game.close(); }
-});
-
-test('Stop history绝对期限包含候选IO；计时到期仍持有未结束读取，读取结束才拒绝且不启动Native3', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let release!: () => void, nativeReads = 0, settled = false;
-  const game = new DiscoveredGameClient(selection, { historyReader: { read: async () => structuredClone(historyCapture),
-    readV3: async request => { nativeReads++; return capture(request); }, close: async () => {} },
-  authorizationCandidate: async (_selection, expected) => {
-    await new Promise<void>(r => { release = r; }); return { ...expected, profileInstanceId: connection.profileInstanceId };
-  } });
-  try {
-    await game.call('operations.get', '5', historyQuery, waiting());
-    const pending = game.call('tasks.stop.get', '1', query, waiting()).finally(() => { settled = true; });
-    const rejected = assert.rejects(pending, code('HISTORY_TIMEOUT'));
-    await immediate(); t.mock.timers.tick(5001); await immediate();
-    assert.equal(settled, false, 'timeout is not IO completion'); assert.equal(nativeReads, 0);
-    release(); await rejected; assert.equal(nativeReads, 0); assert.equal(game.subject?.profileInstanceId, undefined);
-  } finally { release?.(); await game.close(); }
 });
 
 test('Stop缺省仅live；已有live的显式history仍走同权威，失败不换Native3', async () => {
@@ -151,7 +116,7 @@ test('Stop缺省仅live；已有live的显式history仍走同权威，失败不�
       result: { kind: 'live', instanceId: connection.instanceId, lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } } };
   } };
   const game = new DiscoveredGameClient(selection, { discover: async () => connection, connect: async () => live,
-    historyReader: { read: async () => structuredClone(historyCapture), readV3: async request => { diskReads++; return capture(request); }, close: async () => {} } });
+    historyReader: { readV3: async request => { diskReads++; return capture(request); }, close: async () => {} } });
   try {
     const result = await game.call('tasks.stop.get', '1', { taskId: query.taskId, expectedControlVersion: 1 }, waiting()) as TaskStopDecisionLookup;
     assert.equal(result.result.kind, 'live');

@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-garbage-transfers-result:1",
+  "description": "按需观察设施相关转运车的当前目标、车载垃圾和计划取货。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "garbageTransfers"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "building": {
+          "$ref": "#/$defs/Entity"
+        },
+        "fleet": {
+          "$ref": "#/$defs/Fleet"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "offset": {
+          "$ref": "#/$defs/Slot"
+        },
+        "totalSlots": {
+          "$ref": "#/$defs/Slot"
+        },
+        "nextOffset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Entry"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "building",
+        "fleet",
+        "simulationFrame",
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Fleet": {
+      "type": "string",
+      "enum": [
+        "owned",
+        "visiting"
+      ]
+    },
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "Entry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "transfer"
+            },
+            "slot": {
+              "$ref": "#/$defs/Slot"
+            },
+            "vehicle": {
+              "$ref": "#/$defs/Entity"
+            },
+            "owner": {
+              "$ref": "#/$defs/Entity"
+            },
+            "target": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Entity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "returning": {
+              "type": "boolean"
+            },
+            "cancelled": {
+              "type": "boolean"
+            },
+            "pathState": {
+              "type": "string",
+              "enum": [
+                "unavailable",
+                "pending",
+                "failed",
+                "stuck",
+                "obsolete",
+                "noFailureFlag"
+              ]
+            },
+            "loadedGarbage": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "整车组合当前带 Loaded 标志的垃圾数量。"
+            },
+            "plannedPickupGarbage": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "当前原版 ReturnLoad 中计划取货的垃圾数量。"
+            },
+            "cargoReason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "组合载荷数量无法确认时的原因。"
+            }
+          },
+          "required": [
+            "kind",
+            "slot",
+            "vehicle",
+            "owner",
+            "target",
+            "returning",
+            "cancelled",
+            "pathState",
+            "loadedGarbage",
+            "plannedPickupGarbage",
+            "cargoReason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "slot": {
+              "$ref": "#/$defs/Slot"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "kind",
+            "slot",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

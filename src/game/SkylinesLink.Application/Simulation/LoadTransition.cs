@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Operations;
 
 namespace SkylinesLink.Application.Simulation
 {
@@ -28,18 +30,89 @@ namespace SkylinesLink.Application.Simulation
         }
     }
 
-    /// <summary>稳定保存身份与可用内容版本；没有显示城名或通过 World 指针推测的版本。</summary>
-    public sealed class LoadTarget
+    /// <summary>稳定加载来源与可核验的内容版本。新建配置属于原始意图。</summary>
+    public sealed class LoadTarget : OperationTarget
     {
+        private const string CloudPrefix = "cloud:";
+        public const string ReferenceProviderId = "reference";
         public LoadTarget(string providerId, string assetId, string? contentVersion)
+            : this(providerId, assetId, contentVersion, null) { }
+
+        private LoadTarget(string providerId, string assetId, string? contentVersion, NewGameConfiguration? newGame)
         {
             CheckIdentity(providerId); CheckIdentity(assetId);
             if (contentVersion != null) CheckIdentity(contentVersion);
             ProviderId = providerId; AssetId = assetId; ContentVersion = contentVersion;
+            NewGame = newGame;
         }
         public string ProviderId { get; }
         public string AssetId { get; }
         public string? ContentVersion { get; }
+        public NewGameConfiguration? NewGame { get; }
+        public bool IsNativeContinue => ProviderId == "native-continue";
+        public bool IsNativeNewGame => ProviderId == "native-new-game";
+        public bool IsCloudSave => ProviderId.StartsWith(CloudPrefix, StringComparison.Ordinal);
+        public bool IsReferenceSave => ProviderId == ReferenceProviderId;
+        public string? CloudStorage => IsCloudSave ? ProviderId.Substring(CloudPrefix.Length) : null;
+
+        public static LoadTarget NativeNewGame(string metadataAssetId, string dataAssetId, NewGameConfiguration configuration)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            SaveArtifactProof.ValidateAssetId(dataAssetId);
+            return new LoadTarget("native-new-game", metadataAssetId, dataAssetId,
+                configuration ?? throw new ArgumentNullException(nameof(configuration)));
+        }
+
+        public static LoadTarget NativeContinue(string metadataAssetId, string candidateVersion)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            AuthorizationState.ValidateHex(candidateVersion);
+            return new LoadTarget("native-continue", metadataAssetId, candidateVersion);
+        }
+        public static LoadTarget SelectedLocalSave(string metadataAssetId)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            return new LoadTarget("local", metadataAssetId, null);
+        }
+
+        public static LoadTarget SelectedCloudSave(string metadataAssetId, string storage, string? candidateVersion = null)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            CheckIdentity(storage);
+            if (candidateVersion != null) AuthorizationState.ValidateHex(candidateVersion);
+            return new LoadTarget(CloudProviderId(storage), metadataAssetId, candidateVersion);
+        }
+
+        public static LoadTarget SelectedReferenceSave(string metadataAssetId, string candidateVersion)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            AuthorizationState.ValidateHex(candidateVersion);
+            return new LoadTarget(ReferenceProviderId, metadataAssetId, candidateVersion);
+        }
+
+        public static string CloudProviderId(string storage) => CloudPrefix + storage;
+
+        public static LoadTarget ExactLocalSave(string metadataAssetId, string sha256, long bytes)
+        {
+            SaveArtifactProof.ValidateAssetId(metadataAssetId);
+            AuthorizationState.ValidateHex(sha256);
+            if (bytes < 1 || bytes > AuthorizationState.MaximumCounter) throw new ArgumentOutOfRangeException(nameof(bytes));
+            return new LoadTarget("local", metadataAssetId, sha256 + "." + bytes.ToString(CultureInfo.InvariantCulture));
+        }
+
+        public bool TryReadLocalSaveVersion(out string sha256, out long bytes)
+        {
+            sha256 = string.Empty;
+            bytes = 0;
+            var value = ContentVersion;
+            if (ProviderId != "local" || value == null || value.Length <= 65 || value[64] != '.' || value[65] == '0' ||
+                !long.TryParse(value.Substring(65), NumberStyles.None, CultureInfo.InvariantCulture, out bytes) ||
+                bytes < 1 || bytes > AuthorizationState.MaximumCounter) return false;
+            sha256 = value.Substring(0, 64);
+            try { AuthorizationState.ValidateHex(sha256); return true; }
+            catch (ArgumentException) { return false; }
+        }
+
         public bool SameIdentity(LoadTarget other) => ProviderId == other.ProviderId && AssetId == other.AssetId;
         internal static void CheckIdentity(string value)
         {
@@ -54,6 +127,30 @@ namespace SkylinesLink.Application.Simulation
                 else if (char.IsLowSurrogate(value[i])) throw new ArgumentException("A valid scalar identity is required.");
             }
         }
+    }
+
+    public sealed class NewGameConfiguration : IEquatable<NewGameConfiguration>
+    {
+        public NewGameConfiguration(string? cityName, string? themeId, string modeId, bool leftHandTraffic, bool naturalDisasters)
+        {
+            if (cityName != null) LoadTarget.CheckIdentity(cityName);
+            if (themeId != null) LoadTarget.CheckIdentity(themeId);
+            LoadTarget.CheckIdentity(modeId);
+            CityName = cityName; ThemeId = themeId; ModeId = modeId;
+            LeftHandTraffic = leftHandTraffic; NaturalDisasters = naturalDisasters;
+        }
+
+        public string? CityName { get; }
+        public string? ThemeId { get; }
+        public string ModeId { get; }
+        public bool LeftHandTraffic { get; }
+        public bool NaturalDisasters { get; }
+
+        public bool Equals(NewGameConfiguration? other) => other != null &&
+            CityName == other.CityName && ThemeId == other.ThemeId && ModeId == other.ModeId &&
+            LeftHandTraffic == other.LeftHandTraffic && NaturalDisasters == other.NaturalDisasters;
+        public override bool Equals(object? value) => Equals(value as NewGameConfiguration);
+        public override int GetHashCode() => (CityName, ThemeId, ModeId, LeftHandTraffic, NaturalDisasters).GetHashCode();
     }
 
     public sealed class LoadIntent
@@ -94,15 +191,31 @@ namespace SkylinesLink.Application.Simulation
 
     public sealed class LoadReadyObservation
     {
-        public LoadReadyObservation(WorldContextSnapshot context, LoadTarget? actualTarget, string? correlatedTransitionId)
+        public LoadReadyObservation(WorldContextSnapshot context, LoadTarget? actualTarget, string? correlatedTransitionId,
+            LocalSaveVersion? continueSaveVersion = null)
         {
             Context = context ?? throw new ArgumentNullException(nameof(context));
             if (context.State != "ready") throw new ArgumentException("A verified ready observation is required.");
             if (correlatedTransitionId != null) LoadTarget.CheckIdentity(correlatedTransitionId);
+            if (continueSaveVersion != null && (correlatedTransitionId == null || actualTarget?.IsNativeContinue != true ||
+                continueSaveVersion.MetadataAssetId != actualTarget.AssetId || continueSaveVersion.MetadataAssetId != context.SourceSaveAssetId))
+                throw new ArgumentException("The local package must belong to this correlated Continue.", nameof(continueSaveVersion));
             ActualTarget = actualTarget; CorrelatedTransitionId = correlatedTransitionId;
+            this.continueSaveVersion = continueSaveVersion;
         }
         public WorldContextSnapshot Context { get; }
         public LoadTarget? ActualTarget { get; }
+        private readonly LocalSaveVersion? continueSaveVersion;
+
+        internal LocalSaveVersion? ReadLocalSaveVersion()
+        {
+            if (!Context.IsLocalSaveSource) return null;
+            if (continueSaveVersion != null) return continueSaveVersion;
+            // Selected local loads already carry the verified package in their bound target.
+            if (CorrelatedTransitionId == null || ActualTarget is not { } target || Context.SourceSaveAssetId != target.AssetId ||
+                !target.TryReadLocalSaveVersion(out string sha256, out long bytes)) return null;
+            return new LocalSaveVersion(target.AssetId, bytes, sha256);
+        }
         // 只有可信适配器具备本次调用关联证据才填写；同资产、时间先后或当前 pending 均不充分。
         public string? CorrelatedTransitionId { get; }
     }
@@ -110,10 +223,10 @@ namespace SkylinesLink.Application.Simulation
     public sealed class LoadTransitionSnapshot
     {
         internal LoadTransitionSnapshot(LoadSubmission submission, NativeLoadTaskState physicalTaskState, bool? loadReturnValue, LoadTargetMatch targetMatch,
-            bool isCurrent, bool correlatedReady, bool historicalCompletion, LoadObservationEnd observationEnd, WorldContextSnapshot? observationContext)
+            bool isCurrent, LoadReadyObservation? correlatedReady, LoadObservationEnd observationEnd, WorldContextSnapshot? observationContext)
         {
             Submission = submission; PhysicalTaskState = physicalTaskState; LoadReturnValue = loadReturnValue; TargetMatch = targetMatch; IsObservationCurrent = isCurrent;
-            CorrelatedTargetReady = correlatedReady; HistoricalCompletionProven = historicalCompletion; ObservationEnd = observationEnd;
+            this.correlatedReady = correlatedReady; ObservationEnd = observationEnd;
             ObservationContext = observationContext;
         }
         public LoadSubmission Submission { get; }
@@ -122,8 +235,11 @@ namespace SkylinesLink.Application.Simulation
         public LoadTargetMatch TargetMatch { get; }
         public bool IsObservationCurrent { get; }
         public bool CurrentTargetProven => IsObservationCurrent && TargetMatch == LoadTargetMatch.Exact;
-        public bool CorrelatedTargetReady { get; }
-        public bool HistoricalCompletionProven { get; }
+        public bool CorrelatedTargetReady => correlatedReady != null;
+        public bool HistoricalCompletionProven => CompletedLoad != null;
+        private readonly LoadReadyObservation? correlatedReady;
+        internal WorldContextSnapshot? CorrelatedReadyContext => correlatedReady?.Context;
+        internal LoadReadyObservation? CompletedLoad => LoadReturnValue == true ? correlatedReady : null;
         public LoadObservationEnd ObservationEnd { get; }
         public WorldContextSnapshot? ObservationContext { get; }
     }
@@ -139,8 +255,7 @@ namespace SkylinesLink.Application.Simulation
         private bool? loadReturnValue;
         private LoadReadyObservation? latestReady;
         private LoadReadyObservation? correlatedReady;
-        private bool correlatedProof;
-        private bool historicalCompletion;
+        private LoadReadyObservation? provenReady;
         private LoadObservationEnd observationEnd;
         private readonly TaskCompletionSource<bool> nativeObservation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         public LoadTransition(LoadIntent intent) { this.intent = intent ?? throw new ArgumentNullException(nameof(intent)); }
@@ -218,8 +333,8 @@ namespace SkylinesLink.Application.Simulation
                 LoadTargetMatch match = Match(effectiveTarget, latestReady?.ActualTarget);
                 bool isCurrent = latestReady != null && current.State == "ready" && current.InstanceId == latestReady.Context.InstanceId &&
                     current.Generation == latestReady.Context.Generation;
-                return new LoadTransitionSnapshot(start.Submission, physicalTaskState, loadReturnValue, match, isCurrent, correlatedProof,
-                    historicalCompletion, observationEnd, latestReady?.Context);
+                return new LoadTransitionSnapshot(start.Submission, physicalTaskState, loadReturnValue, match, isCurrent, provenReady,
+                    observationEnd, latestReady?.Context);
             }
         }
 
@@ -228,10 +343,10 @@ namespace SkylinesLink.Application.Simulation
 
         private void AccumulateProof()
         {
+            if (provenReady != null || correlatedReady == null || start.Submission != LoadSubmission.Submitted) return;
             var target = EffectiveTarget();
-            correlatedProof |= start.Submission == LoadSubmission.Submitted && Match(target, correlatedReady?.ActualTarget) == LoadTargetMatch.Exact &&
-                Match(target, start.BoundTarget) == LoadTargetMatch.Exact;
-            historicalCompletion |= physicalTaskState == NativeLoadTaskState.RanToCompletion && loadReturnValue == true && correlatedProof;
+            if (Match(target, correlatedReady.ActualTarget) == LoadTargetMatch.Exact && Match(target, start.BoundTarget) == LoadTargetMatch.Exact)
+                provenReady = correlatedReady;
         }
 
         private static LoadTargetMatch Match(LoadTarget expected, LoadTarget? actual)

@@ -32,7 +32,7 @@ namespace SkylinesLink.Mod.Native
                 || buildingIndex >= 0 && buildingIndex != (coverageIndex >= 0 ? 1 : 0)
                 || coverageCount > 0 && coverageIndex < 0 || buildingCount > 0 && buildingIndex < 0) throw Failure();
 
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             Type typeSetView = Nested("EntityMultipleComponentsCommandView");
             Type sharedView = Nested("EntityUnmanagedSharedComponentCommandView");
             int adds = 0, total = 0, buildingCommands = 0;

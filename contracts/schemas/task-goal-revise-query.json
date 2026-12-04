@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-goal-revise-query:1",
+  "description": "提交任务目标的新修订及原预期版本。只变更同一任务的目标记录。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "taskId": {
+      "$ref": "#/$defs/Identity"
+    },
+    "expectedGoalRevision": {
+      "$ref": "#/$defs/PositiveSafeInteger"
+    },
+    "expectedControlVersion": {
+      "$ref": "#/$defs/PositiveSafeInteger"
+    },
+    "goal": {
+      "$ref": "#/$defs/TaskStatedIntent"
+    }
+  },
+  "required": [
+    "submissionKey",
+    "taskId",
+    "expectedGoalRevision",
+    "expectedControlVersion",
+    "goal"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStatedIntent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "const": "statedIntent"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "requestText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "constraintsText": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "acceptanceText": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "requestText",
+        "constraintsText",
+        "acceptanceText"
+      ],
+      "additionalProperties": false
+    },
+    "PositiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  }
+}

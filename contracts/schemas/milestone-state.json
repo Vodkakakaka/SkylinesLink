@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:milestone-state:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "state" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "achievedMilestone": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "currentXp": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "unlockAll": { "type": "boolean" },
+        "pending": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/PendingMilestone" }] }
+      },
+      "required": ["kind", "scope", "achievedMilestone", "currentXp", "unlockAll", "pending"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["MENU", "LOADING", "SOURCE_UNAVAILABLE", "SCOPE_CHANGED", "BUSY", "CAPTURE_FAILED", "STOPPED"] }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "PendingMilestone": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "entityIndex": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "entityVersion": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "close": { "type": "string", "enum": ["AVAILABLE", "UI_OBSCURED", "VICTORY_FLOW", "INELIGIBLE", "SOURCE_UNAVAILABLE"] }
+      },
+      "required": ["index", "entityIndex", "entityVersion", "close"],
+      "additionalProperties": false
+    }
+  }
+}

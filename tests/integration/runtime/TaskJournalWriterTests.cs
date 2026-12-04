@@ -489,8 +489,8 @@ namespace SkylinesLink.RuntimeProbe
             private OperationJournal Open(bool initialize, IJournalDurability? flush)
             {
                 observing = new ObservingDurability(boundary, flush);
-                return mixed ? OperationJournal.OpenMixedForAuthority(boundary, lease, EnvironmentId, initialize, observing)
-                    : OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, initialize, observing);
+                return mixed ? OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, initialize, observing)
+                    : new OperationJournal(boundary, lease, EnvironmentId, initialize, observing, enableBankedStorage: true);
             }
             internal JournalRotationPosition Position() => Journal.CaptureRotationPosition() ?? throw new InvalidOperationException("Task writer position unavailable.");
             internal JournalFactsFoldResult Fold() => JournalFactsFold.FoldMixed(Journal.CaptureConfirmedPrefix()!.Records);
@@ -509,7 +509,7 @@ namespace SkylinesLink.RuntimeProbe
             internal async Task OpenLegacy()
             {
                 await Program.MustComplete(Journal.StopAsync()); observing = new ObservingDurability(boundary, null);
-                Journal = OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, false, observing);
+                Journal = new OperationJournal(boundary, lease, EnvironmentId, false, observing, enableBankedStorage: true);
             }
             internal async Task AppendRaw(IReadOnlyList<JournalEntry> entries)
             {

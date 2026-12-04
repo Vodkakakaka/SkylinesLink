@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:simulation-progress:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "observed" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "elapsedMicroseconds": { "type": "integer", "minimum": 250000, "maximum": 5000000 },
+        "startFrame": { "$ref": "#/$defs/SimulationFrame" },
+        "endFrame": { "$ref": "#/$defs/SimulationFrame" },
+        "advancedFrames": { "$ref": "#/$defs/SimulationFrame" },
+        "startSelectedSpeed": { "$ref": "#/$defs/NativeSpeed" },
+        "endSelectedSpeed": { "$ref": "#/$defs/NativeSpeed" }
+      },
+      "required": ["kind", "scope", "elapsedMicroseconds", "startFrame", "endFrame", "advancedFrames", "startSelectedSpeed", "endSelectedSpeed"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["MENU", "LOADING", "SOURCE_UNAVAILABLE", "SCOPE_CHANGED", "BUSY", "CAPTURE_FAILED", "STOPPED"] }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "SimulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "NativeSpeed": { "type": "number", "minimum": 0, "maximum": 3.4028234663852886e38 }
+  }
+}

@@ -1,58 +1,75 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using Game.Tools;
 using Unity.Entities;
+#if SKYLINESLINK_INTEGRATION_PROBE
+using System;
 using Unity.Mathematics;
+#endif
+using AreaNode = Game.Areas.Node;
 
 namespace SkylinesLink.Mod.Native
 {
-    // A fixed, complete native value handoff for one new object and its one
-    // course. No ECB alias, container, pointer, JSON reconstruction or entity
-    // fixup is retained. References remain valid only in the caller's scope.
+    // The detached new object's native values and complete direct definitions.
+    // No alias to the command buffer crosses this handoff.
     internal sealed class ObjectDefinitionPayload
     {
         internal readonly World Source;
         internal readonly CreationDefinition RootCreation;
         internal readonly ObjectDefinition RootObject;
-        internal readonly CreationDefinition CourseCreation;
-        internal readonly OwnerDefinition CourseOwner;
-        internal readonly NetCourse Course;
-        internal ObjectDefinitionValues Values => new ObjectDefinitionValues(RootCreation, RootObject, CourseCreation, CourseOwner, Course);
+        internal readonly AreaDefinition[] Areas;
+#if SKYLINESLINK_INTEGRATION_PROBE
+        internal readonly CourseDefinition[] Courses = Array.Empty<CourseDefinition>();
+        internal CreationDefinition CourseCreation => Courses[0].Creation;
+        internal OwnerDefinition CourseOwner => Courses[0].Owner;
+        internal NetCourse Course => Courses[0].Course;
 
-        // Native node and spatial-search branches use exact endpoint equality.
-        // The captured control points and sampled length remain separate facts.
-        internal bool IsDetachedSingleNodeCourse =>
-            Course.m_StartPosition.m_Entity == Entity.Null && Course.m_EndPosition.m_Entity == Entity.Null
-            && math.all(math.isfinite(Course.m_StartPosition.m_Position))
-            && Course.m_StartPosition.m_Position.Equals(Course.m_EndPosition.m_Position)
-            && ((Course.m_StartPosition.m_Flags | Course.m_EndPosition.m_Flags) & CoursePosFlags.DontCreate) == 0;
+        internal bool IsSinglePointCourse
+        {
+            get
+            {
+                if (Courses.Length != 1 || Areas.Length != 0 || Courses[0].Upgrades.HasValue) return false;
+                // The native node producer chooses its single-node branch by
+                // endpoint equality. The sampled length can retain round-off
+                // when a constant Bézier is translated off the origin.
+                var position = Course.m_StartPosition.m_Position;
+                var curve = Course.m_Curve;
+                return math.all(math.isfinite(position))
+                    && Course.m_StartPosition.m_Entity == Entity.Null && Course.m_EndPosition.m_Entity == Entity.Null
+                    && Course.m_EndPosition.m_Position.Equals(position)
+                    && curve.a.Equals(position) && curve.b.Equals(position)
+                    && curve.c.Equals(position) && curve.d.Equals(position)
+                    && math.isfinite(Course.m_Length) && Course.m_Length >= 0f;
+            }
+        }
 
         internal ObjectDefinitionPayload(World source, CreationDefinition rootCreation, ObjectDefinition rootObject,
-            CreationDefinition courseCreation, OwnerDefinition courseOwner, NetCourse course)
-        {
-            Source = source;
-            RootCreation = rootCreation; RootObject = rootObject;
-            CourseCreation = courseCreation; CourseOwner = courseOwner; Course = course;
-        }
-    }
+            CourseDefinition[] courses, AreaDefinition[] areas) : this(source, rootCreation, rootObject, areas)
+        { Courses = courses; }
+#endif
 
-    // A value-only preview intent may outlive cancellation of its native batch.
-    internal readonly struct ObjectDefinitionValues
-    {
-        private readonly CreationDefinition rootCreation, courseCreation;
-        private readonly ObjectDefinition rootObject;
-        private readonly OwnerDefinition courseOwner;
-        private readonly NetCourse course;
-
-        internal ObjectDefinitionValues(CreationDefinition rootCreation, ObjectDefinition rootObject,
-            CreationDefinition courseCreation, OwnerDefinition courseOwner, NetCourse course)
+        internal readonly struct CourseDefinition
         {
-            this.rootCreation = rootCreation; this.rootObject = rootObject;
-            this.courseCreation = courseCreation; this.courseOwner = courseOwner; this.course = course;
+            internal readonly CreationDefinition Creation;
+            internal readonly OwnerDefinition Owner;
+            internal readonly NetCourse Course;
+            internal readonly Game.Net.Upgraded? Upgrades;
+            internal readonly Game.Net.SubReplacement[]? Replacements;
+
+            internal CourseDefinition(CreationDefinition creation, OwnerDefinition owner, NetCourse course, Game.Net.Upgraded? upgrades,
+                Game.Net.SubReplacement[]? replacements = null)
+            { Creation = creation; Owner = owner; Course = course; Upgrades = upgrades; Replacements = replacements; }
         }
 
-        internal bool Matches(ObjectDefinitionValues other) => rootCreation.Equals(other.rootCreation)
-            && rootObject.Equals(other.rootObject) && courseCreation.Equals(other.courseCreation)
-            && courseOwner.Equals(other.courseOwner) && course.Equals(other.course);
+        internal ObjectDefinitionPayload(World source, CreationDefinition rootCreation, ObjectDefinition rootObject, AreaDefinition[] areas)
+        { Source = source; RootCreation = rootCreation; RootObject = rootObject; Areas = areas; }
+
+        internal readonly struct AreaDefinition
+        {
+            internal readonly CreationDefinition Creation;
+            internal readonly OwnerDefinition Owner;
+            internal readonly AreaNode[] Nodes;
+
+            internal AreaDefinition(CreationDefinition creation, OwnerDefinition owner, AreaNode[] nodes)
+            { Creation = creation; Owner = owner; Nodes = nodes; }
+        }
     }
 }
-#endif

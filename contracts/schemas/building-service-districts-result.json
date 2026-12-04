@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-service-districts-result:1",
+  "description": "一个原生服务地区分配名册的当前页。名单仅描述所选的地区限制。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "serviceDistricts"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "building": {
+          "$ref": "#/$defs/Entity"
+        },
+        "districtType": {
+          "$ref": "#/$defs/DistrictType"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "offset": {
+          "$ref": "#/$defs/Slot"
+        },
+        "totalSlots": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null 表示没有所选种类的原生分配缓冲。0 表示该缓冲存在且为空，所选地区名单没有限制。"
+        },
+        "nextOffset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Entry"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "building",
+        "districtType",
+        "simulationFrame",
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "DistrictType": {
+      "type": "string",
+      "enum": [
+        "district",
+        "overlay"
+      ],
+      "description": "选择普通地区或叠加地区的原生服务分配登记。"
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "$ref": "#/$defs/Slot"
+        },
+        "district": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "无法验证登记指向同次加载的有效地区时报 null。"
+        }
+      },
+      "required": [
+        "slot",
+        "district"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

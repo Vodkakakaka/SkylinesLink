@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using SkylinesLink.Deployment;
+using SkylinesLink.Deployment.Generated;
 
 namespace SkylinesLink.Setup;
 
@@ -67,12 +68,7 @@ internal static class CorePreparation
         {
             step = "copy-payload";
             var target = CorePackage.ResolveCorePath(destination, file.Path);
-            using var output = paths.OpenWritable(target);
-            if (output.Length == file.Size && HashMatches(output, file.Sha256)) continue;
-            output.SetLength(0);
-            output.Position = 0;
-            package.CopyFileTo(file.Path, output);
-            output.Flush(true);
+            CopyPayloadFile(package, paths, target, file);
         }
         step = "verify-preparation";
         ValidateTree(destination, package, paths, preparing: true);
@@ -84,6 +80,19 @@ internal static class CorePreparation
         ValidateTree(destination, package, paths, preparing: false);
         return "prepared";
     }
+
+    internal static void CopyPayloadFile(CorePackage package, PreparationFiles paths, string target, CoreManifestFilesItem file)
+    {
+        using var output = paths.OpenWritable(target);
+        if (PayloadMatches(output, file)) return;
+        output.SetLength(0);
+        output.Position = 0;
+        package.CopyFileTo(file.Path, output);
+        output.Flush(true);
+    }
+
+    internal static bool PayloadMatches(FileStream stream, CoreManifestFilesItem file) =>
+        stream.Length == file.Size && HashMatches(stream, file.Sha256);
 
     internal static CorePackage OpenPrepared(CoreInstallSession session) => OpenPrepared(session.Root, session.Selected, session.Paths);
 
@@ -102,13 +111,14 @@ internal static class CorePreparation
         catch { prepared.Dispose(); throw; }
     }
 
-    private static bool HashMatches(FileStream file, string expected)
+    internal static bool HashMatches(FileStream file, string expected)
     {
         file.Position = 0;
         return Convert.ToHexStringLower(SHA256.HashData(file)).Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static void ValidateTree(string root, CorePackage package, PreparationFiles paths, bool preparing)
+    internal static void ValidateTree(string root, CorePackage package, PreparationFiles paths, bool preparing,
+        List<string>? removalDirectories = null)
     {
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { preparing ? "preparation-manifest.json" : "core-manifest.json" };
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -124,23 +134,22 @@ internal static class CorePreparation
         }
         var pending = new Stack<string>();
         pending.Push(root);
-        var observed = 0;
         while (pending.Count > 0)
         {
             var directory = pending.Pop();
-            paths.HoldDirectory(directory, false);
+            paths.HoldDirectory(directory, false, canRename: removalDirectories != null);
+            removalDirectories?.Add(directory);
             foreach (var item in Directory.EnumerateFileSystemEntries(directory))
             {
-                if (++observed > files.Count + directories.Count) throw new InvalidDataException("准备目录存在额外内容");
                 var relative = Path.GetRelativePath(root, item);
                 var attributes = File.GetAttributes(item);
                 if ((attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("准备路径含重解析点");
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
-                    if (!directories.Contains(relative)) throw new InvalidDataException("准备目录存在额外内容");
+                    if (!directories.Remove(relative)) throw new InvalidDataException("核心目录存在额外内容");
                     pending.Push(item);
                 }
-                else if (!files.Contains(relative)) throw new InvalidDataException("准备目录存在额外内容");
+                else if (!files.Remove(relative)) throw new InvalidDataException("核心目录存在额外内容");
             }
         }
     }

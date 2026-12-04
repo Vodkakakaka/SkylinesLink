@@ -16,7 +16,7 @@ namespace SkylinesLink.Mod.Native
         private readonly RelocationGenerationAdmission admission = new RelocationGenerationAdmission();
         private NativeSystemRegistration<ObjectGenerationBarrier>? objectBarrier;
         private NativeSystemRegistration<ObjectGenerationProducer>? objects;
-        private NativeSystemRegistration<NodeGenerationBarrier>? nodeBarrier;
+        private NativeSystemRegistration<ScopedModificationBarrier>? nodeBarrier;
         private NativeSystemRegistration<NodeGenerationProducer>? nodes;
         private RelocationDefinitionEntities? definitions;
         private JObject? output;
@@ -42,7 +42,7 @@ namespace SkylinesLink.Mod.Native
                 requireScope();
                 protection = new NativeProbeSourceProtection(source);
                 Require(!protection.Contains<ObjectGenerationBarrier>() && !protection.Contains<ObjectGenerationProducer>()
-                    && !protection.Contains<NodeGenerationBarrier>() && !protection.Contains<NodeGenerationProducer>(),
+                    && !protection.Contains<ScopedModificationBarrier>() && !protection.Contains<NodeGenerationProducer>(),
                     "RELOCATION_GENERATION_OWNER_ALREADY_PRESENT");
                 RequireKernelsUnpatched();
 
@@ -55,7 +55,7 @@ namespace SkylinesLink.Mod.Native
                 objectProducer.ProbeEmptyUpdate();
                 ObserveProtection();
 
-                nodeBarrier = new NativeSystemRegistration<NodeGenerationBarrier>(source, new NodeGenerationBarrier());
+                nodeBarrier = new NativeSystemRegistration<ScopedModificationBarrier>(source, new ScopedModificationBarrier());
                 Register(nodeBarrier);
                 var nodeProducer = new NodeGenerationProducer();
                 nodeProducer.Configure(Actor, nodeBarrier.Instance, objectProducer);

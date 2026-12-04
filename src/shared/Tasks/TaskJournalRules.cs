@@ -40,17 +40,28 @@ namespace SkylinesLink.Shared.Tasks
 
     internal readonly struct TaskStateView
     {
-        internal TaskStateView(string taskId, string cityId, string profileId, string profileInstanceId,
-            long goalRevision, long controlVersion, bool isStopped)
-        { TaskId = taskId; CityId = cityId; ProfileId = profileId; ProfileInstanceId = profileInstanceId;
-            GoalRevision = goalRevision; ControlVersion = controlVersion; IsStopped = isStopped; }
+        internal TaskStateView(string taskId, TaskSourceView origin, string profileId, string profileInstanceId,
+            long goalRevision, long controlVersion, bool isStopped, TaskSourceView? resumedLoad = null)
+        { TaskId = taskId; Origin = origin; ProfileId = profileId; ProfileInstanceId = profileInstanceId;
+            GoalRevision = goalRevision; ControlVersion = controlVersion; IsStopped = isStopped; ResumedLoad = resumedLoad; }
         internal string TaskId { get; }
-        internal string CityId { get; }
+        internal TaskSourceView Origin { get; }
         internal string ProfileId { get; }
         internal string ProfileInstanceId { get; }
         internal long GoalRevision { get; }
         internal long ControlVersion { get; }
         internal bool IsStopped { get; }
+        internal TaskSourceView? ResumedLoad { get; }
+    }
+
+    internal readonly struct TaskResumeProofView
+    {
+        internal TaskResumeProofView(string operationId, string metadataAssetId, long bytes, string sha256)
+        { OperationId = operationId; MetadataAssetId = metadataAssetId; Bytes = bytes; Sha256 = sha256; }
+        internal string OperationId { get; }
+        internal string MetadataAssetId { get; }
+        internal long Bytes { get; }
+        internal string Sha256 { get; }
     }
 
     internal enum TaskDecisionKind { Create, ReviseGoal, Stop }
@@ -59,10 +70,10 @@ namespace SkylinesLink.Shared.Tasks
     {
         internal TaskTransitionInput(TaskDecisionKind kind, string taskId, TaskOwnerView actor, TaskSourceView source,
             string commandHash, long expectedGoalRevision, long goalRevision, long expectedControlVersion,
-            long controlVersion, TaskGoalView? goal)
+            long controlVersion, TaskGoalView? goal, TaskResumeProofView? resumeProof = null)
         { Kind = kind; TaskId = taskId; Actor = actor; Source = source; CommandHash = commandHash;
             ExpectedGoalRevision = expectedGoalRevision; GoalRevision = goalRevision;
-            ExpectedControlVersion = expectedControlVersion; ControlVersion = controlVersion; Goal = goal; }
+            ExpectedControlVersion = expectedControlVersion; ControlVersion = controlVersion; Goal = goal; ResumeProof = resumeProof; }
         internal TaskDecisionKind Kind { get; }
         internal string TaskId { get; }
         internal TaskOwnerView Actor { get; }
@@ -73,6 +84,7 @@ namespace SkylinesLink.Shared.Tasks
         internal long ExpectedControlVersion { get; }
         internal long ControlVersion { get; }
         internal TaskGoalView? Goal { get; }
+        internal TaskResumeProofView? ResumeProof { get; }
     }
 
     /// <summary>Pure record3 Task rules; no keys, history, capacity, permissions or execution ownership.</summary>
@@ -135,9 +147,34 @@ namespace SkylinesLink.Shared.Tasks
         private static bool IsCounter(long value) => value >= 1 && value <= MaximumCounter;
         private static bool IsActorValid(TaskOwnerView actor) => IsProfileIdValid(actor.ProfileId) &&
             IsProfileInstanceIdValid(actor.ProfileInstanceId) && IsCounter(actor.AuthorityEpoch) && IsCounter(actor.GrantEpoch);
-        private static bool IsStateValid(TaskStateView state) => IsTextValid(state.TaskId, 128) && IsTextValid(state.CityId, 128) &&
+        private static bool IsStateValid(TaskStateView state) => IsTextValid(state.TaskId, 128) && IsTaskOrigin(state.Origin) &&
             IsProfileIdValid(state.ProfileId) && IsProfileInstanceIdValid(state.ProfileInstanceId) &&
-            IsCounter(state.GoalRevision) && IsCounter(state.ControlVersion);
+            IsCounter(state.GoalRevision) && IsCounter(state.ControlVersion) &&
+            (state.ResumedLoad is not { } resumed || IsTaskOrigin(resumed) && !ConflictingCities(state.Origin, resumed));
+
+        private static bool IsTaskOrigin(TaskSourceView source) =>
+            source.State == "ready" && IsSourceValid(source) && (source.CityId != null || source.Generation > 0);
+
+        internal static bool MatchesTaskOrigin(TaskSourceView origin, TaskSourceView current)
+        {
+            if (current.State != "ready" || origin.CityId != null && origin.CityId != current.CityId) return false;
+            // Native lineage spans save branches. A task needs a proven checkpoint to move
+            // outside its original load. Legacy journal city identities keep their scope rule.
+            return origin.InstanceId == current.InstanceId && origin.Generation == current.Generation ||
+                origin.CityId != null && !NativePlaythroughIdentity.IsLineage(origin.CityId);
+        }
+
+        internal static bool ConflictingCities(TaskSourceView origin, TaskSourceView current) =>
+            origin.CityId != null && current.CityId != null && origin.CityId != current.CityId;
+
+        internal static bool MatchesTaskScope(TaskSourceView origin, TaskSourceView? resumedLoad, TaskSourceView current) =>
+            MatchesTaskOrigin(origin, current) || resumedLoad is { } resumed && current.State == "ready" &&
+            resumed.InstanceId == current.InstanceId && resumed.Generation == current.Generation &&
+            !ConflictingCities(origin, current) && !ConflictingCities(resumed, current);
+
+        private static bool IsResumeProofValid(TaskResumeProofView proof) => IsTextValid(proof.OperationId, 128) &&
+            IsLowerHex(proof.MetadataAssetId, 32) && proof.MetadataAssetId != "00000000000000000000000000000000" &&
+            IsCounter(proof.Bytes) && IsLowerHex(proof.Sha256, 64);
 
         internal static string ComputeCreateHash(TaskSourceView source, TaskGoalView goal)
         {
@@ -145,11 +182,12 @@ namespace SkylinesLink.Shared.Tasks
             return CreateHash(source, goal);
         }
         internal static string ComputeReviseHash(string taskId, long expectedGoalRevision, long expectedControlVersion,
-            TaskSourceView source, TaskGoalView goal)
+            TaskSourceView source, TaskGoalView goal, TaskResumeProofView? resumeProof = null)
         {
             if (!IsTextValid(taskId, 128) || !IsCounter(expectedGoalRevision) || !IsCounter(expectedControlVersion) ||
-                !IsSourceValid(source) || !IsGoalValid(goal)) throw new ArgumentException("Task revision intent invalid.");
-            return ReviseHash(taskId, expectedGoalRevision, expectedControlVersion, source, goal);
+                !IsSourceValid(source) || !IsGoalValid(goal) || resumeProof is { } proof && !IsResumeProofValid(proof))
+                throw new ArgumentException("Task revision intent invalid.");
+            return ReviseHash(taskId, expectedGoalRevision, expectedControlVersion, source, goal, resumeProof);
         }
         internal static string ComputeStopHash(string taskId, long expectedControlVersion)
         {
@@ -163,13 +201,14 @@ namespace SkylinesLink.Shared.Tasks
         {
             next = default;
             if (!IsTextValid(input.TaskId, 128) || !IsActorValid(input.Actor) || !IsSourceValid(input.Source) ||
-                !IsLowerHex(input.CommandHash, 64)) return false;
+                !IsLowerHex(input.CommandHash, 64) || input.ResumeProof is { } supplied &&
+                (input.Kind != TaskDecisionKind.ReviseGoal || !IsResumeProofValid(supplied))) return false;
             if (input.Kind == TaskDecisionKind.Create)
             {
                 if (current.HasValue || input.ExpectedGoalRevision != 0 || input.GoalRevision != 1 ||
-                    input.ExpectedControlVersion != 0 || input.ControlVersion != 1 || input.Source.State != "ready" || input.Source.CityId == null ||
+                    input.ExpectedControlVersion != 0 || input.ControlVersion != 1 || !IsTaskOrigin(input.Source) ||
                     !input.Goal.HasValue || !IsGoalValid(input.Goal.Value) || input.CommandHash != CreateHash(input.Source, input.Goal.Value)) return false;
-                next = new TaskStateView(input.TaskId, input.Source.CityId!, input.Actor.ProfileId,
+                next = new TaskStateView(input.TaskId, input.Source, input.Actor.ProfileId,
                     input.Actor.ProfileInstanceId, 1, 1, false);
                 return true;
             }
@@ -179,14 +218,16 @@ namespace SkylinesLink.Shared.Tasks
                 state.ProfileInstanceId != input.Actor.ProfileInstanceId) return false;
             if (input.Kind == TaskDecisionKind.ReviseGoal)
             {
-                if (input.Source.State != "ready" || input.Source.CityId != state.CityId ||
+                bool matchesScope = MatchesTaskScope(state.Origin, state.ResumedLoad, input.Source);
+                if ((matchesScope ? input.ResumeProof.HasValue : !input.ResumeProof.HasValue || !IsTaskOrigin(input.Source) || ConflictingCities(state.Origin, input.Source)) ||
                     input.ExpectedGoalRevision != state.GoalRevision || input.ExpectedControlVersion != state.ControlVersion ||
                     state.GoalRevision >= MaximumCounter || input.GoalRevision != state.GoalRevision + 1 ||
                     input.ControlVersion != state.ControlVersion || !input.Goal.HasValue || !IsGoalValid(input.Goal.Value) ||
                     input.CommandHash != ReviseHash(input.TaskId, input.ExpectedGoalRevision, input.ExpectedControlVersion,
-                        input.Source, input.Goal.Value)) return false;
-                next = new TaskStateView(state.TaskId, state.CityId, state.ProfileId, state.ProfileInstanceId,
-                    input.GoalRevision, state.ControlVersion, false);
+                        input.Source, input.Goal.Value, input.ResumeProof)) return false;
+                TaskSourceView? resumed = MatchesTaskOrigin(state.Origin, input.Source) ? (TaskSourceView?)null : input.Source;
+                next = new TaskStateView(state.TaskId, state.Origin, state.ProfileId, state.ProfileInstanceId,
+                    input.GoalRevision, state.ControlVersion, false, resumed);
                 return true;
             }
             if (input.Kind == TaskDecisionKind.Stop)
@@ -197,8 +238,8 @@ namespace SkylinesLink.Shared.Tasks
                     input.ExpectedControlVersion != state.ControlVersion || state.ControlVersion >= MaximumCounter ||
                     input.ControlVersion != state.ControlVersion + 1 ||
                     input.CommandHash != StopHash(input.TaskId, input.ExpectedControlVersion)) return false;
-                next = new TaskStateView(state.TaskId, state.CityId, state.ProfileId, state.ProfileInstanceId,
-                    state.GoalRevision, input.ControlVersion, true);
+                next = new TaskStateView(state.TaskId, state.Origin, state.ProfileId, state.ProfileInstanceId,
+                    state.GoalRevision, input.ControlVersion, true, state.ResumedLoad);
                 return true;
             }
             return false;
@@ -219,7 +260,7 @@ namespace SkylinesLink.Shared.Tasks
             }
         }
         private static string ReviseHash(string taskId, long expectedGoalRevision, long expectedControlVersion,
-            TaskSourceView source, TaskGoalView goal)
+            TaskSourceView source, TaskGoalView goal, TaskResumeProofView? resumeProof)
         {
             string expectedGoal = Word(expectedGoalRevision), expectedControl = Word(expectedControlVersion);
             string generation = Word(source.Generation), constraints = Word(goal.ConstraintsText.Count), acceptance = Word(goal.AcceptanceText.Count);
@@ -227,11 +268,20 @@ namespace SkylinesLink.Shared.Tasks
             maximum = MaxFieldBytes(MaxFieldBytes(maximum, expectedGoal), expectedControl);
             maximum = MeasureSource(maximum, source, generation);
             maximum = MeasureGoal(maximum, goal, constraints, acceptance);
+            string? bytes = resumeProof is { } proof ? Word(proof.Bytes) : null;
+            if (resumeProof is { } resume)
+                maximum = MaxFieldBytes(MaxFieldBytes(MaxFieldBytes(MaxFieldBytes(maximum, resume.OperationId), resume.MetadataAssetId), bytes), resume.Sha256);
             using (var hash = new CanonicalHash(BoundedFieldBytes(maximum, 8192)))
             {
                 hash.Append(HashDomain); hash.Append("reviseGoal"); hash.Append(taskId);
                 hash.Append(expectedGoal); hash.Append(expectedControl);
-                AddSource(hash, source, generation); AddGoal(hash, goal, constraints, acceptance); return hash.Finish();
+                AddSource(hash, source, generation); AddGoal(hash, goal, constraints, acceptance);
+                if (resumeProof is { } saved)
+                {
+                    hash.Append("resumeSave"); hash.Append(saved.OperationId); hash.Append(saved.MetadataAssetId);
+                    hash.Append(bytes); hash.Append(saved.Sha256);
+                }
+                return hash.Finish();
             }
         }
         private static string StopHash(string taskId, long expectedControlVersion)

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:save-create-query:3",
+  "description": "在当前就绪城市新建本地存档。省略 capturePreview 时沿用无缩略图保存。maximumBytes 仅约束成品验证。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "name": {
+      "$ref": "#/$defs/Identity"
+    },
+    "maximumBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "capturePreview": {
+      "type": "boolean"
+    },
+    "task": {
+      "$ref": "#/$defs/TaskSave",
+      "description": "Optionally bind the verified save to this task and its current goal and control versions."
+    }
+  },
+  "required": [
+    "submissionKey",
+    "name",
+    "maximumBytes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "TaskSave": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "goalRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "controlVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "taskId",
+        "goalRevision",
+        "controlVersion"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

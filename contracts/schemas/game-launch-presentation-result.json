@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:game-launch-presentation-result:1",
+  "description": "按原启动身份读取该进程的覆盖生命周期及游戏线程的本次采样。数值与布尔值为 null 时无当前证据。",
+  "type": "object",
+  "properties": {
+    "requestId": { "type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$" },
+    "stage": {
+      "type": "string",
+      "enum": ["unavailable", "not-requested", "attaching", "holding", "restoring", "released", "restore-incomplete", "outcome-unknown"]
+    },
+    "hideWindowRequested": { "type": ["boolean", "null"] },
+    "lowPowerRequested": { "type": ["boolean", "null"] },
+    "sampledAtUnixMs": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+    "windowHidden": { "type": ["boolean", "null"] },
+    "listenerVolume": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "runInBackground": { "type": ["boolean", "null"] },
+    "targetFrameRate": {
+      "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647,
+      "description": "Unity 当前渲染帧率设置。-1 使用平台默认设置。"
+    },
+    "vSyncCount": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+    "cloudsOff": { "type": ["boolean", "null"] },
+    "cascadeShadowsOff": { "type": ["boolean", "null"] },
+    "ssaoOff": { "type": ["boolean", "null"] },
+    "ssgiOff": { "type": ["boolean", "null"] },
+    "ssrOff": { "type": ["boolean", "null"] }
+  },
+  "required": [
+    "requestId", "stage", "hideWindowRequested", "lowPowerRequested", "sampledAtUnixMs", "windowHidden",
+    "listenerVolume", "runInBackground", "targetFrameRate", "vSyncCount", "cloudsOff", "cascadeShadowsOff",
+    "ssaoOff", "ssgiOff", "ssrOff"
+  ],
+  "additionalProperties": false
+}

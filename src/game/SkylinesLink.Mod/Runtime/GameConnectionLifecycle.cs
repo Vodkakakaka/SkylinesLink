@@ -1,6 +1,9 @@
 using System;
+using System.IO;
+using System.Security;
 using System.Threading.Tasks;
 using System.Threading;
+using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Mod.Connection;
 
 namespace SkylinesLink.Mod.Runtime
@@ -35,7 +38,7 @@ namespace SkylinesLink.Mod.Runtime
             : this(create == null ? throw new ArgumentNullException(nameof(create)) : _ => create()) { }
         public GameConnectionLifecycle(Func<CancellationToken, Task<ConnectionAuthorityOwner?>> create)
         { this.create = create ?? throw new ArgumentNullException(nameof(create)); }
-        public ConnectionAuthorityOwner? Owner { get { lock (sync) return owner; } }
+        public ConnectionAuthorityOwner? Owner => Volatile.Read(ref owner);
         public bool StopRequested { get { lock (sync) return stopping; } }
         public GameConnectionLifecycleSnapshot Read()
         {
@@ -73,7 +76,7 @@ namespace SkylinesLink.Mod.Runtime
                 Task? activation = null;
                 lock (sync)
                 {
-                    owner = created;
+                    Volatile.Write(ref owner, created);
                     if (stopping) created.RequestStop();
                     else
                     {
@@ -99,7 +102,14 @@ namespace SkylinesLink.Mod.Runtime
             {
                 lock (sync)
                 {
-                    failureCode = activationAttempted ? "ACTIVATION_FAILED" : "INITIALIZATION_FAILED";
+                    failureCode = activationAttempted ? "ACTIVATION_FAILED" : error switch
+                    {
+                        ConnectionSetupRequiredException => "CONFIGURATION_REQUIRED",
+                        CoreChannelConflictException => "CORE_CHANNEL_CONFLICT",
+                        UnauthorizedAccessException or SecurityException => "INITIALIZATION_ACCESS_DENIED",
+                        IOException { HResult: unchecked((int)0x80070005) } => "INITIALIZATION_ACCESS_DENIED",
+                        _ => "INITIALIZATION_FAILED"
+                    };
                     var initialization = error as ConnectionInitializationException;
                     exceptionType = initialization?.OriginalExceptionType ?? error.GetType().Name;
                     if (initialization != null)
@@ -117,7 +127,7 @@ namespace SkylinesLink.Mod.Runtime
                 return false;
             }
         }
-        public void RequestStop()
+        public void RequestStop(bool gameQuitting = false)
         {
             lock (sync)
             {
@@ -125,7 +135,7 @@ namespace SkylinesLink.Mod.Runtime
                 {
                     stopping = true; phase = GameConnectionPhase.Stopping;
                     startupCancellation.Cancel();
-                    owner?.RequestStop();
+                    owner?.RequestStop(gameQuitting);
                 }
                 if (closing == null) closing = Task.Run(CloseCoreAsync);
             }

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-search-query:1",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "bounds": {
+      "$ref": "#/$defs/Bounds"
+    },
+    "buildingType": {
+      "type": "string",
+      "enum": [
+        "any",
+        "service",
+        "garbage",
+        "deathcare"
+      ],
+      "description": "any 匹配建筑。service 依据已登记的城市服务维护组件筛选。garbage 和 deathcare 按当前设施组件筛选，类别可以重叠。"
+    }
+  },
+  "required": [
+    "scope",
+    "bounds",
+    "buildingType"
+  ],
+  "additionalProperties": false,
+  "description": "按同次加载的三维世界范围搜索已登记建筑。X/Z 各最多 1024 米。",
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Bounds": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/Point"
+        },
+        "max": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

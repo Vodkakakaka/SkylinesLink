@@ -42,6 +42,15 @@ foreach (var entry in cases)
     }
     if (valid)
     {
+        if (name == "numeric/binary64-rounds-large-integer")
+        {
+            var decoded = ContractCodec.DecodeContinueGameResultV6(value!);
+            var encodedNumber = ContractCodec.EncodeContinueGameResultV6(decoded)["selectedSimulationSpeed"]!.Value<double>();
+            if (decoded is not ContinueGameResultV6RunningGame { SelectedSimulationSpeed: { } speed } ||
+                BitConverter.DoubleToInt64Bits(speed) != 0x43f0000000000001L ||
+                BitConverter.DoubleToInt64Bits(encodedNumber) != 0x43f0000000000001L)
+                failures.Add(name + ": typed codec did not return the same binary64 value as JSON.parse");
+        }
         // These records cross the persistence and pipe boundaries. Check the actual
         // generated DTO/codec, including an explicit null external HTTP credential.
         var encoded = id switch
@@ -65,6 +74,7 @@ foreach (var entry in cases)
             SchemaIds.TaskStopDecisionLookup => ContractCodec.EncodeTaskStopDecisionLookup(ContractCodec.DecodeTaskStopDecisionLookup(value!)),
             SchemaIds.OperationLookupV3 => ContractCodec.EncodeOperationLookupV3(ContractCodec.DecodeOperationLookupV3(value!)),
             SchemaIds.OperationLookupV4 => ContractCodec.EncodeOperationLookupV4(ContractCodec.DecodeOperationLookupV4(value!)),
+            SchemaIds.OperationLookupV5 => ContractCodec.EncodeOperationLookupV5(ContractCodec.DecodeOperationLookupV5(value!)),
             SchemaIds.JournalControl => ContractCodec.EncodeJournalControl(ContractCodec.DecodeJournalControl(value!)),
             SchemaIds.JournalControlV2 => ContractCodec.EncodeJournalControlV2(ContractCodec.DecodeJournalControlV2(value!)),
             SchemaIds.GuidanceSearchQuery => ContractCodec.EncodeGuidanceSearchQuery(ContractCodec.DecodeGuidanceSearchQuery(value!)),
@@ -103,6 +113,21 @@ var nonCanonicalNull = new JObject { ["selector"] = new JObject { ["kind"] = "op
 var nullOutcome = ContractCatalog.Validate(SchemaIds.OperationQueryV2, nonCanonicalNull);
 if (nullOutcome.Valid || nullOutcome.Issues.FirstOrDefault()?.Code != "TYPE") failures.Add("String/null in-memory token was not rejected as TYPE");
 var historyEncoding = HistoryCodecChecks.Run(root, failures);
+var returnedSchema = (JObject)ContractCatalog.GetSchema(SchemaIds.ContextV6);
+returnedSchema["required"] = new JArray();
+var freshSchema = (JObject)ContractCatalog.GetSchema(SchemaIds.ContextV6);
+var description = new JObject
+{
+    ["capabilityId"] = "system.context",
+    ["schemaRevision"] = "6",
+    ["inputSchema"] = ContractCatalog.GetSchema(SchemaIds.Empty),
+    ["outputSchema"] = new JObject(freshSchema.Properties().Reverse())
+};
+if (!ContractCatalog.Validate(SchemaIds.CapabilityDescription, description).Valid)
+    failures.Add("Reordered schema properties or a mutation to the previously returned schema changed document validation");
+description["outputSchema"] = returnedSchema;
+if (ContractCatalog.Validate(SchemaIds.CapabilityDescription, description).Issues.FirstOrDefault()?.Code != "SCHEMA_DOCUMENT")
+    failures.Add("Modified schema array was accepted as the declared document");
 // Desktop consumes the same explicit authorization2 schema, including rejected
 // shapes; profile hex encoding and identity uniqueness belong to its consumer.
 foreach (var sample in JArray.Parse(File.ReadAllText(Path.Combine(root, "contracts", "fixtures", "authorization-v2-cases.json"))))

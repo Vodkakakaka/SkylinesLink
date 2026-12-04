@@ -12,6 +12,7 @@ using SkylinesLink.Contracts;
 using SkylinesLink.Infrastructure.Connection;
 using SkylinesLink.Infrastructure.Operations;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Processes;
 
 namespace SkylinesLink.Mod.Connection
 {
@@ -21,7 +22,7 @@ namespace SkylinesLink.Mod.Connection
         void Unpublish(string instanceId, long authorityEpoch);
     }
 
-    /// <summary>接入实例的唯一生命周期所有者；借用装配根的同一次上下文寿命。真实 Mod 尚未装配此服务。</summary>
+    /// <summary>接入实例的唯一生命周期所有者；普通 Mod 与隔离夹具均借用各自装配根的同一次上下文寿命。</summary>
     public sealed class ConnectionAuthorityOwner
     {
         private readonly object sync = new object();
@@ -32,12 +33,18 @@ namespace SkylinesLink.Mod.Connection
         private Task? activating;
         private bool publicationAttempted, stopRequested, active, fullyReleased;
         private GCHandle nativeLifetimeRoot;
-        private ConnectionAuthorityOwner(EnvironmentLease lease, IConnectionPublication publication, GrantAuthority authority, EnvironmentDiscovery discovery, BoundedPipeServer server, OperationAuthority operations, WorldContextTracker context, HistoryPublisher history)
-        { this.lease = lease; this.publication = publication; Authority = authority; this.discovery = discovery; Server = server; Operations = operations; Context = context; History = history; }
+        private ConnectionAuthorityOwner(EnvironmentLease lease, IConnectionPublication publication, GrantAuthority authority, EnvironmentDiscovery discovery,
+            BoundedPipeServer server, OperationAuthority operations, WorldContextTracker context, HistoryPublisher history, VerifiedGameLaunch? launch)
+        {
+            this.lease = lease; this.publication = publication; Authority = authority; this.discovery = discovery;
+            Server = server; Operations = operations; Context = context; History = history;
+            Launch = launch;
+        }
         public GrantAuthority Authority { get; }
         public OperationAuthority Operations { get; }
         public WorldContextTracker Context { get; }
         public HistoryPublisher History { get; }
+        internal VerifiedGameLaunch? Launch { get; }
         public bool FullyReleased { get { lock (sync) return fullyReleased; } }
         public bool NativeLeaseRetained { get { lock (sync) return nativeLifetimeRoot.IsAllocated; } }
         public bool IsActive { get { lock (sync) return active && !stopRequested; } }
@@ -67,9 +74,10 @@ namespace SkylinesLink.Mod.Connection
             Func<IAuthorizationStore, IAuthorizationStore>? persistencePort = null,
             Func<IConnectionPublication, IConnectionPublication>? publicationPort = null,
             Func<IHistoryStore, IHistoryStore>? historyStorePort = null, CancellationToken cancellationToken = default, int leaseWaitMilliseconds = 1000,
-            IJournalDurability? journalDurability = null) =>
+            IJournalDurability? journalDurability = null, bool recoverLocalSaves = false, Guid launchRequest = default) =>
             Task.Run(() => CreateCoreAsync(directory, environment, coreHash, productVersion, limits, context, dispatcher, initializeEmpty,
-                persistencePort, publicationPort, historyStorePort, cancellationToken, leaseWaitMilliseconds, journalDurability));
+                persistencePort, publicationPort, historyStorePort, cancellationToken, leaseWaitMilliseconds, journalDurability, recoverLocalSaves,
+                launchRequest));
 
         private static async Task<ConnectionAuthorityOwner?> CreateCoreAsync(string directory, string environment, string coreHash, string productVersion, PipeLimits limits,
             WorldContextTracker context, Func<OperationAuthority, WorldContextTracker, string, IReadOnlyCapabilityDispatcher> dispatcher,
@@ -77,7 +85,7 @@ namespace SkylinesLink.Mod.Connection
             Func<IAuthorizationStore, IAuthorizationStore>? persistencePort,
             Func<IConnectionPublication, IConnectionPublication>? publicationPort,
             Func<IHistoryStore, IHistoryStore>? historyStorePort, CancellationToken cancellationToken, int leaseWaitMilliseconds,
-            IJournalDurability? journalDurability)
+            IJournalDurability? journalDurability, bool recoverLocalSaves, Guid launchRequest)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             if (dispatcher == null) throw new ArgumentNullException(nameof(dispatcher));
@@ -91,9 +99,7 @@ namespace SkylinesLink.Mod.Connection
             environment = AuthorizationState.NormalizeEnvironment(environment);
             AuthorizationState.ValidateHex(coreHash);
             AuthorizationState.ValidateIdentifier(productVersion);
-            bool newDirectory = !Directory.Exists(directory);
-            if (newDirectory && !initializeEmpty) throw new InvalidOperationException("Connection authorization is not configured.");
-            var boundary = new PrivateConnectionStorage(directory);
+            var boundary = new PrivateConnectionStorage(directory, createIfMissing: initializeEmpty, out bool newDirectory);
             var provider = new EnvironmentLeaseProvider(boundary);
             // 这里只计真实锁争用；目录/ACL 准备不等同于已尝试获取租约。
             var acquiring = Stopwatch.StartNew();
@@ -120,17 +126,18 @@ namespace SkylinesLink.Mod.Connection
                 bool created = !store.HasAuthorization;
                 if (created)
                 {
-                    if (!initializeEmpty || !newDirectory) throw new InvalidOperationException("Connection authorization is not configured.");
+                    if (!newDirectory) throw new InvalidOperationException("Existing connection storage is missing authorization.");
                     store.InitializeEmpty();
                 }
                 var old = store.Load();
                 bool baseline = old.RecordRevision == 1 && old.AuthorityEpoch == 0 && old.Profiles.Count == 0;
-                if (old.AuthorityEpoch == 0 && (!baseline || !initializeEmpty))
+                if (old.AuthorityEpoch == 0 && !baseline)
                     throw new InvalidOperationException("Connection storage initialization requires an explicit request and an intact baseline.");
-                if (baseline)
+                if (baseline && !initializeEmpty) throw new ConnectionSetupRequiredException();
+                if (baseline || old.IsPreparedLocalControl)
                 {
-                    // This exact durable value precedes any active authority.
-                    // Complete its journal before advancing the epoch or granting a profile.
+                    // Initialize only the two defined first-use records. An activated
+                    // connection with a missing journal must enter recovery instead.
                     string journalPath = Path.Combine(boundary.DirectoryPath, "operations.journal");
                     boundary.ValidateFile(journalPath, true);
                     bool createJournal = !File.Exists(journalPath);
@@ -138,9 +145,11 @@ namespace SkylinesLink.Mod.Connection
                     var recovered = journal.Recovery;
                     if (!journal.IsHealthy || !recovered.Complete || !recovered.DurableConfirmed || recovered.RetentionApplied ||
                         recovered.Records.Count != 1 || recovered.Records[0].Sequence != 1 || !(recovered.Records[0].Entry is StoreOpened))
-                        throw new InvalidDataException("Unactivated connection storage contains an incomplete or conflicting journal.");
+                        throw new InvalidDataException("Initial connection storage contains an incomplete or conflicting journal.");
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                var host = new ProcessNativeHostIdentity();
+                var acceptedLaunch = VerifyLaunchRequest(launchRequest, boundary, coreHash, old, host.Current.ProcessId);
                 var activated = old.Activate();
                 await Task.Run(() => store.Save(old.RecordRevision, activated)).ConfigureAwait(false);
                 authority = new GrantAuthority(activated, persistencePort == null ? store : persistencePort(store));
@@ -149,17 +158,17 @@ namespace SkylinesLink.Mod.Connection
                 IHistoryStore historyStore = new AtomicHistoryStore(boundary, lease, environment);
                 if (historyStorePort != null) historyStore = historyStorePort(historyStore);
                 history = new HistoryPublisher(journal, historyStore, environment, productVersion, instance, coreHash);
-                operations = new OperationAuthority(journal, authority, context, new ProcessNativeHostIdentity(), history: history);
+                operations = new OperationAuthority(journal, authority, context, host, history: history, recoverLocalSaves: recoverLocalSaves);
                 string environmentHash;
                 using (var sha = SHA256.Create()) environmentHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(environment))).Replace("-", "").ToLowerInvariant().Substring(0, 16);
                 var record = new EnvironmentDiscovery { ProductId = "skylineslink", EnvironmentId = environment, InstanceId = instance,
                     AuthorityEpoch = authority.State.AuthorityEpoch, PipeName = "skylineslink-" + environmentHash + "-" + instance,
-                    ProductVersion = productVersion, ContractVersion = "2", CoreManifestSha256 = coreHash, ProcessId = Process.GetCurrentProcess().Id };
+                    ProductVersion = productVersion, ContractVersion = "2", CoreManifestSha256 = coreHash, ProcessId = host.Current.ProcessId };
                 if (context.IsStopped) throw new InvalidOperationException("The world context lifetime has stopped.");
                 var server = new BoundedPipeServer(record, limits, authority, dispatcher(operations, context, productVersion));
                 IConnectionPublication publisher = new StorePublication(store);
                 if (publicationPort != null) publisher = publicationPort(publisher);
-                owner = new ConnectionAuthorityOwner(lease, publisher, authority, record, server, operations, context, history);
+                owner = new ConnectionAuthorityOwner(lease, publisher, authority, record, server, operations, context, history, acceptedLaunch);
                 return owner;
             }
             catch (Exception error)
@@ -190,6 +199,35 @@ namespace SkylinesLink.Mod.Connection
             }
         }
 
+        // Called with the existing authority lease and the pre-activation authorization.
+        private static VerifiedGameLaunch? VerifyLaunchRequest(Guid requestId, PrivateConnectionStorage boundary, string coreHash,
+            AuthorizationState authorization, int currentProcessId)
+        {
+            if (requestId == Guid.Empty || !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return null;
+            string path = Path.Combine(boundary.DirectoryPath, GameLaunchReceipt.FileName(requestId));
+            try
+            {
+                boundary.ValidateFile(path, false);
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var receipt = GameLaunchReceipt.ReadProcessIdentity(file);
+                if (receipt == null || receipt.CoreSha256 != coreHash || receipt.AuthorityEpoch != authorization.AuthorityEpoch ||
+                    receipt.ProcessId != currentProcessId)
+                    return null;
+                foreach (var profile in authorization.Profiles)
+                {
+                    if (profile.ProfileInstanceId == receipt.ProfileInstanceId && profile.GrantEpoch == receipt.GrantEpoch &&
+                        (profile.Scope & GrantScope.Control) != 0)
+                    {
+                        using var process = WindowsProcessObservation.Open(currentProcessId, receipt.CreationTime, out _);
+                        return process != null ? new VerifiedGameLaunch(requestId, receipt.Mode) : null;
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is System.Security.SecurityException)
+            { /* An unverified launch request grants no presentation ownership. */ }
+            return null;
+        }
+
         public Task ActivateAsync()
         {
             lock (sync)
@@ -207,12 +245,6 @@ namespace SkylinesLink.Mod.Connection
                     if (stopRequested) return;
                     if (Context.IsStopped) throw new InvalidOperationException("The world context lifetime has stopped.");
                 }
-                await Operations.SealRecoveryAsync().ConfigureAwait(false);
-                lock (sync)
-                {
-                    if (stopRequested) return;
-                    if (Context.IsStopped) throw new InvalidOperationException("The world context lifetime has stopped.");
-                }
                 Server.Start();
                 lock (sync)
                 {
@@ -222,10 +254,15 @@ namespace SkylinesLink.Mod.Connection
                 // 实际发布 IO 不可取消；停止期间允许它结束，但 Close 必须随后撤回，不能先释放 lease。
                 publication.Publish(discovery);
                 lock (sync) { if (!stopRequested) active = true; }
+                // The same owner can serve current facts and original-operation
+                // lookups during a slow recovery final Flush. Operations keeps
+                // new writes gated until sealing is confirmed. Activation and
+                // Close still join this exact task, including its real IO.
+                await Operations.SealRecoveryAsync().ConfigureAwait(false);
             }
             catch { RequestStop(); throw; }
         }
-        public void RequestStop()
+        public void RequestStop(bool gameQuitting = false)
         {
             lock (sync)
             {
@@ -236,19 +273,20 @@ namespace SkylinesLink.Mod.Connection
                     Operations.RequestStop();
                     Context.Stop();
                 }
-                if (closing == null) closing = Task.Run(CloseCoreAsync);
+                if (closing == null) closing = Task.Run(() => CloseCoreAsync(gameQuitting));
             }
         }
-        public Task CloseAsync()
-        { RequestStop(); lock (sync) return closing!; }
-        private async Task CloseCoreAsync()
+        public Task CloseAsync(bool gameQuitting = false)
+        { RequestStop(gameQuitting); lock (sync) return closing!; }
+        private async Task CloseCoreAsync(bool gameQuitting)
         {
             Task operations = Operations.CloseAsync();
+            Task sending = gameQuitting ? Server.CloseForGameQuitAsync() : Task.CompletedTask;
             Task? activation;
             lock (sync) activation = activating;
             if (activation != null) { try { await activation.ConfigureAwait(false); } catch { /* 激活调用方保原错误；这里仍完成同一 owner 的资源关闭。 */ } }
             Task writer = Authority.StopAsync();
-            Server.Dispose();
+            if (!gameQuitting) Server.Dispose();
             Exception? withdrawalFailure = null;
             Task withdraw = Task.Run(async () =>
             {
@@ -257,7 +295,7 @@ namespace SkylinesLink.Mod.Connection
                     try { publication.Unpublish(discovery.InstanceId, discovery.AuthorityEpoch); }
                     catch (Exception error) { withdrawalFailure = error; }
             });
-            try { await Task.WhenAll(Server.Completion, withdraw, operations).ConfigureAwait(false); }
+            try { await Task.WhenAll(sending, Server.Completion, withdraw, operations).ConfigureAwait(false); }
             finally
             {
                 try { await History.StopAsync().ConfigureAwait(false); }

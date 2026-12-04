@@ -1,4 +1,3 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -9,7 +8,7 @@ namespace SkylinesLink.Mod.Native
     /// <summary>Fixed Game-kernel patch observation; metadata keys are never invoked.</summary>
     internal static class ObjectDefinitionPatchProbe
     {
-        internal static DefinitionProducerPatchProbe Observe()
+        internal static DefinitionProducerPatchProbe Observe(bool allowMissingHarmony = false)
         {
             try
             {
@@ -40,7 +39,7 @@ namespace SkylinesLink.Mod.Native
                         method.Name == "OnUpdate" && method.ReturnType == typeof(void)) methods.Add(method);
                 methods.AddRange(typeof(ToolBaseSystem).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic |
                     BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly));
-                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), entry, "OBJECT_DEFINITION");
+                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), entry, "OBJECT_DEFINITION", allowMissingHarmony);
             }
             catch (Exception) { return new DefinitionProducerPatchProbe(); }
             // Limited already-loaded Harmony observation, not a full call-graph
@@ -48,4 +47,3 @@ namespace SkylinesLink.Mod.Native
         }
     }
 }
-#endif

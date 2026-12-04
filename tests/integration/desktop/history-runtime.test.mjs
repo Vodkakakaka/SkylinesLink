@@ -46,7 +46,7 @@ function owned(executable, args, { input = 'pipe', output = 'pipe', maximum = 65
 }
 
 async function nativeRead(request) {
-  const process = owned(launcher, ['--read-history'], { input: 'overlapped', output: 'overlapped', maximum: 32768, deadline: 8000 });
+  const process = owned(launcher, ['--read-operation-history'], { input: 'overlapped', output: 'overlapped', maximum: 32768, deadline: 8000 });
   process.child.stdin.end(JSON.stringify(request));
   const result = await process.closed;
   return { code: result.code, value: result.code === 0 ? JSON.parse(result.bytes.toString('utf8')) : null, bytes: result.bytes };
@@ -102,8 +102,11 @@ test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取�
     const accepted = await command({ command: 'submit', ...key }); assert.equal(accepted.kind, 'accepted');
     const duplicate = await command({ command: 'submit', ...key }); assert.equal(duplicate.operationId, accepted.operationId);
     const selector = { kind: 'submissionKey', submissionKey: key };
-    const request = { formatVersion: 1, environmentId: environment, profileId: 'History.Reader',
-      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch, selector };
+    const stored = JSON.parse(await readFile(join(connection, 'authorization.json'), 'utf8'));
+    const profileInstanceId = stored.profiles.find(profile => profile.profileId === 'History.Reader').profileInstanceId;
+    const request = { formatVersion: 3, environmentId: environment, profileId: 'History.Reader',
+      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch, expectedProfileInstanceId: profileInstanceId,
+      query: { kind: 'operation', selector } };
     const busy = await nativeRead(request); assert.equal(busy.code, 82); assert.equal(busy.bytes.length, 0);
     runtime.child.stdin.end('stop\n');
     const stopped = await next(); assert.equal(stopped.kind, 'stopped');
@@ -113,12 +116,14 @@ test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取�
     assert.equal(queue.length, 0);
 
     const historyPath = join(connection, 'operations.history');
-    const fileInfo = await lstat(historyPath); assert.ok(fileInfo.isFile() && fileInfo.size >= 45 && fileInfo.size <= 262144);
+    const fileInfo = await lstat(historyPath); assert.ok(fileInfo.isFile() && fileInfo.size >= 45);
     const raw = await readFile(historyPath);
-    assert.equal(raw.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(raw.readUInt16LE(4), 1);
+    assert.equal(raw.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(raw.readUInt16LE(4), 2);
     assert.equal(raw.readUInt16LE(6), 0); assert.equal(raw.readUInt32LE(8) + 44, raw.length);
     assert.deepEqual(sha(raw.subarray(0, -32)), raw.subarray(-32));
     const checkpoint = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw.subarray(12, -32)));
+    assert.ok(fileInfo.size <= 3 * checkpoint.source.throughBytes + 262144 + 4096);
+    assert.equal(checkpoint.source.journalSchemaRevision, 3);
     assert.equal(checkpoint.source.environmentId, environment); assert.equal(checkpoint.source.producerInstanceId, ready.instanceId);
     assert.equal(checkpoint.source.producerCoreManifestSha256, ready.coreManifestSha256);
     assert.equal(checkpoint.records.length, 1);
@@ -130,10 +135,12 @@ test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取�
     assert.equal(record.load.isObservationCurrent, false); assert.equal(record.load.historicalCompletionProven, false);
     assert.ok(record.terminalSequence <= checkpoint.source.throughSequence);
     const byKey = await nativeRead(request); assert.equal(byKey.code, 0);
-    assert.deepEqual(byKey.value.source, checkpoint.source); assert.deepEqual(byKey.value.record, record);
+    assert.deepEqual(byKey.value.source, { kind: 'mixed', checkpoint: checkpoint.source }); assert.deepEqual(byKey.value.record, record);
+    assert.deepEqual(byKey.value.selector, selector); assert.equal(byKey.value.profileInstanceId, profileInstanceId);
     assert.equal(byKey.value.authorityEpoch, ready.authorityEpoch); assert.equal(byKey.value.grantEpoch, ready.grantEpoch);
-    const byId = await nativeRead({ ...request, selector: { kind: 'operationId', operationId: accepted.operationId } });
-    assert.equal(byId.code, 0); assert.deepEqual(byId.value, byKey.value);
+    const idSelector = { kind: 'operationId', operationId: accepted.operationId };
+    const byId = await nativeRead({ ...request, query: { kind: 'operation', selector: idSelector } });
+    assert.equal(byId.code, 0); assert.deepEqual(byId.value, { ...byKey.value, selector: idSelector });
     assert.equal(byKey.bytes.includes(token), false);
     assert.deepEqual(await readFile(historyPath), raw, 'Native reads must leave the actual publisher bytes unchanged');
   } finally {

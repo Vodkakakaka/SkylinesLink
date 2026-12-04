@@ -1,13 +1,15 @@
 import { lstat, open, realpath } from 'node:fs/promises';
-import type { BigIntStats } from 'node:fs';
+import { watch, type BigIntStats } from 'node:fs';
 import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseContractJson, requireContract, validateContract, schemaIds, type EnvironmentDiscovery, type AuthorizationSnapshotV2 } from '@skylineslink/contracts';
 import { productVersion, internalContractVersion } from '../shared/identity.ts';
 import { GameClientError } from './game-client.ts';
 import { isLowerHex256 } from './auth-proof.ts';
 import type { PipeConnection } from './named-pipe-client.ts';
 import { canonicalEnvironment, isDeploymentIdentifier } from '../shared/identifiers.ts';
-import type { ConnectionSubject } from './history-result.ts';
+
+const authorizationFile = 'authorization.json';
 
 export interface DiscoverySelection {
   environment: string;
@@ -71,10 +73,10 @@ function connectionDirectory(selection: DiscoverySelection): string {
     return join(selection.userProfile, '.skylineslink', 'environments', selection.environment, 'connection');
 }
 
-async function readAuthorizationProfile(selection: DiscoverySelection) {
+export async function readAuthorizationProfile(selection: DiscoverySelection) {
     const directory = connectionDirectory(selection);
     let stored: unknown;
-    try { stored = await readConnectionDocument(join(directory, 'authorization.json'), 65536); }
+    try { stored = await readConnectionDocument(join(directory, authorizationFile), 65536); }
     catch (error) { if (isMissing(error)) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '尚未建立此连接的授权配置。'); throw error; }
     if (validateContract(schemaIds.AuthorizationSnapshot, stored).valid)
       throw new GameClientError('INCOMPATIBLE_AUTHORIZATION', '授权存储缺少本构建要求的稳定身份；未修改原配置，请使用匹配发行。');
@@ -94,19 +96,7 @@ async function readAuthorizationProfile(selection: DiscoverySelection) {
     return { snapshot, profile };
 }
 
-/** A candidate only. Native3 must still CAS all expected values under its lease. */
-export async function readAuthorizationSubjectCandidate(selection: DiscoverySelection, expected: ConnectionSubject): Promise<ConnectionSubject> {
-  try {
-    const { snapshot, profile } = await readAuthorizationProfile(selection);
-    if (expected.environmentId !== snapshot.environmentId || expected.profileId !== profile.profileId
-      || expected.authorityEpoch !== snapshot.authorityEpoch || expected.grantEpoch !== profile.grantEpoch
-      || expected.profileInstanceId !== undefined && expected.profileInstanceId !== profile.profileInstanceId) throw changed();
-    return Object.freeze({ environmentId: snapshot.environmentId, profileId: profile.profileId, authorityEpoch: snapshot.authorityEpoch,
-      grantEpoch: profile.grantEpoch, profileInstanceId: profile.profileInstanceId });
-  } catch { throw new GameClientError('SUBJECT_CHANGED', '无法取得与当前历史主体相符的完整身份，请重新建立客户端会话。'); }
-}
-
-export async function discoverConnection(selection: DiscoverySelection): Promise<PipeConnection> {
+async function readPublishedConnection(selection: DiscoverySelection) {
   try {
     const directory = connectionDirectory(selection);
     let descriptor: unknown;
@@ -119,13 +109,101 @@ export async function discoverConnection(selection: DiscoverySelection): Promise
       || discovery.coreManifestSha256 !== selection.coreManifestSha256) throw new GameClientError('INCOMPATIBLE_COMPONENT', '游戏与当前 Host 的发行不匹配，请使用同一核心发行。');
     const { snapshot, profile } = await readAuthorizationProfile(selection);
     if (snapshot.environmentId !== selection.environment || snapshot.authorityEpoch !== discovery.authorityEpoch) throw changed();
-    return { pipeName: discovery.pipeName, profileId: profile.profileId, profileInstanceId: profile.profileInstanceId, token: profile.internalToken,
+    const connection: PipeConnection = { pipeName: discovery.pipeName, profileId: profile.profileId, profileInstanceId: profile.profileInstanceId, token: profile.internalToken,
       instanceId: discovery.instanceId, environmentId: discovery.environmentId, authorityEpoch: discovery.authorityEpoch,
+      processId: discovery.processId,
       grantEpoch: profile.grantEpoch, coreManifestSha256: selection.coreManifestSha256, productVersion, contractVersion: internalContractVersion };
+    return { connection, profile };
   } catch (error) {
     if (error instanceof GameClientError) throw error;
     throw new GameClientError('CONNECTION_STORE_UNAVAILABLE', '连接记录无法安全读取或未满足当前契约。');
   }
+}
+
+export async function discoverConnection(selection: DiscoverySelection): Promise<PipeConnection> {
+  return (await readPublishedConnection(selection)).connection;
+}
+
+export async function discoverHttpConnection(selection: DiscoverySelection) {
+  let connection: PipeConnection | undefined;
+  let profile: AuthorizationSnapshotV2['profiles'][number];
+  let authorityEpoch: number;
+  try {
+    const published = await readPublishedConnection(selection);
+    ({ connection, profile } = published);
+    authorityEpoch = connection.authorityEpoch;
+  } catch (error) {
+    if (!(error instanceof GameClientError) || error.code !== 'GAME_UNAVAILABLE') throw error;
+    const selected = await readAuthorizationProfile(selection);
+    profile = selected.profile;
+    authorityEpoch = selected.snapshot.authorityEpoch;
+  }
+  const scopes: string[] = [];
+  if ((profile.scopeMask & 1) !== 0) scopes.push('read');
+  if ((profile.scopeMask & 4) !== 0) scopes.push('control');
+  if (!profile.externalHttpToken || scopes.length === 0)
+    throw new GameClientError('HTTP_NOT_CONFIGURED', '当前连接未启用本机 HTTP。');
+  return {
+    connection,
+    handoff: { environmentId: selection.environment, profileId: profile.profileId, profileInstanceId: profile.profileInstanceId,
+      grantEpoch: profile.grantEpoch, authorityEpoch, coreManifestSha256: selection.coreManifestSha256 },
+    authorization: { token: profile.externalHttpToken, profileId: profile.profileId, scopes },
+  };
+}
+
+/** Watch one private directory because the authority replaces the authorization file atomically. */
+export async function watchHttpAuthorization(selection: DiscoverySelection,
+  { profileInstanceId, grantEpoch }: Pick<PipeConnection, 'profileInstanceId' | 'grantEpoch'>, token: string) {
+  const invalidated = new AbortController();
+  let pending: Promise<void> | undefined;
+  let dirty = false;
+  let closed = false;
+  const watcher = watch(connectionDirectory(selection), { persistent: false }, (_event, name) => {
+    if (name === null || name.toLowerCase() === authorizationFile) check();
+  });
+  const stopped = new Promise<void>(resolve => watcher.once('close', resolve));
+  const invalidate = () => {
+    invalidated.abort(new GameClientError('HTTP_AUTHORIZATION_CHANGED', '本机 HTTP 授权已变更或不可读取。'));
+    watcher.close();
+  };
+  watcher.on('error', invalidate);
+
+  async function readCurrent() {
+    try { return await readAuthorizationProfile(selection); }
+    catch (error) {
+      if (!(error instanceof GameClientError) || error.code !== 'STALE_DISCOVERY' && error.code !== 'CONNECTION_NOT_CONFIGURED') throw error;
+      // Windows emits the replacement event before the new name is readable.
+      await delay(25);
+      return readAuthorizationProfile(selection);
+    }
+  }
+  function check() {
+    if (closed || invalidated.signal.aborted) return;
+    dirty = true;
+    pending ??= (async () => {
+      while (dirty && !closed && !invalidated.signal.aborted) {
+        dirty = false;
+        try {
+          const { profile } = await readCurrent();
+          // A new game epoch does not change this HTTP grant or extend the old drain.
+          if (!closed && (profile.profileInstanceId !== profileInstanceId || profile.grantEpoch !== grantEpoch
+            || profile.externalHttpToken !== token)) invalidate();
+        } catch { if (!closed) invalidate(); }
+      }
+    })().finally(() => { pending = undefined; });
+  }
+  async function close() {
+    closed = true;
+    watcher.close();
+    await Promise.all([stopped, pending]);
+  }
+  check();
+  await pending;
+  if (invalidated.signal.aborted) {
+    await close();
+    invalidated.signal.throwIfAborted();
+  }
+  return { signal: invalidated.signal, close };
 }
 
 function isMissing(error: unknown): boolean { return error instanceof Error && 'code' in error && error.code === 'ENOENT'; }

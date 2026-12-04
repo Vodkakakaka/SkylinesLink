@@ -11,8 +11,8 @@ internal static partial class HistoryCheckpointV2
     internal static (HistorySourceV2 Source, NativeHistoryCaptureV3Result Result) SelectV3(
         byte[] frame, string environment, NativeHistoryQueryV3 query)
     {
-        using var document = ValidateDocument(frame, environment);
-        var root = document.RootElement;
+        using var document = ValidateDocument(frame, environment, out _);
+        var root = BaseDocument(document);
         NativeHistoryCaptureV3Result result = query switch
         {
             NativeHistoryQueryV3Tasks tasks when tasks.Kind == "tasks" => SelectTasks(root.GetProperty("taskRecords")),

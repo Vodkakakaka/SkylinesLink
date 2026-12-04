@@ -43,6 +43,19 @@ namespace SkylinesLink.Infrastructure.Installation
         internal ActivationRecord ReadActivation(string path) =>
             ContractCodec.DecodeActivationRecord(ContractCatalog.ParseAndValidate(SchemaIds.ActivationRecord, ReadText(Pin(path), 4096)));
 
+        internal void RequireMatchingBundle(ModBundleOrigin bundle, string expectedHash, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            string path = Path.Combine(bundle.ResolveCoreRoot(ModModuleId), "core-manifest.json");
+            // The fixed Launcher uses the installed payload. Check the source
+            // manifest without scanning or pinning the marketplace cache.
+            using var manifest = OpenPinned(path);
+            if (manifest.Length < 1 || manifest.Length > MaximumManifestBytes)
+                throw new InvalidDataException("Bundled Core manifest exceeds its read budget.");
+            if (!Hash(manifest, cancellation).Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                throw new CoreChannelConflictException();
+        }
+
         internal void Read(string root, CancellationToken cancellation, string? expectedVersion = null, string? expectedHash = null)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -101,7 +114,7 @@ namespace SkylinesLink.Infrastructure.Installation
 
         internal void RequireCompletePayload()
         {
-            foreach (string path in CorePayloadFiles.Required)
+            foreach (string path in CorePayloadFiles.RequiredPaths(files.ContainsKey))
                 if (!files.TryGetValue(path, out var file) || file.Length == 0)
                     throw new InvalidDataException("Core is missing a required nonempty payload.");
         }
@@ -128,10 +141,15 @@ namespace SkylinesLink.Infrastructure.Installation
 
         private FileStream Pin(string path)
         {
-            CoreInstallationPaths.RejectReparseAncestors(path);
-            var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var file = OpenPinned(path);
             pins.Add(file);
             return file;
+        }
+
+        private static FileStream OpenPinned(string path)
+        {
+            CoreInstallationPaths.RejectReparseAncestors(path);
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         }
         private static string ReadText(FileStream file, int maximum)
         {

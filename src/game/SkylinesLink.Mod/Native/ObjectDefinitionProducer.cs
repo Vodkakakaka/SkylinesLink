@@ -1,6 +1,7 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
+using System.Reflection;
 using Colossal.Core;
+using Colossal.Entities;
 using Game.Common;
 using Game.Prefabs;
 using Game.Simulation;
@@ -14,16 +15,16 @@ using AgeMask = Game.Tools.AgeMask;
 namespace SkylinesLink.Mod.Native
 {
     /// <summary>
-    /// Developer-only adapter for one parameterized native definition capture.
-    /// It is not a player tool and never plays commands into the source World.
-    /// Native rule validation, fees and construction are separate, unqualified steps.
+    /// One parameterized native definition capture in an explicitly owned system.
+    /// The native queue is observed and discarded without playback.
     /// </summary>
     [DisableAutoCreation]
     public sealed partial class ObjectDefinitionProducer : ObjectToolBaseSystem
     {
+        private static readonly (MethodInfo? Method, object? Overrides, FieldInfo? SpawnableQuery) DefinitionCall = BindDefinitionCall();
         private NativeList<ControlPoint> points;
         private ObjectDefinitionBarrier? output;
-        private Entity prefab, theme, original;
+        private Entity prefab, theme, original, fixedUpgradeOwner;
         private RandomSeed seed;
         private AgeMask ages;
         private bool leftHandTraffic, armed, attempted, returned, completed;
@@ -43,9 +44,13 @@ namespace SkylinesLink.Mod.Native
         internal bool CompletionObserved => completed;
         internal Entity CapturedPrefab => prefab;
         internal Entity CapturedOriginal => original;
+        internal Entity CapturedFixedUpgradeOwner => fixedUpgradeOwner;
         internal bool ParametersCreated => points.IsCreated;
         internal bool ParameterAllocationUnconfirmed => parameterAllocationAttempted && !parameterAllocationReturned;
         internal bool ParametersCanBeReleased => !ParameterAllocationUnconfirmed && (!attempted || completed);
+        internal static bool Supported => DefinitionCall.Method != null;
+
+        internal void CompleteReadDependencies() => Dependency.Complete();
 
         protected override void OnCreate()
         {
@@ -55,8 +60,7 @@ namespace SkylinesLink.Mod.Native
             // no input states, ToolSystem.tools entry or scene callbacks exist.
             RequireMainThread();
             Enabled = false;
-            if (!NativeConstructionBuild.Game(typeof(ObjectToolBaseSystem).Module) ||
-                !NativeConstructionBuild.Entities(typeof(World).Module))
+            if (!Supported)
                 throw new InvalidOperationException("OBJECT_PRODUCER_NATIVE_BUILD_UNQUALIFIED");
             m_ObjectSearchSystem = World.GetExistingSystemManaged<Game.Objects.SearchSystem>()
                 ?? throw new InvalidOperationException("OBJECT_PRODUCER_SEARCH_UNAVAILABLE");
@@ -74,7 +78,7 @@ namespace SkylinesLink.Mod.Native
 
         internal void CaptureOnce(ObjectDefinitionBarrier barrier, Entity objectPrefab, Entity cityTheme,
             bool cityLeftHandTraffic, ControlPoint point, RandomSeed randomSeed, AgeMask ageMask,
-            RelocationDefinitionSource? relocation = null)
+            Entity originalEntity = default, Entity upgradeOwner = default)
         {
             RequireMainThread();
             if (attempted || points.IsCreated || armed || barrier == null || !ReferenceEquals(barrier.World, World) ||
@@ -82,12 +86,20 @@ namespace SkylinesLink.Mod.Native
                 point.m_OriginalEntity != Entity.Null || !math.all(math.isfinite(point.m_Position)) ||
                 !math.all(math.isfinite(point.m_Rotation.value)) || !math.isfinite(point.m_Elevation) ||
                 math.abs(math.lengthsq(point.m_Rotation.value) - 1f) > 0.0001f ||
-                relocation != null && (relocation.Prefab != objectPrefab || !EntityManager.Exists(relocation.Root)))
+                upgradeOwner != Entity.Null && (!NativeConstructionBuild.FixedUpgradeDefinitions || originalEntity != Entity.Null ||
+                    !EntityManager.Exists(upgradeOwner)) ||
+                originalEntity != Entity.Null && (!EntityManager.Exists(originalEntity) ||
+                    !EntityManager.TryGetComponent<PrefabRef>(originalEntity, out var originalPrefab) ||
+                    originalPrefab.m_Prefab != objectPrefab))
                 throw new InvalidOperationException("OBJECT_PRODUCER_INPUT_REJECTED");
+            if (DefinitionCall.SpawnableQuery is { } field &&
+                (field.GetValue(this) is not EntityQuery query || query.CalculateEntityCount() != 1))
+                throw new NativeDefinitionCapture.CaptureFailure("SOURCE_UNAVAILABLE");
             output = barrier;
             m_ToolOutputBarrier = barrier;
             prefab = objectPrefab; theme = cityTheme; leftHandTraffic = cityLeftHandTraffic;
-            original = relocation?.Root ?? Entity.Null;
+            original = originalEntity;
+            fixedUpgradeOwner = upgradeOwner;
             seed = randomSeed; ages = ageMask;
             parameterAllocationAttempted = true;
             points = new NativeList<ControlPoint>(1, Allocator.Persistent);
@@ -119,12 +131,61 @@ namespace SkylinesLink.Mod.Native
         {
             if (!armed || attempted || output == null || !ReferenceEquals(m_ToolOutputBarrier, output))
                 throw new InvalidOperationException("OBJECT_PRODUCER_NOT_ARMED");
+            var arguments = new object[] { prefab, Entity.Null, Entity.Null, fixedUpgradeOwner, original,
+                Entity.Null, theme, points, default(NativeReference<AttachmentData>), false, leftHandTraffic, false, false,
+                1f, 0f, 1f, 0f, 0f, seed, fixedUpgradeOwner == Entity.Null ? Snap.Upright : Snap.None, ages, false, 0f, inputDeps };
+            if (DefinitionCall.SpawnableQuery != null)
+            {
+                Array.Resize(ref arguments, 26);
+                arguments[21] = true; // Preserve the previous normal-mode age selection.
+                arguments[23] = false; // Ordinary placement has no decoration-mode override.
+                arguments[24] = DefinitionCall.Overrides!;
+                arguments[25] = inputDeps;
+            }
+            else if (DefinitionCall.Overrides is { } overrides)
+                arguments[22] = overrides;
             attempted = true;
-            JobHandle job = CreateDefinitions(prefab, Entity.Null, Entity.Null, Entity.Null, original,
-                Entity.Null, theme, points, default, false, leftHandTraffic, false, false,
-                1f, 0f, 1f, 0f, 0f, seed, Snap.Upright, ages, false, default, inputDeps);
+            JobHandle job = (JobHandle)DefinitionCall.Method!.Invoke(this, arguments)!;
             returned = true;
             return job;
+        }
+
+        private static (MethodInfo? Method, object? Overrides, FieldInfo? SpawnableQuery) BindDefinitionCall()
+        {
+            if (!NativeConstructionBuild.ObjectDefinitions) return default;
+            var owner = typeof(ObjectToolBaseSystem);
+            var signature = new[] { typeof(Entity), typeof(Entity), typeof(Entity), typeof(Entity), typeof(Entity), typeof(Entity),
+                typeof(Entity), typeof(NativeList<ControlPoint>), typeof(NativeReference<AttachmentData>), typeof(bool),
+                typeof(bool), typeof(bool), typeof(bool), typeof(float), typeof(float), typeof(float), typeof(float), typeof(float),
+                typeof(RandomSeed), typeof(Snap), typeof(AgeMask), typeof(bool), typeof(float), typeof(JobHandle) };
+            if (!NativeConstructionBuild.RequiresObjectSpawnableFilter && Find(signature) is { } legacy)
+                return (legacy, null, null);
+
+            var overrides = owner.Assembly.GetType("Game.Tools.PlacementOverrides", throwOnError: false);
+            if (overrides == null || !overrides.IsValueType || overrides.IsEnum) return default;
+            // Use the CLR zero value even if the SDK adds a parameterless constructor.
+            var defaultOverrides = Array.CreateInstance(overrides, 1).GetValue(0);
+            if (!NativeConstructionBuild.RequiresObjectSpawnableFilter)
+            {
+                signature[22] = overrides;
+                return (Find(signature), defaultOverrides, null);
+            }
+
+            // Use the compiler-created query actually consumed by CreateDefinitions.
+            var spawnableQuery = owner.GetField("__query_711276921_0", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (spawnableQuery?.FieldType != typeof(EntityQuery)) return default;
+            Array.Resize(ref signature, 26);
+            signature[23] = typeof(bool);
+            signature[24] = overrides;
+            signature[25] = typeof(JobHandle);
+            return (Find(signature), defaultOverrides, spawnableQuery);
+
+            MethodInfo? Find(Type[] parameters)
+            {
+                var method = owner.GetMethod("CreateDefinitions", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    binder: null, types: parameters, modifiers: null);
+                return method is { IsFamily: true, ReturnType: { } result } && result == typeof(JobHandle) ? method : null;
+            }
         }
 
         internal EntityCommandBuffer BorrowCompletedForInspection()
@@ -188,7 +249,7 @@ namespace SkylinesLink.Mod.Native
         protected override void OnUpdate()
         {
             // Inherited Update would Flush(true) into the real source World.
-            // This diagnostic queue only uses inherited OnDestroy/Flush(false).
+            // This queue only uses inherited OnDestroy/Flush(false).
             throw new InvalidOperationException("OBJECT_DEFINITION_CAPTURE_CANNOT_PLAYBACK");
         }
         internal EntityCommandBuffer BorrowSingle()
@@ -198,4 +259,3 @@ namespace SkylinesLink.Mod.Native
         }
     }
 }
-#endif

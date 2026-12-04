@@ -438,12 +438,10 @@ namespace SkylinesLink.Mod.Native
             };
         }
 
-        private sealed class Rejection : Exception, INativeProbeFailure
+        private sealed class Rejection : Exception
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code) : base(code)
-            { Code = code; }
+            internal Rejection(string code) : base(code) { Code = code; }
         }
 
         private sealed class Bindings

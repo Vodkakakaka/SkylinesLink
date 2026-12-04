@@ -9,6 +9,11 @@ using SkylinesLink.Contracts;
 
 namespace SkylinesLink.Application.Operations
 {
+    public abstract class OperationTarget
+    {
+        internal OperationTarget() { }
+    }
+
     public sealed class SubmissionKey : IEquatable<SubmissionKey>
     {
         public SubmissionKey(string writeContextId, string requestId)
@@ -46,13 +51,20 @@ namespace SkylinesLink.Application.Operations
     public sealed class OperationIntent
     {
         public OperationIntent(string operationId, string originInstanceId, SubmissionKey key, string commandHash,
-            string profileId, long authorityEpoch, long grantEpoch, WorldContextSnapshot source, LoadTarget target, string? profileInstanceId = null)
+            string profileId, long authorityEpoch, long grantEpoch, WorldContextSnapshot source, OperationTarget target,
+            string? profileInstanceId = null, TaskSaveBinding? taskSave = null, TaskSaveSource? taskSaveSource = null)
         {
             if (profileInstanceId != null)
             {
                 AuthorizationState.ValidateProfileInstanceId(profileInstanceId); AuthorizationState.ValidateIdentifier(profileId);
                 AuthorizationState.ValidateCounter(authorityEpoch); AuthorizationState.ValidateCounter(grantEpoch);
             }
+            if (taskSave != null && (target is not LocalSaveTarget || profileInstanceId == null))
+                throw new ArgumentException("Task saves require a local save and a recorded actor.", nameof(taskSave));
+            if (taskSaveSource != null && (taskSave == null || taskSaveSource.OperationId == operationId))
+                throw new ArgumentException("A resumed save requires another save from the same task.", nameof(taskSaveSource));
+            TaskSave = taskSave;
+            TaskSaveSource = taskSaveSource;
             OperationId = operationId; OriginInstanceId = originInstanceId; Key = key; CommandHash = commandHash;
             ProfileId = profileId; ProfileInstanceId = profileInstanceId; AuthorityEpoch = authorityEpoch; GrantEpoch = grantEpoch; Source = source; Target = target;
         }
@@ -66,7 +78,9 @@ namespace SkylinesLink.Application.Operations
         public long AuthorityEpoch { get; }
         public long GrantEpoch { get; }
         public WorldContextSnapshot Source { get; }
-        public LoadTarget Target { get; }
+        public OperationTarget Target { get; }
+        public TaskSaveBinding? TaskSave { get; }
+        public TaskSaveSource? TaskSaveSource { get; }
     }
 
     public sealed class PersistedLoadFacts
@@ -82,8 +96,14 @@ namespace SkylinesLink.Application.Operations
         public bool HistoricalCompletionProven { get; }
         public LoadObservationEnd ObservationEnd { get; }
         public WorldContextSnapshot? ObservationContext { get; }
-        public static PersistedLoadFacts From(LoadTransitionSnapshot value) => new PersistedLoadFacts(value.PhysicalTaskState, value.LoadReturnValue, value.TargetMatch,
-            value.CorrelatedTargetReady, value.HistoricalCompletionProven, value.ObservationEnd, value.ObservationContext);
+        public static PersistedLoadFacts From(LoadTransitionSnapshot value)
+        {
+            // A newer Ready observation may describe a different load. Keep the context that proved this operation's target.
+            var proven = value.CorrelatedReadyContext;
+            return new PersistedLoadFacts(value.PhysicalTaskState, value.LoadReturnValue,
+                proven == null ? value.TargetMatch : LoadTargetMatch.Exact, value.CorrelatedTargetReady,
+                value.HistoricalCompletionProven, value.ObservationEnd, proven ?? value.ObservationContext);
+        }
     }
 
     public enum SubmissionKnowledge { NotSubmitted, Submitted, Unknown }
@@ -94,11 +114,17 @@ namespace SkylinesLink.Application.Operations
     { public OperationAccepted(OperationIntent intent) { Intent = intent; } public OperationIntent Intent { get; } }
     public sealed class CommitIntended : JournalEntry
     {
-        public CommitIntended(string operationId, LoadTarget target, NativeHostIdentity nativeHost)
-        { OperationId = operationId; Target = target; NativeHost = nativeHost; }
+        public CommitIntended(string operationId, OperationTarget target, NativeHostIdentity nativeHost,
+            SaveOverwriteRecovery? overwriteRecovery = null)
+        {
+            if (overwriteRecovery != null && (target is not LocalSaveTarget save || !overwriteRecovery.Matches(save.Previous)))
+                throw new ArgumentException("An overwrite recovery proof must fit the selected version.", nameof(overwriteRecovery));
+            OperationId = operationId; Target = target; NativeHost = nativeHost; OverwriteRecovery = overwriteRecovery;
+        }
         public string OperationId { get; }
-        public LoadTarget Target { get; }
+        public OperationTarget Target { get; }
         public NativeHostIdentity NativeHost { get; }
+        public SaveOverwriteRecovery? OverwriteRecovery { get; }
     }
     public sealed class NativeTerminated : JournalEntry
     {
@@ -125,47 +151,91 @@ namespace SkylinesLink.Application.Operations
     {
         public JournalRecord(long sequence, string environmentId, JournalEntry entry, int schemaRevision = 2)
         {
-            if (schemaRevision != 2 && schemaRevision != 3) throw new ArgumentOutOfRangeException(nameof(schemaRevision));
+            if (schemaRevision < 2 || schemaRevision > MaximumSchemaRevision) throw new ArgumentOutOfRangeException(nameof(schemaRevision));
+            if (schemaRevision != RevisionFor(entry, schemaRevision == 2 ? 2 : 3))
+                throw new ArgumentException("Journal version does not match the entry type.", nameof(entry));
             Sequence = sequence; EnvironmentId = environmentId; Entry = entry; SchemaRevision = schemaRevision;
         }
         public long Sequence { get; }
         public string EnvironmentId { get; }
         public JournalEntry Entry { get; }
         public int SchemaRevision { get; }
+        public const int MaximumSchemaRevision = 30;
+        public static int RevisionFor(JournalEntry entry, int baseRevision)
+        {
+            if (entry is TaskGoalRevised { ResumeSource: not null }) return 17;
+            if (entry is OperationAccepted { Intent: { TaskSaveSource: not null } }) return 16;
+            if (entry is OperationAccepted { Intent: { TaskSave: not null } }) return 15;
+            if (entry is SaveOverwriteOriginalVerified) return 9;
+            if (entry is CommitIntended { OverwriteRecovery: not null }) return 8;
+            var target = entry is OperationAccepted accepted ? accepted.Intent.Target : (entry as CommitIntended)?.Target;
+            if (target is BuildingServicePolicyTarget || entry is BuildingServicePolicyFinished) return 29;
+            if (target is BuildingServiceDistrictTarget || entry is BuildingServiceDistrictFinished) return 30;
+            if (target is BuildingBuildTarget { IsFixedUpgrade: true, ExpectedCost: < 0 } ||
+                entry is BuildingBuildFinished { IsFixedUpgrade: true, Charge: < 0 }) return 28;
+            if (target is BuildingBuildTarget { IsFixedUpgrade: true } || entry is BuildingBuildFinished { IsFixedUpgrade: true }) return 25;
+            if (target is RoadZoningTarget { ExpectedNetAmount: not 0 } || entry is RoadZoningFinished { SettledNetAmount: not null }) return 27;
+            if (target is RoadZoningTarget || entry is RoadZoningFinished) return 26;
+            if (target is BuildingBuildTarget || entry is BuildingBuildFinished) return 23;
+            if (entry is RoadBuildFinished { Replacements: { Count: > 0 } }) return 24;
+            if (target is RoadBuildTarget || entry is RoadBuildFinished) return 22;
+            if (target is ZonePaintTarget || entry is ZonePaintFinished) return 21;
+            if (target is ObjectNameChangeTarget || entry is ObjectNameChangeFinished) return 20;
+            if (target is GameExitTarget || entry is GameExitFinished) return 19;
+            if (target is LoadTarget { NewGame: not null }) return 18;
+            if (target is LandPurchaseTarget || entry is LandPurchaseFinished) return 14;
+            if (target is DevelopmentUnlockTarget || entry is DevelopmentUnlockFinished) return 13;
+            if (target is MilestoneCloseTarget || entry is MilestoneCloseFinished) return 12;
+            if (target is SimulationAdvanceTarget || entry is SimulationAdvanceFinished) return 11;
+            if (target is SimulationSpeedTarget || entry is SimulationSpeedFinished) return 10;
+            if (target is LocalSaveTarget save) return save.Previous != null ? 7 : save.CapturePreview ? 6 : 4;
+            if (entry is SaveOperationFinished) return 4;
+            if (target is AutosaveSettingsChangeTarget || entry is AutosaveSettingsFinished) return 5;
+            return baseRevision;
+        }
     }
     public sealed class JournalRecovery
     {
         public JournalRecovery(bool complete, IReadOnlyList<JournalRecord> records, bool durableConfirmed = true, bool incompatible = false, bool retentionApplied = false,
-            int journalSchemaRevision = 2)
+            int journalSchemaRevision = 2, int compactedSeedFrames = 0)
         {
             if (journalSchemaRevision != 2 && journalSchemaRevision != 3) throw new ArgumentOutOfRangeException(nameof(journalSchemaRevision));
+            if (compactedSeedFrames < 0 || compactedSeedFrames > records.Count || compactedSeedFrames > 0 && !retentionApplied)
+                throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             Complete = complete; Records = Array.AsReadOnly(records.ToArray()); DurableConfirmed = durableConfirmed;
             Incompatible = incompatible; RetentionApplied = retentionApplied; JournalSchemaRevision = journalSchemaRevision;
+            CompactedSeedFrames = compactedSeedFrames;
         }
         public bool Complete { get; }
         public bool DurableConfirmed { get; }
         public bool Incompatible { get; }
         public bool RetentionApplied { get; }
         public int JournalSchemaRevision { get; }
+        public int CompactedSeedFrames { get; }
         public IReadOnlyList<JournalRecord> Records { get; }
     }
     /// <summary>单次水位对应的已确认不可变记录；不携带文件 EOF 或完整业务索引的断言。</summary>
     public sealed class ConfirmedJournalPrefix
     {
-        public ConfirmedJournalPrefix(IReadOnlyList<JournalRecord> records, int count, int journalSchemaRevision = 2, long? throughBytes = null)
+        public ConfirmedJournalPrefix(IReadOnlyList<JournalRecord> records, int count, int journalSchemaRevision = 2, long? throughBytes = null,
+            int compactedSeedFrames = 0)
         {
             if (count < 1 || count > OperationLimits.MaximumFrames || count > records.Count) throw new ArgumentOutOfRangeException(nameof(count));
             if (journalSchemaRevision != 2 && journalSchemaRevision != 3) throw new ArgumentOutOfRangeException(nameof(journalSchemaRevision));
             if (throughBytes.HasValue && throughBytes.Value < 45L * count) throw new ArgumentOutOfRangeException(nameof(throughBytes));
+            if (compactedSeedFrames < 0 || compactedSeedFrames > count) throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             var copy = new JournalRecord[count];
             for (int i = 0; i < count; i++) copy[i] = records[i];
             Records = Array.AsReadOnly(copy); ThroughSequence = copy[count - 1].Sequence; JournalSchemaRevision = journalSchemaRevision; ThroughBytes = throughBytes;
+            CompactedSeedFrames = compactedSeedFrames;
         }
         public long ThroughSequence { get; }
         public int JournalSchemaRevision { get; }
         // Actual confirmed frame bytes in this store, excluding control slots,
         // unused capacity and rejected tails. Synthetic sources may be unknown.
         public long? ThroughBytes { get; }
+        /// <summary>Frames copied from an already verified retention cut, including the new header. Zero for a fresh store.</summary>
+        public int CompactedSeedFrames { get; }
         public IReadOnlyList<JournalRecord> Records { get; }
     }
     public enum JournalSlot { Normal, NativeTerminal, Terminal }
@@ -177,18 +247,20 @@ namespace SkylinesLink.Application.Operations
     public interface IOperationJournalReservation : IDisposable
     { void ValidateEntry(JournalEntry entry); Task<long> AppendAsync(JournalEntry entry, JournalSlot slot); }
     public interface IRecoveryTerminalReservation : IDisposable
-    { void ValidateEntry(OperationFinished entry); Task<long> AppendAsync(OperationFinished entry); }
+    { void ValidateEntry(JournalEntry entry); Task<long> AppendAsync(JournalEntry entry); }
     public interface IOperationJournal
     {
         JournalRecovery Recovery { get; }
         bool IsHealthy { get; }
         Task Completion { get; }
-        ConfirmedJournalPrefix? CaptureConfirmedPrefix();
+        // A matching store and unchanged lower bound need no copy of its retained records.
+        ConfirmedJournalPrefix? CaptureConfirmedPrefix(string? knownStoreId = null, long knownSequence = 0);
         JournalRotationPosition? CaptureRotationPosition();
         IJournalRotation? TryStartRotation(JournalRotationPlan plan);
         // 唯一旁路消费者只投递合并信号；不得在通知中做 IO、折叠或等待。
         IDisposable ObserveConfirmed(Action notification);
         IOperationJournalReservation? TryReserveOperation();
+        IOperationJournalReservation? TryReserveOverwriteVerification();
         IRecoveryTerminalReservation? TryReserveRecoveryTerminals(long expectedThroughSequence, int terminalCount);
         Task StopAsync();
     }
@@ -207,9 +279,33 @@ namespace SkylinesLink.Application.Operations
     public sealed class OperationLookupSnapshot
     {
         public OperationLookupSnapshot(string kind, string? operationId = null, string? originInstanceId = null, string? state = null,
-            bool mayHaveApplied = false, string? durability = null, PersistedLoadFacts? load = null, bool isObservationCurrent = false, string? reason = null)
+            bool mayHaveApplied = false, string? durability = null, PersistedLoadFacts? load = null, bool isObservationCurrent = false,
+            string? reason = null, LocalSaveTarget? saveTarget = null, SaveOperationFinished? save = null,
+            AutosaveSettingsChangeTarget? autosaveTarget = null, AutosaveSettingsFinished? autosave = null,
+            SaveOverwriteRecovery? overwriteRecovery = null, SimulationSpeedTarget? simulationTarget = null, SimulationSpeedFinished? simulation = null,
+            SimulationAdvanceTarget? advanceTarget = null, SimulationAdvanceFinished? advance = null,
+            MilestoneCloseTarget? milestoneTarget = null, MilestoneCloseFinished? milestone = null,
+            DevelopmentUnlockTarget? developmentTarget = null, DevelopmentUnlockFinished? development = null,
+            LandPurchaseTarget? landPurchaseTarget = null, LandPurchaseFinished? landPurchase = null,
+            GameExitTarget? gameExitTarget = null, GameExitFinished? gameExit = null,
+            ObjectNameChangeTarget? objectNameTarget = null, ObjectNameChangeFinished? objectName = null, WorldContextSnapshot? objectNameSource = null,
+            ZonePaintTarget? zonePaintTarget = null, ZonePaintFinished? zonePaint = null, WorldContextSnapshot? zonePaintSource = null,
+            RoadBuildTarget? roadBuildTarget = null, RoadBuildFinished? roadBuild = null, WorldContextSnapshot? roadBuildSource = null,
+            BuildingBuildTarget? buildingBuildTarget = null, BuildingBuildFinished? buildingBuild = null, WorldContextSnapshot? buildingBuildSource = null,
+            RoadZoningOperationSnapshot? roadZoning = null,
+            (WorldContextSnapshot Source, BuildingServicePolicyTarget Target, BuildingServicePolicyFinished? Receipt)? servicePolicy = null,
+            (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? serviceDistrict = null)
         { Kind = kind; OperationId = operationId; OriginInstanceId = originInstanceId; State = state; MayHaveApplied = mayHaveApplied;
-            Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; }
+            Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; SaveTarget = saveTarget; Save = save;
+            AutosaveTarget = autosaveTarget; Autosave = autosave; OverwriteRecovery = overwriteRecovery;
+            SimulationTarget = simulationTarget; Simulation = simulation; AdvanceTarget = advanceTarget; Advance = advance;
+            MilestoneTarget = milestoneTarget; Milestone = milestone; DevelopmentTarget = developmentTarget; Development = development;
+            LandPurchaseTarget = landPurchaseTarget; LandPurchase = landPurchase; GameExitTarget = gameExitTarget; GameExit = gameExit;
+            ObjectNameTarget = objectNameTarget; ObjectName = objectName; ObjectNameSource = objectNameSource;
+            ZonePaintTarget = zonePaintTarget; ZonePaint = zonePaint; ZonePaintSource = zonePaintSource;
+            RoadBuildTarget = roadBuildTarget; RoadBuild = roadBuild; RoadBuildSource = roadBuildSource;
+            BuildingBuildTarget = buildingBuildTarget; BuildingBuild = buildingBuild; BuildingBuildSource = buildingBuildSource;
+            RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; }
         public string Kind { get; }
         public string? OperationId { get; }
         public string? OriginInstanceId { get; }
@@ -219,5 +315,37 @@ namespace SkylinesLink.Application.Operations
         public PersistedLoadFacts? Load { get; }
         public bool IsObservationCurrent { get; }
         public string? Reason { get; }
+        public LocalSaveTarget? SaveTarget { get; }
+        public SaveOperationFinished? Save { get; }
+        public SaveOverwriteRecovery? OverwriteRecovery { get; }
+        public AutosaveSettingsChangeTarget? AutosaveTarget { get; }
+        public AutosaveSettingsFinished? Autosave { get; }
+        public SimulationSpeedTarget? SimulationTarget { get; }
+        public SimulationSpeedFinished? Simulation { get; }
+        public SimulationAdvanceTarget? AdvanceTarget { get; }
+        public SimulationAdvanceFinished? Advance { get; }
+        public MilestoneCloseTarget? MilestoneTarget { get; }
+        public MilestoneCloseFinished? Milestone { get; }
+        public DevelopmentUnlockTarget? DevelopmentTarget { get; }
+        public DevelopmentUnlockFinished? Development { get; }
+        public LandPurchaseTarget? LandPurchaseTarget { get; }
+        public LandPurchaseFinished? LandPurchase { get; }
+        public GameExitTarget? GameExitTarget { get; }
+        public GameExitFinished? GameExit { get; }
+        public ObjectNameChangeTarget? ObjectNameTarget { get; }
+        public ObjectNameChangeFinished? ObjectName { get; }
+        public WorldContextSnapshot? ObjectNameSource { get; }
+        public ZonePaintTarget? ZonePaintTarget { get; }
+        public ZonePaintFinished? ZonePaint { get; }
+        public WorldContextSnapshot? ZonePaintSource { get; }
+        public RoadBuildTarget? RoadBuildTarget { get; }
+        public RoadBuildFinished? RoadBuild { get; }
+        public WorldContextSnapshot? RoadBuildSource { get; }
+        public BuildingBuildTarget? BuildingBuildTarget { get; }
+        public BuildingBuildFinished? BuildingBuild { get; }
+        public WorldContextSnapshot? BuildingBuildSource { get; }
+        public RoadZoningOperationSnapshot? RoadZoning { get; }
+        public (WorldContextSnapshot Source, BuildingServicePolicyTarget Target, BuildingServicePolicyFinished? Receipt)? ServicePolicy { get; }
+        public (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? ServiceDistrict { get; }
     }
 }

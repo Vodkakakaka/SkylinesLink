@@ -6,6 +6,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { type CityOverviewV2, capabilities, schemaIds } from '../../contracts/ts/index.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { requireCityOverview } from '../../src/host/src/game-client/city-overview-result.ts';
+import { requireSimulationProgress } from '../../src/host/src/game-client/simulation-progress-result.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
@@ -40,6 +41,25 @@ function missingClock(): Overview {
 const invalid = (value: unknown, expectedInstanceId = instanceId) => assert.throws(
   () => requireCityOverview(value, expectedInstanceId), error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
 const errorCode = (value: CallToolResult) => (value.structuredContent as { error?: { code?: string } }).error?.code;
+
+test('模拟推进读数核帧回绕和当前加载，正档位允许实测零帧', () => {
+  const value = { kind: 'observed', scope: { instanceId, generation: '2' },
+    elapsedMicroseconds: 275000, startFrame: 4294967293, endFrame: 3, advancedFrames: 6,
+    renderedFrames: 8, processCpuMicroseconds: 845120, startSelectedSpeed: 4, endSelectedSpeed: 0 };
+  assert.equal(requireSimulationProgress(value, instanceId), value);
+  const stalled = { ...value, endFrame: value.startFrame, advancedFrames: 0, renderedFrames: 0, processCpuMicroseconds: 0, endSelectedSpeed: 4 };
+  assert.equal(requireSimulationProgress(stalled, instanceId), stalled);
+  const renderUnavailable = { ...value, renderedFrames: null };
+  assert.equal(requireSimulationProgress(renderUnavailable, instanceId), renderUnavailable);
+  const cpuUnavailable = { ...value, processCpuMicroseconds: null };
+  assert.equal(requireSimulationProgress(cpuUnavailable, instanceId), cpuUnavailable);
+  for (const wrong of [{ ...value, advancedFrames: 7 }, { ...value, elapsedMicroseconds: 249999 }, { ...value, renderedFrames: -1 },
+    { ...value, processCpuMicroseconds: -1 }, { ...value, processCpuMicroseconds: undefined },
+    { ...value, scope: { instanceId, generation: '9223372036854775808' } },
+    { ...value, scope: { instanceId: 'different-game', generation: '2' } }])
+    assert.throws(() => requireSimulationProgress(wrong, instanceId),
+      error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
 
 test('城市概览保留已观测零、负余额及未知刷新；缺失不能伪成零或互相矛盾的来源', () => {
   const value = overview();

@@ -5,7 +5,11 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 // Synthetic byte endpoint for the real native Launcher. It never connects to a game.
-const { values } = parseArgs({ options: Object.fromEntries(['transport', 'profile', 'environment', 'core-manifest-sha256', 'history-reader', 'stdio-relay'].map(name => [name, { type: 'string' }])) });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: Object.fromEntries(['transport', 'profile', 'environment', 'core-manifest-sha256', 'history-reader', 'stdio-relay'].map(name => [name, { type: 'string' }])) });
+if (values.transport === 'cli' && positionals.join(' ') === 'large-result') {
+  await new Promise(resolve => process.stdout.write(JSON.stringify({ ok: true, value: 'a'.repeat(192 * 1024) }) + '\n', resolve));
+  process.exit(0);
+}
 const nonce = values['stdio-relay'];
 if (values.transport !== 'stdio' || !/^[a-f0-9]{32}$/.test(nonce ?? '')) throw new Error('Explicit relay required');
 const input = createConnection(`\\\\.\\pipe\\skylineslink-stdio-${nonce}-in`);
@@ -21,7 +25,8 @@ async function evidence(name, value) {
 }
 const grandchild = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', windowsHide: true });
 grandchild.unref();
-await evidence('fixture-ready.json', { pid: process.pid, grandchild: grandchild.pid, args: process.argv.slice(2) });
+const launchPipe = values.profile === 'Probe.GameLaunch' ? process.env.SKYLINESLINK_LAUNCH_PIPE : undefined;
+await evidence('fixture-ready.json', { pid: process.pid, grandchild: grandchild.pid, args: process.argv.slice(2), launchPipe });
 input.on('error', () => {});
 output.on('error', () => {});
 if (values.profile === 'Probe.SlowReader') {
@@ -36,7 +41,33 @@ if (values.profile === 'Probe.SlowReader') {
   });
   output.once('close', () => { input.destroy(); process.exitCode = 0; });
 } else {
-  input.pipe(output, { end: false });
+  if (launchPipe) {
+    void (async () => {
+      const request = Buffer.alloc(81);
+      let received = 0;
+      for await (const chunk of input) {
+        for (let offset = 0; offset < chunk.length;) {
+          const copied = chunk.copy(request, received, offset, offset + request.length - received);
+          offset += copied;
+          received += copied;
+          if (received !== request.length) continue;
+          const pipe = createConnection(launchPipe);
+          try {
+            const reply = [];
+            let size = 0;
+            pipe.write(request);
+            for await (const bytes of pipe) {
+              reply.push(bytes);
+              size += bytes.length;
+              if (size >= 14) break;
+            }
+            output.write(Buffer.concat(reply));
+          } finally { pipe.destroy(); }
+          received = 0;
+        }
+      }
+    })();
+  } else input.pipe(output, { end: false });
   input.once('end', () => {
     output.end(() => { input.destroy(); output.destroy(); process.exitCode = 23; });
   });

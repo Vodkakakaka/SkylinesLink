@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:context:3",
+  "type": "object",
+  "properties": {
+    "productVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "contractVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "world": {
+      "anyOf": [{ "$ref": "#/$defs/World" }, { "type": "null" }]
+    },
+    "gameState": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 11,
+      "enum": ["menu", "loading", "ready", "unavailable"]
+    },
+    "catalogRevision": { "type": "string", "minLength": 1, "maxLength": 128 }
+  },
+  "required": ["productVersion", "contractVersion", "instanceId", "world", "gameState", "catalogRevision"],
+  "additionalProperties": false,
+  "$defs": {
+    "World": {
+      "type": "object",
+      "properties": {
+        "cityId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Verified persistent city identity when available. The ready world can have an unknown city identity."
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Loading generation within instanceId. Object references expire on reload of the same save asset."
+        },
+        "sourceSaveAssetId": {
+          "type": ["string", "null"],
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Source asset ID observed from the native loader for a ready saved game. An overwrite can retain this ID. Null means no verified save source was observed."
+        }
+      },
+      "required": ["cityId", "generation", "sourceSaveAssetId"],
+      "additionalProperties": false
+    }
+  }
+}

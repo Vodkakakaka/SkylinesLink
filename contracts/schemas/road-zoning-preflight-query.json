@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-zoning-preflight-query:1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"]
+    },
+    "edge": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"]
+    },
+    "enabledSides": {
+      "type": "string", "enum": ["both", "left", "right", "neither"],
+      "description": "以此道路起点到终点为方向，请求预检允许分区的侧边。"
+    }
+  },
+  "required": ["scope", "edge", "enabledSides"]
+}

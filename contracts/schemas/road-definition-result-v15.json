@@ -1,0 +1,1306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-definition-result:15",
+  "description": "原生定义的曲线、长度和端点附件。端点坐标为 curve 首末元素，世界 x/y/z 单位为米。附件的 curvePosition 非空时，表示计划在指定边中接入。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "observed"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "curve": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -2000000,
+              "maximum": 2000000
+            }
+          }
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6000000
+        },
+        "startAttachment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endAttachment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tangentIntersection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Split"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startElevationOffset": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000,
+          "description": "原生定义采用的端点高程偏移，单位米。实际世界高程见曲线端点。"
+        },
+        "endElevationOffset": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000,
+          "description": "原生定义采用的端点高程偏移，单位米。实际世界高程见曲线端点。"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "asset",
+        "curve",
+        "length",
+        "startAttachment",
+        "endAttachment",
+        "tangentIntersection",
+        "split",
+        "startElevationOffset",
+        "endElevationOffset"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STOPPED",
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "SDK_UNSUPPORTED",
+            "PATCH_UNSUPPORTED",
+            "ASSET_UNAVAILABLE",
+            "ASSET_ID_CHANGED",
+            "ROAD_LOCKED",
+            "ROAD_MODE_UNAVAILABLE",
+            "ROAD_LENGTH_OUT_OF_RANGE",
+            "TERRAIN_UNAVAILABLE",
+            "SOURCE_BUSY",
+            "NATIVE_COMMANDS_INVALID",
+            "RESOURCE_RELEASE_UNCONFIRMED",
+            "NODE_UNAVAILABLE",
+            "NODE_INCOMPATIBLE",
+            "NODE_ELEVATION_UNSUPPORTED",
+            "EDGE_UNAVAILABLE",
+            "EDGE_INCOMPATIBLE",
+            "EDGE_ELEVATION_UNSUPPORTED",
+            "TANGENT_DEGENERATE",
+            "ELEVATION_OUT_OF_RANGE",
+            "ELEVATION_ASSET_VARIANT_REQUIRED",
+            "ELEVATION_REQUIRES_LEVEL_ROAD",
+            "ELEVATION_WATER_UNAVAILABLE",
+            "ELEVATION_WATER_CLEARANCE"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Attachment": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "curvePosition": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "现有三次曲线的 Bézier 参数。边中接点必须严格位于 0 和 1 之间。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "curvePosition"
+      ],
+      "additionalProperties": false
+    },
+    "Split": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "curve": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": -2000000,
+                        "maximum": 2000000
+                      }
+                    }
+                  },
+                  "length": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 6000000
+                  }
+                },
+                "required": [
+                  "curve",
+                  "length"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 32
+            },
+            "nodes": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NodePreview"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "segments",
+            "nodes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "SPLIT_INPUT_UNSUPPORTED",
+                "SPLIT_SOURCE_BUSY",
+                "SPLIT_SOURCE_UNAVAILABLE",
+                "SPLIT_PATCH_UNSUPPORTED",
+                "SPLIT_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NodeRef": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "NodePreview": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 33,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number",
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    }
+                  },
+                  "original": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/NodeRef"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "position",
+                  "original"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "related": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/NodeRef"
+              }
+            },
+            "edges": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EdgePreview"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "points",
+            "related",
+            "edges"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "NODE_SOURCE_UNAVAILABLE",
+                "NODE_SOURCE_BUSY",
+                "NODE_PATCH_UNSUPPORTED",
+                "NODE_GRAPH_UNSUPPORTED",
+                "NODE_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "EdgePreview": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "startNode": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "endNode": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "curve": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": -2000000,
+                        "maximum": 2000000
+                      }
+                    }
+                  },
+                  "length": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 6000000
+                  }
+                },
+                "required": [
+                  "startNode",
+                  "endNode",
+                  "curve",
+                  "length"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "related": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/NodeRef"
+              }
+            },
+            "composition": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CompositionPreview"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "replacements": {
+              "type": "array",
+              "description": "边中接入时按原边方向排列前后两段，均为待施工的候选。此处的引用仍指拆分前的旧边。",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "original": {
+                    "$ref": "#/$defs/NodeRef"
+                  },
+                  "pieces": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "curve": {
+                          "type": "array",
+                          "minItems": 4,
+                          "maxItems": 4,
+                          "items": {
+                            "type": "array",
+                            "minItems": 3,
+                            "maxItems": 3,
+                            "items": {
+                              "type": "number",
+                              "minimum": -2000000,
+                              "maximum": 2000000
+                            }
+                          }
+                        },
+                        "length": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 6000000
+                        }
+                      },
+                      "required": [
+                        "curve",
+                        "length"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "original",
+                  "pieces"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "parts",
+            "related",
+            "composition"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "EDGE_SOURCE_UNAVAILABLE",
+                "EDGE_SOURCE_BUSY",
+                "EDGE_PATCH_UNSUPPORTED",
+                "EDGE_GRAPH_UNSUPPORTED",
+                "EDGE_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CompositionPreview": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "edgeWidth": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  },
+                  "startWidth": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  },
+                  "endWidth": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  }
+                },
+                "required": [
+                  "edgeWidth",
+                  "startWidth",
+                  "endWidth"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "geometry": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GeometryPreview"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "roadBodyCost": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RoadBodyCost"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "constructionQuote": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ConstructionQuote"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "原生校验前的报价。它的费用、现有资金和后续实付分别回读。"
+            }
+          },
+          "required": [
+            "kind",
+            "parts",
+            "geometry",
+            "roadBodyCost",
+            "constructionQuote"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "COMPOSITION_SOURCE_UNAVAILABLE",
+                "COMPOSITION_PATCH_UNSUPPORTED",
+                "COMPOSITION_GRAPH_UNSUPPORTED",
+                "COMPOSITION_NOT_INITIALIZED",
+                "COMPOSITION_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "GeometryPreview": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number",
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    }
+                  },
+                  "max": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number",
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    }
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "edgeValidation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EdgeValidation"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lanePreview": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LanePreview"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "parts",
+            "edgeValidation",
+            "lanePreview"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "GEOMETRY_SOURCE_UNAVAILABLE",
+                "GEOMETRY_PATCH_UNSUPPORTED",
+                "GEOMETRY_GRAPH_UNSUPPORTED",
+                "GEOMETRY_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RoadBodyCost": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "subtotal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 68719476704
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "subtotal",
+            "parts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "COST_SOURCE_UNAVAILABLE",
+                "COST_PATCH_UNSUPPORTED",
+                "COST_VALUE_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "EdgeValidation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "issues": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 31
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "override",
+                      "warning",
+                      "error",
+                      "cancel",
+                      "cancel-error"
+                    ]
+                  },
+                  "position": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number",
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    }
+                  },
+                  "against": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/EdgeValidationTarget"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "part",
+                  "code",
+                  "severity",
+                  "position",
+                  "against"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "issues"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "EDGE_VALIDATION_SOURCE_UNAVAILABLE",
+                "EDGE_VALIDATION_SOURCE_BUSY",
+                "EDGE_VALIDATION_INPUT_UNSUPPORTED",
+                "EDGE_VALIDATION_PATCH_UNSUPPORTED",
+                "EDGE_VALIDATION_WORK_LIMIT",
+                "EDGE_VALIDATION_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "EdgeValidationTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "candidate"
+            },
+            "part": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            }
+          },
+          "required": [
+            "kind",
+            "part"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "existing"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "replacement"
+            },
+            "original": {
+              "$ref": "#/$defs/NodeRef"
+            },
+            "piece": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "按原边方向的段序，0 为接点之前，1 为接点之后。"
+            }
+          },
+          "required": [
+            "kind",
+            "original",
+            "piece"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LanePreview": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 36,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "lanes": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "curve": {
+                          "type": "array",
+                          "minItems": 4,
+                          "maxItems": 4,
+                          "items": {
+                            "type": "array",
+                            "minItems": 3,
+                            "maxItems": 3,
+                            "items": {
+                              "type": "number",
+                              "minimum": -2000000,
+                              "maximum": 2000000
+                            }
+                          }
+                        },
+                        "length": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 6000000
+                        },
+                        "edgeSpan": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "uses": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "road",
+                              "track",
+                              "pedestrian",
+                              "parking",
+                              "utility"
+                            ]
+                          },
+                          "maxItems": 5
+                        },
+                        "master": {
+                          "type": "boolean"
+                        },
+                        "virtual": {
+                          "type": "boolean"
+                        },
+                        "twoWay": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "publicOnly": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "curve",
+                        "length",
+                        "edgeSpan",
+                        "uses",
+                        "master",
+                        "virtual",
+                        "twoWay",
+                        "publicOnly"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "replacement": {
+                    "type": "object",
+                    "properties": {
+                      "original": {
+                        "$ref": "#/$defs/NodeRef"
+                      },
+                      "piece": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "按原边方向的段序，0 为接点之前，1 为接点之后。"
+                      }
+                    },
+                    "required": [
+                      "original",
+                      "piece"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "lanes"
+                ],
+                "additionalProperties": false
+              },
+              "description": "先按新建道路的顺序返回各路段，再返回由旧边身份和段序定位的拆分段。"
+            }
+          },
+          "required": [
+            "kind",
+            "parts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "LANE_SOURCE_UNAVAILABLE",
+                "LANE_PATCH_UNSUPPORTED",
+                "LANE_INPUT_UNSUPPORTED",
+                "LANE_OUTPUT_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ConstructionQuote": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "observed"
+            },
+            "netAmount": {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647,
+              "description": "原生施工净额，正数为应扣，负数为应退。"
+            },
+            "treasury": {
+              "type": "integer",
+              "minimum": -2000000000,
+              "maximum": 2000000000
+            },
+            "covered": {
+              "type": "boolean",
+              "description": "当前有限资金是否覆盖本次报价。"
+            },
+            "simulationFrame": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "related": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "edge": {
+                    "$ref": "#/$defs/NodeRef"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -2147483647,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "edge",
+                  "amount"
+                ],
+                "additionalProperties": false
+              },
+              "description": "每条受影响既有边的费用或退款。原生判断无变更时为零。"
+            }
+          },
+          "required": [
+            "kind",
+            "netAmount",
+            "treasury",
+            "covered",
+            "simulationFrame",
+            "related"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "QUOTE_BODY_UNAVAILABLE",
+                "QUOTE_SOURCE_UNAVAILABLE",
+                "QUOTE_PATCH_UNSUPPORTED",
+                "QUOTE_ATTACHMENT_COST_UNCONFIRMED",
+                "QUOTE_INPUT_UNSUPPORTED",
+                "QUOTE_UNLIMITED_MONEY",
+                "QUOTE_VALUE_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

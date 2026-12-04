@@ -17,6 +17,28 @@ namespace SkylinesLink.Infrastructure.Installation
         public string AssetPath { get; }
         public bool Packaged { get; }
         public Guid ModuleId { get; }
+
+        internal string ResolveCoreRoot(Guid loadedModuleId)
+        {
+            if (ModuleId == Guid.Empty || ModuleId != loadedModuleId)
+                throw new InvalidDataException("The own asset does not belong to the loaded Mod.");
+            if (Packaged) throw new InvalidDataException("The packaged asset carrier has no supported filesystem Core.");
+            string path = AssetPath;
+            if (string.IsNullOrWhiteSpace(path) || path.Length > 32767 || !Path.IsPathRooted(path))
+                throw new InvalidDataException("The own asset has no supported absolute path.");
+            string pathRoot = Path.GetPathRoot(path)!;
+            // IsPathRooted also accepts drive-relative C:foo and root-relative
+            // \foo on Windows. Neither is a complete SDK source location.
+            if (pathRoot.Length <= 2 || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+                throw new InvalidDataException("The own asset has no supported absolute path.");
+            path = Path.GetFullPath(path);
+            if (!Path.GetFileName(path).Equals("SkylinesLink.Mod.dll", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The own asset is not in the supported Core layout.");
+            string mod = Path.GetDirectoryName(path)!;
+            if (!Path.GetFileName(mod).Equals("mod", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The own asset is not in the supported Core layout.");
+            return Path.GetDirectoryName(mod) ?? throw new InvalidDataException("The own asset has no Core root.");
+        }
     }
 
     /// <summary>验证本次加载模组的同包完整Core；调用方持有至实际Setup进程收束。</summary>
@@ -34,31 +56,12 @@ namespace SkylinesLink.Infrastructure.Installation
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (origin == null) throw new ArgumentNullException(nameof(origin));
-            if (origin.Packaged) throw new InvalidDataException("The packaged asset carrier is not supported for direct execution.");
-            string path = origin.AssetPath;
-            if (string.IsNullOrWhiteSpace(path) || path.Length > 32767 || !Path.IsPathRooted(path))
-                throw new InvalidDataException("The own asset has no supported absolute path.");
-            string pathRoot = Path.GetPathRoot(path)!;
-            // IsPathRooted also accepts drive-relative C:foo and root-relative
-            // \foo on Windows. Neither is a complete SDK source location.
-            if (pathRoot.Length <= 2 || path.StartsWith(@"\\.\", StringComparison.Ordinal))
-                throw new InvalidDataException("The own asset has no supported absolute path.");
-            path = Path.GetFullPath(path);
-            if (!Path.GetFileName(path).Equals("SkylinesLink.Mod.dll", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The own asset is not in the supported Core layout.");
-            string mod = Path.GetDirectoryName(path)!;
-            if (!Path.GetFileName(mod).Equals("mod", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The own asset is not in the supported Core layout.");
-            string? root = Path.GetDirectoryName(mod);
-            if (root == null) throw new InvalidDataException("The own asset has no Core root.");
             var core = new ManagedCoreBinding(loaded, cancellationToken);
             try
             {
-                if (origin.ModuleId == Guid.Empty || origin.ModuleId != core.ModModuleId)
-                    throw new InvalidDataException("The own asset does not belong to the loaded Mod.");
                 // Exactly this adjacent root, never a parent search or a fallback
                 // to activation/another installation to fill missing bundle files.
-                core.Read(root, cancellationToken);
+                core.Read(origin.ResolveCoreRoot(core.ModModuleId), cancellationToken);
                 core.RequireCompletePayload();
                 return new BundledCoreBinding(core);
             }

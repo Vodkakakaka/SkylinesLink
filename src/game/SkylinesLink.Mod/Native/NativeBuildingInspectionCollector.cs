@@ -7,9 +7,11 @@ using Game.Prefabs;
 using Game.SceneFlow;
 using Game.Serialization;
 using Game.Simulation;
+using Game.UI;
 using Game.UI.InGame;
 using SkylinesLink.Application.Buildings;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Observation;
 using Unity.Entities;
 using Unity.Mathematics;
 using Building = Game.Buildings.Building;
@@ -146,12 +148,16 @@ namespace SkylinesLink.Mod.Native
                             }
                         }
                         catch { metadataIssue = "READ_FAILED"; }
-                        var name = managed == null ? BuildingTextFact.Unavailable(metadataIssue) : BuildingTextFact.Read(() => managed.name, 128);
-                        var typeName = managed == null ? BuildingTextFact.Unavailable(metadataIssue) : BuildingTextFact.Read(() => managed.GetType().Name, 128);
+                        var name = managed == null ? NativeTextFact.Unavailable(metadataIssue) : NativeTextFact.Read(() => managed.name, 128);
+                        var typeName = managed == null ? NativeTextFact.Unavailable(metadataIssue) : NativeTextFact.Read(() => managed.GetType().Name, 128);
                         // GetPrefabID.ToString includes the raw type/name. Bound
                         // those first so an oversized native name is not copied again.
-                        var nativeId = name.Value == null ? BuildingTextFact.Unavailable(name.Reason!) : typeName.Value == null ?
-                            BuildingTextFact.Unavailable(typeName.Reason!) : BuildingTextFact.Read(() => managed!.GetPrefabID().ToString(), 512);
+                        var nativeId = name.Value == null ? NativeTextFact.Unavailable(name.Reason!) : typeName.Value == null ?
+                            NativeTextFact.Unavailable(typeName.Reason!) : NativeTextFact.Read(() => managed!.GetPrefabID().ToString(), 512);
+                        var names = world.GetExistingSystemManaged<NameSystem>();
+                        var label = names != null && ReferenceEquals(names.World, world)
+                            ? NativeTextFact.Read(() => names.GetRenderedLabelName(entity), 128)
+                            : NativeTextFact.Unavailable("MISSING_COMPONENT");
                         int? width = null, depth = null; string? lotIssue = "MISSING_COMPONENT";
                         if (entities.HasComponent<BuildingData>(prefab))
                         {
@@ -165,7 +171,7 @@ namespace SkylinesLink.Mod.Native
                         // marker, not that placement or content eligibility passed.
                         bool locked = entities.HasComponent<Locked>(prefab) && entities.IsComponentEnabled<Locked>(prefab);
                         float3 p = original.m_Position; float4 q = original.m_Rotation.value;
-                        data = new BuildingInspectionData(Reference(prefab)!, name, nativeId, width, depth, lotIssue, cost, costIssue, locked, null,
+                        data = new BuildingInspectionData(Reference(prefab)!, name, nativeId, label, width, depth, lotIssue, cost, costIssue, locked, null,
                             new double[] { p.x, p.y, p.z }, new double[] { q.x, q.y, q.z, q.w }, Reference(building.m_RoadEdge),
                             building.m_RoadEdge != Entity.Null && entities.Exists(building.m_RoadEdge), building.m_CurvePosition,
                             building.m_OptionMask, (byte)building.m_Flags, ReadSubObjects(entities, entity, query.RelationLimit),

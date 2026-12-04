@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:new-game-query:1",
+  "description": "使用当前主菜单范围、所选地图的元数据和数据资产以及单次配置开始新游戏。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "metadataAssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "dataAssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "configuration": {
+      "$ref": "#/$defs/Configuration"
+    }
+  },
+  "required": [
+    "submissionKey",
+    "metadataAssetId",
+    "dataAssetId",
+    "configuration"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Configuration": {
+      "type": "object",
+      "properties": {
+        "cityName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "themeId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "modeId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "leftHandTraffic": {
+          "type": "boolean"
+        },
+        "naturalDisasters": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cityName",
+        "themeId",
+        "modeId",
+        "leftHandTraffic",
+        "naturalDisasters"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

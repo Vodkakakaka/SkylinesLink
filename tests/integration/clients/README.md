@@ -6,7 +6,7 @@
 
 需要仓库要求的 Node.js、Windows 上的 PowerShell 7.4 或更高版本、已安装且支持直接 `mcpServer/tool/call` RPC 的 Codex，以及已有的 RuntimeProbe 和完整 Core 候选。脚本不会安装、构建、下载或选择“最新”客户端/制品。
 
-这两个手动入口目前断言原查询修订 3 的结果，用于保留已核旧候选的真实客户端证据；当前产品源码已升级查询修订 4。旧 Core 必须配同修订的 RuntimeProbe，不能拿当前重新编译的探针混测，或把先前通过记录贴到新源码。修订 4 的 Codex/DSH 重验仍待匹配的新 Core 就绪，默认离线 SDK/MCP 通过不代替这项验收。
+两个手动入口使用当前公开操作查询契约。它们显式读取 `live`，核对原选择键、本次实例及健康空日志的 `absent` 回执。使用同源 Core 和 RuntimeProbe。历史候选的客户端证据保留在对应验证记录。
 
 显式提供本次要验证的二进制、精确客户端版本、候选清单哈希和来源提交。哈希与提交应取自已核对的候选记录；不要在运行命令中对任意目录即时算哈希，再将它当作事先确认的候选身份。路径均须是绝对路径。
 
@@ -18,12 +18,15 @@ node tests/integration/clients/codex-readonly.mjs `
   --expected-manifest-sha256 '<64位小写十六进制清单哈希>' `
   --expected-source-commit '<40位小写十六进制来源提交>' `
   --candidate-kind nativeaot `
+  --transport stdio `
   --runtime-probe '<SkylinesLink.RuntimeProbe.exe 绝对路径>'
 ```
 
 `--candidate-kind` 接受 `managed` 或 `nativeaot`，记录操作者声明的构建类型；检查本身不鉴别编译方式，不把 Managed 通过当作 NativeAOT 通过。RuntimeProbe 另记其实际文件 SHA256，不默认与 Core 来自同一提交。清单来源提交也不代表当前工作区 HEAD。
 
 默认调用 `pwsh.exe`，可用 `--pwsh-bin '<绝对路径>'` 指定正式 PowerShell 入口；不依赖 `powershell.exe` 对应哪个版本。`--help`、缺参数和格式错误在创建目录或启动子进程之前返回。所有命令行参数都不包含 token。
+
+`--transport` 默认 `stdio`。指定 `http` 时，由同包 Launcher 在本机环回启动认证 HTTP。Codex 通过本次应用进程的环境变量取得独立测试凭据。
 
 ## 验证与隔离范围
 
@@ -33,10 +36,10 @@ node tests/integration/clients/codex-readonly.mjs `
 2. 使用真实 Windows UserProfile 下的新 `probe-[24hex]` 环境。目录创建时即设置当前用户 SID owner 与当前用户/SYSTEM 私有 ACL；祖先不能是重解析点。RuntimeProbe 创建健康的空 journal 和仅 Read 授权，随机内部 token 只经其私有 stdin。
 3. 为 Codex 创建空 home、cwd、SQLite/log 目录。子进程环境只继承必要 OS 路径值；不继承 API token、代理或共享 daemon 变量。正常用户 config 只检测是否存在，不读正文；`project_root_markers=[]` 禁止向祖先搜索项目配置。
 4. 先核 `initialize.codexHome` 和有效存储/权限配置、apps/plugins 关闭，再确认有效 `mcp_servers` 为空。之后才创建 ephemeral thread，配置唯一测试 server 与两个工具白名单。额外 MCP、登录/交互请求或模型回合都会使检查失败。
-5. 初始化/工具目录不能提前连接 Runtime。两个真实读取必须匹配本次实例及健康空 journal；撤销 Read 后同一工具必须返回 `UNAUTHORIZED`。
+5. stdio 工具发现保持惰性连接，撤销 Read 后同一工具返回 `UNAUTHORIZED`。HTTP 入口启用前校验活动连接，未携带凭据时返回 401，撤权后实际 Launcher 正常退出并释放端口。两种传输都核对原实例和健康空日志。
 6. 关闭本次 app-server stdin，等待实际进程及其 stdio 关闭、自有 Launcher/Node 消失，再 stop RuntimeProbe；连接数及受账 byte-array 容量必须归零。stdout 总接收限制为1 MiB、stderr64 KiB；收尾晚到的超额输出、未完成 JSONL 或强制终止均不能计为成功。
 
-使用的是 Codex 当前非 experimental RPC 入口，不代表所装客户端本身一定是稳定发行版。检查不主动调用模型/网络服务，但没有提供操作系统网络隔离；若当前客户端启动需要账户或外部服务，停止并报告限制，不改用正常凭据。此结果不证明模型能正确选工具、游戏 Mono、普通权限令牌、DSH 或生产 HTTP 接入。
+检查使用 Codex 的 `mcpServer/tool/call` RPC、指定客户端版本及实际权限环境，限制于两项工具和隔离运行时。除本机 HTTP 测试端点外不主动调用外部服务。平台或版本需要账户时，保留失败和缺失条件。
 
 ## 结果与清理
 
@@ -69,10 +72,13 @@ node tests/integration/clients/dsh-readonly.mjs `
   --expected-manifest-sha256 '<64位小写十六进制清单哈希>' `
   --expected-source-commit '<40位小写十六进制来源提交>' `
   --candidate-kind nativeaot `
+  --transport stdio `
   --runtime-probe '<SkylinesLink.RuntimeProbe.exe 绝对路径>'
 ```
 
 全部目标参数明确提供后才会运行；没有默认安装位置、候选或来源提交。Core 身份、Setup 执行前大小/哈希、`candidate-kind` 仅记录构建类型声明、可选绝对 `--pwsh-bin` 的语义与前述 Codex 检查相同。RuntimeProbe 在运行前记录实际 SHA256，停止后再核不变，不能因此推定它与 Core 同提交。`--help` 和 `--self-test` 单独使用，不需要目标，也不会启动子进程、服务或会话；后者仅核内存中的配置/协议夹具，不代替真实应用测试。
+
+`--transport http` 使用 DSH 的 `streamable-http` 连接同包 Launcher 的环回端口。独立 HTTP 测试凭据写入本次私有配置。验证结束后使用原清理入口删除该环境。
 
 ### 配置与调用范围
 
@@ -80,14 +86,14 @@ node tests/integration/clients/dsh-readonly.mjs `
 
 DSH 使用该独立 home 和 Agent home，不连接正常桌面实例；子进程只保必要 OS 环境，禁正常账户/凭据服务、祖先指令与技能读取、遥测、标题模型和其他 provider。本地 adapter 只用固定假 key，没有真实 API 凭据；内部游戏 token 仍只经 Runtime 私有 stdin。正式 carrier 的 Electron Node mode 不运行桌面 main，也不安装 Node/插件。
 
-启动前先获取有界 `--dump-config`。`dsh-config-reader.cjs` 通过安装内已核 js-yaml 解析，并只输出有限配置摘要；`!!js` 只变为带标记的数据，不执行。关键 rows 必须为与本次 overlay 完全一致的常量。dump 是组合树，不是表达式求值后的运行时配置；第一轮本地请求再核 model、工具名和输入 schema。DSH MCP 配置没有工具白名单字段；产品只发布两项读工具，合成服务只输出这两个精确工具名，任何额外调用使检查失败。
+启动前先获取有界 `--dump-config`。`dsh-config-reader.cjs` 通过安装内已核 js-yaml 解析，并只输出有限配置摘要；`!!js` 只变为带标记的数据，不执行。关键 rows 必须为与本次 overlay 完全一致的常量。随后在真实应用发送到环回服务的请求中核对模型、工具和输入 schema，记录产品投影工具数量。合成服务只调用两项指定读工具。
 
 本地服务只监听随机 loopback 端口，接受固定四轮 `/v1/messages` 请求：
 
-1. 发现两读工具后，确认 Runtime 尚未连接，再调用 context。
+1. 发现两读工具后，确认 stdio 保持惰性连接，或 HTTP 已验证唯一的活体连接，然后调用 context。
 2. 校验真实实例、menu/world=null，随后按固定 Unicode operationId 查询。
-3. 校验健康空 journal 返回 absent，确认本次 Launcher/Node，再由夹具撤销 Read，要求同一 context 调用。
-4. 校验实际 `UNAUTHORIZED` 失败后，返回固定最终文本。最终文本本身不能证明工具成功。
+3. 校验健康空 journal 返回 absent，确认本次 Launcher/Node，再由夹具撤销 Read。HTTP 等待 Launcher 正常退出及端口释放。随后调用同一 context。
+4. stdio 检查 `UNAUTHORIZED`，HTTP 检查客户端收到传输失败，然后返回固定最终文本。
 
 服务不代理或转发请求。每请求1 MiB、总4 MiB、最多4请求及有限连接/时间预算；应用 stdout 总1 MiB、stderr64 KiB，禁止截断、尾部残帧或 late failure 被忽略。完整 headless 事件须与固定工具调用/结果对应。DSH 将 MCP `isError` 投影为普通工具错误，因此不把模型侧文本等同于原 structuredContent 外壳。
 
@@ -97,4 +103,4 @@ DSH 使用该独立 home 和 Agent home，不连接正常桌面实例；子进�
 
 检查等待应用实际进程/stdio 结束，再核本环境全部产品进程消失、Runtime 连接/受账容量归零及实际停止、本地服务/请求/socket 结束。DSH stdio 协商可能先创建临时探测 child，不能只看最终一对进程。外部可观察回收通过仍不能证明每个内部 disposer 成功：已核 DSH 的清理超时或 dispose 异常也可能沿用 exit0，所以摘要始终保留 `applicationDisposerSuccessProven=false`。强制收尾、超限或任何先前失败都不能转为 passed。
 
-这只验证指定 DSH headless 安装、合成本地响应和给定 Core/探针的组合，不证明真实模型选工具、GUI、游戏 Mono、普通权限或生产 HTTP。未提供 OS 级网络隔离，不能从 loopback adapter 和禁用配置推断客户端绝无其他启动联网。私有原型的成功不能代替参数化公开入口的实际运行，改变入口或候选后须另记录证据。
+本检查覆盖指定 DSH 版本、实际权限环境、所选传输、合成本地响应和给定 Core／探针。修改客户端入口或候选后应记录对应运行证据。GUI、真实模型与游戏实载有各自的验收步骤。

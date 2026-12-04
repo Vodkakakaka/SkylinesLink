@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-upgrades-result:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "upgrades" },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"]
+        },
+        "building": { "$ref": "#/$defs/Ref" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "$ref": "#/$defs/Offset" },
+        "totalSlots": { "$ref": "#/$defs/Offset", "description": "原生升级槽在前，模块槽在后。未公开或失效的槽也计入。" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Offset" }, { "type": "null" }] },
+        "installedCoverage": { "type": "string", "enum": ["complete", "missing", "partial"], "description": "complete 表示已核完整安装缓冲，partial 表示只确认其中一部分。" },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Entry" } }
+      },
+      "required": ["kind", "scope", "building", "simulationFrame", "offset", "totalSlots", "nextOffset", "installedCoverage", "entries"]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["STOPPED", "MENU", "LOADING", "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "BUSY", "SCOPE_CHANGED", "CAPTURE_FAILED", "ENTITY_UNAVAILABLE", "NOT_BUILDING", "PREFAB_UNAVAILABLE", "OFFSET_OUT_OF_RANGE"] }
+      },
+      "required": ["kind", "reason"]
+    }
+  ],
+  "$defs": {
+    "Offset": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"]
+    },
+    "Entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slot": { "$ref": "#/$defs/Offset" },
+        "source": { "type": "string", "enum": ["upgrade", "module"] },
+        "ref": { "$ref": "#/$defs/Ref" },
+        "name": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
+        "nativeId": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 },
+        "locked": { "type": "boolean", "description": "本次读取的原生锁标记。" },
+        "externalLot": { "type": ["boolean", "null"], "description": "来自 BuildingExtensionData 的地块声明。" },
+        "maxPerBuilding": { "type": ["integer", "null"], "minimum": 1, "maximum": 1, "description": "原版明确限制同一主体只安装一份时为 1。空值不表示数量无限。" },
+        "observedInstalled": { "type": ["integer", "null"], "minimum": 0, "maximum": 128, "description": "完整覆盖时为实读数量，部分覆盖时为已确认的下界。模块和缺失安装缓冲时为空。" },
+        "baseUpgradeCost": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295, "description": "原生升级资产费用字段，单位为游戏货币。" }
+      },
+      "required": ["slot", "source", "ref", "name", "nativeId", "locked", "externalLot", "maxPerBuilding", "observedInstalled", "baseUpgradeCost"]
+    }
+  }
+}

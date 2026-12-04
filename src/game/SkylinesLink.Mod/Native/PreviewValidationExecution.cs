@@ -30,11 +30,11 @@ namespace SkylinesLink.Mod.Native
 
         protected override void OnUpdate() => throw new InvalidOperationException("PREVIEW_VALIDATION_BARRIER_CANNOT_PLAYBACK");
 
-        internal (Array commands, ObjectDefinitionCommandProbe.Abi abi) ReadJoinedCommands()
+        internal (Array commands, NativeDefinitionCommands.Abi abi) ReadJoinedCommands()
         {
             if (!CreationReturned || PendingCount != 1 || !PendingBuffers[0].IsCreated)
                 throw new PreviewValidationExecution.Rejection("PREVIEW_VALIDATION_COMMAND_BUFFER_UNCONFIRMED");
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             object view = abi.Constructor.Invoke(new object[] { PendingBuffers[0] });
             return ((Array)abi.Commands.GetValue(view)!, abi);
         }
@@ -136,7 +136,12 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_VALIDATION_EXECUTION_FAILED";
+                failureCode = error switch
+                {
+                    Rejection rejected => rejected.Code,
+                    PreviewValidationProducer.Rejection rejected => rejected.Code,
+                    _ => "PREVIEW_VALIDATION_EXECUTION_FAILED"
+                };
                 throw new Rejection(failureCode, error);
             }
         }
@@ -337,12 +342,10 @@ namespace SkylinesLink.Mod.Native
         private static JArray Id(Entity entity) => new JArray(entity.Index, entity.Version);
         private static void Require(bool condition, string code) { if (!condition) throw new Rejection(code); }
 
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 }

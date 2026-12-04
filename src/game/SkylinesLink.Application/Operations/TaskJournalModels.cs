@@ -68,12 +68,14 @@ namespace SkylinesLink.Application.Operations
     }
     public sealed class TaskGoalRevised : JournalEntry
     {
-        public TaskGoalRevised(string taskId, long expectedGoalRevision, long goalRevision, long expectedControlVersion, TaskDecision decision, TaskStatedGoal goal)
+        public TaskGoalRevised(string taskId, long expectedGoalRevision, long goalRevision, long expectedControlVersion, TaskDecision decision,
+            TaskStatedGoal goal, TaskSaveSource? resumeSource = null)
         {
             TaskJournalValidation.Text(taskId, 128); AuthorizationState.ValidateCounter(expectedGoalRevision);
             AuthorizationState.ValidateCounter(goalRevision); AuthorizationState.ValidateCounter(expectedControlVersion);
             TaskId = taskId; ExpectedGoalRevision = expectedGoalRevision; GoalRevision = goalRevision; ExpectedControlVersion = expectedControlVersion;
             Decision = decision ?? throw new ArgumentNullException(nameof(decision)); Goal = goal ?? throw new ArgumentNullException(nameof(goal));
+            ResumeSource = resumeSource;
         }
         public string TaskId { get; }
         public long ExpectedGoalRevision { get; }
@@ -81,6 +83,7 @@ namespace SkylinesLink.Application.Operations
         public long ExpectedControlVersion { get; }
         public TaskDecision Decision { get; }
         public TaskStatedGoal Goal { get; }
+        public TaskSaveSource? ResumeSource { get; }
     }
     public sealed class TaskStopped : JournalEntry
     {
@@ -115,15 +118,19 @@ namespace SkylinesLink.Application.Operations
     }
     public sealed class JournalTaskFacts
     {
-        internal JournalTaskFacts(string taskId, string cityId, TaskActor owner, long goalRevision, long controlVersion, bool isStopped,
-            IReadOnlyList<TaskGoalRevisionFacts> goals, IReadOnlyList<TaskDecisionFacts> decisions)
+        internal JournalTaskFacts(string taskId, TaskActor owner, long goalRevision, long controlVersion, bool isStopped,
+            IReadOnlyList<TaskGoalRevisionFacts> goals, IReadOnlyList<TaskDecisionFacts> decisions, string? latestSaveOperationId = null,
+            bool inResumedLoad = false)
         {
-            TaskId = taskId; CityId = cityId; Owner = owner; GoalRevision = goalRevision; ControlVersion = controlVersion; IsStopped = isStopped;
+            TaskId = taskId; Owner = owner; GoalRevision = goalRevision; ControlVersion = controlVersion; IsStopped = isStopped;
             GoalHistory = Array.AsReadOnly(goals.ToArray()); Decisions = Array.AsReadOnly(decisions.ToArray());
             CurrentGoal = GoalHistory[GoalHistory.Count - 1].Goal;
+            LatestSaveOperationId = latestSaveOperationId;
+            ResumedLoad = inResumedLoad ? GoalHistory[GoalHistory.Count - 1].Decision.Source : null;
         }
         public string TaskId { get; }
-        public string CityId { get; }
+        public WorldContextSnapshot Origin => GoalHistory[0].Decision.Source;
+        public string? CityId => Origin.CityId;
         public TaskActor Owner { get; }
         public TaskStatedGoal CurrentGoal { get; }
         public long GoalRevision { get; }
@@ -131,6 +138,10 @@ namespace SkylinesLink.Application.Operations
         public bool IsStopped { get; }
         public IReadOnlyList<TaskGoalRevisionFacts> GoalHistory { get; }
         public IReadOnlyList<TaskDecisionFacts> Decisions { get; }
+        internal string? LatestSaveOperationId { get; }
+        internal WorldContextSnapshot? ResumedLoad { get; }
+        internal TaskGoalRevisionFacts? FindGoal(long revision) =>
+            revision >= 1 && revision <= GoalHistory.Count ? GoalHistory[(int)revision - 1] : null;
     }
 
     public static class TaskJournalLimits

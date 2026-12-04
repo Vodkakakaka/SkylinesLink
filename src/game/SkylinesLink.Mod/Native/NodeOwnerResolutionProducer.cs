@@ -324,7 +324,7 @@ namespace SkylinesLink.Mod.Native
         {
             var barrier = output ?? throw Failure("NODE_OWNER_METADATA_NOT_READY");
             Require(completed && barrier.PendingCount == 1 && subCount == 1 && subChunkCount == 1, "NODE_OWNER_METADATA_NOT_READY");
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             Type view = typeof(EntityCommandBuffer).GetNestedType("MultipleEntitiesComponentCommandView", BindingFlags.NonPublic)
                 ?? throw Failure("NODE_OWNER_REMOVE_ABI_UNAVAILABLE");
             // Exactly one qualified sub chunk enqueues exactly one bulk remove.
@@ -403,13 +403,7 @@ namespace SkylinesLink.Mod.Native
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "NODE_OWNER_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw Failure(code); }
         private static Rejection Failure(string code) => new Rejection(code);
-        private sealed class Rejection : Exception, INativeProbeFailure
-        {
-            string INativeProbeFailure.Code => Code;
-            internal readonly string Code;
-            internal Rejection(string code) : base(code)
-            { Code = code; }
-        }
+        private sealed class Rejection : Exception { internal readonly string Code; internal Rejection(string code) : base(code) { Code = code; } }
 
         private sealed class Bindings
         {

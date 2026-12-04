@@ -282,11 +282,11 @@ namespace SkylinesLink.RuntimeProbe
                 Reject(() => JournalBankFile.Open(f.Stream, f.Lease, EnvironmentId, f.Durability), "default bank file owner cannot opt into mixed by magic alone");
                 Check(before == f.Hash(), "default physical rejection preserves every original byte");
                 f.CloseStream();
-                var old = OperationJournal.OpenForAuthority(f.Boundary, f.Lease, EnvironmentId, false);
+                var old = new OperationJournal(f.Boundary, f.Lease, EnvironmentId, false, f.Durability, enableBankedStorage: true);
                 try { Check(!old.IsHealthy && !old.Recovery.Complete && old.Recovery.Incompatible && old.Recovery.Records.Count == 0,
-                    "current public OperationJournal refuses mixed as incompatible instead of enabling its old writer"); }
+                    "fixed legacy layout refuses the mixed root instead of using incompatible readers"); }
                 finally { await old.StopAsync(); }
-                Check(before == f.Hash(), "public owner rejection preserves the actual mixed file without migration or truncation");
+                Check(before == f.Hash(), "legacy owner rejection preserves the actual mixed file without migration or truncation");
             }
             using (var f = new Fixture())
             {

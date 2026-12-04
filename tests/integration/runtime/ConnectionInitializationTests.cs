@@ -19,12 +19,72 @@ namespace SkylinesLink.RuntimeProbe
     {
         private static async Task CheckConnectionInitializationAsync()
         {
+            await CheckPreparedLocalControlAsync();
             await CheckBaselineContinuationAsync();
             await CheckBaselineJournalConflictsAsync();
             await CheckBaselineForwardRecoveryAsync();
+            await CheckMixedOwnerContinuationAsync();
             await CheckActivatedJournalLossAsync();
             await CheckProfileConfigurationRecoveryAsync();
             await CheckEnsureProfileTransitionsAsync();
+        }
+
+        internal static async Task<int> RunConnectionInitializationAsync()
+        {
+            int before = checks;
+            await CheckConnectionInitializationAsync();
+            return checks - before;
+        }
+
+        private static async Task CheckPreparedLocalControlAsync()
+        {
+            Program.Stage = "first local Control initializes the existing authority";
+            using var fixture = new Fixture();
+            var boundary = new PrivateConnectionStorage(fixture.Connection);
+            var profile = new AuthorizationProfile(Profile, Guid.NewGuid().ToString("N"), 1,
+                GrantScope.Read | GrantScope.Write | GrantScope.Control, HandshakeProof.RandomHex(), null);
+            var authorization = new AuthorizationSnapshotV2 {
+                FormatVersion = 2, ProductId = "skylineslink", EnvironmentId = "probe", RecordRevision = 1, AuthorityEpoch = 1,
+                Profiles = new() { new() { ProfileId = profile.ProfileId, ProfileInstanceId = profile.ProfileInstanceId,
+                    GrantEpoch = profile.GrantEpoch, ScopeMask = (long)profile.Scope, InternalToken = profile.InternalToken,
+                    ExternalHttpToken = null } },
+            };
+            using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority() ??
+                throw new InvalidOperationException("Initial Control lease missing."))
+            {
+                var store = new AtomicAuthorizationStore(boundary, lease, "probe");
+                using (var file = boundary.CreatePrivateFile(store.AuthorizationPath))
+                using (var writer = new StreamWriter(file))
+                {
+                    writer.Write(ContractCodec.EncodeAuthorizationSnapshotV2(authorization).ToString(Newtonsoft.Json.Formatting.None));
+                    writer.Flush();
+                    boundary.FlushToDisk(file);
+                }
+                Check(store.Load().IsPreparedLocalControl && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
+                    "the exact owner-prepared record exists before journal initialization");
+            }
+
+            var owner = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Initial Control owner missing.");
+            try
+            {
+                var state = owner.Authority.State;
+                var observed = state.Find(Profile);
+                Check(state.RecordRevision == 2 && state.AuthorityEpoch == 2 && !state.IsPreparedLocalControl &&
+                    observed?.Scope == profile.Scope && observed.ProfileInstanceId == profile.ProfileInstanceId &&
+                    observed.InternalToken == profile.InternalToken && owner.Operations.IsRecoveryReady,
+                    "the first normal startup seeds the same journal and preserves the exact chosen grant");
+                await owner.ActivateAsync();
+                Check(await owner.History.InitialAttempt, "the first owner can publish normal history");
+            }
+            finally { await owner.CloseAsync(); }
+
+            var reopened = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Reopened Control owner missing.");
+            try
+            {
+                Check(reopened.Authority.State.AuthorityEpoch == 3 && reopened.Authority.Read(Profile)?.ProfileInstanceId == profile.ProfileInstanceId &&
+                    reopened.Operations.IsRecoveryReady, "reopen advances the authority without reissuing the original grant");
+            }
+            finally { await reopened.CloseAsync(); }
         }
 
         private static Task<ConnectionAuthorityOwner?> CreateStorageOwner(Fixture fixture, bool initialize,
@@ -41,7 +101,9 @@ namespace SkylinesLink.RuntimeProbe
                 new AtomicAuthorizationStore(boundary, lease, "probe").InitializeEmpty();
                 if (journalState == "missing") return;
                 var sealFailure = journalState == "forward" ? new BaselineSealAcknowledgementLoss() : null;
-                var journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", true, sealFailure);
+                var journal = journalState == "legacy-empty" || journalState == "forward"
+                    ? new OperationJournal(boundary, lease, "probe", true, sealFailure, enableBankedStorage: true)
+                    : OperationJournal.OpenForAuthority(boundary, lease, "probe", true);
                 try
                 {
                     if (journalState == "business" || journalState == "retained" || journalState == "forward")
@@ -78,13 +140,18 @@ namespace SkylinesLink.RuntimeProbe
                 }
                 finally { await journal.StopAsync(); }
                 if (journalState == "corrupt") File.WriteAllBytes(Path.Combine(fixture.Connection, "operations.journal"), new byte[] { 1, 2, 3 });
+                if (journalState == "unknown-format")
+                {
+                    using (var file = new FileStream(Path.Combine(fixture.Connection, "operations.journal"), FileMode.Open, FileAccess.Write, FileShare.None))
+                    { file.Position = 4; file.WriteByte(0xff); file.Flush(true); }
+                }
             }
         }
 
         private static async Task CheckBaselineContinuationAsync()
         {
             Program.Stage = "explicit unactivated baseline continuation";
-            foreach (string journalState in new[] { "missing", "empty" })
+            foreach (string journalState in new[] { "missing", "empty", "legacy-empty" })
             using (var fixture = new Fixture())
             {
                 await SeedBaselineAsync(fixture, journalState);
@@ -108,6 +175,8 @@ namespace SkylinesLink.RuntimeProbe
                         owner.Authority.State.Profiles.Count == 0 && owner.Authority.Read(Profile) == null && owner.Operations.IsRecoveryReady,
                         "explicit baseline completion establishes a healthy journal before active storage and creates no profile");
                     await owner.ActivateAsync();
+                    Check(await owner.History.InitialAttempt && owner.History.Current!.Source.FormatVersion == (journalState == "legacy-empty" ? 1 : 2),
+                        "normal owner publishes the selected persisted layout or initializes a missing baseline as mixed");
                 }
                 finally { await owner.CloseAsync(); }
                 Check(File.Exists(journal) && (originalJournal == null || originalJournal.SequenceEqual(File.ReadAllBytes(journal))),
@@ -129,7 +198,7 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task CheckBaselineJournalConflictsAsync()
         {
             Program.Stage = "unactivated authorization cannot conceal business history";
-            foreach (string journalState in new[] { "business", "retained", "corrupt" })
+            foreach (string journalState in new[] { "business", "retained", "corrupt", "unknown-format" })
             using (var fixture = new Fixture())
             {
                 await SeedBaselineAsync(fixture, journalState);
@@ -143,6 +212,78 @@ namespace SkylinesLink.RuntimeProbe
                 Check(originalAuthorization.SequenceEqual(File.ReadAllBytes(authorization)) && originalJournal.SequenceEqual(File.ReadAllBytes(journal)) &&
                     !File.Exists(Path.Combine(fixture.Connection, "discovery.json")),
                     "baseline contradiction preserves the exact canonical authorization and journal without publishing a connection");
+            }
+        }
+
+        private static async Task CheckMixedOwnerContinuationAsync()
+        {
+            Program.Stage = "normal mixed owner persists and reopens actual Task and operation facts";
+            using (var fixture = new Fixture())
+            {
+                var owner = await CreateStorageOwner(fixture, true) ?? throw new InvalidOperationException("Mixed owner missing.");
+                string taskId, operationId, profileInstance;
+                SubmissionKey creationKey, stopKey, operationKey;
+                try
+                {
+                    await owner.Authority.UpdateAsync(Profile, GrantScope.Read | GrantScope.Control, fixture.Token, null);
+                    await owner.ActivateAsync();
+                    var subject = owner.Authority.Read(Profile)!;
+                    profileInstance = subject.ProfileInstanceId;
+                    Check(owner.Context.ObserveReady(owner.Context.EnterLoading(), "city-a") && owner.Operations.LookupTasks(subject).Count == 0,
+                        "fresh normal mixed connection has verified empty task coverage");
+                    string contextId = owner.Operations.IssueWriteContext(subject);
+                    var goal = new TaskStatedGoal("Retained task", "Fixture goal", Array.Empty<string>(), Array.Empty<string>());
+                    creationKey = new SubmissionKey(contextId, "new-task");
+                    var created = await owner.Operations.CreateTaskAsync(creationKey, goal, subject);
+                    taskId = created.Receipt!.TaskId;
+                    operationKey = new SubmissionKey(contextId, "ordinary-load");
+                    operationId = (await owner.Operations.SubmitAsync(operationKey, new LoadTarget("probe", "unstarted", null), subject)).OperationId!;
+                    var stopped = await owner.Operations.StopTaskAsync(taskId, 1, subject);
+                    stopKey = stopped.Receipt!.Decision.Key;
+                    Check(stopped.Kind == "found" && owner.Operations.LookupTasks(subject).Single().IsStopped,
+                        "normal connection writes both task decisions and the ordinary operation through the same authority");
+                }
+                finally { await owner.CloseAsync(); }
+
+                string path = Path.Combine(fixture.Connection, "operations.journal");
+                byte[] before = File.ReadAllBytes(path);
+                var reopened = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Reopened owner missing.");
+                try
+                {
+                    await reopened.ActivateAsync();
+                    Check(await reopened.History.InitialAttempt, "normal reopen publishes its confirmed mixed prefix");
+                    var subject = reopened.Authority.Read(Profile)!;
+                    var found = reopened.Operations.LookupTaskStopDecision(taskId, 1, subject).Receipt!;
+                    var creation = reopened.Operations.LookupTaskCreation(creationKey, subject);
+                    var load = reopened.Operations.Lookup(operationKey, subject);
+                    var historicalLoad = reopened.Operations.ReadHistory(operationKey, subject);
+                    var historicalStop = reopened.Operations.ReadTaskStopHistory(taskId, 1, subject);
+                    Check(reopened.Operations.LookupTasks(subject).Single().Owner!.ProfileInstanceId == profileInstance &&
+                        creation.Kind == "found" && creation.Receipt?.TaskId == taskId &&
+                        found.Decision.Key.Equals(stopKey) && historicalStop.Record?.Entry is TaskStopped historical && historical.Decision.Key.Equals(stopKey) &&
+                        load.OperationId == operationId && load.State == "cancelled" && !load.MayHaveApplied &&
+                        historicalLoad.Source.FormatVersion == 2 && historicalLoad.Record!.OperationId == operationId,
+                        "normal reopen retains original task owner, Stop key and both live and historic operation facts");
+                }
+                finally { await reopened.CloseAsync(); }
+                Check(before.SequenceEqual(File.ReadAllBytes(path)), "normal reopen preserves the journal bytes of a complete retained state");
+
+                before[15] ^= 1;
+                File.WriteAllBytes(path, before);
+                var damaged = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Damaged owner missing.");
+                try
+                {
+                    await damaged.ActivateAsync();
+                    var subject = damaged.Authority.Read(Profile)!;
+                    bool listUnavailable = false;
+                    try { damaged.Operations.LookupTasks(subject); }
+                    catch (OperationRejectedException error) { listUnavailable = error.Code == "JOURNAL_UNAVAILABLE"; }
+                    Check(listUnavailable && damaged.Operations.LookupTaskStopDecision(taskId, 1, subject).Reason == "JOURNAL_UNAVAILABLE" &&
+                        damaged.Operations.Lookup(operationId, subject).Kind == "unavailable",
+                        "damaged mixed root does not turn missing task or operation data into healthy coverage");
+                }
+                finally { await damaged.CloseAsync(); }
+                Check(before.SequenceEqual(File.ReadAllBytes(path)), "damaged mixed root is preserved without fallback, repair or reinitialization");
             }
         }
 
@@ -232,7 +373,7 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     await owner.ActivateAsync();
                     var subject = owner.Authority.Read(Profile)!;
-                    var context = new SnapshotCapabilityDispatcher(owner.Context, Program.ProductVersion, owner.Operations).Execute("system.context", "2", new JObject(), subject);
+                    var context = new SnapshotCapabilityDispatcher(owner.Context, Program.ProductVersion, owner.Operations).Execute("system.context", "6", new JObject(), subject);
                     Check(owner.Authority.Allows(subject, GrantScope.Read | GrantScope.Control) && owner.Authority.State.Find(Profile)!.ProfileInstanceId == incarnation &&
                         (string?)context["gameState"] == "menu" && owner.Operations.Lookup("not-covered", subject).Kind == "unavailable",
                         "current context and stored authorization remain readable while missing journal coverage stays explicitly unavailable");
@@ -290,7 +431,7 @@ namespace SkylinesLink.RuntimeProbe
                             "recovered configuration proves possession of the actual canonical token over the real pipe");
                         await FinishHandshake(client, challenge, configured.InternalToken, limits);
                         await Query(client, "configuration-retry-read", limits);
-                        var result = await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "2"));
+                        var result = await RuntimeSelfTests.ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "6"));
                         Check((string?)result["result"]?["gameState"] == "menu", "explicit first-configuration retry authenticates and reads through the real connection");
                     }
                     var subject = recovered.Authority.Read(Profile)!;

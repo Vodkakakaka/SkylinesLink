@@ -36,7 +36,7 @@ export function requireBuildingInspection(query: BuildingInspectionQuery, value:
   if (result.kind === 'unsupported') return result;
   if (result.selectionSource !== query.target.kind || result.relationLimit !== (query.relationLimit ?? 8) ||
     result.capture.endedAtUnixMs < result.capture.startedAtUnixMs || result.prefab.ref.index === 0 && result.prefab.ref.version === 0) throw invalid();
-  for (const field of [result.prefab.name, result.prefab.nativeId, result.prefab.baseConstructionCost, result.prefab.locked])
+  for (const field of [result.building.nativeLabel, result.prefab.name, result.prefab.nativeId, result.prefab.baseConstructionCost, result.prefab.locked])
     if ((field.value === null) !== (field.reason !== null)) throw invalid();
   const lot = result.prefab.lotCells;
   if ((lot.width === null) !== (lot.depth === null) || (lot.width === null) !== (lot.reason !== null) ||

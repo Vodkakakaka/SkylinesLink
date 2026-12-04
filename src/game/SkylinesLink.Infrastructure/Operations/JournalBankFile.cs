@@ -175,9 +175,10 @@ namespace SkylinesLink.Infrastructure.Operations
                     SuccessorBank = target, SuccessorGeneration = generation, SuccessorStoreId = store, SuccessorDescriptorDigest = descriptorDigest });
                 activation = Encode(Activation(next, descriptorDigest, JournalBankFormat.Digest(seal, seal.Length)));
                 var preserved = new JournalRotationResult(JournalRotationOutcome.CurrentPreserved,
-                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, layout.JournalSchemaRevision, source.ThroughBytes), source.Descriptor.RetentionApplied);
+                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, layout.JournalSchemaRevision, source.ThroughBytes,
+                        source.Descriptor.CompactedSeedFrames), source.Descriptor.RetentionApplied);
                 var installed = new JournalRotationResult(JournalRotationOutcome.Installed,
-                    new ConfirmedJournalPrefix(seed, seed.Count, layout.JournalSchemaRevision, seedBytes), next.RetentionApplied);
+                    new ConfirmedJournalPrefix(seed, seed.Count, layout.JournalSchemaRevision, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
                 if (stopRequested()) return Preserved(cut, preserved);
 
                 long targetStart = layout.BankStart(target);

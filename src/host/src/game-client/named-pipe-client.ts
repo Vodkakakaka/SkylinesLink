@@ -1,9 +1,9 @@
 import { createConnection, type Socket } from 'node:net';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { schemaIds, requireContract, parseContractJson, capabilities, type RegisteredBinding, type WireAuthenticateV2, type WireChallengeV2, type WireAuthenticatedV2, type WireError, type WireResult } from '@skylineslink/contracts';
-import { checkRawJson, measureJson } from '../shared/json-budget.ts';
+import { schemaIds, requireContract, capabilities, type RegisteredBinding, type WireAuthenticateV2, type WireChallengeV2, type WireAuthenticatedV2, type WireError, type WireResult } from '@skylineslink/contracts';
+import { parseRawContractJson, measureJson } from '../shared/json-budget.ts';
 import { probeLimits, validateLimits, type TransportLimits } from '../shared/limits.ts';
-import { GameClientError, type GameClient } from './game-client.ts';
+import { GameClientError, type GameClient, type GameClosing } from './game-client.ts';
 import { createHandshakeProof, equalProof, isLowerHex256 } from './auth-proof.ts';
 import { ControlClassifier, LaneBudget, MessageRate, controlTransportProfile } from '../shared/control-admission.ts';
 import { copyStopSelector, requireStopResult, requireStopDecisionLookup } from './task-stop-result.ts';
@@ -19,6 +19,7 @@ export interface PipeConnection {
   profileInstanceId: string;
   token: string;
   instanceId: string;
+  processId?: number;
   environmentId: string;
   authorityEpoch: number;
   grantEpoch: number;
@@ -35,6 +36,7 @@ interface Pending {
   stopAbort?: () => void;
   mayHaveApplied: boolean;
   cancelled: boolean;
+  control: boolean;
   release(): void;
   query?: TaskStopDecisionQuery;
   moduleQuery?: ModuleRuntimeQuery;
@@ -106,13 +108,14 @@ export class NamedPipeGameClient implements GameClient {
   #rate: MessageRate;
   #handshake: Handshake | undefined;
   #terminalError: GameClientError | undefined;
+  #quitting = false;
 
-  private constructor(connection: PipeConnection, limits: TransportLimits) {
+  private constructor(connection: PipeConnection, limits: TransportLimits, private readonly notifyClosing?: (reason: GameClosing) => void) {
     const { token: _token, ...identity } = connection;
     this.connection = Object.freeze(identity);
     this.limits = Object.freeze({ ...limits });
     this.#pendingBudget = new LaneBudget(limits.activeRequests);
-    this.#rate = new MessageRate(limits, this.#classifier.binding !== undefined);
+    this.#rate = new MessageRate(limits, this.#classifier.enabled);
     this.#socket = createConnection({ path: `\\\\.\\pipe\\${connection.pipeName}` });
     this.#closePromise = new Promise<void>((resolve) => this.#socket.once('close', () => {
       this.#closed = true;
@@ -134,15 +137,21 @@ export class NamedPipeGameClient implements GameClient {
       for (const item of [...this.#ordinaryQueue, ...this.#controlQueue]) this.#finishSending(item);
       this.#ordinaryQueue = []; this.#controlQueue = [];
       resolve();
+      if (this.#ready && !this.#quitting) this.notifyClosing?.('disconnected');
     }));
-    this.#socket.on('error', () => this.#socket.destroy());
+    this.#socket.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.syscall === 'connect' && error.code === 'ENOENT')
+        this.#fail(new GameClientError('GAME_ENDPOINT_MISSING', '游戏的连接端点尚未发布或已关闭。'));
+      else this.#socket.destroy();
+    });
     this.#socket.on('data', (chunk) => {
       try { if (typeof chunk === 'string') throw new Error('内部流编码不合法。'); this.#receive(chunk); }
       catch (error) { this.#fail(error instanceof GameClientError ? error : new GameClientError('INVALID_GAME_RESPONSE', '游戏连接返回了不符合当前阶段的消息。')); }
     });
   }
 
-  static async connect(connection: PipeConnection, limits: TransportLimits = probeLimits, signal?: AbortSignal): Promise<NamedPipeGameClient> {
+  static async connect(connection: PipeConnection, limits: TransportLimits = probeLimits, signal?: AbortSignal,
+    notifyClosing?: (reason: GameClosing) => void): Promise<NamedPipeGameClient> {
     validateLimits(limits);
     if (signal?.aborted) throw new GameClientError('CANCELLED', '游戏连接认证已取消。');
     if (!/^skylineslink-[a-z0-9-]{1,107}$/.test(connection.pipeName)) throw new GameClientError('INVALID_ENDPOINT', '内部端点必须为本机 SkylinesLink 管道名。');
@@ -153,7 +162,7 @@ export class NamedPipeGameClient implements GameClient {
       contractVersion: '2', coreManifestSha256: connection.coreManifestSha256, expectedAuthorityEpoch: connection.authorityEpoch,
       expectedGrantEpoch: connection.grantEpoch, clientNonce: randomBytes(32).toString('hex') };
     requireContract(schemaIds.WireAuthenticateV2, auth);
-    const client = new NamedPipeGameClient(connection, limits);
+    const client = new NamedPipeGameClient(connection, limits, notifyClosing);
     const abort = () => client.#fail(new GameClientError('CANCELLED', '游戏连接认证已取消。'));
     signal?.addEventListener('abort', abort, { once: true });
     // One deadline covers connect plus all four handshake frames; progress cannot extend it.
@@ -161,7 +170,7 @@ export class NamedPipeGameClient implements GameClient {
     try {
       await new Promise<void>((resolve, reject) => {
         client.#socket.once('connect', resolve);
-        client.#socket.once('close', () => reject(new GameClientError('GAME_UNAVAILABLE', '未能连接游戏实例。')));
+        client.#socket.once('close', () => reject(client.#terminalError ?? new GameClientError('GAME_UNAVAILABLE', '未能连接游戏实例。')));
       });
       await new Promise<void>((resolve, reject) => {
         client.#handshake = { auth, key: Buffer.from(connection.token, 'hex'), phase: 'challenge', proofSettled: false,
@@ -176,7 +185,8 @@ export class NamedPipeGameClient implements GameClient {
   }
 
   async call(capabilityId: string, schemaRevision: string, args: unknown, signal: AbortSignal): Promise<unknown> {
-    const buildingQuery = capabilityId === 'buildings.inspect' && schemaRevision === '1' ? copyBuildingInspectionQuery(args) : undefined;
+    if (this.#quitting && !this.#closed) throw new GameClientError('GAME_QUITTING', '原版游戏正在退出。');
+    const buildingQuery = capabilityId === 'buildings.inspect' && schemaRevision === '2' ? copyBuildingInspectionQuery(args) : undefined;
     const moduleQuery = capabilityId === 'system.modules.get' && schemaRevision === '1'
       ? (requireContract(schemaIds.ModuleRuntimeQuery, args), copyModuleRuntimeQuery(args as ModuleRuntimeQuery)) : undefined;
     if (!this.#ready || this.#closed || this.#socket.destroyed) throw new GameClientError('GAME_UNAVAILABLE', '游戏连接尚未就绪或已经关闭。');
@@ -197,7 +207,8 @@ export class NamedPipeGameClient implements GameClient {
   #send(requestId: string, value: unknown, binding: RegisteredBinding | undefined, signal: AbortSignal, mayHaveApplied: boolean, query?: TaskStopDecisionQuery, moduleQuery?: ModuleRuntimeQuery, buildingQuery?: BuildingInspectionQuery): Promise<unknown> {
     if (signal.aborted) return Promise.reject(new GameClientError('CANCELLED', '本次等待已取消。'));
     if (this.#closed) return Promise.reject(new GameClientError('GAME_UNAVAILABLE', '内部连接已经关闭。'));
-    const controlKey = binding ? this.#classifier.capability(binding.capabilityId, binding.schemaRevision, query) : undefined;
+    const controlKey = binding ? this.#classifier.capability(binding.capabilityId, binding.schemaRevision,
+      (value as { arguments: unknown }).arguments) : undefined;
     let release: () => void;
     try { release = this.#pendingBudget.acquire(controlKey); } catch (error) { return Promise.reject(error); }
     return new Promise((resolve, reject) => {
@@ -206,7 +217,7 @@ export class NamedPipeGameClient implements GameClient {
       // original validated reply or actual connection close drains the owner.
       const abort = () => { entry.cancelled = true; };
       const timer = setTimeout(() => this.#socket.destroy(), this.limits.receiveDeadlineMs + this.limits.sendDeadlineMs);
-      const entry: Pending = { resolve, reject, timer, mayHaveApplied, cancelled: false, release,
+      const entry: Pending = { resolve, reject, timer, mayHaveApplied, cancelled: false, control: controlKey !== undefined, release,
         ...(query ? { query } : {}),
         ...(moduleQuery ? { moduleQuery } : {}),
         ...(buildingQuery ? { buildingQuery } : {}),
@@ -227,7 +238,7 @@ export class NamedPipeGameClient implements GameClient {
     const maximum = control ? controlTransportProfile.maximumRequestBytes - 12 : this.limits.messageBytes;
     const bodyBound = measureJson(value, { ...this.limits, messageBytes: maximum });
     const reservation = (bodyBound + 12) * 3;
-    const controlReserve = this.#classifier.binding ? controlTransportProfile.maximumControlRequests * controlTransportProfile.maximumRequestBytes * 3 : 0;
+    const controlReserve = this.#classifier.enabled ? controlTransportProfile.maximumControlRequests * controlTransportProfile.maximumRequestBytes * 3 : 0;
     if (this.#sending >= this.limits.sendCount || this.#pendingBytes + reservation > this.limits.sendBytes
       || (control ? this.#controlSending >= controlTransportProfile.maximumControlRequests :
         this.#ordinarySending >= this.limits.activeRequests || this.#ordinaryBytes + reservation > this.limits.sendBytes - controlReserve))
@@ -250,7 +261,7 @@ export class NamedPipeGameClient implements GameClient {
     // Drain the current receive callback before a newly queued proof can
     // physically start; a coalesced ACK is still invalid in proofQueued.
     this.#pumpTask = Promise.resolve().then(async () => {
-      while (!this.#closed && !this.#socket.destroyed) {
+      while (!this.#closed && !this.#socket.destroyed && !this.#quitting) {
         const item = this.#controlQueue.shift() ?? this.#ordinaryQueue.shift();
         if (!item) break;
         let sent = false;
@@ -270,7 +281,7 @@ export class NamedPipeGameClient implements GameClient {
         finally { this.#finishSending(item); }
         if (sent) item.onWriteDone?.();
       }
-    }).finally(() => { this.#pumping = false; if (!this.#closed && !this.#socket.destroyed && (this.#ordinaryQueue.length || this.#controlQueue.length)) this.#pump(); });
+    }).finally(() => { this.#pumping = false; if (!this.#closed && !this.#socket.destroyed && !this.#quitting && (this.#ordinaryQueue.length || this.#controlQueue.length)) this.#pump(); });
   }
 
   #fail(error: GameClientError): void { this.#terminalError ??= error; this.#socket.destroy(); }
@@ -292,12 +303,11 @@ export class NamedPipeGameClient implements GameClient {
       chunk.copy(body, this.#bodyBytes, offset, offset + n);
       this.#bodyBytes += n; offset += n;
       if (this.#bodyBytes === body.length) {
-        const value = parseContractJson(checkRawJson(body, this.limits));
+        const value = parseRawContractJson(body, this.limits);
         const pending = typeof value === 'object' && value !== null && 'requestId' in value ? this.#pending.get(String(value.requestId)) : undefined;
-        const control = pending?.binding?.capabilityId === controlTransportProfile.capabilityId;
+        const control = pending?.control === true;
         if (control && body.length > controlTransportProfile.maximumResponseBytes) throw new Error('停止回执超过上限。');
-        this.#rate.accept(control);
-        this.#accept(value);
+        this.#accept(value, control);
         body.fill(0);
         this.#body = undefined; this.#bodyBytes = 0; this.#headerBytes = 0;
         clearTimeout(this.#frameTimer); this.#frameTimer = undefined;
@@ -305,13 +315,23 @@ export class NamedPipeGameClient implements GameClient {
     }
   }
 
-  #accept(value: unknown): void {
-    if (typeof value !== 'object' || value === null || !('requestId' in value) || typeof value.requestId !== 'string') throw new Error('响应身份缺失。');
+  #accept(value: unknown, control: boolean): void {
+    if (typeof value !== 'object' || value === null || this.#quitting) throw new Error('响应阶段不匹配。');
+    const kind = 'kind' in value ? value.kind : undefined;
+    if (kind === 'gameQuitting') {
+      if (!this.#ready && !this.#handshake?.ackValidated) throw new Error('游戏结束通知缺少已认证连接。');
+      requireContract(schemaIds.WireGameQuitting, value);
+      if (!('instanceId' in value) || value.instanceId !== this.connection.instanceId) throw new Error('游戏结束通知实例不匹配。');
+      this.#quitting = true;
+      this.notifyClosing?.('quitting');
+      return;
+    }
+    this.#rate.accept(control);
+    if (!('requestId' in value) || typeof value.requestId !== 'string') throw new Error('响应身份缺失。');
     if (this.#handshake) { this.#acceptHandshake(value as object & { requestId: string }); return; }
     if (!this.#ready) throw new Error('握手尚未开始。');
     const pending = this.#pending.get(value.requestId);
     if (!pending) throw new Error('响应与当前请求无关联。');
-    const kind = 'kind' in value ? value.kind : undefined;
     if (kind === 'error') requireContract(schemaIds.WireError, value);
     else if (pending.binding) requireContract(schemaIds.WireResult, value, pending.binding);
     else throw new Error('缺少结果绑定。');
@@ -329,7 +349,12 @@ export class NamedPipeGameClient implements GameClient {
     clearTimeout(pending.timer); pending.stopAbort?.();
     pending.release();
     if (pending.cancelled) pending.reject(new GameClientError('CANCELLED', '本次等待已取消；已受理操作仍须按原身份查询。', pending.mayHaveApplied));
-    else if (kind === 'error') pending.reject(new GameClientError((value as WireError).code, '游戏接口拒绝本次请求。', pending.mayHaveApplied));
+    else if (kind === 'error') {
+      const code = (value as WireError).code;
+      const deniedPruning = pending.binding?.capabilityId === 'saves.autosave.set' && code === 'AUTOSAVE_PRUNING_NOT_ACKNOWLEDGED';
+      pending.reject(new GameClientError(code, deniedPruning ? '本次变更可能轮换当前用户库的旧自动档，须先明确同意。'
+        : '游戏接口拒绝本次请求。', deniedPruning ? false : pending.mayHaveApplied));
+    }
     else pending.resolve(value);
   }
 

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>9.0</LangVersion>
+    <SkylinesLinkGameToolchain Condition="'$(SkylinesLinkGameToolchain)' == ''">$(CSII_TOOLPATH)</SkylinesLinkGameToolchain>
+    <SkylinesLinkGameToolchain Condition="'$(SkylinesLinkGameToolchain)' == ''">$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.Machine'))</SkylinesLinkGameToolchain>
     <SkylinesLinkGameToolchain Condition="'$(SkylinesLinkGameToolchain)' == ''">$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))</SkylinesLinkGameToolchain>
     <!-- 官方后处理器在项目内生成 Library 状态，不能再次作为 SDK 默认源码输入。 -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Library/**</DefaultItemExcludes>
@@ -14,15 +16,23 @@
     <!-- The developer targeting pack is a locked build input, never a player payload. -->
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Compile Include="../../shared/Processes/WindowsOwnedChild.cs" Link="Shared/Processes/WindowsOwnedChild.cs" />
+    <Compile Include="../../shared/Installation/WindowsPrivateCreation.cs" Link="Shared/Installation/WindowsPrivateCreation.cs" />
+    <Compile Include="../../shared/Processes/WindowsProcessObservation.cs" Link="Shared/Processes/WindowsProcessObservation.cs" />
+    <Compile Include="../../shared/Processes/GameLaunchReceipt.cs" Link="Shared/Processes/GameLaunchReceipt.cs" />
     <ProjectReference Include="../SkylinesLink.Application/SkylinesLink.Application.csproj" />
     <ProjectReference Include="../SkylinesLink.Infrastructure/SkylinesLink.Infrastructure.csproj" />
     <Reference Include="Game"><Private>false</Private></Reference>
+    <Reference Include="Colossal.AssetPipeline"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Collections"><Private>false</Private></Reference>
     <Reference Include="Colossal.Core"><Private>false</Private></Reference>
     <Reference Include="Colossal.Mathematics"><Private>false</Private></Reference>
     <Reference Include="Colossal.IO.AssetDatabase"><Private>false</Private></Reference>
     <Reference Include="Colossal.Logging"><Private>false</Private></Reference>
     <Reference Include="Colossal.Localization"><Private>false</Private></Reference>
     <Reference Include="Colossal.PSI.Common"><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI"><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI.Binding"><Private>false</Private></Reference>
+    <Reference Include="ICSharpCode.SharpZipLib"><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><Private>false</Private></Reference>
     <!-- 官方模板的 ECS 编译/源码生成边界；均由游戏提供，不随 Mod 复制。 -->
     <Reference Include="Unity.Burst"><Private>false</Private></Reference>
@@ -30,11 +40,11 @@
     <Reference Include="Unity.Entities"><Private>false</Private></Reference>
     <Reference Include="Unity.Mathematics"><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(SkylinesLinkIntegrationProbe)' == 'true'">
-    <Reference Include="Colossal.Collections"><Private>false</Private></Reference>
-    <Reference Include="Colossal.AssetPipeline"><Private>false</Private></Reference>
-    <Reference Include="Colossal.UI.Binding"><Private>false</Private></Reference>
     <AssemblyMetadata Include="SkylinesLink.BuildMode" Value="integration-probe" />
   </ItemGroup>
   <Target Name="RequireOfficialToolchain" BeforeTargets="PrepareForBuild">

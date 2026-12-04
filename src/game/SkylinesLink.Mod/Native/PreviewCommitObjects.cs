@@ -37,7 +37,6 @@ namespace SkylinesLink.Mod.Native
         internal bool ResourcesReleased => registrationReleased && !NativeWorkMayReadSource;
         internal bool Passed => registration?.Instance.OutputConfirmed == true && protectionConfirmed && ResourcesReleased && failureCode == null;
         internal JobHandle CompletedDependency => registration?.Instance.CompletedDependency ?? default;
-        internal string? FailureCode => failureCode;
 
         internal void RequirePreparedInputs(World source, Entity[] graph)
         {
@@ -69,7 +68,7 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_OBJECT_FAILED";
+                failureCode = error is Rejection rejected ? rejected.Code : "PREVIEW_COMMIT_OBJECT_FAILED";
                 throw new Rejection(failureCode, error);
             }
             finally
@@ -88,7 +87,7 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_OBJECT_PROTECTION_UNCONFIRMED";
+                failureCode = "PREVIEW_COMMIT_OBJECT_PROTECTION_UNCONFIRMED";
                 throw new Rejection(failureCode, error);
             }
         }
@@ -136,20 +135,19 @@ namespace SkylinesLink.Mod.Native
             if (!condition) throw new Rejection(code);
         }
 
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 
     [DisableAutoCreation]
     public sealed partial class PreviewCommitObjectProducer : ApplyObjectsSystem
     {
+        private const int ObjectCount = 6;
         private int actor;
-        private int TargetCount => cohort!.Length - (relocationTemps == null ? 1 : 2);
+        private int TargetCount => relocationTemps == null ? ObjectCount : 7;
         private static readonly string[] FieldNames = { "m_ToolOutputBarrier", "m_ToolSystem", "m_SimulationSystem",
             "m_TriggerSystem", "m_InstanceCountSystem", "m_TempQuery", "m_EconomyParameterQuery", "m_PathTargetEventArchetype",
             "m_AppliedTypes", "m_TempAnimationTypes" };
@@ -233,7 +231,7 @@ namespace SkylinesLink.Mod.Native
         internal void Prepare(Entity[] graph, Action scope, Action liveGraph)
         {
             Require(creationReturned && cohort == null && (relocationTemps == null
-                ? PreviewCommitGraph.IsNewMemberCount(graph.Length) : graph.Length == 9 && relocationTemps.Length == graph.Length),
+                ? graph.Length == ObjectCount + 1 : graph.Length == 9 && relocationTemps.Length == graph.Length),
                 "PREVIEW_COMMIT_OBJECT_COHORT_REJECTED");
             cohort = (Entity[])graph.Clone();
             requireScope = scope;
@@ -263,14 +261,13 @@ namespace SkylinesLink.Mod.Native
             methodsChecked = patch.MethodsChecked;
             Require(patch.Qualified, "PREVIEW_COMMIT_OBJECT_PATCH_UNQUALIFIED");
             RequireBindings();
-            int objectCount = TargetCount;
             count = objects.CalculateEntityCount();
             chunkCount = objects.CalculateChunkCount();
-            Require(count == objectCount && chunkCount > 0 && chunkCount <= objectCount && economy.CalculateEntityCount() == 1
+            Require(count == TargetCount && chunkCount > 0 && chunkCount <= TargetCount && economy.CalculateEntityCount() == 1
                 && output!.PendingCount == PreviewCommitBarrier.ObjectBufferIndex, "PREVIEW_COMMIT_OBJECT_QUERY_OR_BARRIER_BOUND");
             using (var entities = objects.ToEntityArray(Allocator.Temp))
             {
-                Require(entities.Length == objectCount, "PREVIEW_COMMIT_OBJECT_QUERY_SET");
+                Require(entities.Length == TargetCount, "PREVIEW_COMMIT_OBJECT_QUERY_SET");
                 int seen = 0;
                 foreach (Entity entity in entities)
                 {
@@ -314,7 +311,7 @@ namespace SkylinesLink.Mod.Native
             }
             var current = ReadMatchingInputs(EntityManager, cohort!);
 
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var typeSetView = typeof(EntityCommandBuffer).GetNestedType("EntityMultipleComponentsCommandView", BindingFlags.NonPublic);
             Require(typeSetView != null, "PREVIEW_COMMIT_OBJECT_COMMAND_ABI");
             var buffer = output!.Borrow(PreviewCommitBarrier.ObjectBufferIndex);
@@ -322,8 +319,8 @@ namespace SkylinesLink.Mod.Native
             object view = abi.Constructor.Invoke(new object[] { buffer });
             var commands = (Array)abi.Commands.GetValue(view)!;
             Require(commands.Length == expectedCommands!.Value, "PREVIEW_COMMIT_OBJECT_COMMAND_COUNT");
-            var stages = new int[current.Length];
-            var sortKeys = new int[current.Length];
+            var stages = new int[ObjectCount];
+            var sortKeys = new int[ObjectCount];
             foreach (object command in commands)
             {
                 Entity entity = (Entity)abi.Value(command, "Entity", typeof(Entity));
@@ -390,7 +387,6 @@ namespace SkylinesLink.Mod.Native
         private ObjectInput[] ReadMatchingInputs(EntityManager manager, Entity[] graph)
         {
             var current = ReadInputs(manager, graph);
-            Require(expected != null && current.Length == expected.Length, "PREVIEW_COMMIT_OBJECT_SOURCE_CHANGED");
             for (int i = 0; i < current.Length; i++)
                 Require(current[i].Matches(expected![i]), "PREVIEW_COMMIT_OBJECT_SOURCE_CHANGED");
             return current;
@@ -398,8 +394,7 @@ namespace SkylinesLink.Mod.Native
 
         private ObjectInput[] ReadInputs(EntityManager manager, Entity[] graph)
         {
-            Require(PreviewCommitGraph.IsNewMemberCount(graph.Length), "PREVIEW_COMMIT_OBJECT_COHORT_REJECTED");
-            var result = new ObjectInput[graph.Length - 1];
+            var result = new ObjectInput[ObjectCount];
             for (int i = 0; i < graph.Length; i++)
             {
                 if (i == 1) continue;
@@ -426,7 +421,7 @@ namespace SkylinesLink.Mod.Native
                 bool hasOwner = manager.HasComponent<Owner>(entity);
                 Entity owner = hasOwner ? manager.GetComponentData<Owner>(entity).m_Owner : Entity.Null;
                 Require(i == 0 ? !hasOwner && manager.HasComponent<Building>(entity)
-                    : hasOwner && (owner == graph[0] || owner == graph[1])
+                    : hasOwner && owner == (i == graph.Length - 1 ? graph[1] : graph[0])
                         && !manager.HasComponent<Building>(entity) && !manager.HasComponent<Game.Buildings.ServiceUpgrade>(entity),
                     "PREVIEW_COMMIT_OBJECT_OWNER_UNQUALIFIED");
 
@@ -475,7 +470,7 @@ namespace SkylinesLink.Mod.Native
         };
 
         private static void RequireTypeSet(object command, string kind, string expectedKind, Type view,
-            ComponentTypeSet expected, ObjectDefinitionCommandProbe.Abi abi)
+            ComponentTypeSet expected, NativeDefinitionCommands.Abi abi)
         {
             Require(command.GetType() == view && kind == expectedKind, "PREVIEW_COMMIT_OBJECT_COMMAND_TYPE_SET");
             var actual = (ComponentTypeSet)abi.Value(command, "TypeSet", typeof(ComponentTypeSet));
@@ -485,7 +480,7 @@ namespace SkylinesLink.Mod.Native
         }
 
         private static void RequireComponent<T>(object command, string kind, string expectedKind,
-            ObjectDefinitionCommandProbe.Abi abi, bool hasValue) where T : unmanaged, IComponentData
+            NativeDefinitionCommands.Abi abi, bool hasValue) where T : unmanaged, IComponentData
         {
             TypeIndex index = TypeManager.GetTypeIndex<T>();
             int size = hasValue ? TypeManager.GetTypeInfo(index).TypeSize : 0;

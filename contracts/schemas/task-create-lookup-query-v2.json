@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-create-lookup-query:2",
+  "description": "按原提交键查询任务创建。省略来源时查询活动权威，显式 history 只选择已确认的出版记录。",
+  "type": "object",
+  "properties": {
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 7,
+      "enum": [
+        "live",
+        "history"
+      ],
+      "description": "缺省live；只有显式history消费已确认出版物。"
+    }
+  },
+  "required": [
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

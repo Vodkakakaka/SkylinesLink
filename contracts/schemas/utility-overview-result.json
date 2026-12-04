@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-overview-result:1",
+  "description": "游戏原生统计和贸易系统最近发布的城市级汇总。采样帧是本次读取时刻，各来源的原始更新帧可能不同，刚读档时可能沿用原版缓存。分组为 null 表示该来源不存在，分组中的数值为 null 表示原版量无效，0 为原版发布的零值。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "utilities" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "electricity": { "anyOf": [{ "$ref": "#/$defs/Electricity" }, { "type": "null" }] },
+        "electricityTrade": { "anyOf": [{ "$ref": "#/$defs/ElectricityTrade" }, { "type": "null" }] },
+        "water": { "anyOf": [{ "$ref": "#/$defs/Water" }, { "type": "null" }] },
+        "waterTrade": { "anyOf": [{ "$ref": "#/$defs/WaterTrade" }, { "type": "null" }] }
+      },
+      "required": ["kind", "scope", "simulationFrame", "electricity", "electricityTrade", "water", "waterTrade"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Electricity": {
+      "type": "object",
+      "properties": {
+        "productionCapacityKw": {
+          "description": "发电端当前可用产能之和，以千瓦计。",
+          "$ref": "#/$defs/ElectricQuantity"
+        },
+        "demandKw": { "$ref": "#/$defs/ElectricQuantity" },
+        "fulfilledKw": { "$ref": "#/$defs/ElectricQuantity" },
+        "storedKwh": { "$ref": "#/$defs/ElectricQuantity" },
+        "storageCapacityKwh": { "$ref": "#/$defs/ElectricQuantity" }
+      },
+      "required": ["productionCapacityKw", "demandKw", "fulfilledKw", "storedKwh", "storageCapacityKwh"],
+      "additionalProperties": false
+    },
+    "ElectricityTrade": {
+      "type": "object",
+      "description": "原版贸易系统汇总的实际外部流量，以千瓦计。",
+      "properties": {
+        "importKw": { "$ref": "#/$defs/ElectricQuantity" },
+        "exportKw": { "$ref": "#/$defs/ElectricQuantity" }
+      },
+      "required": ["importKw", "exportKw"],
+      "additionalProperties": false
+    },
+    "Water": {
+      "type": "object",
+      "description": "供水和污水的可用容量、需求和满足量，单位为每模拟月立方米。",
+      "properties": {
+        "freshCapacity": { "$ref": "#/$defs/WaterQuantity" },
+        "freshDemand": { "$ref": "#/$defs/WaterQuantity" },
+        "freshFulfilled": { "$ref": "#/$defs/WaterQuantity" },
+        "sewageCapacity": { "$ref": "#/$defs/WaterQuantity" },
+        "sewageDemand": { "$ref": "#/$defs/WaterQuantity" },
+        "sewageFulfilled": { "$ref": "#/$defs/WaterQuantity" }
+      },
+      "required": ["freshCapacity", "freshDemand", "freshFulfilled", "sewageCapacity", "sewageDemand", "sewageFulfilled"],
+      "additionalProperties": false
+    },
+    "WaterTrade": {
+      "type": "object",
+      "description": "原版贸易系统汇总的实际外部水务流量，单位为每模拟月立方米。",
+      "properties": {
+        "freshImport": { "$ref": "#/$defs/WaterQuantity" },
+        "freshExport": { "$ref": "#/$defs/WaterQuantity" },
+        "sewageExport": { "$ref": "#/$defs/WaterQuantity" }
+      },
+      "required": ["freshImport", "freshExport", "sewageExport"],
+      "additionalProperties": false
+    },
+    "ElectricQuantity": { "type": ["number", "null"], "minimum": 0, "maximum": 214748364.7 },
+    "WaterQuantity": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 }
+  }
+}

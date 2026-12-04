@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-service-district-set-query:1",
+  "description": "对当前加载的设施和地区设置一项分配关系。expected 为所见成员状态，desired 为目标成员状态。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "target": {
+      "$ref": "#/$defs/BuildingServiceDistrictCommand"
+    },
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    }
+  },
+  "required": [
+    "scope",
+    "target",
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ServiceBuilding": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingServiceDistrictCommand": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/$defs/ServiceBuilding"
+        },
+        "district": {
+          "$ref": "#/$defs/ServiceBuilding"
+        },
+        "districtType": {
+          "type": "string",
+          "enum": [
+            "district",
+            "overlay"
+          ]
+        },
+        "expected": {
+          "type": "boolean"
+        },
+        "desired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "building",
+        "district",
+        "districtType",
+        "expected",
+        "desired"
+      ],
+      "additionalProperties": false
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

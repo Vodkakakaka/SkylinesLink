@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:continue-game-result:1",
+  "description": "继续游戏前的原版候选或当前运行中的城市。读取不执行加载。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "savedGame"
+        },
+        "scope": {
+          "$ref": "#/$defs/MenuScope"
+        },
+        "save": {
+          "$ref": "#/$defs/SavedGame"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "save"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "runningGame"
+        },
+        "scope": {
+          "$ref": "#/$defs/ReadyScope"
+        },
+        "cityId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "cityName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "mapName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceSaveAssetId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selectedSimulationSpeed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 3.4028234663852886e+38
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "cityId",
+        "cityName",
+        "mapName",
+        "sourceSaveAssetId",
+        "selectedSimulationSpeed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "none"
+        },
+        "scope": {
+          "$ref": "#/$defs/MenuScope"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "NO_LAST_SAVE",
+            "LAST_SAVE_INVALID"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18,
+          "enum": [
+            "LOADING",
+            "STOPPED",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "SOURCE_UNAVAILABLE",
+            "CAPTURE_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "MenuScope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "gameState": {
+          "type": "string",
+          "const": "menu"
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState"
+      ],
+      "additionalProperties": false
+    },
+    "ReadyScope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "gameState": {
+          "type": "string",
+          "const": "ready"
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState"
+      ],
+      "additionalProperties": false
+    },
+    "SavedGame": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "displayName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "cityName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "mapName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "gameMode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "autoSave": {
+          "type": "boolean"
+        },
+        "storage": {
+          "type": "string",
+          "enum": [
+            "local",
+            "cloud",
+            "unknown"
+          ]
+        },
+        "lastModified": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "原版记录的修改时间，原生时间若无时区则无偏移。"
+        },
+        "population": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "treasury": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "simulationDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulationDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contentReady": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "原版内容前置检查结果，未知时为空。"
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "displayName",
+        "cityName",
+        "mapName",
+        "gameMode",
+        "autoSave",
+        "storage",
+        "lastModified",
+        "population",
+        "treasury",
+        "simulationDate",
+        "contentReady"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationDate": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "dayOfYear": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "minute": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 59
+        }
+      },
+      "required": [
+        "year",
+        "dayOfYear",
+        "hour",
+        "minute"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

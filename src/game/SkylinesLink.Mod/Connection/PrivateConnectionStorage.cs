@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using SkylinesLink.Infrastructure.Connection;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.Mod.Connection
 {
@@ -11,14 +12,18 @@ namespace SkylinesLink.Mod.Connection
     {
         private readonly SecurityIdentifier user;
         private static readonly SecurityIdentifier SystemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        public PrivateConnectionStorage(string path)
+        public PrivateConnectionStorage(string path) : this(path, createIfMissing: true, out _) { }
+
+        internal PrivateConnectionStorage(string path, bool createIfMissing, out bool created)
         {
             if (!Path.IsPathRooted(path)) throw new ArgumentException("Private directory must be absolute.");
             DirectoryPath = Path.GetFullPath(path);
             user = WindowsTokenIdentity.CurrentUser();
-            RejectReparse(DirectoryPath);
-            if (!Directory.Exists(DirectoryPath))
+            var attributes = InspectPath(DirectoryPath);
+            created = false;
+            if (attributes == null)
             {
+                if (!createIfMissing) throw new ConnectionSetupRequiredException();
                 string parent = Path.GetDirectoryName(DirectoryPath)!;
                 if (!Directory.Exists(parent)) throw new DirectoryNotFoundException("Private directory parent unavailable.");
                 var security = new DirectorySecurity();
@@ -26,7 +31,10 @@ namespace SkylinesLink.Mod.Connection
                 foreach (var sid in new[] { user, SystemSid }) security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
                     InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
                 WindowsPrivateCreation.Directory(DirectoryPath, security);
+                created = true;
             }
+            else if ((attributes.Value & FileAttributes.Directory) == 0)
+                throw new IOException("Private storage path is not a directory.");
             ValidateDirectory();
         }
         public string DirectoryPath { get; }
@@ -40,12 +48,18 @@ namespace SkylinesLink.Mod.Connection
         }
         public void FlushToDisk(FileStream file) => WindowsPrivateCreation.FlushToDisk(file);
         public void ValidateDirectory()
-        { RejectReparse(DirectoryPath); ValidateSecurity(new DirectoryInfo(DirectoryPath).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner)); }
+        {
+            if (InspectPath(DirectoryPath) is not { } attributes || (attributes & FileAttributes.Directory) == 0)
+                throw new DirectoryNotFoundException("Private directory unavailable.");
+            ValidateSecurity(new DirectoryInfo(DirectoryPath).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner));
+        }
         public void ValidateFile(string path, bool mayBeMissing)
         {
             if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), DirectoryPath, StringComparison.OrdinalIgnoreCase)) throw new IOException("Private file outside controlled directory.");
-            RejectReparse(path);
-            if (!File.Exists(path)) { if (mayBeMissing && !Directory.Exists(path)) return; throw new FileNotFoundException("Private record unavailable."); }
+            var attributes = InspectPath(path);
+            if (attributes == null && mayBeMissing) return;
+            if (attributes == null || (attributes.Value & FileAttributes.Directory) != 0)
+                throw new FileNotFoundException("Private record unavailable.");
             ValidateSecurity(new FileInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner));
         }
         private void ValidateSecurity(FileSystemSecurity security)
@@ -60,14 +74,23 @@ namespace SkylinesLink.Mod.Connection
             }
             if (!userAllowed) throw new UnauthorizedAccessException("Private record access missing.");
         }
-        private static void RejectReparse(string path)
+        private static FileAttributes? InspectPath(string path)
         {
-            string? current = Path.GetFullPath(path);
-            while (!string.IsNullOrEmpty(current))
+            string full = Path.GetFullPath(path);
+            FileAttributes? leaf = null;
+            for (string? current = full; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
             {
-                if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new IOException("Private storage traverses a reparse point.");
-                current = Path.GetDirectoryName(current);
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(current); }
+                catch (FileNotFoundException) { continue; }
+                catch (DirectoryNotFoundException) { continue; }
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Private storage traverses a reparse point.");
+                if (current == full) leaf = attributes;
+                else if ((attributes & FileAttributes.Directory) == 0)
+                    throw new IOException("Private storage has a non-directory ancestor.");
             }
+            return leaf;
         }
     }
 }

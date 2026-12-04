@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-garbage-transfers-query:1",
+  "description": "按当前设施、车辆登记类型和原生槽位分页观察垃圾转运。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "building": {
+      "$ref": "#/$defs/Entity"
+    },
+    "fleet": {
+      "$ref": "#/$defs/Fleet"
+    },
+    "offset": {
+      "$ref": "#/$defs/Slot"
+    }
+  },
+  "required": [
+    "scope",
+    "building",
+    "fleet",
+    "offset"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Fleet": {
+      "type": "string",
+      "enum": [
+        "owned",
+        "visiting"
+      ]
+    },
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    }
+  }
+}

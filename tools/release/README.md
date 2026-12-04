@@ -1,8 +1,8 @@
 # 当前发行许可输入
 
-这里处理已经有实际消费者的 Node win-x64 与桌面 NativeAOT 许可输入，并提供本地 developer Core 候选组装。它不上传、不安装或激活，也不证明完整产品或模组市场合规。Host SDK 的许可仍由 `src/host/build.mjs` 及其原始通知机制负责。
+这里维护唯一 Core 的本地构建、源码核验及 Node win-x64 与桌面 NativeAOT 许可输入。Host SDK 的许可由 `src/host/build.mjs` 处理。构建结果记录实际验证范围，平台和玩家验收沿 OpenSpec 原任务进行。
 
-## 本地 developer Core
+## Core 构建与源码核验
 
 `pnpm build:core` 仅在准确干净的 Git checkout 中执行，并要求 `artifacts/host`、`artifacts/nativeaot`、`artifacts/dotnet` 及 `artifacts/developer-core` 均不存在。已有开发输出会明确拒绝，不删除、不复用、不把当前 HEAD 贴到旧二进制上。先在独立工作树通过现有 pnpm 冻结安装准备依赖；官方 Mod 工具链仍须正常可用。该命令会实际依次构建 Host、NativeAOT Launcher/Setup 和普通 Release Mod，不部署或启动游戏。不要与其他构建共享输出目录。
 
@@ -12,11 +12,13 @@
 
 候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host 三个产物、精确官方 Node 及原许可、两个 NativeAOT 入口及各自原许可/通知、项目 LICENSE、SOURCE.txt，以及 `git archive` 从本次准确 HEAD 导出的对应源码 ZIP。源码文件集合及各文件实际解压内容的 Git blob hash 均与准确树逐项核对，不能让本机导出属性改写正文后仅靠同名通过；源码总量与 ZIP 在读取/展开前各有限额。受跟踪的私有目录、二进制、链接或源归档替换规则被拒绝。仅包含受跟踪文件本身不能证明内容脱敏，因此另做当前仓库/用户根前缀与 PE 调试路径检查；完整实际材料及私有值的发布前审查仍须单独完成。
 
-复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。最后直接运行候选内实际 NativeAOT Setup 的 `verify-core`，成功后在 Core 之外写 `validation.json`，包含准确 commit、Git tree、核心清单 hash、实际程序集闭包与明确未验边界，不写本机路径。构建与组装前后都复核 HEAD/工作树；任何失败均不返回成功报告，也不自动删除失败材料。干净 NativeAOT 发布还会在构建根生成自有 Deployment 共享库的 PDB；构建白名单识别这一确切调试文件，Core 复制白名单仍排除全部 PDB，两类清单的职责不同。
+复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 完整安装资产，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
 
-SOURCE.txt 明示这是开发候选而非可用初版，当前声明工具及验证边界见同包 README.md 和 docs/architecture.md；旧验证不自动覆盖本次制品。对应源码随候选提供，不假称尚未推送的 commit URL 已可远端下载。该候选不写 activation/授权/客户端注册，不生成市场外壳或第二套核心内容。市场包与 GitHub 安装外壳须在已核平台及安装边界上消费同一份核心；此命令不代表完整发行验收。
+两处交付输入均通过后才在 Core 之外写 `validation.json`，记录准确 commit、Git tree、Core 清单和安装 ZIP 的 SHA-256、实际程序集闭包与验收范围。构建与组装前后复核 HEAD 和工作树。失败材料留供诊断。本步骤只生成本机制品，后续按 OpenSpec 验证实际安装、平台接受与订阅回读。干净 NativeAOT 发布会在构建根生成自有 Deployment 共享库的 PDB，Core 仍排除全部 PDB。
 
-`pnpm test:core` 仅验证有限闭包/禁止材料规则及真实 Git 源归档成员，不触发上述构建、不连接游戏或上传。
+`pnpm verify:release-source` 供 CI 和发行准备复用 Core 的源码检查。它对准确干净的待发行提交核文件集合、归档内 Git blob 和既有脱敏规则，并报告源码归档哈希。Core 构建时使用同一校验生成随包源码。临时检出需要完整普通索引，忽略工作区变化的索引标记会被拒绝。CI 留存验证证据，源码归档随 Core 交付。
+
+`pnpm test:core` 验证有限闭包、禁止材料规则、真实 Git 源归档成员及两处交付输入的文件集合与字节校验。
 
 `runtime-inputs.json` 固定已核版本、官方来源、原文完整性和本次取证范围。`licenses` 保留完整上游文本，没有将不同第三方许可改写成项目 MPL-2.0 或统一 MIT。局部 `.gitattributes` 关闭这些原文的换行转换；Node 文件采用官方 raw 的 LF，.NET 文件保留 NuGet 归档原始字节。构建不下载或执行外部脚本。
 
@@ -24,9 +26,11 @@ SOURCE.txt 明示这是开发候选而非可用初版，当前声明工具及验
 
 `runtime-inputs.mjs` 导出只读函数 `verifyNodeRuntime(nodeExe)`。它核对待分发的实际 exe SHA-256 与固定官方 win-x64 制品，再核完整原 LICENSE，返回版本、文件大小、哈希及许可来源路径。函数不启动 exe、不联网、不安装。
 
+开发Node补丁与待分发Node是两个输入。`nodeRuntimeExecutable()`选择显式`SKYLINESLINK_NODE_RUNTIME`，未设置时使用开发进程exe；Core和桌面夹具仍核精确SHA和许可，不能仅凭同major分发。CI先准备`runtime-inputs.json`中的受验制品并保存其路径，再按`.node-version`选择开发Node26的当前稳定版本；本机可通过该环境变量指向单独的受验exe，无需全局切回旧开发补丁。
+
 桌面夹具在复制 Node 后验证目标文件，复制返回的 `license.sourcePath` 到 `license.relativePath`（`runtime/Node.LICENSE.txt`），再将实际文件纳入既有 Core 清单。该入口尚不构成玩家 Node 安装器。
 
-2026-10-31 的取证：v26.13.0 本机 exe 与官方 [SHASUMS256.txt](https://nodejs.org/dist/v26.13.0/SHASUMS256.txt) 一致；同一字节制品的 Authenticode 为 Valid、签名者为 OpenJS Foundation。原 [LICENSE](https://raw.githubusercontent.com/nodejs/node/v26.13.0/LICENSE) 为 156,386 字节，SHA-256 记录在输入文件中。nvm 随附 CRLF 版本完整归一化后相同，仅作为来源交叉证据，构建不依赖 nvm 的文本路径。离线检查固定字节不等于重新在线验证证书或吊销状态。
+2026-11-17更新取证：v26.13.1本机exe与官方[SHASUMS256.txt](https://nodejs.org/dist/v26.13.1/SHASUMS256.txt)一致，同一字节OpenJS Authenticode为Valid。完整原[LICENSE](https://raw.githubusercontent.com/nodejs/node/v26.13.1/LICENSE)为156,386字节，与原26.13.0许可字节一致，当前路径及SHA随输入记录更新，不留重复许可副本。离线构建只核已审字节，不冒称每次重新在线核证书或吊销。
 
 ## NativeAOT 的实际消费者
 

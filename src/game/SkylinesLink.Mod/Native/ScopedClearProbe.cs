@@ -5,16 +5,15 @@ using System.Reflection;
 using Colossal.Core;
 using Game.Tools;
 using Newtonsoft.Json.Linq;
+using Unity.Collections;
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
 {
-    // A native consumer experiment over synthetic data in one owned World.
-    // No source/player entity, game lifecycle, fee or normal Cancel claim.
+    // Native Clear and explicit-list cleanup over one owned synthetic World.
+    // No source/player entity, shared-reference, fee or normal Cancel claim.
     internal sealed class ScopedClearProbe
     {
-        private const string GameMvid = "e15551e93dea48558dde1da3cea7d7ef";
-        private const string EntitiesMvid = "3d6b23aeb28144a6a5f4cbd5fd3d75e6";
         public struct Scope : ISharedComponentData, IEquatable<Scope>
         {
             public int Value;
@@ -28,10 +27,13 @@ namespace SkylinesLink.Mod.Native
         private World? owned;
         private Clear? clear;
         private ToolOutputBarrier? barrier;
+        private OwnedFixtureCleanup? cleanup;
+        private JObject? cleanupSnapshot;
         private bool ran, checksPassed, selectionVerified, firstMarked, secondUnmarked, secondMarked;
         private bool playerPreserved, otherScopePreserved, ordinaryEmpty, scopedRequiredRuns;
         private bool defaultUnchanged, worldsUnchanged, sourceSystemsUnchanged;
         private bool constructorUncertain, nativeUncertain, releaseAttempted, released;
+        private bool cleanupInputClosed, selectedDestroyed;
         private string? failureCode, exceptionType, releaseExceptionType;
         private int ordinaryBefore, ordinarySecond, selectedBefore, systems;
         private double elapsed;
@@ -39,6 +41,7 @@ namespace SkylinesLink.Mod.Native
 
         internal ScopedClearProbe(World? source) { this.source = source; }
         internal bool ResourcesReleased => released && !constructorUncertain && !nativeUncertain && releaseExceptionType == null;
+        internal bool ChecksPassed => checksPassed && ResourcesReleased && defaultUnchanged && worldsUnchanged && sourceSystemsUnchanged && failureCode == null;
 
         internal void Run()
         {
@@ -49,8 +52,8 @@ namespace SkylinesLink.Mod.Native
             ComponentSystemBase[] beforeSystems = Array.Empty<ComponentSystemBase>();
             try
             {
-                Check(typeof(ToolClearSystem).Assembly.ManifestModule.ModuleVersionId.ToString("N") == GameMvid
-                    && typeof(World).Assembly.ManifestModule.ModuleVersionId.ToString("N") == EntitiesMvid, "NATIVE_BUILD_UNQUALIFIED");
+                Check(NativeConstructionBuild.Game(typeof(ToolClearSystem).Assembly.ManifestModule)
+                    && NativeConstructionBuild.Entities(typeof(World).Assembly.ManifestModule), "NATIVE_BUILD_UNQUALIFIED");
                 beforeWorlds = CaptureWorlds();
                 Check(beforeWorlds.Length <= 64 && source != null && source.IsCreated, "SOURCE_OBSERVATION_UNAVAILABLE");
                 beforeSystems = CaptureSystems(source!); Check(beforeSystems.Length <= 4096, "SOURCE_SYSTEM_BUDGET");
@@ -58,10 +61,16 @@ namespace SkylinesLink.Mod.Native
                 try { owned = new World("SkylinesLink owned clear fixture", WorldFlags.None); }
                 catch { constructorUncertain = true; throw; }
                 Check(!ReferenceEquals(owned, source) && !ReferenceEquals(owned, previousDefault), "FIXTURE_WORLD_NOT_PRIVATE");
-                try { barrier = owned.CreateSystemManaged<ToolOutputBarrier>(); clear = owned.CreateSystemManaged<Clear>(); }
+                try
+                {
+                    barrier = owned.CreateSystemManaged<ToolOutputBarrier>();
+                    clear = owned.CreateSystemManaged<Clear>();
+                    cleanup = new OwnedFixtureCleanup(owned);
+                }
                 catch { constructorUncertain = true; throw; }
                 systems = owned.Systems.Count;
-                Check(systems == 2 && ReferenceEquals(barrier.World, owned) && ReferenceEquals(clear.World, owned), "UNEXPECTED_FIXTURE_SYSTEMS");
+                Check(systems == 3 && ReferenceEquals(barrier.World, owned) && ReferenceEquals(clear.World, owned)
+                    && cleanup.BindingVerified, "UNEXPECTED_FIXTURE_SYSTEMS");
                 var manager = owned.EntityManager;
                 Entity selected = Make(manager, 17, 1, true);
                 Entity other = Make(manager, 23, 2, true);
@@ -75,7 +84,7 @@ namespace SkylinesLink.Mod.Native
                     firstMarked = manager.HasComponent<Game.Common.Deleted>(selected);
                     Check(firstMarked, "FIRST_CLEAR_NOT_MARKED");
                     playerPreserved = Preserved(manager, player, 31);
-                    otherScopePreserved = Preserved(manager, other, 23);
+                    otherScopePreserved = Preserved(manager, other, 23, scope: 2);
                     Check(playerPreserved && otherScopePreserved, "UNSELECTED_FIXTURE_CHANGED");
 
                     // Test setup only: remove the first result and the plain
@@ -88,12 +97,19 @@ namespace SkylinesLink.Mod.Native
                     Check(secondUnmarked && ordinaryEmpty && scopedRequiredRuns && clear.SelectedCount == 1, "SCOPED_REQUIRED_QUERY_NOT_ACTIVE");
                     ExecuteClear();
                     secondMarked = manager.HasComponent<Game.Common.Deleted>(selected);
-                    playerPreserved &= manager.Exists(player) && manager.GetComponentData<Sentinel>(player).Value == 31
-                        && !manager.HasComponent<Temp>(player) && !manager.HasComponent<Game.Common.Deleted>(player);
-                    otherScopePreserved &= Preserved(manager, other, 23);
+                    playerPreserved &= PreservedPlainSentinel(manager, player, 31);
+                    otherScopePreserved &= Preserved(manager, other, 23, scope: 2);
                     Check(secondMarked && playerPreserved && otherScopePreserved, "SECOND_CLEAR_SCOPE_MISMATCH");
                     Check(manager.GetComponentData<Sentinel>(selected).Value == 17 && manager.GetComponentData<Temp>(selected).m_Original == Entity.Null,
                         "SELECTED_FIXTURE_DATA_CHANGED");
+                    cleanupInputClosed = ClosedDeletionInput(manager, selected);
+                    Check(cleanupInputClosed, "CLEANUP_INPUT_NOT_CLOSED");
+                    cleanup.Consume(selected);
+                    selectedDestroyed = !manager.Exists(selected);
+                    playerPreserved &= PreservedPlainSentinel(manager, player, 31);
+                    otherScopePreserved &= Preserved(manager, other, 23, scope: 2);
+                    Check(selectedDestroyed && clear.SelectedCount == 0 && playerPreserved && otherScopePreserved,
+                        "CLEANUP_SCOPE_MISMATCH");
                     var afterPatch = DefinitionProducerPatchProbe.ObserveScopedClear();
                     Check(SamePatch(afterPatch), "CLEAR_PATCH_OBSERVATION_CHANGED");
                     checksPassed = true;
@@ -134,22 +150,77 @@ namespace SkylinesLink.Mod.Native
         private static Entity Make(EntityManager manager, int value, int scope, bool disabled)
         {
             Entity entity = manager.CreateEntity();
+            Check(manager.HasComponent<Simulate>(entity) && manager.IsComponentEnabled<Simulate>(entity),
+                "FIXTURE_DEFAULT_SIMULATE_NOT_ENABLED");
             manager.AddComponentData(entity, default(Temp));
             manager.AddComponentData(entity, new Sentinel { Value = value });
             if (scope != 0) manager.AddSharedComponentManaged(entity, new Scope { Value = scope });
             if (disabled) manager.AddComponent<Unity.Entities.Disabled>(entity);
             return entity;
         }
-        private static bool Preserved(EntityManager manager, Entity entity, int value) => manager.Exists(entity)
-            && manager.GetComponentData<Sentinel>(entity).Value == value && manager.HasComponent<Temp>(entity)
-            && manager.GetComponentData<Temp>(entity).m_Original == Entity.Null && !manager.HasComponent<Game.Common.Deleted>(entity);
+        private static bool Preserved(EntityManager manager, Entity entity, int value, int scope = 0)
+        {
+            var types = scope == 0
+                ? new[] { ComponentType.ReadOnly<Simulate>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Sentinel>() }
+                : new[] { ComponentType.ReadOnly<Simulate>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Sentinel>(),
+                    ComponentType.ReadOnly<Scope>(), ComponentType.ReadOnly<Unity.Entities.Disabled>() };
+            if (!HasExactTypes(manager, entity, types) || manager.GetComponentData<Sentinel>(entity).Value != value) return false;
+            Temp temp = manager.GetComponentData<Temp>(entity);
+            return temp.m_Original == Entity.Null && temp.m_CurvePosition == 0 && temp.m_Value == 0
+                && temp.m_Cost == 0 && temp.m_Flags == default(TempFlags)
+                && (scope == 0 || manager.GetSharedComponentManaged<Scope>(entity).Value == scope);
+        }
+        private static bool PreservedPlainSentinel(EntityManager manager, Entity entity, int value) =>
+            HasExactTypes(manager, entity, ComponentType.ReadOnly<Simulate>(), ComponentType.ReadOnly<Sentinel>())
+            && manager.GetComponentData<Sentinel>(entity).Value == value;
+
+        private static bool ClosedDeletionInput(EntityManager manager, Entity entity)
+        {
+            return HasExactTypes(manager, entity, ComponentType.ReadOnly<Simulate>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Sentinel>(),
+                ComponentType.ReadOnly<Scope>(), ComponentType.ReadOnly<Unity.Entities.Disabled>(),
+                ComponentType.ReadOnly<Game.Common.Deleted>())
+                && manager.GetComponentData<Temp>(entity).m_Original == Entity.Null
+                && manager.GetSharedComponentManaged<Scope>(entity).Value == 1;
+        }
+        private static bool HasExactTypes(EntityManager manager, Entity entity, params ComponentType[] expected)
+        {
+            if (!manager.Exists(entity)) return false;
+            EntityArchetype archetype = manager.GetChunk(entity).Archetype;
+            // Entity is implicit in TypesCount; the normally created Simulate
+            // component is explicit in every expected fixture shape below.
+            if (!archetype.Valid || archetype.TypesCount != expected.Length + 1) return false;
+            using (var actual = archetype.GetComponentTypes(Allocator.Temp))
+            {
+                if (actual.Length != expected.Length) return false;
+                foreach (var type in actual)
+                {
+                    bool known = false;
+                    foreach (var required in expected) known |= type.TypeIndex == required.TypeIndex;
+                    if (!known) return false;
+                }
+            }
+            return manager.IsComponentEnabled<Simulate>(entity);
+        }
 
         internal void Release()
         {
-            RequireMainThread(); if (releaseAttempted || nativeUncertain) return; releaseAttempted = true;
+            RequireMainThread(); if (releaseAttempted || nativeUncertain) return;
+            if (cleanup != null && !cleanup.CanDisposeWorld) { nativeUncertain = true; return; }
+            releaseAttempted = true;
             try
             {
                 if (owned != null) { Check(owned.IsCreated, "FIXTURE_OWNER_LOST"); owned.Dispose(); Check(!owned.IsCreated, "FIXTURE_RELEASE_UNCONFIRMED"); owned = null; }
+                if (!SamePatch(DefinitionProducerPatchProbe.ObserveScopedClear()))
+                    failureCode = failureCode ?? "CLEANUP_PATCH_OBSERVATION_CHANGED";
+                if (cleanup != null)
+                {
+                    cleanup.AuditAfterWorldDispose();
+                    cleanupSnapshot = cleanup.CaptureSnapshot();
+                    if (!cleanup.AuditPassed) failureCode = failureCode ?? "CLEANUP_CALLBACK_AUDIT_FAILED";
+                    if (!cleanup.NativeLifetimeClosed || !cleanup.OwnCallbacksReleased || !cleanup.OwnedListsReleased)
+                    { nativeUncertain = true; return; }
+                    cleanup = null;
+                }
                 clear = null; barrier = null; released = !constructorUncertain;
             }
             catch (Exception error) { nativeUncertain = true; releaseExceptionType = error.GetType().Name; }
@@ -157,17 +228,20 @@ namespace SkylinesLink.Mod.Native
         internal JObject Read() => new JObject
         {
             ["kind"] = "scopedClear", ["ran"] = ran,
-            ["passed"] = checksPassed && ResourcesReleased && defaultUnchanged && worldsUnchanged && sourceSystemsUnchanged && failureCode == null,
+            ["passed"] = ChecksPassed,
             ["resourcesReleased"] = ResourcesReleased, ["constructorUncertain"] = constructorUncertain, ["nativeUncertain"] = nativeUncertain,
             ["systems"] = systems, ["ordinaryBefore"] = ordinaryBefore, ["selectedBefore"] = selectedBefore, ["ordinarySecond"] = ordinarySecond,
             ["bindingVerified"] = selectionVerified, ["firstMarked"] = firstMarked, ["secondUnmarked"] = secondUnmarked, ["secondMarked"] = secondMarked,
             ["ordinaryEmpty"] = ordinaryEmpty, ["scopedRequiredRuns"] = scopedRequiredRuns,
             ["playerSurrogatePreserved"] = playerPreserved, ["otherScopePreserved"] = otherScopePreserved,
+            ["cleanupInputClosed"] = cleanupInputClosed, ["selectedDestroyed"] = selectedDestroyed,
+            ["cleanup"] = cleanup != null ? cleanup.CaptureSnapshot()
+                : cleanupSnapshot == null ? JValue.CreateNull() : cleanupSnapshot.DeepClone(),
             ["defaultUnchanged"] = defaultUnchanged, ["worldMembersUnchanged"] = worldsUnchanged, ["sourceSystemsUnchanged"] = sourceSystemsUnchanged,
             ["harmony"] = new JObject { ["qualifiedObservation"] = patch.Qualified, ["reason"] = patch.Reason, ["methods"] = patch.MethodsChecked,
                 ["patchedMethods"] = patch.PatchedMethods, ["mvid"] = patch.HarmonyMvid, ["methodSetSha256"] = patch.MethodSetSha256 },
             ["elapsedMilliseconds"] = elapsed, ["failureCode"] = Value(failureCode), ["exceptionType"] = Value(exceptionType), ["releaseExceptionType"] = Value(releaseExceptionType),
-            ["scope"] = "synthetic private-World native Clear only; no GameSystemBase callbacks, source entities, normal Cancel, shared-reference writes, validation, fees or Apply acceptance"
+            ["scope"] = "synthetic no-reference private-World Clear and explicit-list destruction only; no source entities, road Cancel, shared-reference writes, validation, fees or Apply acceptance"
         };
 
         [DisableAutoCreation]

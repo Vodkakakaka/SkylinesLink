@@ -36,8 +36,8 @@ function request(f, extra = {}) { return { formatVersion: 1, environmentId: f.en
 function cleanup(f) { execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'remove-owned-probe.ps1'), '-ProbeRoot', f.directory], { windowsHide: true, stdio: 'pipe' }); }
 function acl(f, object, mode) { execFileSync(probe, ['history-acl', f.environment, object, mode], { windowsHide: true, stdio: 'pipe', timeout: 5000 }); }
 
-function startNative(value, { pipeMode = 'overlapped', endInput = true, env } = {}) {
-  const child = spawn(launcher, ['--read-history'], { windowsHide: true, stdio: [pipeMode, pipeMode, 'pipe'], ...(env ? { env } : {}) });
+function startNative(value, { pipeMode = 'overlapped', endInput = true, env, mode = '--read-history' } = {}) {
+  const child = spawn(launcher, [mode], { windowsHide: true, stdio: [pipeMode, pipeMode, 'pipe'], ...(env ? { env } : {}) });
   const outputs = []; let bytes = 0, errors = 0, forced = false;
   const closed = ['stdin', 'stdout', 'stderr'].map(name => new Promise(resolveClose => child[name].once('close', resolveClose)));
   for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on('error', () => {});
@@ -80,6 +80,15 @@ test('Native完整SLHC只选一条：Unicode key/ID、旧生产者、未覆盖�
     assert.equal(found.value.authorizationRecordRevision, 8);
     assert.equal(found.output.includes(f.authorization.profiles[0].internalToken), false);
     assert.equal(Object.hasOwn(found.value, 'records'), false);
+    const modern = { formatVersion: 3, environmentId: f.environment, profileId: 'Reader.With_Id',
+      expectedAuthorityEpoch: 3, expectedGrantEpoch: 7, expectedProfileInstanceId: f.authorization.profiles[0].profileInstanceId,
+      query: { kind: 'operation', selector: clone(selector) } };
+    const unified = await read(modern, { mode: '--read-operation-history' });
+    assert.equal(unified.code, 0);
+    assert.deepEqual(unified.value, { ...found.value, formatVersion: 5, saveRecord: null, profileInstanceId: modern.expectedProfileInstanceId,
+      selector, source: { kind: 'legacy', checkpoint: found.value.source } });
+    const reusedName = await read({ ...modern, expectedProfileInstanceId: 'a'.repeat(32) }, { mode: '--read-operation-history' });
+    assert.equal(reusedName.code, 84); assert.equal(reusedName.output.length, 0);
     const byId = await read(request(f, { selector: { kind: 'operationId', operationId: f.checkpoint.records[0].operationId }, expectedAuthorityEpoch: 3, expectedGrantEpoch: 7 }));
     assert.deepEqual(byId.value.record, found.value.record);
     const missing = await read(request(f, { selector: { kind: 'operationId', operationId: 'missing' } }));
@@ -114,6 +123,12 @@ test('Native全快照语义：命中首项也拒绝坏尾项，保留矛盾观�
       if (mutation === 'generation-leading-zero') other.sourceContext.generation = '01';
       if (mutation === 'current-history') other.load.isObservationCurrent = true;
       await publish(f, cp); await rejected(f, 87);
+      if (mutation === 'late-invalid') {
+        const input = { formatVersion: 3, environmentId: f.environment, profileId: 'Reader.With_Id',
+          expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId: null, query: { kind: 'operation', selector } };
+        const result = await read(input, { mode: '--read-operation-history' });
+        assert.equal(result.code, 87); assert.equal(result.output.length, 0);
+      }
     }
   } finally { cleanup(f); }
 });

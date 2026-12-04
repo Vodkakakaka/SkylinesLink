@@ -37,6 +37,24 @@ namespace SkylinesLink.RuntimeProbe
                 Console.InputEncoding = new System.Text.UTF8Encoding(false, true);
                 Console.OutputEncoding = new System.Text.UTF8Encoding(false, true);
                 if (args.Length == 1 && args[0] == "--self-test") { await RuntimeSelfTests.RunAsync(); return 0; }
+                if (args.Length == 1 && args[0] == "--load-transition-tests")
+                {
+                    int checks = await LoadTransitionTests.RunAsync() + await StopPipeTests.RunLoadAsync();
+                    Emit(new JObject { ["kind"] = "load-transition-self-test", ["checks"] = checks, ["gameRuntimeValidated"] = false });
+                    return 0;
+                }
+                if (args.Length == 1 && args[0] == "--pipe-session-tests")
+                { Emit(new JObject { ["kind"] = "pipe-session-self-test", ["checks"] = await RuntimeSelfTests.CheckPipeSessionLifetimeAsync(), ["gameRuntimeValidated"] = false }); return 0; }
+                if (args.Length == 1 && args[0] == "--connection-lifecycle-tests")
+                {
+                    int checks = await ConnectionLifecycleTests.RunAsync() + await StopPipeTests.RunGameExitAsync();
+                    Emit(new JObject { ["kind"] = "connection-lifecycle-self-test", ["checks"] = checks, ["gameRuntimeValidated"] = false });
+                    return 0;
+                }
+                if (args.Length == 1 && args[0] == "--connection-initialization-tests")
+                { Emit(new JObject { ["kind"] = "connection-initialization-self-test", ["checks"] = await RuntimeSelfTests.RunConnectionInitializationAsync(), ["gameRuntimeValidated"] = false }); return 0; }
+                if (args.Length == 1 && args[0] == "--connection-settings-tests")
+                { Emit(new JObject { ["kind"] = "connection-settings-self-test", ["checks"] = ConnectionSettingsPresentationTests.Run(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--setup-initialization-probe")
                 { Emit(new JObject { ["kind"] = "setup-initialization-self-test", ["checks"] = await SetupInitializationTests.RunAsync(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--automatic-preparation-probe")
@@ -48,8 +66,16 @@ namespace SkylinesLink.RuntimeProbe
                 { Emit(new JObject { ["kind"] = "city-overview-self-test", ["checks"] = await CityOverviewTests.RunAsync(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--building-inspection-tests")
                 { Emit(new JObject { ["kind"] = "building-inspection-self-test", ["checks"] = await BuildingInspectionTests.RunAsync(), ["gameRuntimeValidated"] = false }); return 0; }
+                if (args.Length == 1 && args[0] == "--building-write-tests")
+                { Emit(new JObject { ["kind"] = "building-write-self-test", ["checks"] = await TaskAuthorityTests.RunBuildingWriteAsync(), ["gameRuntimeValidated"] = false }); return 0; }
+                if (args.Length == 1 && args[0] == "--road-pipe-tests")
+                {
+                    Emit(new JObject { ["kind"] = "road-pipe-self-test", ["checks"] = await StopPipeTests.RunRoadAsync(),
+                        ["roadZoningAuthorityChecks"] = await TaskAuthorityTests.RunRoadZoningAsync(), ["gameRuntimeValidated"] = false });
+                    return 0;
+                }
                 if (args.Length == 1 && args[0] == "--mixed-history-probe") return await MixedHistoryProcessProbe.RunAsync();
-                if (args.Length == 1 && args[0] == "--serve") { await Serve(); return 0; }
+                if (args.Length == 1 && args[0] == "--serve") return await Serve();
                 if (args.Length == 1 && args[0] == "--unknown-close-probe") { await DurableOperationProcessProbe.RunAsync(); return 0; }
                 if (args.Length == 1 && args[0] == "--recovery-lifetime-probe") { await RecoveryLifetimeProcessProbe.RunAsync(); return 0; }
                 // 本轮不提供普通用户模拟或 Shell 启动入口。
@@ -72,7 +98,7 @@ namespace SkylinesLink.RuntimeProbe
         }
         internal static PipeLimits Limits(int milliseconds = 1500) => new PipeLimits(4, 65536, 32, 8192,
             TimeSpan.FromMilliseconds(milliseconds), TimeSpan.FromMilliseconds(milliseconds), TimeSpan.FromMilliseconds(milliseconds));
-        private static async Task Serve()
+        private static async Task<int> Serve()
         {
             Stage = "serve-config";
             string? line = Console.ReadLine();
@@ -94,11 +120,14 @@ namespace SkylinesLink.RuntimeProbe
             string? http = (string?)config["externalHttpToken"];
             bool initialize = (bool?)config["initialize"] ?? false;
             bool operationProbe = (bool?)config["operationProbe"] ?? false;
+            bool exitProbe = operationProbe && (bool?)config["exitProbe"] == true;
+            bool exitRequested = false;
+            bool gameQuitting = false;
             var context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
             Stage = "serve-owner";
             var owner = await ConnectionAuthorityOwner.CreateAsync(directory, environment, coreHash, ProductVersion, Limits((int?)config["deadlineMilliseconds"] ?? 1500),
-                context, (operations, tracker, version) => new SnapshotCapabilityDispatcher(tracker, version, operations), initialize);
-            if (owner == null) { Emit(new JObject { ["kind"] = "busy" }); return; }
+                context, (operations, tracker, version) => new SnapshotCapabilityDispatcher(tracker, version, operations, enableSaves: exitProbe), initialize);
+            if (owner == null) { Emit(new JObject { ["kind"] = "busy" }); return 0; }
             try
             {
                 var authorization = owner.Authority.State;
@@ -112,6 +141,7 @@ namespace SkylinesLink.RuntimeProbe
                 while ((line = Console.ReadLine()) != null)
                 {
                     if (line == "stop") break;
+                    if (line == "quitting") { gameQuitting = true; break; }
                     if (line == "metrics")
                     {
                         var usage = owner.Server.OwnedPayloadUsage;
@@ -124,20 +154,49 @@ namespace SkylinesLink.RuntimeProbe
                             ["peakIngressPayloadCount"] = ingress.PeakCount, ["peakIngressPayloadCapacity"] = ingress.PeakCapacity,
                             ["peakEgressPayloadCount"] = egress.PeakCount, ["peakEgressPayloadCapacity"] = egress.PeakCapacity });
                     }
-                    else if (line == "revoke" || line == "rotate")
+                    else if (line == "revoke" || line == "rotate" || line == "disable-http")
                     {
                         var grant = owner.Authority.State.Find(profile) ?? throw new InvalidOperationException();
                         await owner.Authority.UpdateAsync(profile, line == "revoke" ? GrantScope.None : grant.Scope,
-                            line == "rotate" ? HandshakeProof.RandomHex() : grant.InternalToken, grant.ExternalHttpToken);
-                        Emit(new JObject { ["kind"] = line == "revoke" ? "revoked" : "rotated", ["grantEpoch"] = owner.Authority.State.Find(profile)!.GrantEpoch });
+                            line == "rotate" ? HandshakeProof.RandomHex() : grant.InternalToken, line == "disable-http" ? null : grant.ExternalHttpToken);
+                        Emit(new JObject { ["kind"] = line == "revoke" ? "revoked" : line == "rotate" ? "rotated" : "http-disabled",
+                            ["grantEpoch"] = owner.Authority.State.Find(profile)!.GrantEpoch });
                     }
-                    else if (line == "load-generation")
-                    { long generation = context!.EnterLoading(); context.ObserveReady(generation); Emit(new JObject { ["kind"] = "loaded", ["generation"] = generation }); }
+                    else if (line == "unrelated-grant")
+                    {
+                        await owner.Authority.EnsureProfileAsync("unrelated", GrantScope.Read, false, HandshakeProof.RandomHex);
+                        Emit(new JObject { ["kind"] = "unrelated-grant" });
+                    }
+                    else if (line == "load-generation" || line == "load-known-city")
+                    {
+                        long generation = context!.EnterLoading();
+                        bool known = line == "load-known-city";
+                        context.ObserveReady(generation, known ? "fixture-city" : null, known ? new string('a', 32) : null,
+                            known ? "local" : null);
+                        Emit(new JObject { ["kind"] = "loaded", ["generation"] = generation });
+                    }
                     else if (operationProbe && line.StartsWith("{", StringComparison.Ordinal))
                     {
                         var control = (JObject)ContractJson.Parse(line);
                         var subject = owner.Authority.Read(profile) ?? throw new InvalidOperationException("Probe profile unavailable.");
                         string command = (string?)control["command"] ?? "";
+                        if (exitProbe && command == "finish-game-exit")
+                        {
+                            string operation = (string)control["operationId"]!;
+                            await MustComplete(owner.Operations.DrainAsync(operation));
+                            if (owner.Operations.Lookup(operation, subject).GameExitTarget == null)
+                                throw new InvalidOperationException("Fixture exit needs the admitted operation.");
+                            for (int i = 0; i < 2; i++)
+                            {
+                                owner.Operations.AdvanceScheduledOperation((_, _, _) => throw new InvalidOperationException("Unexpected fixture save."),
+                                    gameExit: (id, _, enter) => enter(() => exitRequested = true)
+                                        ? new GameExitFinished(id, SubmissionKnowledge.Submitted, "GAME_EXIT_REQUESTED")
+                                        : new GameExitFinished(id, SubmissionKnowledge.NotSubmitted, "GAME_EXIT_GUARD_REJECTED"));
+                                await MustComplete(owner.Operations.DrainAsync(operation));
+                            }
+                            if (!exitRequested) throw new InvalidOperationException("Fixture native exit was not requested.");
+                            break;
+                        }
                         if (command == "context") Emit(new JObject { ["kind"] = "write-context", ["writeContextId"] = owner.Operations.IssueWriteContext(subject) });
                         else if (command == "submit" || command == "submit-lost-ack" || command == "submit-complete-false")
                         {
@@ -167,9 +226,10 @@ namespace SkylinesLink.RuntimeProbe
                     else throw new InvalidOperationException("Unknown probe control.");
                 }
             }
-            finally { await owner.CloseAsync(); }
+            finally { await owner.CloseAsync(gameQuitting || exitRequested); }
             Emit(new JObject { ["kind"] = "stopped", ["connected"] = owner.Server.ConnectedCount, ["authenticated"] = owner.Server.AuthenticatedCount,
                 ["ownedPayloadCount"] = owner.Server.OwnedPayloadUsage.Count, ["ownedPayloadCapacity"] = owner.Server.OwnedPayloadUsage.Capacity });
+            return exitRequested ? 23 : 0;
         }
         internal static async Task MustComplete(Task work, int timeout = 5000)
         { if (await Task.WhenAny(work, Task.Delay(timeout)) != work) throw new InvalidOperationException("Probe deadline exceeded."); await work; }

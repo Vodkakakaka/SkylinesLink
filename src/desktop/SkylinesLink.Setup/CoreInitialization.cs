@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using SkylinesLink.Deployment;
+using SkylinesLink.Deployment.Generated;
 
 namespace SkylinesLink.Setup;
 
@@ -15,31 +16,14 @@ internal static class CoreInitialization
         try
         {
             using var session = CoreInstallSession.Open(source, environment, createEnvironment: true, requireComplete: true, ref step);
+            session.RequireNoPendingLocalUpdate();
             step = "inspect-existing-activation";
             using var currentFile = TryOpenActivation(session);
-            if (currentFile != null)
-            {
-                // Keep this actual record pinned across verification/entry repair.
-                // It is not rewritten, even when the stable entry needs repair.
-                var current = CorePackage.ReadActivationRecord(currentFile);
-                if (current.Version != session.Selected.Manifest.Version ||
-                    !current.CoreManifestSha256.Equals(session.Selected.ManifestSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("已存在不同活动核心，首次初始化不得切换或回退");
-                step = "verify-prepared";
-                using var existing = CorePreparation.OpenPrepared(session);
-                string entry = LauncherInstallation.InstallPrepared(session, existing, ref step, ref launcherPublicationAttempted);
-                return new CoreInitializationResult(entry == "already-installed" ? "already-initialized" : "entry-repaired",
-                    launcherPublicationAttempted, false);
-            }
-
-            CorePreparation.PrepareSelected(session, ref step);
-            step = "verify-prepared";
-            using var prepared = CorePreparation.OpenPrepared(session);
-            LauncherInstallation.InstallPrepared(session, prepared, ref step, ref launcherPublicationAttempted);
-            // No replace on the first publication. Even a writer ignoring our
-            // setup lock cannot make this operation overwrite its late record.
-            CoreActivation.ActivatePrepared(session, prepared, createOnly: true, ref step, ref activationPublicationAttempted);
-            return new CoreInitializationResult("initialized", launcherPublicationAttempted, activationPublicationAttempted);
+            var current = currentFile == null ? null : CorePackage.ReadActivationRecord(currentFile);
+            using var prepared = PrepareSelected(session, current, ref step);
+            string status = PublishSelected(session, prepared, current != null, ref step,
+                ref launcherPublicationAttempted, ref activationPublicationAttempted);
+            return new CoreInitializationResult(status, launcherPublicationAttempted, activationPublicationAttempted);
         }
         catch (Exception error)
         {
@@ -47,7 +31,31 @@ internal static class CoreInitialization
         }
     }
 
-    private static FileStream? TryOpenActivation(CoreInstallSession session)
+    internal static CorePackage PrepareSelected(CoreInstallSession session, ActivationRecord? current, ref string step)
+    {
+        if (current == null) CorePreparation.PrepareSelected(session, ref step);
+        else
+        {
+            step = "inspect-existing-activation";
+            if (current.Version != session.Selected.Manifest.Version ||
+                !current.CoreManifestSha256.Equals(session.Selected.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("已存在不同活动核心，首次初始化不得切换或回退");
+        }
+        step = "verify-prepared";
+        return CorePreparation.OpenPrepared(session);
+    }
+
+    internal static string PublishSelected(CoreInstallSession session, CorePackage prepared, bool alreadyActive, ref string step,
+        ref bool launcherPublicationAttempted, ref bool activationPublicationAttempted)
+    {
+        string entry = LauncherInstallation.InstallPrepared(session, prepared, ref step, ref launcherPublicationAttempted);
+        if (alreadyActive) return entry == "already-installed" ? "already-initialized" : "entry-repaired";
+        // Never replace a late record, even when its writer ignored setup.lock.
+        CoreActivation.ActivatePrepared(session, prepared, createOnly: true, ref step, ref activationPublicationAttempted);
+        return "initialized";
+    }
+
+    internal static FileStream? TryOpenActivation(CoreInstallSession session)
     {
         try { return session.Paths.OpenRead(Path.Combine(session.Root, "activation.json")); }
         // Only a missing leaf is absence. Access denied, reparse/hardlink,

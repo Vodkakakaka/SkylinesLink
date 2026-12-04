@@ -37,10 +37,17 @@ function validStringRule(text: string, rule: NonNullable<SchemaNode['stringRule'
   }
   return digit;
 }
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
-  if (object(v)) return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
-  return JSON.stringify(v);
+function sameJson(expected: unknown, value: unknown): boolean {
+  if (expected === value) return true;
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(value) || expected.length !== value.length) return false;
+    for (let i = 0; i < expected.length; i++) if (!sameJson(expected[i], value[i])) return false;
+    return true;
+  }
+  if (!object(expected) || !object(value)) return false;
+  const keys = Object.keys(expected);
+  if (keys.length !== Object.keys(value).length) return false;
+  return keys.every(key => own(value, key) && sameJson(expected[key], value[key]));
 }
 export function deepFreeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -55,7 +62,6 @@ export class ContractValidationError extends Error {
 
 export function createValidator(models: Readonly<Record<string, SchemaNode>>, schemas: Readonly<Record<string, Readonly<Record<string, unknown>>>>, declarations: readonly CapabilityDeclaration[]) {
   const caps = new Map(declarations.map(c => [c.id, c]));
-  const knownDocuments = new Map(Object.entries(schemas).map(([id, s]) => [id, canonical(s)]));
   return function validateContract(schemaId: string, value: unknown, binding?: RegisteredBinding): ValidationResult {
     const issues: ValidationIssue[] = [];
     const error = (path: string, code: string): false => { if (issues.length === 0) issues.push({ path, code, message: '输入不符合契约约束：' + code }); return false; };
@@ -99,7 +105,7 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
           if (Object.keys(v).length > (s.maxProperties ?? 0)) return error(path, 'PROPERTIES');
           if (s.boundary === 'schemaDocument') {
             const id = v['$id'];
-            return typeof id === 'string' && knownDocuments.get(id) === canonical(v) || error(path, 'SCHEMA_DOCUMENT');
+            return typeof id === 'string' && own(schemas, id) && sameJson(schemas[id], v) || error(path, 'SCHEMA_DOCUMENT');
           }
           if (s.boundary) {
             const b = s.boundary === 'registeredInput' && object(root) ? { capabilityId: root['capabilityId'], schemaRevision: root['schemaRevision'] } : binding;
@@ -158,31 +164,57 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
 }
 
 // 与C#边界相同：在JSON.parse之前守住词法预算及Unicode，重复键仍取后值。
-export function parseContractJson(text: string): unknown {
-  return parseContractJsonWithin(text, 1048576);
+interface JsonWireLimits { readonly jsonDepth: number; readonly jsonTokens: number }
+export function parseContractJson(text: string, wire?: JsonWireLimits): unknown {
+  return parseContractJsonWithin(text, 1048576, wire);
 }
-function parseContractJsonWithin(text: string, maximumTextLength: number): unknown {
-  let position = 0, nodes = 0;
+
+function parseContractJsonWithin(text: string, maximumTextLength: number, wire?: JsonWireLimits): unknown {
+  let position = 0, nodes = 0, keys = 0;
+  const maximumContainers = wire?.jsonDepth ?? 33;
+  const maximumTokens = wire?.jsonTokens ?? Infinity;
   const invalid = (code = 'JSON'): never => { throw new ContractValidationError([{ path: '', code, message: '输入不符合契约约束：' + code }]); };
   if (text.length > maximumTextLength) invalid('BUDGET');
   const current = (): string => text[position] ?? '';
-  const white = (): void => { while ([' ', '\t', '\r', '\n'].includes(current())) position++; };
+  const digit = (): boolean => current() >= '0' && current() <= '9';
+  const white = (): void => {
+    while (true) {
+      const c = text.charCodeAt(position);
+      if (c !== 32 && c !== 9 && c !== 13 && c !== 10) return;
+      position++;
+    }
+  };
   const take = (char: string): void => { if (current() !== char) invalid(); position++; };
+  const escapedCode = (): number => {
+    switch (text[position++]) {
+      case '"': return 34;
+      case '/': return 47;
+      case '\\': return 92;
+      case 'b': return 8;
+      case 'f': return 12;
+      case 'n': return 10;
+      case 'r': return 13;
+      case 't': return 9;
+      case 'u': {
+        let code = 0;
+        for (let i = 0; i < 4; i++) {
+          const c = text.charCodeAt(position++);
+          const hex = c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1;
+          if (hex < 0) invalid();
+          code = code * 16 + hex;
+        }
+        return code;
+      }
+      default: return invalid();
+    }
+  };
   const string = (): void => {
     take('"'); let high = false, length = 0;
     while (current() !== '"') {
       if (position >= text.length) invalid();
       let code = text.charCodeAt(position++);
       if (code < 0x20) invalid();
-      if (code === 0x5c) {
-        const escape = text[position++];
-        const simple: Record<string, number> = { '"': 34, '\\': 92, '/': 47, b: 8, f: 12, n: 10, r: 13, t: 9 };
-        if (escape === 'u') {
-          const digits = text.slice(position, position + 4);
-          if (!/^[0-9a-fA-F]{4}$/.test(digits)) invalid();
-          code = parseInt(digits, 16); position += 4;
-        } else { if (escape === undefined || !own(simple, escape)) return invalid(); code = simple[escape]!; }
-      }
+      if (code === 0x5c) code = escapedCode();
       if (high) { if (code < 0xdc00 || code > 0xdfff) invalid('UNICODE'); high = false; }
       else if (code >= 0xd800 && code <= 0xdbff) high = true;
       else if (code >= 0xdc00 && code <= 0xdfff) invalid('UNICODE');
@@ -191,21 +223,30 @@ function parseContractJsonWithin(text: string, maximumTextLength: number): unkno
     if (high) invalid('UNICODE'); take('"');
   };
   const value = (depth: number): void => {
-    if (++nodes > 16384 || depth > 32) invalid('BUDGET');
+    if (++nodes > 16384 || nodes + keys > maximumTokens || depth > 32) invalid('BUDGET');
     white();
     if (current() === '{') {
+      if (depth >= maximumContainers) invalid('BUDGET');
       position++; white(); if (current() === '}') { position++; return; }
       let count = 0;
-      for (;;) { if (++count > 256) invalid('BUDGET'); string(); white(); take(':'); value(depth + 1); white(); if (current() === '}') { position++; return; } take(','); white(); }
+      for (;;) {
+        keys++;
+        if (++count > 256 || nodes + keys > maximumTokens) invalid('BUDGET');
+        string(); white(); take(':'); value(depth + 1); white();
+        if (current() === '}') { position++; return; }
+        take(','); white();
+      }
     }
     if (current() === '[') {
+      if (depth >= maximumContainers) invalid('BUDGET');
       position++; white(); if (current() === ']') { position++; return; }
       let count = 0;
       for (;;) { if (++count > 4096) invalid('BUDGET'); value(depth + 1); white(); if (current() === ']') { position++; return; } take(','); white(); }
     }
     if (current() === '"') { string(); return; }
-    for (const literal of ['true', 'false', 'null']) if (current() === literal[0]) { for (const c of literal) take(c); return; }
-    const digit = (): boolean => current() >= '0' && current() <= '9';
+    const c = current();
+    const literal = c === 't' ? 'true' : c === 'f' ? 'false' : c === 'n' ? 'null' : undefined;
+    if (literal) { if (!text.startsWith(literal, position)) invalid(); position += literal.length; return; }
     if (current() === '-') position++;
     if (current() === '0') position++;
     else { if (current() < '1' || current() > '9' || current() === '') invalid(); while (digit()) position++; }
@@ -216,7 +257,8 @@ function parseContractJsonWithin(text: string, maximumTextLength: number): unkno
   try { return JSON.parse(text) as unknown; } catch { return invalid(); }
 }
 export function parseAndValidateContract(schemaId: string, text: string, validate: (id: string, value: unknown, binding?: RegisteredBinding) => ValidationResult, binding?: RegisteredBinding): unknown {
-  const value = schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:2'
+  const value = schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:2' ||
+    schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:3'
     ? parseContractJsonWithin(text, privateHistoryLimits.MaximumTextBytes) : parseContractJson(text);
   const result = validate(schemaId, value, binding);
   if (!result.valid) throw new ContractValidationError(result.issues);

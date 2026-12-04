@@ -65,11 +65,11 @@ namespace SkylinesLink.Application.Operations
 
     public sealed class HistoryRecordSnapshot
     {
-        internal HistoryRecordSnapshot(HistoryRecord value)
+        internal HistoryRecordSnapshot(HistoryRecord value, string? reasonCode = null)
         {
             TerminalSequence = value.TerminalSequence; Key = new SubmissionKey(value.SubmissionKey.WriteContextId, value.SubmissionKey.RequestId);
             OperationId = value.OperationId; OriginInstanceId = value.OriginInstanceId; SourceContext = ReadContext(value.SourceContext);
-            State = value.State; MayHaveApplied = value.MayHaveApplied;
+            State = value.State; MayHaveApplied = value.MayHaveApplied; ReasonCode = reasonCode;
             var load = value.Load;
             Load = new PersistedLoadFacts(Parse<NativeLoadTaskState>(load.PhysicalTaskState), load.LoadReturnValue,
                 Parse<LoadTargetMatch>(load.TargetMatch), load.CorrelatedTargetReady, load.HistoricalCompletionProven,
@@ -107,6 +107,7 @@ namespace SkylinesLink.Application.Operations
         public WorldContextSnapshot SourceContext { get; }
         public string State { get; }
         public bool MayHaveApplied { get; }
+        public string? ReasonCode { get; }
         public PersistedLoadFacts Load { get; }
         public HistoryRecord ToContract() => new HistoryRecord { TerminalSequence = TerminalSequence,
             SubmissionKey = new OperationSubmissionKey { WriteContextId = Key.WriteContextId, RequestId = Key.RequestId }, OperationId = OperationId,
@@ -117,14 +118,14 @@ namespace SkylinesLink.Application.Operations
                 ObservationContext = Load.ObservationContext == null ? null : WriteContext(Load.ObservationContext) } };
         internal static HistoryContext WriteContext(WorldContextSnapshot value) => new HistoryContext { InstanceId = value.InstanceId,
             Generation = value.Generation.ToString(CultureInfo.InvariantCulture), GameState = value.State, CityId = value.CityId };
-        private static WorldContextSnapshot ReadContext(HistoryContext value)
+        internal static WorldContextSnapshot ReadContext(HistoryContext value)
         {
             if (!long.TryParse(value.Generation, NumberStyles.None, CultureInfo.InvariantCulture, out long generation) || generation < 0 ||
                 generation.ToString(CultureInfo.InvariantCulture) != value.Generation)
                 throw new ArgumentException("History generation invalid.");
             return new WorldContextSnapshot(value.InstanceId, generation, value.GameState, value.CityId);
         }
-        private static T Parse<T>(string value) where T : struct => (T)Enum.Parse(typeof(T), char.ToUpperInvariant(value[0]) + value.Substring(1));
+        internal static T Parse<T>(string value) where T : struct => (T)Enum.Parse(typeof(T), char.ToUpperInvariant(value[0]) + value.Substring(1));
         internal static string Lower<T>(T value) => char.ToLowerInvariant(value!.ToString()![0]) + value.ToString()!.Substring(1);
         internal static HistoryRecord FromOperationFacts(JournalOperationFacts operation)
         {
@@ -142,9 +143,33 @@ namespace SkylinesLink.Application.Operations
 
     public sealed class HistorySelection
     {
-        internal HistorySelection(HistorySourceSnapshot source, HistoryRecordSnapshot? record) { Source = source; Record = record; }
+        internal HistorySelection(HistorySourceSnapshot source, HistoryRecordSnapshot? record, SaveHistoryRecordSnapshot? save,
+            AutosaveHistoryRecordSnapshot? autosave, SimulationSpeedHistorySnapshot? simulation, SimulationAdvanceHistorySnapshot? advance,
+            MilestoneCloseHistorySnapshot? milestone, DevelopmentUnlockHistorySnapshot? development, LandPurchaseHistorySnapshot? landPurchase,
+            GameExitHistorySnapshot? gameExit, ObjectNameHistorySnapshot? objectName, ZonePaintHistorySnapshot? zonePaint,
+            RoadBuildHistorySnapshot? roadBuild, BuildingBuildHistorySnapshot? buildingBuild, RoadZoningHistorySnapshot? roadZoning,
+            BuildingServicePolicyHistorySnapshot? buildingServicePolicy, BuildingServiceDistrictHistorySnapshot? buildingServiceDistrict)
+        { Source = source; Record = record; Save = save; Autosave = autosave; Simulation = simulation; Advance = advance;
+            Milestone = milestone; Development = development; LandPurchase = landPurchase; GameExit = gameExit; ObjectName = objectName;
+            ZonePaint = zonePaint; RoadBuild = roadBuild; BuildingBuild = buildingBuild; RoadZoning = roadZoning;
+            BuildingServicePolicy = buildingServicePolicy; BuildingServiceDistrict = buildingServiceDistrict; }
         public HistorySourceSnapshot Source { get; }
         public HistoryRecordSnapshot? Record { get; }
+        public SaveHistoryRecordSnapshot? Save { get; }
+        public AutosaveHistoryRecordSnapshot? Autosave { get; }
+        public SimulationSpeedHistorySnapshot? Simulation { get; }
+        public SimulationAdvanceHistorySnapshot? Advance { get; }
+        public MilestoneCloseHistorySnapshot? Milestone { get; }
+        public DevelopmentUnlockHistorySnapshot? Development { get; }
+        public LandPurchaseHistorySnapshot? LandPurchase { get; }
+        public GameExitHistorySnapshot? GameExit { get; }
+        public ObjectNameHistorySnapshot? ObjectName { get; }
+        public ZonePaintHistorySnapshot? ZonePaint { get; }
+        public RoadBuildHistorySnapshot? RoadBuild { get; }
+        public BuildingBuildHistorySnapshot? BuildingBuild { get; }
+        public RoadZoningHistorySnapshot? RoadZoning { get; }
+        public BuildingServicePolicyHistorySnapshot? BuildingServicePolicy { get; }
+        public BuildingServiceDistrictHistorySnapshot? BuildingServiceDistrict { get; }
     }
 
     /// <summary>一次已确认出版的不可变普通值；选中结果不保活整个记录数组。</summary>
@@ -153,13 +178,42 @@ namespace SkylinesLink.Application.Operations
         private HistoryProjection(HistorySourceSnapshot source, HistoryRecordSnapshot[] records)
             : this(source, records, Array.Empty<JournalRecord>(), Array.Empty<JournalTaskFacts>()) { }
         public HistorySourceSnapshot Source { get; }
+        public int FrameVersion { get; }
         public IReadOnlyList<HistoryRecordSnapshot> Records { get; }
         public HistorySelection Select(string operationId)
-        { RequireLegacy(); return new HistorySelection(Source, Records.FirstOrDefault(record => record.OperationId == operationId)); }
+            => new HistorySelection(Source, Records.FirstOrDefault(record => record.OperationId == operationId),
+                SaveRecords.FirstOrDefault(record => record.OperationId == operationId),
+                AutosaveRecords.FirstOrDefault(record => record.OperationId == operationId),
+                SimulationRecords.FirstOrDefault(record => record.OperationId == operationId),
+                AdvanceRecords.FirstOrDefault(record => record.OperationId == operationId),
+                MilestoneRecords.FirstOrDefault(record => record.OperationId == operationId),
+                DevelopmentRecords.FirstOrDefault(record => record.OperationId == operationId),
+                LandPurchaseRecords.FirstOrDefault(record => record.OperationId == operationId),
+                GameExitRecords.FirstOrDefault(record => record.OperationId == operationId),
+                ObjectNameRecords.FirstOrDefault(record => record.OperationId == operationId),
+                ZonePaintRecords.FirstOrDefault(record => record.OperationId == operationId),
+                RoadBuildRecords.FirstOrDefault(record => record.OperationId == operationId),
+                BuildingBuildRecords.FirstOrDefault(record => record.OperationId == operationId),
+                RoadZoningRecords.FirstOrDefault(record => record.OperationId == operationId),
+                BuildingServicePolicyRecords.FirstOrDefault(record => record.OperationId == operationId),
+                BuildingServiceDistrictRecords.FirstOrDefault(record => record.OperationId == operationId));
         public HistorySelection Select(SubmissionKey key)
-        { RequireLegacy(); return new HistorySelection(Source, Records.FirstOrDefault(record => record.Key.Equals(key))); }
-        private void RequireLegacy()
-        { if (Source.FormatVersion != 1) throw new NotSupportedException("Legacy history selection cannot represent a mixed source."); }
+            => new HistorySelection(Source, Records.FirstOrDefault(record => record.Key.Equals(key)),
+                SaveRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                AutosaveRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                SimulationRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                AdvanceRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                MilestoneRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                DevelopmentRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                LandPurchaseRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                GameExitRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                ObjectNameRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                ZonePaintRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                RoadBuildRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                BuildingBuildRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                RoadZoningRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                BuildingServicePolicyRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                BuildingServiceDistrictRecords.FirstOrDefault(record => record.Key.Equals(key)));
         public OperationHistoryCheckpoint ToContract() => new OperationHistoryCheckpoint { Source = Source.ToContract(), Records = Records.Select(record => record.ToContract()).ToList() };
         public static HistoryProjection FromContract(OperationHistoryCheckpoint value)
         {

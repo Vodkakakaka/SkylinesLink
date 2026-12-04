@@ -36,7 +36,6 @@ namespace SkylinesLink.Mod.Native
         private float2 horizontal;
         private Observation observed;
         private int ownedTiles, candidates, surfaceSamples, freshAttempts, freshConfirmed;
-        private bool anchorOnly;
 
         private GroundPreviewSite(World source, Entity prefab)
         {
@@ -94,39 +93,12 @@ namespace SkylinesLink.Mod.Native
             throw new Rejection("GROUND_SITE_NOT_FOUND");
         }
 
-        internal GroundPreviewSite RequalifyAnchor(Entity rootPrefab, Action scope)
-        {
-            var entities = RequireContext(source, rootPrefab, scope);
-            var ticket = new GroundPreviewSite(source, rootPrefab) { tile = tile, horizontal = horizontal, candidates = 1, anchorOnly = true };
-            ticket.observed = ticket.ObserveAnchor(entities, ReadPlacement(entities, rootPrefab), scope);
-            return ticket;
-        }
-
         internal ControlPoint RequireCurrent(World source, Entity rootPrefab, Action scope, out float appliedOffset)
         {
             Require(ReferenceEquals(this.source, source) && prefab == rootPrefab, "GROUND_SITE_IDENTITY_CHANGED");
             EntityManager entities = RequireContext(source, rootPrefab, scope);
+            var placement = ReadPlacement(entities, rootPrefab);
             freshAttempts++;
-            var value = ObserveAnchor(entities, ReadPlacement(entities, rootPrefab), scope);
-            Require(value.Flags == observed.Flags && value.FrontSample == observed.FrontSample
-                && value.HeightSample.xz.Equals(observed.HeightSample.xz)
-                && value.PrefabOffset.Equals(observed.PrefabOffset), "GROUND_SITE_PLACEMENT_CHANGED");
-            observed = value;
-            freshConfirmed++;
-            appliedOffset = value.AppliedOffset;
-            return new ControlPoint
-            {
-                m_OriginalEntity = Entity.Null,
-                m_Position = new float3(value.Point.x, value.HeightSample.y + appliedOffset, value.Point.z),
-                m_HitPosition = value.Point,
-                m_HitDirection = value.Normal,
-                m_Rotation = quaternion.identity,
-                m_ElementIndex = new int2(-1)
-            };
-        }
-
-        private Observation ObserveAnchor(EntityManager entities, Placement placement, Action scope)
-        {
             ReadTile(entities, tile, out var nodes, out var triangles);
             ReadSurfaces(source, scope, out var terrain, out var water);
             for (int index = 0; index < triangles.Length; index++)
@@ -136,21 +108,23 @@ namespace SkylinesLink.Mod.Native
                 if (clearance < Clearance) continue;
                 Require(TryObserve(horizontal, index, clearance, placement, ref terrain, ref water, out var value),
                     "GROUND_SITE_SURFACE_CHANGED");
+                Require(value.Flags == observed.Flags && value.FrontSample == observed.FrontSample
+                    && value.HeightSample.xz.Equals(observed.HeightSample.xz)
+                    && value.PrefabOffset.Equals(observed.PrefabOffset), "GROUND_SITE_PLACEMENT_CHANGED");
                 scope();
-                return value;
+                observed = value;
+                freshConfirmed++;
+                appliedOffset = value.AppliedOffset;
+                return NativePlacementSurface.GroundControlPoint(value.Point, value.Normal, value.HeightSample.y + appliedOffset, quaternion.identity);
             }
+
             throw new Rejection("GROUND_SITE_TILE_TRIANGLE_CHANGED");
         }
 
         private static Placement ReadPlacement(EntityManager entities, Entity prefab)
         {
             var data = entities.GetComponentData<PlaceableObjectData>(prefab);
-            const PlacementFlags unsupported = PlacementFlags.RoadEdge | PlacementFlags.RoadNode | PlacementFlags.OwnerSide
-                | PlacementFlags.Wall | PlacementFlags.Hanging | PlacementFlags.Hovering | PlacementFlags.Shoreline
-                | PlacementFlags.Underwater | PlacementFlags.Waterway | PlacementFlags.NetObject | PlacementFlags.Attached;
-            Require((data.m_Flags & unsupported) == 0 && (data.m_Flags & PlacementFlags.OnGround) != 0
-                && !entities.HasComponent<OutsideConnectionData>(prefab) && !entities.HasComponent<StackData>(prefab)
-                && math.isfinite(data.m_PlacementOffset.y), "GROUND_PREVIEW_SPECIAL_PLACEMENT");
+            Require(NativePlacementSurface.SupportsGround(entities, prefab, data), "GROUND_PREVIEW_SPECIAL_PLACEMENT");
             bool frontSample = (data.m_Flags & PlacementFlags.RoadSide) != 0 && entities.HasComponent<BuildingData>(prefab);
             int lotLength = frontSample ? entities.GetComponentData<BuildingData>(prefab).m_LotSize.y : 0;
             return new Placement(data.m_Flags, data.m_PlacementOffset.y, lotLength, frontSample);
@@ -209,17 +183,10 @@ namespace SkylinesLink.Mod.Native
             writers.Complete();
             scope();
             terrain = terrainSystem.GetHeightData();
-            Require(terrain.isCreated && UsableGrid(terrain.resolution, terrain.scale, terrain.offset, terrain.heights.Length)
-                && water.isCreated && water.hasDepths && UsableGrid(water.resolution, water.scale, water.offset, water.depths.Length),
+            Require(terrain.isCreated && NativePlacementSurface.UsableGrid(terrain.resolution, terrain.scale, terrain.offset, terrain.heights.Length)
+                && water.isCreated && water.hasDepths && NativePlacementSurface.UsableGrid(water.resolution, water.scale, water.offset, water.depths.Length),
                 "GROUND_SITE_SURFACE_GRID_UNAVAILABLE");
         }
-
-        private static bool UsableGrid(int3 resolution, float3 scale, float3 offset, int length) =>
-            resolution.x > 2 && resolution.z > 2 && (long)resolution.x * resolution.z == length
-            && math.all(math.isfinite(scale)) && math.all(scale > 0f) && math.all(math.isfinite(offset));
-
-        private static bool InGrid(float2 point, int3 resolution) =>
-            math.all(math.isfinite(point)) && math.all(point >= 0f) && math.all(point < new float2(resolution.x - 1, resolution.z - 1));
 
         private bool TryObserve(float2 point, int triangle, float clearance, Placement placement,
             ref TerrainHeightData terrain, ref WaterSurfaceData<SurfaceWater> water, out Observation observation)
@@ -274,26 +241,11 @@ namespace SkylinesLink.Mod.Native
             height = depth = 0f;
             normal = default;
             var sample = new float3(point.x, 0f, point.y);
-            float2 waterPoint = WaterUtils.ToSurfaceSpace(ref water, sample).xz;
-            if (!InGrid(TerrainUtils.ToHeightmapSpace(ref terrain, sample).xz, terrain.resolution)
-                || !InGrid(waterPoint, water.resolution) || !FiniteWaterCell(ref water, waterPoint)) return false;
+            if (!NativePlacementSurface.InGrid(TerrainUtils.ToHeightmapSpace(ref terrain, sample).xz, terrain.resolution) ||
+                !NativePlacementSurface.TrySampleDepth(ref water, sample, out depth)) return false;
             height = TerrainUtils.SampleHeight(ref terrain, sample, out normal);
-            depth = WaterUtils.SampleDepth(ref water, sample);
             surfaceSamples++;
-            return math.isfinite(height) && math.isfinite(depth) && depth >= 0f
-                && math.all(math.isfinite(normal)) && normal.y > 0f;
-        }
-
-        // SampleDepth clamps its result to zero. Check the underlying cell
-        // before accepting zero as a valid dry reading.
-        private static bool FiniteWaterCell(ref WaterSurfaceData<SurfaceWater> water, float2 point)
-        {
-            int2 cell = (int2)math.floor(point);
-            int width = water.resolution.x;
-            int row = cell.y * width + cell.x;
-            var depths = new float4(water.depths[row].m_Depth, water.depths[row + 1].m_Depth,
-                water.depths[row + width].m_Depth, water.depths[row + width + 1].m_Depth);
-            return math.all(math.isfinite(depths)) && math.all(depths >= 0f);
+            return math.isfinite(height) && math.all(math.isfinite(normal)) && normal.y > 0f;
         }
 
         private static float InteriorClearance(float2 point, float2 a, float2 b, float2 c)
@@ -325,8 +277,7 @@ namespace SkylinesLink.Mod.Native
             ["waterDepth"] = observed.Depth,
             ["maxSampledDepth"] = observed.MaxDepth,
             ["maxSampledGrade"] = observed.MaxGrade,
-            ["ownedTiles"] = anchorOnly ? null : new JValue(ownedTiles), ["anchorOnly"] = anchorOnly,
-            ["candidates"] = candidates, ["surfaceSamples"] = surfaceSamples,
+            ["ownedTiles"] = ownedTiles, ["candidates"] = candidates, ["surfaceSamples"] = surfaceSamples,
             ["freshAttempts"] = freshAttempts, ["freshConfirmed"] = freshConfirmed
         };
 
@@ -360,12 +311,10 @@ namespace SkylinesLink.Mod.Native
             }
         }
 
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code) : base(code)
-            { Code = code; }
+            internal Rejection(string code) : base(code) { Code = code; }
         }
     }
 }

@@ -1,0 +1,3242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:operation-lookup:22",
+  "type": "object",
+  "properties": {
+    "selector": {
+      "$ref": "#/$defs/Selector"
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "live"
+            },
+            "instanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "lookup": {
+              "$ref": "#/$defs/LiveLookup"
+            }
+          },
+          "required": [
+            "kind",
+            "instanceId",
+            "lookup"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "history"
+            },
+            "access": {
+              "type": "string",
+              "enum": [
+                "activeAuthority",
+                "offlineLease"
+              ]
+            },
+            "source": {
+              "$ref": "#/$defs/HistoryOrigin"
+            },
+            "ageMs": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Counter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "integrity": {
+              "type": "string",
+              "const": "sha256Verified"
+            },
+            "lookup": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "found"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/HistoryRecord"
+                    },
+                    "reasonCode": {
+                      "$ref": "#/$defs/ShortText"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "unavailable"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "const": "HISTORY_NOT_COVERED"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "saveFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/Saved"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "autosaveFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/AutosaveHistoryRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "simulationFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/SimulationSpeedRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "simulationAdvanceFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/SimulationAdvanceRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "milestoneCloseFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/MilestoneCloseRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "developmentUnlockFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/DevelopmentUnlockRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "landPurchaseFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/LandPurchaseRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "gameExitFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/GameExitRecord"
+                    },
+                    "processObservation": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "alive",
+                            "exited",
+                            "gone",
+                            "unknown"
+                          ]
+                        },
+                        "exitCode": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 4294967295
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "exitCode"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "objectNameFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/ObjectNameChangeRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "zonePaintFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/ZonePaintRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "roadBuildFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/RoadBuildRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "buildingBuildFound"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/BuildingBuildRecord"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "access",
+            "source",
+            "ageMs",
+            "integrity",
+            "lookup"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "selector",
+    "result"
+  ],
+  "additionalProperties": false,
+  "description": "按原提交键或操作编号查找当前操作和保留历史，包括道路施工。",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Legacy": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "productId": {
+          "type": "string",
+          "const": "skylineslink"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "storeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "throughSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "producerVersion": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "producerInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "producerCoreManifestSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "journalSchemaRevision": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2
+        },
+        "publishedAtUnixMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "selection": {
+          "type": "string",
+          "const": "durableTerminalOnly"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "productId",
+        "environmentId",
+        "storeId",
+        "throughSequence",
+        "producerVersion",
+        "producerInstanceId",
+        "producerCoreManifestSha256",
+        "journalSchemaRevision",
+        "publishedAtUnixMs",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
+    "World": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Id"
+        },
+        "gameState": {
+          "type": "string",
+          "enum": [
+            "menu",
+            "loading",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "cityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState",
+        "cityId"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryLoad": {
+      "type": "object",
+      "properties": {
+        "physicalTaskState": {
+          "$ref": "#/$defs/PhysicalState"
+        },
+        "loadReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "targetMatch": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "different",
+            "identityOnly",
+            "exact"
+          ]
+        },
+        "isObservationCurrent": {
+          "type": "boolean"
+        },
+        "correlatedTargetReady": {
+          "type": "boolean"
+        },
+        "historicalCompletionProven": {
+          "type": "boolean"
+        },
+        "observationEnd": {
+          "type": "string",
+          "enum": [
+            "open",
+            "expired",
+            "interrupted",
+            "ownerStopped"
+          ]
+        },
+        "observationContext": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/World"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "physicalTaskState",
+        "loadReturnValue",
+        "targetMatch",
+        "isObservationCurrent",
+        "correlatedTargetReady",
+        "historicalCompletionProven",
+        "observationEnd",
+        "observationContext"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "originInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "mayHaveApplied": {
+          "type": "boolean"
+        },
+        "durability": {
+          "type": "string",
+          "const": "durable"
+        },
+        "load": {
+          "$ref": "#/$defs/HistoryLoad"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "originInstanceId",
+        "sourceContext",
+        "state",
+        "mayHaveApplied",
+        "durability",
+        "load"
+      ],
+      "additionalProperties": false
+    },
+    "Selector": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "operationId"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "submissionKey"
+            },
+            "submissionKey": {
+              "$ref": "#/$defs/SubmissionKey"
+            }
+          },
+          "required": [
+            "kind",
+            "submissionKey"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LiveLookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "found"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "load": {
+              "$ref": "#/$defs/LiveLoad"
+            },
+            "reasonCode": {
+              "$ref": "#/$defs/ShortText"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pending"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "durability": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "absent"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "expired"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "CONTEXT_UNKNOWN",
+                "RECOVERY_INCOMPLETE",
+                "JOURNAL_UNAVAILABLE",
+                "JOURNAL_INCOMPATIBLE",
+                "RETENTION_NOT_COVERED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "saveFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/SaveTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Receipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "autosaveFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/AutosaveChange"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AutosaveHistoryReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simulationFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/SpeedTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SimulationSpeedReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simulationAdvanceFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/SimulationAdvanceTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SimulationAdvanceReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "milestoneCloseFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/MilestoneTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MilestoneCloseReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "developmentUnlockFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/DevelopmentTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DevelopmentUnlockReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "landPurchaseFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/LandPurchaseTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LandPurchaseReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gameExitFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "failed",
+                "unknown"
+              ]
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/GameExitLookupTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GameExitLookupReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "objectNameFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/MutationState"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/ObjectNameChangeRecordTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectNameChangeRecordReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sourceContext": {
+              "$ref": "#/$defs/HistoryContext"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt",
+            "sourceContext"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "zonePaintFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/MutationState"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/ZonePaintRecordTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ZonePaintRecordReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sourceContext": {
+              "$ref": "#/$defs/HistoryContext"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt",
+            "sourceContext"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roadBuildFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/MutationState"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/RoadBuildRecordTarget"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RoadBuildRecordReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sourceContext": {
+              "$ref": "#/$defs/HistoryContext"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt",
+            "sourceContext"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "buildingBuildFound"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originInstanceId": {
+              "$ref": "#/$defs/Id"
+            },
+            "state": {
+              "$ref": "#/$defs/MutationState"
+            },
+            "mayHaveApplied": {
+              "type": "boolean"
+            },
+            "durability": {
+              "$ref": "#/$defs/Durability"
+            },
+            "target": {
+              "$ref": "#/$defs/BuildingBuildCommand"
+            },
+            "receipt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BuildingBuildRecordReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sourceContext": {
+              "$ref": "#/$defs/HistoryContext"
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "originInstanceId",
+            "state",
+            "mayHaveApplied",
+            "durability",
+            "target",
+            "receipt",
+            "sourceContext"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LiveLoad": {
+      "type": "object",
+      "properties": {
+        "physicalTaskState": {
+          "$ref": "#/$defs/PhysicalState"
+        },
+        "loadReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "targetMatch": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "different",
+            "identityOnly",
+            "exact"
+          ]
+        },
+        "isObservationCurrent": {
+          "type": "boolean"
+        },
+        "correlatedTargetReady": {
+          "type": "boolean"
+        },
+        "historicalCompletionProven": {
+          "type": "boolean"
+        },
+        "observationEnd": {
+          "type": "string",
+          "enum": [
+            "open",
+            "expired",
+            "interrupted",
+            "ownerStopped"
+          ]
+        }
+      },
+      "required": [
+        "physicalTaskState",
+        "loadReturnValue",
+        "targetMatch",
+        "isObservationCurrent",
+        "correlatedTargetReady",
+        "historicalCompletionProven",
+        "observationEnd"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryOrigin": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "legacy"
+            },
+            "checkpoint": {
+              "$ref": "#/$defs/Legacy"
+            }
+          },
+          "required": [
+            "kind",
+            "checkpoint"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "mixed"
+            },
+            "checkpoint": {
+              "$ref": "#/$defs/Mixed"
+            }
+          },
+          "required": [
+            "kind",
+            "checkpoint"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Mixed": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2
+        },
+        "productId": {
+          "type": "string",
+          "const": "skylineslink"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "storeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "throughSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "producerVersion": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "producerInstanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "producerCoreManifestSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "journalSchemaRevision": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 3
+        },
+        "publishedAtUnixMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "selection": {
+          "type": "string",
+          "const": "confirmedTaskMetadataAndOperationTerminals"
+        },
+        "throughBytes": {
+          "type": "integer",
+          "minimum": 45,
+          "maximum": 2097152
+        }
+      },
+      "required": [
+        "formatVersion",
+        "productId",
+        "environmentId",
+        "storeId",
+        "throughSequence",
+        "producerVersion",
+        "producerInstanceId",
+        "producerCoreManifestSha256",
+        "journalSchemaRevision",
+        "publishedAtUnixMs",
+        "selection",
+        "throughBytes"
+      ],
+      "additionalProperties": false
+    },
+    "AssetId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "Sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "Positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "SaveTarget": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Id"
+        },
+        "maximumBytes": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "required": [
+        "name",
+        "maximumBytes"
+      ],
+      "additionalProperties": false
+    },
+    "SaveArtifact": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "$ref": "#/$defs/AssetId"
+        },
+        "dataAssetId": {
+          "$ref": "#/$defs/AssetId"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "dataAssetId",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Saved": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "target": {
+          "$ref": "#/$defs/SaveTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "Receipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "nativeReturnValue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "completionEventSuccess": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaveArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "nativeReturnValue",
+        "completionEventSuccess",
+        "artifact"
+      ],
+      "additionalProperties": false
+    },
+    "Counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ShortText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "PhysicalState": {
+      "type": "string",
+      "enum": [
+        "notStarted",
+        "running",
+        "ranToCompletion",
+        "faulted",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "State": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "waiting",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "partial",
+        "unknown"
+      ]
+    },
+    "AutosaveChange": {
+      "type": "object",
+      "properties": {
+        "expected": {
+          "$ref": "#/$defs/AutosaveValues"
+        },
+        "desired": {
+          "$ref": "#/$defs/AutosaveValues"
+        }
+      },
+      "required": [
+        "expected",
+        "desired"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveValues": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "intervalSeconds": {
+          "$ref": "#/$defs/Int32"
+        },
+        "retentionCount": {
+          "$ref": "#/$defs/Int32"
+        }
+      },
+      "required": [
+        "enabled",
+        "intervalSeconds",
+        "retentionCount"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveHistoryReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "applied": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutosaveValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "persisted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutosaveValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "applied",
+        "persisted"
+      ],
+      "additionalProperties": false
+    },
+    "AutosaveHistoryRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/World"
+        },
+        "target": {
+          "$ref": "#/$defs/AutosaveChange"
+        },
+        "receipt": {
+          "$ref": "#/$defs/AutosaveHistoryReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "Speed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "SpeedTarget": {
+      "type": "object",
+      "properties": {
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        }
+      },
+      "required": [
+        "speed"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationSpeedReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "selectedSpeed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "selectedSpeed"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationSpeedRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/SpeedTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/SimulationSpeedReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "HistoryContext": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "generation": {
+          "$ref": "#/$defs/Identity"
+        },
+        "gameState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 11,
+          "enum": [
+            "menu",
+            "loading",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "cityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState",
+        "cityId"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Id"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceTarget": {
+      "type": "object",
+      "properties": {
+        "speed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "maximumFrames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "maximumMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      },
+      "required": [
+        "speed",
+        "maximumFrames",
+        "maximumMilliseconds"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceEvidence": {
+      "type": "object",
+      "properties": {
+        "startFrame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "endFrame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "elapsedMilliseconds": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "startFrame",
+        "endFrame",
+        "elapsedMilliseconds"
+      ],
+      "additionalProperties": false
+    },
+    "Frame": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "SimulationAdvanceReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulationAdvanceEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationAdvanceRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/SimulationAdvanceTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/SimulationAdvanceReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "MilestoneCloseRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/MilestoneTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/MilestoneCloseReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "MilestoneTarget": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "entityIndex": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "entityVersion": {
+          "$ref": "#/$defs/Int32"
+        }
+      },
+      "required": [
+        "index",
+        "entityIndex",
+        "entityVersion"
+      ],
+      "additionalProperties": false
+    },
+    "MilestoneCloseReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "closed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "closed"
+      ],
+      "additionalProperties": false
+    },
+    "DevelopmentTarget": {
+      "type": "object",
+      "properties": {
+        "entityIndex": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "entityVersion": {
+          "$ref": "#/$defs/Int32"
+        },
+        "expectedPointCost": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        }
+      },
+      "required": [
+        "entityIndex",
+        "entityVersion",
+        "expectedPointCost"
+      ],
+      "additionalProperties": false
+    },
+    "DevelopmentPointReadback": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "$ref": "#/$defs/Int32"
+        },
+        "after": {
+          "$ref": "#/$defs/Int32"
+        }
+      },
+      "required": [
+        "before",
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "DevelopmentUnlockReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "points": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevelopmentPointReadback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unlocked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "points",
+        "unlocked"
+      ],
+      "additionalProperties": false
+    },
+    "DevelopmentUnlockRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/DevelopmentTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/DevelopmentUnlockReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "LandPurchaseTarget": {
+      "type": "object",
+      "properties": {
+        "selectionFingerprint": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "tileCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 529
+        },
+        "expectedCost": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "expectedUpkeepChange": {
+          "$ref": "#/$defs/Int32"
+        }
+      },
+      "required": [
+        "selectionFingerprint",
+        "tileCount",
+        "expectedCost",
+        "expectedUpkeepChange"
+      ],
+      "additionalProperties": false
+    },
+    "LandPurchaseEvidence": {
+      "type": "object",
+      "properties": {
+        "cashBefore": {
+          "$ref": "#/$defs/Int32"
+        },
+        "cashAfter": {
+          "$ref": "#/$defs/Int32"
+        },
+        "permitsBefore": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "permitsAfter": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "ownedTiles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 529
+        }
+      },
+      "required": [
+        "cashBefore",
+        "cashAfter",
+        "permitsBefore",
+        "permitsAfter",
+        "ownedTiles"
+      ],
+      "additionalProperties": false
+    },
+    "LandPurchaseReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LandPurchaseEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purchased": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "evidence",
+        "purchased"
+      ],
+      "additionalProperties": false
+    },
+    "LandPurchaseRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/LandPurchaseTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/LandPurchaseReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "GameExitLookupTarget": {
+      "type": "object",
+      "properties": {
+        "saveOperationId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "saveOperationId"
+      ],
+      "additionalProperties": false
+    },
+    "GameExitLookupReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionKnowledge": {
+      "type": "string",
+      "enum": [
+        "notSubmitted",
+        "submitted",
+        "unknown"
+      ]
+    },
+    "Durability": {
+      "type": "string",
+      "enum": [
+        "durable",
+        "volatile",
+        "unavailable"
+      ]
+    },
+    "Int32": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "GameExitRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/GameExitLookupTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/GameExitLookupReceipt"
+        },
+        "nativeHost": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "processId": {
+                  "$ref": "#/$defs/PositiveInt32"
+                },
+                "creationTime": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              },
+              "required": [
+                "processId",
+                "creationTime"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "submissionKey",
+        "operationId",
+        "sourceContext",
+        "target",
+        "receipt",
+        "nativeHost"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectNameChangeRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/ObjectNameChangeRecordTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/ObjectNameChangeRecordReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "operationId",
+        "submissionKey",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectNameChangeRecordTarget": {
+      "type": "object",
+      "properties": {
+        "requestedIndex": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "requestedVersion": {
+          "$ref": "#/$defs/Int32"
+        },
+        "targetIndex": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "targetVersion": {
+          "$ref": "#/$defs/Int32"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "requestedIndex",
+        "requestedVersion",
+        "targetIndex",
+        "targetVersion",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectNameChangeRecordReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "readback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectNameReadback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "readback"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectNameReadback": {
+      "type": "object",
+      "properties": {
+        "customName": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nativeLabel": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "customName",
+        "nativeLabel"
+      ],
+      "additionalProperties": false
+    },
+    "ZonePaintPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/WorldCoordinate"
+        },
+        "z": {
+          "$ref": "#/$defs/WorldCoordinate"
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ]
+    },
+    "ZonePaintSelection": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/ZonePaintPoint"
+          }
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ZonePaintZoneType"
+            }
+          ]
+        },
+        "overwrite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scope",
+        "points",
+        "target",
+        "overwrite"
+      ],
+      "additionalProperties": false
+    },
+    "ZonePaintZoneType": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "prefab": {
+          "$ref": "#/$defs/BuiltEdge"
+        }
+      },
+      "required": [
+        "id",
+        "prefab"
+      ]
+    },
+    "ZonePaintRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/ZonePaintRecordTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/ZonePaintRecordReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "operationId",
+        "submissionKey",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "ZonePaintRecordTarget": {
+      "type": "object",
+      "properties": {
+        "candidateVersion": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "selection": {
+          "$ref": "#/$defs/ZonePaintSelection"
+        }
+      },
+      "required": [
+        "candidateVersion",
+        "selection"
+      ],
+      "additionalProperties": false
+    },
+    "ZonePaintRecordReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "plannedCells": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 64
+        },
+        "verifiedCells": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 64
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "plannedCells",
+        "verifiedCells"
+      ],
+      "additionalProperties": false
+    },
+    "RoadQueryAsset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "version": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "RoadQueryEndpoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ground"
+            },
+            "x": {
+              "$ref": "#/$defs/WorldCoordinate"
+            },
+            "z": {
+              "$ref": "#/$defs/WorldCoordinate"
+            },
+            "elevationOffset": {
+              "type": "number",
+              "minimum": -2000000,
+              "maximum": 2000000
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "z",
+            "elevationOffset"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "node"
+            },
+            "index": {
+              "$ref": "#/$defs/PositiveInt32"
+            },
+            "version": {
+              "$ref": "#/$defs/PositiveInt32"
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "edge"
+            },
+            "index": {
+              "$ref": "#/$defs/PositiveInt32"
+            },
+            "version": {
+              "$ref": "#/$defs/PositiveInt32"
+            },
+            "curvePosition": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version",
+            "curvePosition"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RoadBuildRecordQuery": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/RoadQueryAsset"
+        },
+        "start": {
+          "$ref": "#/$defs/RoadQueryEndpoint"
+        },
+        "end": {
+          "$ref": "#/$defs/RoadQueryEndpoint"
+        },
+        "tangentIntersection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZonePaintPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scope",
+        "asset",
+        "start",
+        "end",
+        "tangentIntersection"
+      ],
+      "additionalProperties": false
+    },
+    "RoadBuildRecordTarget": {
+      "type": "object",
+      "properties": {
+        "candidateVersion": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "query": {
+          "$ref": "#/$defs/RoadBuildRecordQuery"
+        }
+      },
+      "required": [
+        "candidateVersion",
+        "query"
+      ],
+      "additionalProperties": false
+    },
+    "RoadBuildRecordReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "$ref": "#/$defs/SubmissionKnowledge"
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuiltEdge"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "charge": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "replacements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/RoadBuildReplacement"
+          }
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "edges",
+        "charge"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltEdge": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/PositiveInt32"
+        },
+        "version": {
+          "$ref": "#/$defs/PositiveInt32"
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "RoadBuildRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/Positive"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/RoadBuildRecordTarget"
+        },
+        "receipt": {
+          "$ref": "#/$defs/RoadBuildRecordReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "operationId",
+        "submissionKey",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildCommand": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "pose": {
+          "$ref": "#/$defs/Pose"
+        },
+        "quote": {
+          "$ref": "#/$defs/BuildingBuildQuote"
+        },
+        "relocation": {
+          "$ref": "#/$defs/BuildingRelocationSource"
+        }
+      },
+      "required": [
+        "scope",
+        "asset",
+        "pose",
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/NonnegativeInt32"
+        },
+        "version": {
+          "$ref": "#/$defs/Int32"
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Pose": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/WorldCoordinate"
+        },
+        "z": {
+          "$ref": "#/$defs/WorldCoordinate"
+        },
+        "headingDegrees": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 360
+        }
+      },
+      "required": [
+        "x",
+        "z",
+        "headingDegrees"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildQuote": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "cost": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "position",
+        "rotation",
+        "cost"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltBuilding": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildRecordReceipt": {
+      "type": "object",
+      "properties": {
+        "submissionKnowledge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "enum": [
+            "notSubmitted",
+            "submitted",
+            "unknown"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "charge": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "building": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuiltBuilding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notificationQueued": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "submissionKnowledge",
+        "reasonCode",
+        "charge",
+        "building",
+        "notificationQueued"
+      ],
+      "additionalProperties": false
+    },
+    "BuildingBuildRecord": {
+      "type": "object",
+      "properties": {
+        "terminalSequence": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "operationId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "submissionKey": {
+          "$ref": "#/$defs/SubmissionKey"
+        },
+        "sourceContext": {
+          "$ref": "#/$defs/HistoryContext"
+        },
+        "target": {
+          "$ref": "#/$defs/BuildingBuildCommand"
+        },
+        "receipt": {
+          "$ref": "#/$defs/BuildingBuildRecordReceipt"
+        }
+      },
+      "required": [
+        "terminalSequence",
+        "operationId",
+        "submissionKey",
+        "sourceContext",
+        "target",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    "NonnegativeInt32": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "PositiveInt32": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "WorldCoordinate": {
+      "maximum": 1000000,
+      "minimum": -1000000,
+      "type": "number"
+    },
+    "MutationState": {
+      "enum": [
+        "queued",
+        "running",
+        "failed",
+        "unknown",
+        "succeeded"
+      ],
+      "type": "string"
+    },
+    "PositiveSafeInteger": {
+      "$ref": "#/$defs/Positive"
+    },
+    "Identity": {
+      "$ref": "#/$defs/Id"
+    },
+    "BuildingRelocationSource": {
+      "type": "object",
+      "properties": {
+        "building": {
+          "$ref": "#/$defs/BuiltBuilding"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "building",
+        "position",
+        "rotation"
+      ],
+      "additionalProperties": false
+    },
+    "RoadBuildEntityRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ]
+    },
+    "RoadBuildReplacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "original": {
+          "$ref": "#/$defs/RoadBuildEntityRef"
+        },
+        "junction": {
+          "$ref": "#/$defs/RoadBuildEntityRef"
+        },
+        "before": {
+          "$ref": "#/$defs/RoadBuildEntityRef"
+        },
+        "after": {
+          "$ref": "#/$defs/RoadBuildEntityRef"
+        }
+      },
+      "required": [
+        "original",
+        "junction",
+        "before",
+        "after"
+      ]
+    }
+  }
+}

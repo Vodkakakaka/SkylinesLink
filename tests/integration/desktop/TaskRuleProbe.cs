@@ -33,7 +33,7 @@ internal static class TaskRuleProbe
             if (++transitions > 32) throw new InvalidDataException("Task transition vectors exceed their bound.");
             string mode = Text(sample, "current"), id = defaults.GetProperty("taskId").GetString()!;
             var owner = Owner(defaults.GetProperty("actor"));
-            TaskStateView? current = mode == "none" ? null : new TaskStateView(id, Text(defaults.GetProperty("source"), "cityId"),
+            TaskStateView? current = mode == "none" ? null : new TaskStateView(id, Source(defaults.GetProperty("source")),
                 owner.ProfileId, owner.ProfileInstanceId, 1, mode == "stopped" ? 2 : 1, mode == "stopped");
             TaskStateView? before = current;
             var hash = hashes[Text(sample, "hash")];
@@ -50,11 +50,11 @@ internal static class TaskRuleProbe
             Require(valid == sample.GetProperty("valid").GetBoolean(), "transition " + Text(sample, "name"));
             Require(SameState(before, current), "original state unchanged " + Text(sample, "name"));
             if (valid)
-                Require(next.TaskId == id && next.CityId == Text(defaults.GetProperty("source"), "cityId") && next.ProfileId == owner.ProfileId &&
+                Require(next.TaskId == id && next.Origin.CityId == Text(defaults.GetProperty("source"), "cityId") && next.ProfileId == owner.ProfileId &&
                     next.ProfileInstanceId == owner.ProfileInstanceId && next.GoalRevision == sample.GetProperty("goalRevision").GetInt64() &&
                     next.ControlVersion == sample.GetProperty("controlVersion").GetInt64() && next.IsStopped == sample.GetProperty("isStopped").GetBoolean(),
                     "next state " + Text(sample, "name"));
-            else Require(next.TaskId == null && next.CityId == null && next.GoalRevision == 0 && next.ControlVersion == 0 && !next.IsStopped,
+            else Require(next.TaskId == null && next.Origin.InstanceId == null && next.Origin.CityId == null && next.GoalRevision == 0 && next.ControlVersion == 0 && !next.IsStopped,
                 "rejected transition has no candidate next state " + Text(sample, "name"));
         }
         Require(transitions > 0, "nonempty transition vectors");
@@ -90,6 +90,8 @@ internal static class TaskRuleProbe
             value.GetProperty("constraintsText").EnumerateArray().Select(item => item.GetString()!).ToArray(),
             value.GetProperty("acceptanceText").EnumerateArray().Select(item => item.GetString()!).ToArray());
     private static bool SameState(TaskStateView? a, TaskStateView? b) => !a.HasValue ? !b.HasValue : b.HasValue && a.Value.TaskId == b.Value.TaskId &&
-        a.Value.CityId == b.Value.CityId && a.Value.ProfileId == b.Value.ProfileId && a.Value.ProfileInstanceId == b.Value.ProfileInstanceId &&
+        a.Value.Origin.CityId == b.Value.Origin.CityId && a.Value.Origin.InstanceId == b.Value.Origin.InstanceId &&
+        a.Value.Origin.Generation == b.Value.Origin.Generation && a.Value.Origin.State == b.Value.Origin.State &&
+        a.Value.ProfileId == b.Value.ProfileId && a.Value.ProfileInstanceId == b.Value.ProfileInstanceId &&
         a.Value.GoalRevision == b.Value.GoalRevision && a.Value.ControlVersion == b.Value.ControlVersion && a.Value.IsStopped == b.Value.IsStopped;
 }

@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../contracts/cs/SkylinesLink.Contracts/SkylinesLink.Contracts.csproj" />
     <Compile Include="../../shared/Tasks/*.cs" Link="Shared/Tasks/%(Filename)%(Extension)" />
+    <Compile Include="../../shared/Installation/InitialLocalControl.cs" Link="Shared/Installation/InitialLocalControl.cs" />
   </ItemGroup>
 </Project>

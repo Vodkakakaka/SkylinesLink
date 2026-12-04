@@ -13,6 +13,7 @@ namespace SkylinesLink.Shared.Processes
     internal sealed class WindowsOwnedChild : IDisposable
     {
         private const uint CreateSuspendedFlag = 0x00000004;
+        private const uint CreateUnicodeEnvironment = 0x00000400;
         private const uint ExtendedStartupInfoPresent = 0x00080000;
         private const uint CreateNoWindow = 0x08000000;
         private const uint KillOnJobClose = 0x00002000;
@@ -26,7 +27,8 @@ namespace SkylinesLink.Shared.Processes
         internal uint ProcessId { get; private set; }
 
         internal static WindowsOwnedChild CreateSuspended(string executable, IReadOnlyList<string> arguments,
-            string workingDirectory, SafeFileHandle input, SafeFileHandle output, SafeFileHandle error)
+            string workingDirectory, SafeFileHandle input, SafeFileHandle output, SafeFileHandle error,
+            string? environmentBlock = null)
         {
             if (string.IsNullOrWhiteSpace(executable)) throw new ArgumentException("Missing executable.", nameof(executable));
             if (arguments == null) throw new ArgumentNullException(nameof(arguments));
@@ -42,6 +44,7 @@ namespace SkylinesLink.Shared.Processes
             var inputReference = false;
             var outputReference = false;
             var errorReference = false;
+            var environment = IntPtr.Zero;
             try
             {
                 var jobHandle = CreateJobObjectW(IntPtr.Zero, null);
@@ -68,9 +71,11 @@ namespace SkylinesLink.Shared.Processes
                         Attributes = attributes.Pointer
                     };
                     // Both Job membership and the exact inheritance list apply inside CreateProcess.
+                    if (environmentBlock != null) environment = Marshal.StringToHGlobalUni(environmentBlock);
                     if (!CreateProcessW(executable, command, IntPtr.Zero, IntPtr.Zero, true,
-                        CreateSuspendedFlag | ExtendedStartupInfoPresent | CreateNoWindow,
-                        IntPtr.Zero, workingDirectory, ref startup, out var created)) throw new Win32Exception();
+                        CreateSuspendedFlag | ExtendedStartupInfoPresent | CreateNoWindow |
+                        (environment == IntPtr.Zero ? 0 : CreateUnicodeEnvironment),
+                        environment, workingDirectory, ref startup, out var created)) throw new Win32Exception();
                     child.process.Initialize(created.Process);
                     child.thread.Initialize(created.Thread);
                     child.ProcessId = created.ProcessId;
@@ -80,6 +85,7 @@ namespace SkylinesLink.Shared.Processes
             catch { child.Dispose(); throw; }
             finally
             {
+                if (environment != IntPtr.Zero) Marshal.FreeHGlobal(environment);
                 if (errorReference) error.DangerousRelease();
                 if (outputReference) output.DangerousRelease();
                 if (inputReference) input.DangerousRelease();
@@ -224,7 +230,7 @@ namespace SkylinesLink.Shared.Processes
             public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemory, PeakJobMemory;
         }
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct StartupInfo
+        internal struct StartupInfo
         {
             public int Size;
             public string? Reserved, Desktop, Title;
@@ -233,7 +239,7 @@ namespace SkylinesLink.Shared.Processes
             public IntPtr ReservedPointer, StandardInput, StandardOutput, StandardError;
         }
         [StructLayout(LayoutKind.Sequential)]
-        private struct ProcessInformation { public IntPtr Process, Thread; public uint ProcessId, ThreadId; }
+        internal struct ProcessInformation { public IntPtr Process, Thread; public uint ProcessId, ThreadId; }
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct StartupInfoEx { public StartupInfo Info; public IntPtr Attributes; }
 

@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-edge-result:4",
+  "description": "已发布的路网边、道路端点控制及按需读取的原生车道与分区格块窗口。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "edge"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "edge": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "startNode": {
+          "$ref": "#/$defs/NullableEntity"
+        },
+        "endNode": {
+          "$ref": "#/$defs/NullableEntity"
+        },
+        "curve": {
+          "$ref": "#/$defs/Curve"
+        },
+        "laneWindow": {
+          "$ref": "#/$defs/LaneWindow"
+        },
+        "roadControls": {
+          "$ref": "#/$defs/RoadControls"
+        },
+        "zoneBlockWindow": {
+          "$ref": "#/$defs/ZoneBlockWindow"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "edge",
+        "simulationFrame",
+        "startNode",
+        "endNode",
+        "curve",
+        "laneWindow",
+        "roadControls",
+        "zoneBlockWindow"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Curve": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "controlPoints": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -3.4028234663852886e+38,
+              "maximum": 3.4028234663852886e+38
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3.4028234663852886e+38
+        }
+      },
+      "required": [
+        "controlPoints",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "LaneWindow": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "totalSlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Lane"
+          },
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "Lane": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "lane": {
+          "$ref": "#/$defs/Entity"
+        },
+        "pathMethods": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pedestrian",
+              "road",
+              "parking",
+              "publicTransportDay",
+              "track",
+              "taxi",
+              "cargoTransport",
+              "cargoLoading",
+              "flying",
+              "publicTransportNight",
+              "boarding",
+              "offroad",
+              "specialParking",
+              "mediumRoad",
+              "bicycle",
+              "bicycleParking"
+            ]
+          },
+          "maxItems": 16
+        },
+        "carUnsafe": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "slot",
+        "lane",
+        "pathMethods",
+        "carUnsafe"
+      ],
+      "additionalProperties": false
+    },
+    "NullableEntity": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "RoadControls": {
+      "description": "道路两端的控制。按起点再终点返回已发布的端点。非道路为 null。",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/RoadEndControls"
+      },
+      "maxItems": 2
+    },
+    "RoadEndControls": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "turnRestrictions": {
+          "description": "原版道路升级登记的禁止转向，按确切路端和当前通行方向归位。",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "left",
+              "straight",
+              "right"
+            ]
+          },
+          "maxItems": 3
+        },
+        "composition": {
+          "$ref": "#/$defs/RoadEndComposition"
+        }
+      },
+      "required": [
+        "endpoint",
+        "turnRestrictions",
+        "composition"
+      ],
+      "additionalProperties": false
+    },
+    "RoadEndComposition": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "crosswalk": {
+          "type": "boolean"
+        },
+        "trafficLights": {
+          "type": "boolean"
+        },
+        "allWayStop": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "crosswalk",
+        "trafficLights",
+        "allWayStop"
+      ],
+      "additionalProperties": false
+    },
+    "ZoneBlockWindow": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "zoningToggle": {
+          "type": ["object", "null"],
+          "description": "原版道路分区开关。null 表示设置或道路方向未核实。实际格子能否使用由原版重算和格子状态决定。",
+          "properties": {
+            "supportedByAsset": { "type": "boolean" },
+            "enabledSides": {
+              "type": "string",
+              "enum": ["both", "left", "right", "neither"],
+              "description": "当前开关允许的侧边，以道路起点到终点为方向。"
+            }
+          },
+          "required": ["supportedByAsset", "enabledSides"],
+          "additionalProperties": false
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "totalSlots": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "block": {
+                "$ref": "#/$defs/Entity"
+              },
+              "side": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "refreshPending": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "slot",
+              "block",
+              "side",
+              "refreshPending"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "NOT_ROAD",
+                "SOURCE_BUSY",
+                "SOURCE_UNAVAILABLE",
+                "REFRESH_PENDING"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "zoningToggle",
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

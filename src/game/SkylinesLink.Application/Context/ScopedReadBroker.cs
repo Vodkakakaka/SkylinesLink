@@ -13,13 +13,15 @@ namespace SkylinesLink.Application.Context
         private readonly object sync = new object();
         private readonly WorldContextTracker context;
         private readonly Func<Action, Task> publishWorker;
-        private CaptureWork? active;
+        private readonly bool allowMenu;
+        private volatile CaptureWork? active;
         private bool stopped;
 
-        private protected ScopedReadBroker(WorldContextTracker context, Func<Action, Task>? publishWorker)
+        private protected ScopedReadBroker(WorldContextTracker context, Func<Action, Task>? publishWorker, bool allowMenu = false)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.publishWorker = publishWorker ?? (action => Task.Run(action));
+            this.allowMenu = allowMenu;
         }
 
         public Task WhenIdle { get { lock (sync) return active?.Ended.Task ?? Task.CompletedTask; } }
@@ -30,10 +32,10 @@ namespace SkylinesLink.Application.Context
             {
                 if (stopped || context.IsStopped) return Immediate("STOPPED");
                 var scope = context.Read();
-                if (scope.State != "ready") return Immediate(scope.State == "menu" ? "MENU" :
+                if (!CanReadState(scope.State)) return Immediate(scope.State == "menu" ? "MENU" :
                     scope.State == "loading" ? "LOADING" : "SOURCE_UNAVAILABLE");
                 if (active != null && (active.Phase == CapturePhase.Publishing || active.AddedConsumers == MaximumConsumers ||
-                    !SameScope(active.Scope, scope) || !SameQuery(active.Query, query))) return Immediate("BUSY");
+                    !active.Scope.SameScope(scope) || !SameQuery(active.Query, query))) return Immediate("BUSY");
                 if (active == null) active = new CaptureWork(this, scope, query);
                 var lease = new ReadLease(this, active);
                 active.Slots[active.AddedConsumers++] = lease;
@@ -42,14 +44,29 @@ namespace SkylinesLink.Application.Context
         }
 
         /// <summary>仅游戏线程认领；成功认领必须报告Complete或Fail，即使所有消费者已取消。</summary>
-        public bool TryClaim(out CaptureWork? work)
+        public bool TryClaim(out CaptureWork? work) => TryClaim(null, out work);
+
+        // Interval readers sample the first point while the request is pending,
+        // so a cancelled wait never holds a native claim until the second point.
+        private protected CaptureWork? PendingCapture
         {
+            get
+            {
+                if (active == null) return null;
+                lock (sync) return !stopped && active?.Phase == CapturePhase.Pending ? active : null;
+            }
+        }
+
+        private protected bool TryClaim(CaptureWork? expected, out CaptureWork? work)
+        {
+            if (active == null) { work = null; return false; }
             CaptureWork? invalid = null;
             lock (sync)
             {
                 work = active;
-                if (stopped || work == null || work.Phase != CapturePhase.Pending) { work = null; return false; }
-                if (context.IsStopped || !context.AllowsWorld(work.Scope.InstanceId, work.Scope.Generation))
+                if (stopped || work == null || work.Phase != CapturePhase.Pending ||
+                    expected != null && !ReferenceEquals(expected, work)) { work = null; return false; }
+                if (context.IsStopped || !work.Scope.SameScope(context.Read()))
                 {
                     work.Failure = context.IsStopped ? "STOPPED" : "SCOPE_CHANGED";
                     work.Phase = CapturePhase.Publishing; invalid = work; work = null;
@@ -66,7 +83,7 @@ namespace SkylinesLink.Application.Context
             lock (sync)
             {
                 RequireClaim(work);
-                if (SameScope(work.Scope, ScopeOf(capture)) && MatchesCapture(work.Query, capture)) work.Capture = capture;
+                if (work.Scope.SameScope(ScopeOf(capture)) && MatchesCapture(work.Query, capture)) work.Capture = capture;
                 else work.Failure = "SCOPE_CHANGED";
                 work.Phase = CapturePhase.Publishing;
             }
@@ -96,7 +113,8 @@ namespace SkylinesLink.Application.Context
             lock (sync)
             {
                 if (stopped || context.IsStopped) return Unavailable("STOPPED");
-                if (!parsed || generation <= 0 || instance == null || !context.AllowsWorld(instance, generation))
+                var current = context.Read();
+                if (!parsed || !CanReadState(current.State) || current.Generation != generation || current.InstanceId != instance)
                     return Unavailable("SCOPE_CHANGED");
                 return result;
             }
@@ -147,9 +165,8 @@ namespace SkylinesLink.Application.Context
                     lease = work.Slots[index]; work.Slots[index] = null;
                     if (lease == null) continue;
                     work.PublishingLease = lease;
-                    capture = work.Capture; reason = work.Failure;
-                    if (stopped || context.IsStopped) reason = "STOPPED";
-                    else if (!context.AllowsWorld(work.Scope.InstanceId, work.Scope.Generation)) reason = "SCOPE_CHANGED";
+                    capture = work.Capture;
+                    reason = ScopeFailure(work) ?? work.Failure;
                 }
                 if (!lease.IsCancelled)
                 {
@@ -157,7 +174,7 @@ namespace SkylinesLink.Application.Context
                     if (reason != null) result = Unavailable(reason);
                     else
                     {
-                        encoded ??= Encode(capture!);
+                        encoded ??= Encode(capture!, work);
                         // Each consumer owns its DOM. The final slot can take the encoded original.
                         result = index + 1 == work.AddedConsumers ? encoded : encoded.DeepClone();
                     }
@@ -174,6 +191,7 @@ namespace SkylinesLink.Application.Context
             lock (sync)
             {
                 if (!ReferenceEquals(active, work)) return;
+                if (failure != null) failure = ScopeFailure(work) ?? failure;
                 foreach (var lease in work.Slots)
                     if (lease != null && !lease.IsCancelled)
                         lease.TryComplete(Unavailable(failure ?? "CAPTURE_FAILED"));
@@ -186,6 +204,16 @@ namespace SkylinesLink.Application.Context
                 work.Ended.TrySetResult(true);
                 active = null;
             }
+        }
+
+        private string? ScopeFailure(CaptureWork work) => stopped || context.IsStopped ? "STOPPED" :
+            work.Scope.SameScope(context.Read()) ? null : "SCOPE_CHANGED";
+
+        // Long IO reads recheck demand on their worker while the publisher owns the slot.
+        private protected void RequirePublicationNeeded(CaptureWork work)
+        {
+            lock (sync)
+                if (ScopeFailure(work) != null || !HasConsumers(work)) throw new OperationCanceledException();
         }
 
         private void Cancel(CaptureWork work)
@@ -210,15 +238,14 @@ namespace SkylinesLink.Application.Context
                 throw new InvalidOperationException("The claimed native capture must be reported exactly once.");
         }
 
-        private static bool SameScope(WorldContextSnapshot left, WorldContextSnapshot right) =>
-            left.InstanceId == right.InstanceId && left.Generation == right.Generation;
+        private protected virtual bool CanReadState(string state) => state == "ready" || allowMenu && state == "menu";
         private ReadLease Immediate(string reason) => ReadLease.Completed(Unavailable(reason));
 
         private protected virtual bool SameQuery(TQuery current, TQuery requested) => true;
         private protected virtual bool MatchesCapture(TQuery query, TCapture capture) => true;
         private protected abstract WorldContextSnapshot ScopeOf(TCapture capture);
         private protected abstract bool HasResultScope(JToken result);
-        private protected abstract JToken Encode(TCapture capture);
+        private protected abstract JToken Encode(TCapture capture, CaptureWork work);
         private protected abstract JToken Unavailable(string reason);
 
         internal enum CapturePhase { Pending, Capturing, Publishing }

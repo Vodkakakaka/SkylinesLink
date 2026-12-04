@@ -3,13 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Colossal.Core;
-using Game;
 using Game.Common;
 using Game.Net;
-using Game.Prefabs;
-using Game.Simulation;
 using Game.Tools;
-using Game.Triggers;
 using Newtonsoft.Json.Linq;
 using Unity.Collections;
 using Unity.Entities;
@@ -31,12 +27,11 @@ namespace SkylinesLink.Mod.Native
         internal bool Passed => registration?.Instance.OutputConfirmed == true && protectionConfirmed
             && ResourcesReleased && failureCode == null;
         internal JobHandle CompletedDependency => registration?.Instance.CompletedDependency ?? default;
-        internal string? FailureCode => failureCode;
 
         internal void RunOnce(World source, Entity[] graph, PreviewCommitBarrier output, PreviewCommitTriggerSink triggers,
             List<ComponentSystemBase> appended, Action requireScope, Action guardLiveGraph, Action observeProtection)
         {
-            Require(MainThreadDispatcher.isMainThread && !attempted && PreviewCommitGraph.IsNewMemberCount(graph.Length),
+            Require(MainThreadDispatcher.isMainThread && !attempted && graph.Length == 7,
                 "PREVIEW_COMMIT_NET_EXECUTION_REJECTED");
             attempted = true;
             try
@@ -51,7 +46,11 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_NET_FAILED";
+                failureCode = error switch {
+                    Rejection rejected => rejected.Code,
+                    OwnedNetApplySystem.OperationException rejected => rejected.Message,
+                    _ => "PREVIEW_COMMIT_NET_FAILED",
+                };
                 throw new Rejection(failureCode, error);
             }
             finally { ReleaseProducer(appended); }
@@ -67,8 +66,7 @@ namespace SkylinesLink.Mod.Native
             }
             catch (Exception error)
             {
-                failureCode = NativeProbeFailure.CodeOf(error) ?? "PREVIEW_COMMIT_NET_PROTECTION_UNCONFIRMED";
-                throw new Rejection(failureCode, error);
+                throw new Rejection(failureCode = "PREVIEW_COMMIT_NET_PROTECTION_UNCONFIRMED", error);
             }
         }
 
@@ -140,28 +138,21 @@ namespace SkylinesLink.Mod.Native
             if (!condition) throw new Rejection(code);
         }
 
-        internal sealed class Rejection : InvalidOperationException, INativeProbeFailure
+        internal sealed class Rejection : InvalidOperationException
         {
-            string INativeProbeFailure.Code => Code;
             internal string Code { get; }
-            internal Rejection(string code, Exception? inner = null) : base(code, inner)
-            { Code = code; }
+            internal Rejection(string code, Exception? inner = null) : base(code, inner) { Code = code; }
         }
     }
 
     [DisableAutoCreation]
-    public sealed partial class PreviewCommitNetProducer : ApplyNetSystem
+    public sealed partial class PreviewCommitNetProducer : OwnedNetApplySystem
     {
         private const int BufferIndex = PreviewCommitBarrier.NetBufferIndex;
         private int actor;
-        private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic |
-            BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         private PreviewCommitBarrier? output;
         private PreviewCommitTriggerSink? triggers;
-        private SimulationSystem? simulation;
-        private EntityQuery nodes, economy;
-        private ComponentTypeSet appliedTypes;
-        private readonly List<(FieldInfo Field, object Value)> bindings = new List<(FieldInfo, object)>(8);
+        private EntityQuery nodes;
         private Entity root, node;
         private Entity[]? relocationGraph;
         private Temp[]? relocationTemps;
@@ -171,14 +162,12 @@ namespace SkylinesLink.Mod.Native
         private Action? requireScope, guardLiveGraph;
         private Temp before;
         private Node nodeBefore;
-        private bool creationReturned, armed, nativeEntered, nativeReturned, nativeJoined;
+        private bool creationReturned, armed;
         private int? count, chunkCount, methodsChecked, commandsObserved, expectedCommands;
         private uint? frame;
 
         internal bool DestructionReturned { get; private set; }
-        internal bool NativeWorkMayReadSource => nativeEntered && !nativeJoined;
         internal bool OutputConfirmed { get; private set; }
-        internal JobHandle CompletedDependency { get; private set; }
 
         internal void Configure(PreviewCommitBarrier barrier, PreviewCommitTriggerSink sink, int actor)
         {
@@ -194,9 +183,6 @@ namespace SkylinesLink.Mod.Native
             Require(MainThreadDispatcher.isMainThread && output != null && triggers != null
                 && ReferenceEquals(output.World, World) && ReferenceEquals(triggers.World, World) && triggers.Enabled,
                 "PREVIEW_COMMIT_NET_CONFIGURATION_MISSING");
-            RequirePinnedModules();
-            simulation = World.GetExistingSystemManaged<SimulationSystem>()
-                ?? throw new PreviewCommitNet.Rejection("PREVIEW_COMMIT_NET_SIMULATION_UNAVAILABLE");
             nodes = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Disabled>(),
@@ -206,29 +192,8 @@ namespace SkylinesLink.Mod.Native
                 Options = EntityQueryOptions.IncludeDisabledEntities
             });
             nodes.SetSharedComponentFilter(new ObjectGenerationScope { Value = actor });
-            economy = GetEntityQuery(ComponentType.ReadOnly<EconomyParameterData>());
-            RequireForUpdate(nodes);
-            RequireForUpdate(economy);
-            appliedTypes = new ComponentTypeSet(ComponentType.ReadWrite<Applied>(), ComponentType.ReadWrite<Created>(),
-                ComponentType.ReadWrite<Updated>());
-            Bind<ToolOutputBarrier>("m_ToolOutputBarrier", output!);
-            Bind("m_SimulationSystem", simulation);
-            Bind<TriggerSystem>("m_TriggerSystem", triggers!);
-            Bind("m_TempQuery", nodes);
-            Bind("m_EconomyParameterQuery", economy);
-            Bind("m_ApplyCreatedTypes", appliedTypes);
-            Bind("m_ApplyUpdatedTypes", new ComponentTypeSet(ComponentType.ReadWrite<Applied>(), ComponentType.ReadWrite<Updated>()));
-            Bind("m_ApplyDeletedTypes", new ComponentTypeSet(ComponentType.ReadWrite<Applied>(), ComponentType.ReadWrite<Deleted>()));
+            BindNetApply(nodes, output!, triggers!);
             creationReturned = true;
-        }
-
-        private void Bind<T>(string name, T value) where T : notnull
-        {
-            FieldInfo? field = typeof(ApplyNetSystem).GetField(name, Declared);
-            Require(field != null && !field.IsStatic && !field.IsInitOnly && field.FieldType == typeof(T),
-                "PREVIEW_COMMIT_NET_FIELD_ABI");
-            field!.SetValue(this, value);
-            bindings.Add((field, value));
         }
 
         protected override void OnStartRunning() { }
@@ -249,9 +214,8 @@ namespace SkylinesLink.Mod.Native
         private void RequireRelocationInputs(Entity[] graph, Temp[] temps, RelocationDefinitionSource original, int outputSlot)
         {
             RequireBindings();
-            Require(output!.PendingCount == outputSlot
-                && economy.CalculateEntityCount() == 1, "PREVIEW_COMMIT_NET_RELOCATION_ECONOMY_OR_SLOT");
-            var patches = ObservePatches();
+            Require(output!.PendingCount == outputSlot && HasEconomy, "PREVIEW_COMMIT_NET_RELOCATION_ECONOMY_OR_SLOT");
+            var patches = ObserveNetApplyPatches();
             methodsChecked = patches.MethodsChecked;
             Require(patches.Qualified && SubNetReferencesPatchProbe.Observe().Qualified,
                 "PREVIEW_COMMIT_NET_RELOCATION_PATCH_UNQUALIFIED");
@@ -294,7 +258,7 @@ namespace SkylinesLink.Mod.Native
             Prepare(graph[0], graph[2], scope, before);
             scope();
             RequireBindings();
-            Require(nativeJoined && simulation!.frameIndex == frame && output!.PendingCount == PreviewCommitBarrier.RelocationNetBufferIndex + 1,
+            Require(NativeJoined && Frame == frame && output!.PendingCount == PreviewCommitBarrier.RelocationNetBufferIndex + 1,
                 "PREVIEW_COMMIT_NET_RELOCATION_OUTPUT_UNAVAILABLE");
             RequireTransferredReferences(graph, temps, original);
             relocationReferencesConfirmed = true;
@@ -323,7 +287,7 @@ namespace SkylinesLink.Mod.Native
 
         private void InspectRelocationCommands(Entity[] graph, RelocationDefinitionSource original)
         {
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var setView = typeof(EntityCommandBuffer).GetNestedType("EntityMultipleComponentsCommandView", BindingFlags.NonPublic);
             Require(setView != null, "PREVIEW_COMMIT_NET_COMMAND_ABI");
             object view = abi.Constructor.Invoke(new object[] { output!.Borrow(PreviewCommitBarrier.RelocationNetBufferIndex) });
@@ -391,48 +355,38 @@ namespace SkylinesLink.Mod.Native
             try
             {
                 Update();
-                Require(nativeEntered && nativeReturned, "PREVIEW_COMMIT_NET_NATIVE_NOT_RETURNED");
-                JobHandle original = Dependency;
-                Require(!original.Equals(default(JobHandle)), "PREVIEW_COMMIT_NET_COMBINED_DEPENDENCY_MISSING");
-                var completion = original;
-                completion.Complete();
-                CompletedDependency = original;
-                nativeJoined = true;
+                JoinNetApply();
             }
             finally { Enabled = false; }
         }
 
         protected override void OnUpdate()
         {
-            Require(armed && !nativeEntered, "PREVIEW_COMMIT_NET_NATIVE_NOT_ARMED");
+            Require(armed && !NativeEntered, "PREVIEW_COMMIT_NET_NATIVE_NOT_ARMED");
             CheckGraph();
             if (relocationOriginal != null)
             {
                 RequireRelocationInputs(relocationGraph!, relocationTemps!, relocationOriginal, PreviewCommitBarrier.RelocationNetBufferIndex);
                 nodeBefore = EntityManager.GetComponentData<Node>(node);
                 oldNodeBefore = EntityManager.GetComponentData<Node>(relocationGraph![1]);
-                frame = simulation!.frameIndex;
                 expectedCommands = 4;
-                requireScope!();
-                nativeEntered = true;
-                base.OnUpdate();
-                nativeReturned = true;
-                return;
             }
-            var patches = ObservePatches();
-            methodsChecked = patches.MethodsChecked;
-            Require(patches.Qualified, "PREVIEW_COMMIT_NET_PATCH_UNQUALIFIED");
-            RequireBindings();
-            Require(output!.PendingCount == BufferIndex && economy.CalculateEntityCount() == 1,
-                "PREVIEW_COMMIT_NET_ECONOMY_OR_BARRIER_BOUND");
-            before = ReadNode();
-            nodeBefore = EntityManager.GetComponentData<Node>(node);
-            frame = simulation!.frameIndex;
-            expectedCommands = before.m_Cost > 0 ? 3 : 2;
-            requireScope!();
-            nativeEntered = true;
-            base.OnUpdate();
-            nativeReturned = true;
+            else
+            {
+                var patches = ObserveNetApplyPatches();
+                methodsChecked = patches.MethodsChecked;
+                Require(patches.Qualified, "PREVIEW_COMMIT_NET_PATCH_UNQUALIFIED");
+                RequireBindings();
+                Require(output!.PendingCount == BufferIndex && HasEconomy, "PREVIEW_COMMIT_NET_ECONOMY_OR_BARRIER_BOUND");
+                before = ReadNode();
+                nodeBefore = EntityManager.GetComponentData<Node>(node);
+                expectedCommands = before.m_Cost > 0 ? 3 : 2;
+            }
+            frame = Frame;
+            EnterNetApply(apply => {
+                requireScope!();
+                apply();
+            });
         }
 
         private Temp ReadNode()
@@ -468,13 +422,13 @@ namespace SkylinesLink.Mod.Native
         {
             CheckGraph();
             RequireBindings();
-            Require(nativeJoined && !OutputConfirmed && expectedCommands.HasValue && frame.HasValue
-                && output!.PendingCount == BufferIndex + 1 && simulation!.frameIndex == frame.Value,
+            Require(NativeJoined && !OutputConfirmed && expectedCommands.HasValue && frame.HasValue
+                && output!.PendingCount == BufferIndex + 1 && Frame == frame.Value,
                 "PREVIEW_COMMIT_NET_OUTPUT_UNAVAILABLE");
             Require(ReadNode().Equals(before) && EntityManager.GetComponentData<Node>(node).Equals(nodeBefore),
                 "PREVIEW_COMMIT_NET_SOURCE_CHANGED");
 
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             Type? setView = typeof(EntityCommandBuffer).GetNestedType("EntityMultipleComponentsCommandView", BindingFlags.NonPublic);
             Require(setView != null, "PREVIEW_COMMIT_NET_COMMAND_ABI");
             object view = abi.Constructor.Invoke(new object[] { output!.Borrow(BufferIndex) });
@@ -510,17 +464,17 @@ namespace SkylinesLink.Mod.Native
             OutputConfirmed = true;
         }
 
-        private void RequireAppliedTypeSet(object command, Type setView, string kind, ObjectDefinitionCommandProbe.Abi abi)
+        private void RequireAppliedTypeSet(object command, Type setView, string kind, NativeDefinitionCommands.Abi abi)
         {
             Require(command.GetType() == setView && kind == "AddMultipleComponents", "PREVIEW_COMMIT_NET_COMMAND_TYPE_SET");
             var actual = (ComponentTypeSet)abi.Value(command, "TypeSet", typeof(ComponentTypeSet));
-            Require(actual.Length == appliedTypes.Length, "PREVIEW_COMMIT_NET_COMMAND_TYPE_SET");
+            Require(actual.Length == CreatedTypes.Length, "PREVIEW_COMMIT_NET_COMMAND_TYPE_SET");
             for (int i = 0; i < actual.Length; i++)
-                Require(actual.GetTypeIndex(i) == appliedTypes.GetTypeIndex(i), "PREVIEW_COMMIT_NET_COMMAND_TYPE_SET");
+                Require(actual.GetTypeIndex(i) == CreatedTypes.GetTypeIndex(i), "PREVIEW_COMMIT_NET_COMMAND_TYPE_SET");
         }
 
         private static void RequireComponent<T>(object command, string kind, string expectedKind,
-            ObjectDefinitionCommandProbe.Abi abi, bool hasValue) where T : unmanaged, IComponentData
+            NativeDefinitionCommands.Abi abi, bool hasValue) where T : unmanaged, IComponentData
         {
             TypeIndex type = TypeManager.GetTypeIndex<T>();
             int size = hasValue ? TypeManager.GetTypeInfo(type).TypeSize : 0;
@@ -544,58 +498,16 @@ namespace SkylinesLink.Mod.Native
 
         private void RequireBindings()
         {
-            Require(ReferenceEquals(World.GetExistingSystemManaged<SimulationSystem>(), simulation)
-                && ReferenceEquals(World.GetExistingSystemManaged<PreviewCommitBarrier>(), output)
+            Require(ReferenceEquals(World.GetExistingSystemManaged<PreviewCommitBarrier>(), output)
                 && ReferenceEquals(World.GetExistingSystemManaged<PreviewCommitTriggerSink>(), triggers)
-                && ReferenceEquals(output!.World, World) && ReferenceEquals(triggers!.World, World) && triggers.Enabled,
+                && output != null && triggers != null,
                 "PREVIEW_COMMIT_NET_BINDINGS_CHANGED");
-            foreach (var binding in bindings)
-                Require(Equals(binding.Field.GetValue(this), binding.Value), "PREVIEW_COMMIT_NET_BINDINGS_CHANGED");
-        }
-
-        private static void RequirePinnedModules()
-        {
-            Require(NativeConstructionBuild.Game(typeof(ApplyNetSystem).Module)
-                && NativeConstructionBuild.Entities(typeof(EntityCommandBuffer).Module),
-                "PREVIEW_COMMIT_NET_MODULE_ABI");
-        }
-
-        private static DefinitionProducerPatchProbe ObservePatches()
-        {
-            Type owner = typeof(ApplyNetSystem);
-            var methods = new List<MethodBase>();
-            AddDeclared(owner);
-            foreach (string name in new[] { "PatchTempReferencesJob", "FixConnectedEdgesJob", "HandleTempEntitiesJob", "TypeHandle" })
-            {
-                Type? type = owner.GetNestedType(name, BindingFlags.NonPublic);
-                Require(type != null && type.IsValueType, "PREVIEW_COMMIT_NET_METHOD_ABI");
-                AddDeclared(type!);
-            }
-            bool found = Add(owner, "OnUpdate", typeof(void), alreadyIncluded: true)
-                && Add(typeof(SafeCommandBufferSystem), "CreateCommandBuffer", typeof(EntityCommandBuffer))
-                && Add(typeof(TriggerSystem), "CreateActionBuffer", typeof(NativeQueue<TriggerAction>))
-                && Add(typeof(TriggerSystem), "AddActionBufferWriter", typeof(void), false, typeof(JobHandle))
-                && Add(typeof(SimulationSystem), "get_frameIndex", typeof(uint));
-            return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), found, "PREVIEW_COMMIT_NET");
-
-            void AddDeclared(Type type)
-            {
-                methods.AddRange(type.GetMethods(Declared));
-                methods.AddRange(type.GetConstructors(Declared));
-            }
-
-            bool Add(Type type, string name, Type result, bool alreadyIncluded = false, params Type[] parameters)
-            {
-                var method = type.GetMethod(name, Declared, null, parameters, null);
-                if (method == null || method.ReturnType != result) return false;
-                if (!alreadyIncluded) methods.Add(method);
-                return true;
-            }
+            RequireNetBindings();
         }
 
         internal JObject Snapshot() => new JObject
         {
-            ["nativeEntered"] = nativeEntered, ["nativeReturned"] = nativeReturned, ["nativeJoined"] = nativeJoined,
+            ["nativeEntered"] = NativeEntered, ["nativeReturned"] = NativeReturned, ["nativeJoined"] = NativeJoined,
             ["targetCount"] = count, ["chunkCount"] = chunkCount, ["appliedFrame"] = frame,
             ["methodsChecked"] = methodsChecked, ["expectedCommands"] = expectedCommands,
             ["commandsObserved"] = commandsObserved, ["outputConfirmed"] = OutputConfirmed,

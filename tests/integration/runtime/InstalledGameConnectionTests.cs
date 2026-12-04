@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Operations;
@@ -9,6 +11,7 @@ using SkylinesLink.Infrastructure.Connection;
 using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Mod.Connection;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Processes;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -22,6 +25,8 @@ namespace SkylinesLink.RuntimeProbe
         {
             checks = 0;
             await TrustedStartupAndExplicitConfiguration();
+            await ExistingStorageStartupStatus();
+            await ReadLaunchReceiptBeforeAuthorityActivation();
             await BusyRetryAndStopDrain();
             return checks;
         }
@@ -44,8 +49,9 @@ namespace SkylinesLink.RuntimeProbe
                     fixture.CheckReleased();
 
                     root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components);
-                    Check(!await root.StartAsync() && !File.Exists(Path.Combine(Connection(fixture), "authorization.json")),
-                        "ordinary startup does not create default authorization when no profile was explicitly configured");
+                    Check(!await root.StartAsync() && root.Read().FailureCode == "CONFIGURATION_REQUIRED" &&
+                        !Directory.Exists(Connection(fixture)),
+                        "ordinary startup reports first configuration without creating private storage");
                     Check(await root.CloseAsync(), "missing authorization closes its attempted Core binding");
                     fixture.CheckReleased();
 
@@ -69,19 +75,28 @@ namespace SkylinesLink.RuntimeProbe
                         unchanged.Profiles.Single().InternalToken == profile.InternalToken && authorization.SequenceEqual(File.ReadAllBytes(Path.Combine(Connection(fixture), "authorization.json"))) &&
                         published.SequenceEqual(File.ReadAllBytes(Path.Combine(Connection(fixture), "discovery.json"))),
                         "equal active configuration keeps the actual authority, token and published connection unchanged");
+                    Check(profile.ExternalHttpToken == null, "the initial stdio profile has no HTTP credential");
+                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    var httpConfiguration = ReadAuthorization(fixture);
+                    var httpToken = httpConfiguration.Profiles.Single().ExternalHttpToken!;
+                    Check(httpToken != null && httpToken != profile.InternalToken &&
+                        httpConfiguration.Profiles.Single().InternalToken == profile.InternalToken,
+                        "explicit HTTP configuration enables a separate credential under the active authority");
+                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    Check(ReadAuthorization(fixture).RecordRevision == httpConfiguration.RecordRevision,
+                        "equal active HTTP configuration does not rotate the credential");
+                    await root.ConfigureAsync(Profile, true, localHttp: false);
+                    var disabled = ReadAuthorization(fixture).Profiles.Single();
+                    Check(disabled.ExternalHttpToken == null && disabled.InternalToken == profile.InternalToken,
+                        "explicitly disabling HTTP leaves stdio credentials intact");
+                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    var enabledAgain = ReadAuthorization(fixture).Profiles.Single().ExternalHttpToken!;
+                    Check(enabledAgain != null && enabledAgain != httpToken, "enabling HTTP again creates a new credential");
                     Check(await root.CloseAsync(), "configured installed connection closes completely");
                     fixture.CheckReleased();
 
                     var boundary = new PrivateConnectionStorage(Connection(fixture));
-                    string httpToken;
-                    using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority() ?? throw new InvalidOperationException("Transport configuration lease unavailable."))
-                    {
-                        var store = new AtomicAuthorizationStore(boundary, lease, fixture.EnvironmentId);
-                        var authority = new GrantAuthority(store.Load(), store);
-                        try { await authority.EnsureProfileAsync(Profile, GrantScope.Read | GrantScope.Write | GrantScope.Control, true, HandshakeProof.RandomHex); }
-                        finally { await authority.StopAsync(); }
-                        httpToken = ReadAuthorization(fixture).Profiles.Single().ExternalHttpToken!;
-                    }
+                    httpToken = enabledAgain;
                     root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components);
                     Check(await root.StartAsync(), "an existing transport configuration opens without a settings rewrite");
                     var beforeScopeChange = ReadAuthorization(fixture);
@@ -114,6 +129,168 @@ namespace SkylinesLink.RuntimeProbe
                     RemoveConnection(fixture);
                 }
             }
+        }
+
+        private static async Task ExistingStorageStartupStatus()
+        {
+            Program.Stage = "first connection configuration distinguishes existing unreadable data";
+            foreach (string state in new[] { "missing", "malformed", "baseline", "unsafe-access" })
+            using (var fixture = new InstalledCoreBindingTests.Fixture())
+            {
+                var boundary = new PrivateConnectionStorage(Connection(fixture));
+                string path = Path.Combine(boundary.DirectoryPath, "authorization.json");
+                if (state == "malformed")
+                {
+                    using var file = boundary.CreatePrivateFile(path);
+                    file.WriteByte(0xff);
+                    boundary.FlushToDisk(file);
+                }
+                else if (state is "baseline" or "unsafe-access")
+                {
+                    using var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()
+                        ?? throw new InvalidOperationException("Baseline lease is unavailable.");
+                    new AtomicAuthorizationStore(boundary, lease, fixture.EnvironmentId).InitializeEmpty();
+                }
+                string? access = null;
+                if (state == "unsafe-access")
+                {
+                    var security = File.GetAccessControl(path, AccessControlSections.Access);
+                    security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                        FileSystemRights.Read, AccessControlType.Allow));
+                    File.SetAccessControl(path, security);
+                    access = File.GetAccessControl(path, AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+                }
+                byte[]? before = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                var connection = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, access == null ? null : Profile);
+                try
+                {
+                    string expected = state switch
+                    {
+                        "baseline" => "CONFIGURATION_REQUIRED",
+                        "unsafe-access" => "INITIALIZATION_ACCESS_DENIED",
+                        _ => "INITIALIZATION_FAILED"
+                    };
+                    Check(!await connection.StartAsync() && connection.Read().FailureCode == expected,
+                        state + " maps to its actual setup or existing-data condition");
+                    Check((before == null ? !File.Exists(path) : before.SequenceEqual(File.ReadAllBytes(path))) &&
+                        !File.Exists(Path.Combine(boundary.DirectoryPath, "discovery.json")),
+                        state + " preserves the canonical authorization and publishes no connection");
+                    if (access != null)
+                        Check(access == File.GetAccessControl(path, AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access),
+                            "startup never rewrites the unexpected access rule");
+                }
+                finally
+                {
+                    Check(await connection.CloseAsync(), "failed connection startup releases the fixture");
+                    RemoveConnection(fixture);
+                }
+            }
+        }
+
+        private static async Task ReadLaunchReceiptBeforeAuthorityActivation()
+        {
+            Program.Stage = "installed process adopts only its pre-activation launch receipt";
+            Guid requestId = Guid.NewGuid();
+            string marker = GameLaunchReceipt.ArgumentPrefix + requestId.ToString("N");
+            Check(GameLaunchReceipt.ReadRequestArgument(new[] { "game.exe", marker }) == requestId,
+                "the exact per-process launch marker supplies the receipt identity");
+            foreach (string[] arguments in new[]
+            {
+                new[] { "game.exe" }, new[] { marker }, new[] { "game.exe", marker, marker },
+                new[] { "game.exe", marker, marker.ToUpperInvariant() },
+                new[] { "game.exe", GameLaunchReceipt.ArgumentPrefix + Guid.Empty.ToString("N") },
+                new[] { "game.exe", marker + "0" }
+            })
+                Check(GameLaunchReceipt.ReadRequestArgument(arguments) == Guid.Empty,
+                    "absent, duplicate or invalid launch markers cannot select a receipt");
+
+            using var fixture = new InstalledCoreBindingTests.Fixture();
+            InstalledGameConnection? root = null;
+            try
+            {
+                root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile, true);
+                Check(await root.StartAsync() && await root.CloseAsync(), "launch receipt fixture establishes the existing Control grant");
+                var boundary = new PrivateConnectionStorage(Connection(fixture));
+                int processId = new ProcessNativeHostIdentity().Current.ProcessId;
+                using var process = WindowsProcessObservation.OpenCandidate(processId) ??
+                    throw new IOException("Current process creation handle unavailable.");
+
+                async Task StartWithReceipt(string scenario, bool launch)
+                {
+                    var before = ReadAuthorization(fixture);
+                    var subject = before.Profiles.Single();
+                    Guid id = Guid.NewGuid();
+                    var mode = scenario switch
+                    {
+                        "hiddenOnly" => GameLaunchMode.HideWindow,
+                        "lowPowerOnly" => GameLaunchMode.LowPower,
+                        "plain" => GameLaunchMode.None,
+                        _ => GameLaunchMode.HideWindow | GameLaunchMode.LowPower
+                    };
+                    var path = Path.Combine(boundary.DirectoryPath, GameLaunchReceipt.FileName(id));
+                    using (var file = boundary.CreatePrivateFile(path))
+                    {
+                        GameLaunchReceipt.WriteIntent(file, Hex(scenario == "wrongCore" ? new string('0', 64) : fixture.ManifestHash),
+                            Hex(scenario == "wrongProfile" ? Guid.NewGuid().ToString("N") : subject.ProfileInstanceId),
+                            scenario == "oldAuthority" ? before.AuthorityEpoch - 1 : before.AuthorityEpoch,
+                            scenario == "oldGrant" ? subject.GrantEpoch + 1 : subject.GrantEpoch, mode);
+                        if (scenario != "intentOnly")
+                        {
+                            GameLaunchReceipt.WritePrepared(file, (uint)processId + (scenario == "wrongProcess" ? 1u : 0u),
+                                process.CreationTime + (scenario == "wrongCreation" ? 1 : 0));
+                            if (scenario == "notStarted") GameLaunchReceipt.WriteNotStarted(file);
+                            else if (scenario != "prepared") GameLaunchReceipt.WriteReleased(file);
+                        }
+                        if (scenario == "trailing") file.WriteByte(0);
+                        if (scenario == "unknownMode") { file.Position = 68; file.WriteByte(4); }
+                        boundary.FlushToDisk(file);
+                    }
+                    if (scenario is "legacy" or "legacy3")
+                    {
+                        byte[] current = File.ReadAllBytes(path);
+                        current[3] = (byte)(scenario == "legacy" ? '1' : '3');
+                        File.WriteAllBytes(path, scenario == "legacy" ? current.Take(68).Concat(current.Skip(69).Take(12)).ToArray() : current);
+                    }
+                    byte[] receipt = File.ReadAllBytes(path);
+                    root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, launchRequest: launch ? id : Guid.Empty);
+                    using (var writer = scenario == "valid" ? new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read) : null)
+                        Check(await root.StartAsync(), scenario + " leaves ordinary connection startup available");
+                    bool accepted = scenario is "valid" or "prepared" or "hiddenOnly" or "lowPowerOnly" or "plain" or "legacy" or "legacy3";
+                    var verified = root.Launch;
+                    Check((accepted ? verified?.RequestId == id && verified?.Mode == mode : verified == null) &&
+                        receipt.SequenceEqual(File.ReadAllBytes(path)), scenario + " preserves the verified launch identity and mode");
+                    Check(ReadAuthorization(fixture).AuthorityEpoch == before.AuthorityEpoch + 1,
+                        scenario + " advances authority after verifying the prior grant");
+                    if (scenario == "valid")
+                    {
+                        Check(await root.CloseAsync(), "the first matching launch lifetime releases its authority");
+                        root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, launchRequest: id);
+                        Check(await root.StartAsync() && root.Launch == null,
+                            "the same process and receipt cannot take ownership after the authority has rolled forward");
+                        await root.ConfigureAsync(Profile, false);
+                    }
+                    Check(await root.CloseAsync(), scenario + " releases the installed lifetime");
+                }
+
+                await StartWithReceipt("ordinary", false);
+                foreach (string outcome in new[] { "wrongCore", "wrongProfile", "oldAuthority", "oldGrant", "wrongProcess", "wrongCreation",
+                    "intentOnly", "trailing", "unknownMode", "plain", "hiddenOnly", "lowPowerOnly", "legacy", "legacy3",
+                    "prepared", "notStarted", "valid", "readOnly" })
+                    await StartWithReceipt(outcome, true);
+            }
+            finally
+            {
+                if (root != null) Check(await root.CloseAsync(), "receipt fixture releases its actual lifetime");
+                RemoveConnection(fixture);
+            }
+        }
+
+        private static byte[] Hex(string value)
+        {
+            var bytes = new byte[value.Length / 2];
+            for (int index = 0; index < bytes.Length; index++)
+                bytes[index] = Convert.ToByte(value.Substring(index * 2, 2), 16);
+            return bytes;
         }
 
         private static async Task BusyRetryAndStopDrain()

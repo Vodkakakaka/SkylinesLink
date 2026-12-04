@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$Worker,
+    [switch]$TestHost,
     [string]$SnapshotRoot,
     [string]$EvidenceRoot
 )
@@ -9,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Write-JsonFile([string]$Path, $Value) {
-    $Value | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
+    ConvertTo-Json -InputObject $Value -Depth 12 | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
 }
 
 function Assert-Contained([string]$Root, [string]$Path) {
@@ -64,6 +65,7 @@ if ($Worker) {
     Assert-NoReparseAncestor $EvidenceRoot
     Assert-NoReparseAncestor $SnapshotRoot
     Set-Location -LiteralPath $SnapshotRoot
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $cleared = @(Get-ChildItem Env: | Where-Object Name -like 'CSII_*' | Select-Object -ExpandProperty Name)
     foreach ($name in $cleared) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
     # 只影响本次子进程；不调整用户/机器环境变量或已有包缓存。
@@ -77,6 +79,12 @@ if ($Worker) {
         @{ Name = 'build-managed'; Command = 'pnpm'; Arguments = @('build:managed', '--no-restore') },
         @{ Name = 'check-generated'; Command = 'pnpm'; Arguments = @('check:generated') }
     )
+    if ($TestHost) {
+        $steps += @(
+            @{ Name = 'build-runtime-probe'; Command = 'dotnet'; Arguments = @('build', 'tests/integration/runtime/SkylinesLink.RuntimeProbe.csproj', '--nologo') },
+            @{ Name = 'test-host'; Command = 'pnpm'; Arguments = @('test:host') }
+        )
+    }
     $results = [Collections.Generic.List[object]]::new()
     foreach ($step in $steps) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -88,6 +96,9 @@ if ($Worker) {
         }
         $code = $LASTEXITCODE
         $record = [ordered]@{ name = $step.Name; exitCode = $code; milliseconds = $clock.ElapsedMilliseconds }
+        if ($step.Name -eq 'test-host') {
+            $record['testSummary'] = @($tail | Where-Object { $_ -match '^ℹ (tests|pass|fail|cancelled|skipped|todo) [0-9]+$' })
+        }
         if ($code -ne 0) {
             $record['diagnostic'] = @($tail | ForEach-Object {
                 # 仅保留脱敏诊断，不持久化本机路径、账户或环境变量值。
@@ -109,7 +120,7 @@ Assert-NoReparseAncestor $runRoot
 Assert-NoReparseAncestor $exportRoot
 New-Item -ItemType Directory -Path $runRoot | Out-Null
 $rootFiles = @('.editorconfig', '.gitattributes', '.gitignore', '.node-version', '.nvmrc', 'Directory.Build.props', 'Directory.Build.targets', 'global.json', 'NuGet.Config', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'SkylinesLink.slnx')
-$sourceExtensions = @('.cs', '.csproj', '.json', '.mjs', '.ts', '.ps1', '.md', '.template', '.yaml', '.props', '.targets', '.slnx')
+$sourceExtensions = @('.cs', '.csproj', '.json', '.mjs', '.ts', '.ps1', '.md', '.template', '.yaml', '.props', '.targets', '.slnx', '.manifest')
 $copied = [Collections.Generic.List[object]]::new()
 $report = [ordered]@{ kind = 'fresh-source-export'; gitCheckout = $false; status = 'incomplete'; gameStarted = $false; deployed = $false; filesystemSandbox = $false; dependencyMode = 'existing toolchain and locked package caches'; exportLocation = 'system-temp'; sourceFiles = 0; childExitCode = $null; cleanup = 'pending' }
 Write-JsonFile (Join-Path $runRoot 'source-manifest.json') @()
@@ -148,6 +159,7 @@ try {
     $start.RedirectStandardError = $true
     $start.WorkingDirectory = $exportRoot
     foreach ($argument in @('-NoProfile', '-File', $PSCommandPath, '-Worker', '-SnapshotRoot', $exportRoot, '-EvidenceRoot', $runRoot)) { $start.ArgumentList.Add($argument) }
+    if ($TestHost) { $start.ArgumentList.Add('-TestHost') }
     foreach ($name in @($start.Environment.Keys | Where-Object { $_ -like 'CSII_*' })) { $start.Environment.Remove($name) | Out-Null }
     $process = [Diagnostics.Process]::Start($start)
     try {
@@ -164,9 +176,9 @@ try {
     }
     finally { $process.Dispose() }
     if ($report.childExitCode -ne 0) { throw 'An export build step failed; see sanitized steps.json.' }
-    $report['exportSourceChanges'] = @($copied | Where-Object { (Get-FileHash -LiteralPath (Join-Path $exportRoot $_.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $_.sha256 } | Select-Object -ExpandProperty path)
+    $report['exportSourceChanges'] = @($copied | Where-Object { (Get-FileHash -LiteralPath (Join-Path $exportRoot $_.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $_.sha256 } | ForEach-Object { $_.path })
     if ($report.exportSourceChanges.Count -gt 0) { throw 'The exported source or a locked dependency manifest changed during generation/build.' }
-    $changed = @($copied | Where-Object { (Get-FileHash -LiteralPath (Join-Path $sourceRoot $_.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $_.sha256 } | Select-Object -ExpandProperty path)
+    $changed = @($copied | Where-Object { (Get-FileHash -LiteralPath (Join-Path $sourceRoot $_.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $_.sha256 } | ForEach-Object { $_.path })
     $report['sourceChangedDuringBuild'] = $changed
     if ($changed.Count -gt 0) { throw 'Source changed concurrently; the export is not a stable verification input.' }
     $report.status = 'passed'

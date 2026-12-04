@@ -39,9 +39,11 @@ namespace SkylinesLink.Mod.Connection
         private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
         private readonly object sync = new object();
         private NamedPipeServerStream?[] streams;
+        private readonly ReplyQueue?[] authenticatedReplies;
         private Task[] workers = Array.Empty<Task>();
         private bool started;
         private bool disposed;
+        private bool gameQuitting;
         private int connected;
         private int authenticated;
 
@@ -61,6 +63,7 @@ namespace SkylinesLink.Mod.Connection
             ingressBudget = new CapacityBudget(limits.MaximumDirectionalPayloadBuffers, limits.MaximumDirectionalPayloadCapacity);
             egressBudget = new CapacityBudget(limits.MaximumDirectionalPayloadBuffers, limits.MaximumDirectionalPayloadCapacity);
             streams = new NamedPipeServerStream?[limits.MaximumConnections];
+            authenticatedReplies = new ReplyQueue?[limits.MaximumConnections];
         }
 
         public int ConnectedCount => Volatile.Read(ref connected);
@@ -103,6 +106,30 @@ namespace SkylinesLink.Mod.Connection
             // 不在游戏线程同步等 IO；调用者可在独立测试/关闭协调中观察 Completion。
         }
 
+        internal async Task CloseForGameQuitAsync()
+        {
+            try
+            {
+                Task[] sends;
+                lock (sync)
+                {
+                    if (disposed) return;
+                    gameQuitting = true;
+                    var recipients = authenticatedReplies.OfType<ReplyQueue>().ToArray();
+                    if (recipients.Length == 0) return;
+                    var notice = FrameCodec.Freeze(ContractCodec.EncodeWireGameQuitting(new WireGameQuitting {
+                        Kind = "gameQuitting", InstanceId = identity.InstanceId }), limits);
+                    foreach (var replies in recipients) replies.BeginGameQuit(notice);
+                    sends = recipients.Select(replies => replies.SenderEnded).ToArray();
+                }
+                // Existing senders may be blocked on a reply. A best-effort notice
+                // never reserves a new slot or waits for client acknowledgement.
+                var sent = Task.WhenAll(sends);
+                if (!sent.IsCompleted) await Task.WhenAny(sent, Task.Delay(150)).ConfigureAwait(false);
+            }
+            finally { Dispose(); }
+        }
+
         public static void ValidatePipeName(string value)
         {
             if (value == null || !value.StartsWith("skylineslink-", StringComparison.Ordinal) || value.Length > 120 || value.Length <= 13)
@@ -122,7 +149,7 @@ namespace SkylinesLink.Mod.Connection
                 NamedPipeServerStream stream;
                 lock (sync)
                 {
-                    if (disposed) return;
+                    if (disposed || gameQuitting) return;
                     stream = streams[index] ?? throw new InvalidOperationException("Pipe slot is unavailable.");
                 }
                 bool hasConnection = false;
@@ -131,7 +158,7 @@ namespace SkylinesLink.Mod.Connection
                     await stream.WaitForConnectionAsync(shutdown.Token).ConfigureAwait(false);
                     Interlocked.Increment(ref connected);
                     hasConnection = true;
-                    await ServeAsync(stream).ConfigureAwait(false);
+                    await ServeAsync(stream, index).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is OperationCanceledException ||
                     error is PipeProtocolException || error is ContractValidationException || error is Newtonsoft.Json.JsonException)
@@ -150,14 +177,14 @@ namespace SkylinesLink.Mod.Connection
                 }
                 lock (sync)
                 {
-                    if (disposed) { streams[index] = null; return; }
+                    if (disposed || gameQuitting) { streams[index] = null; return; }
                     try { streams[index] = CreateStream(); }
                     catch { report("LISTENER_FAILED"); Dispose(); return; }
                 }
             }
         }
 
-        private async Task ServeAsync(NamedPipeServerStream stream)
+        private async Task ServeAsync(NamedPipeServerStream stream, int slot)
         {
             GrantSnapshot? subject = await AuthenticateAsync(stream).ConfigureAwait(false);
             if (subject == null) return;
@@ -167,11 +194,17 @@ namespace SkylinesLink.Mod.Connection
                 using (var connection = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token))
                 using (var replies = new ReplyQueue(report))
                 {
+                    lock (sync)
+                    {
+                        if (disposed || gameQuitting) return;
+                        authenticatedReplies[slot] = replies;
+                    }
                     Task receiver = ReceiveAsync(stream, subject, replies, connection.Token);
                     Task sender = SendAsync(stream, subject, replies, connection.Token);
                     try { await Task.WhenAny(receiver, sender).ConfigureAwait(false); }
                     finally
                     {
+                        lock (sync) authenticatedReplies[slot] = null;
                         connection.Cancel(); stream.Dispose(); replies.Abort();
                         // slot不能在另一个loop或其真实IO尚未结束时被替换。
                         await Task.WhenAll(receiver, sender).ConfigureAwait(false);
@@ -187,6 +220,7 @@ namespace SkylinesLink.Mod.Connection
             {
                 var frame = await FrameCodec.ReadAsync(stream, limits, limits.FrameTimeout, cancellation, ingressBudget, waitForData: true).ConfigureAwait(false);
                 if (!frame.HasValue) return;
+                if (replies.QuitNotice != null) { frame = null; await replies.SenderEnded.ConfigureAwait(false); return; }
                 bool keepReceiving = ReceiveFrame(frame.Value.Document, frame.Value.PayloadBytes, subject, replies);
                 frame = null; // 不让父 request DOM 越过下一次异步读取。
                 if (!keepReceiving) { await replies.SenderEnded.ConfigureAwait(false); return; }
@@ -200,7 +234,11 @@ namespace SkylinesLink.Mod.Connection
             string capabilityId = (string)request["capabilityId"]!;
             string revision = (string)request["schemaRevision"]!;
             bool isStop = capabilityId == ControlTransportProfile.CapabilityId && revision == ControlTransportProfile.SchemaRevision;
-            GrantScope required = isStop ? GrantScope.Control : GrantScope.Read;
+            bool isAdvanceCancellation = capabilityId == "simulation.advance.cancel" && revision == "1";
+            bool isPresentationRead = capabilityId == "game.launch.presentation.get" && revision == "1";
+            string? effect = ReadCapabilityEffect(capabilityId, revision);
+            bool isWriteAdmission = effect == "write";
+            GrantScope required = isStop || isWriteAdmission || isPresentationRead ? GrantScope.Control : GrantScope.Read;
             if (!authentication.Allows(subject, required))
             {
                 QueueError(replies, requestId, "UNAUTHORIZED", "连接授权已失效。", required, closeAfterSend: true);
@@ -245,27 +283,53 @@ namespace SkylinesLink.Mod.Connection
                 replies.Enqueue(reply);
                 return true;
             }
-            if (!IsReadCapability(capabilityId, revision))
+            var writeAdmission = dispatcher as IWriteAdmissionCapabilityDispatcher;
+            if (isWriteAdmission ? writeAdmission == null : effect != "read")
             { QueueError(replies, requestId, "UNSUPPORTED_CAPABILITY", "当前能力尚未实现。", required); return true; }
-            var ordinary = replyBudget.TryOrdinary() ?? throw new PipeProtocolException("REPLY_BUDGET");
+            PipeReplyBudget.ReplyCredit? replyCredit;
+            if (isAdvanceCancellation)
+            {
+                if (payloadBytes > ControlTransportProfile.MaximumRequestBytes) throw new PipeProtocolException("FRAME_LIMIT");
+                // Task control versions are strictly positive. Zero denotes an
+                // operation ID in the same reserved control budget.
+                replyCredit = replyBudget.TryControl((string)request["arguments"]!["operationId"]!, 0);
+                if (replyCredit == null)
+                {
+                    QueueError(replies, requestId, "BUSY", "此取消请求仍有在途回复，或控制额度已满。", required);
+                    return true;
+                }
+            }
+            else replyCredit = replyBudget.TryOrdinary() ?? throw new PipeProtocolException("REPLY_BUDGET");
             try
             {
-                if (dispatcher is IDeferredReadCapabilityDispatcher deferred)
+                if (isWriteAdmission)
+                {
+                    JToken result = writeAdmission!.ExecuteWriteAdmission(capabilityId, request["arguments"]!, subject);
+                    replies.Enqueue(ResultReply(requestId, binding, result, required, replyCredit,
+                        isAdvanceCancellation ? ControlTransportProfile.MaximumResponseBytes : (int?)null));
+                }
+                else if (dispatcher is IDeferredReadCapabilityDispatcher deferred)
                 {
                     // 先拥有回复责任；采样未就绪不能占住receiver或串行sender。
                     long deadline = Stopwatch.GetTimestamp() + (long)(limits.FrameTimeout.TotalSeconds * Stopwatch.Frequency);
                     var read = deferred.BeginRead(capabilityId, revision, request["arguments"]!, subject);
-                    replies.Enqueue(new Reply(requestId, binding, required, ordinary, read: read, readDeadline: deadline));
+                    replies.Enqueue(new Reply(requestId, binding, required, replyCredit, read: read, readDeadline: deadline));
                 }
                 else
                 {
                     JToken result = dispatcher.Execute(capabilityId, revision, request["arguments"]!, subject);
-                    replies.Enqueue(ResultReply(requestId, binding, result, required, ordinary));
+                    replies.Enqueue(ResultReply(requestId, binding, result, required, replyCredit));
                 }
             }
-            catch (CapabilityFailure error) { replies.Enqueue(ErrorReply(requestId, error.Code, error.Message, required, ordinary)); }
-            catch (OperationRejectedException error) { replies.Enqueue(ErrorReply(requestId, error.Code, "当前请求未获受理。", required, ordinary)); }
-            catch { ordinary.Dispose(); throw; }
+            catch (CapabilityFailure error) { replies.Enqueue(ErrorReply(requestId, error.Code, error.Message, required, replyCredit)); }
+            catch (OperationRejectedException error)
+            {
+                string message = error.Code == "TASK_SAVE_SOURCE_UNCONFIRMED"
+                    ? "当前加载尚未证实来自该任务同一修订的已确认存档。"
+                    : "当前请求未获受理。";
+                replies.Enqueue(ErrorReply(requestId, error.Code, message, required, replyCredit));
+            }
+            catch { replyCredit.Dispose(); throw; }
             return true;
         }
 
@@ -277,7 +341,13 @@ namespace SkylinesLink.Mod.Connection
                 {
                     using (var reply = await replies.TakeAsync(cancellation).ConfigureAwait(false))
                     {
-                        if (reply == null) return;
+                        if (reply == null)
+                        {
+                            var notice = replies.QuitNotice;
+                            if (notice != null && authentication.MayNotifyGameQuit(subject))
+                                await FrameCodec.WriteFrozenAsync(stream, notice, limits, cancellation, egressBudget).ConfigureAwait(false);
+                            return;
+                        }
                         bool close = reply.CloseAfterSend;
                         try
                         {
@@ -402,12 +472,12 @@ namespace SkylinesLink.Mod.Connection
             await FrameCodec.WriteAsync(stream, error, limits, shutdown.Token, egressBudget).ConfigureAwait(false);
         }
 
-        private static bool IsReadCapability(string capabilityId, string revision)
+        private static string? ReadCapabilityEffect(string capabilityId, string revision)
         {
             foreach (var capability in ContractCatalog.Capabilities)
                 if (capability.Id == capabilityId && capability.SchemaRevision == revision)
-                    return capability.Effect == "read";
-            return false;
+                    return capability.Effect;
+            return null;
         }
 
         private static void ValidateOutput(string schema, JToken value, RegisteredBinding? binding = null)
@@ -466,9 +536,20 @@ namespace SkylinesLink.Mod.Connection
             private readonly SemaphoreSlim available = new SemaphoreSlim(0, 1);
             private readonly TaskCompletionSource<bool> senderEnded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             private bool closed;
+            private FrameCodec.FrozenFrame? quitNotice;
             internal ReplyQueue(Action<string> report) { this.report = report; }
             internal Task SenderEnded => senderEnded.Task;
             internal void NotifySenderEnded() => senderEnded.TrySetResult(true);
+            internal FrameCodec.FrozenFrame? QuitNotice => Volatile.Read(ref quitNotice);
+            internal void BeginGameQuit(FrameCodec.FrozenFrame notice)
+            {
+                lock (sync)
+                {
+                    if (closed) return;
+                    Volatile.Write(ref quitNotice, notice);
+                    Signal();
+                }
+            }
             internal void Enqueue(Reply reply)
             {
                 lock (sync)
@@ -497,7 +578,7 @@ namespace SkylinesLink.Mod.Connection
                     List<Reply>? expired = null;
                     lock (sync)
                     {
-                        if (closed) return null;
+                        if (closed || quitNotice != null) return null;
                         // 即使控制回复持续就绪，也先认领所有已过期消费者的撤销责任。
                         foreach (var candidate in ordinary)
                             if (candidate.ClaimExpiration()) (expired ??= new List<Reply>()).Add(candidate);

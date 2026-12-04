@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:save-overwrite-query:1",
+  "description": "明确覆盖同一就绪城市中的既有手动本地存档。fingerprint 绑定所见旧版本，maximumBytes 约束新包验证。",
+  "type": "object",
+  "properties": {
+    "submissionKey": { "$ref": "#/$defs/SubmissionKey" },
+    "name": { "$ref": "#/$defs/Identity" },
+    "metadataAssetId": { "type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$" },
+    "fingerprint": { "$ref": "#/$defs/Fingerprint" },
+    "maximumBytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "capturePreview": { "type": "boolean" }
+  },
+  "required": ["submissionKey", "name", "metadataAssetId", "fingerprint", "maximumBytes"],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "$ref": "#/$defs/Identity" },
+        "requestId": { "$ref": "#/$defs/Identity" }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    },
+    "Fingerprint": {
+      "type": "object",
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["bytes", "sha256"],
+      "additionalProperties": false
+    }
+  }
+}

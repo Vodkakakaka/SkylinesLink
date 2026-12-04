@@ -1,28 +1,34 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using Colossal.Core;
+#if SKYLINESLINK_INTEGRATION_PROBE
 using Newtonsoft.Json.Linq;
+#endif
 using Unity.Collections;
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
 {
-    /// <summary>Physical ownership of at most six exact entities and their output slots.</summary>
+    /// <summary>Physical ownership of exact entities and their bounded output slots.</summary>
     internal sealed class NativeEntityBatch
     {
         private readonly World source;
         private readonly Receipt[] receipts;
         private NativeArray<Entity> slots;
-        private bool allocationAttempted, allocationReturned, releaseCalled, worldOwnershipTransferred;
+        private bool allocationAttempted, allocationReturned, releaseCalled;
+        private bool worldOwnershipTransferred;
         private bool outputsReadBeforeRelease, slotsReleaseAttempted, slotsReleaseReturned;
         private string? failureCode, exceptionType;
 
         // No native allocation in the constructor: the caller can retain this
         // owner before the first allocation or structural operation is entered.
-        internal NativeEntityBatch(World source, int capacity)
+        internal NativeEntityBatch(World source, int capacity) : this(source, capacity, 6) { }
+
+        internal static NativeEntityBatch ForDefinitions(World source, int capacity) => new NativeEntityBatch(source, capacity, 513);
+
+        private NativeEntityBatch(World source, int capacity, int limit)
         {
             this.source = source ?? throw new ArgumentNullException(nameof(source));
-            if (capacity < 1 || capacity > 6) throw new ArgumentOutOfRangeException(nameof(capacity));
+            if (capacity < 1 || capacity > limit) throw new ArgumentOutOfRangeException(nameof(capacity));
             receipts = new Receipt[capacity];
             for (int index = 0; index < capacity; index++) receipts[index] = new Receipt();
         }
@@ -59,13 +65,7 @@ namespace SkylinesLink.Mod.Native
                 return !UnknownCreation;
             }
         }
-        internal bool ResourcesReleased
-        {
-            get
-            {
-                return StorageReleased && (worldOwnershipTransferred || EntitiesDestroyed);
-            }
-        }
+        internal bool ResourcesReleased => StorageReleased && (worldOwnershipTransferred || EntitiesDestroyed);
 
         internal Entity Create(int slot, EntityArchetype archetype)
         {
@@ -148,6 +148,7 @@ namespace SkylinesLink.Mod.Native
             ReleaseSlots();
         }
 
+#if SKYLINESLINK_INTEGRATION_PROBE
         // The enclosing cancellation already destroyed its complete group.
         // Retire only these exact slots after independently observing absence.
         internal void ConfirmGroupRemoval(Action requireScope)
@@ -168,6 +169,8 @@ namespace SkylinesLink.Mod.Native
             ReleaseSlots();
             Require(ResourcesReleased, "NATIVE_ENTITY_BATCH_GROUP_RELEASE_UNCONFIRMED");
         }
+
+#endif
 
         internal void ConfirmWorldTransfer(Action requireScope)
         {
@@ -295,6 +298,7 @@ namespace SkylinesLink.Mod.Native
 
         // All projections use recorded values only, including after native
         // storage or the Source World has gone away.
+#if SKYLINESLINK_INTEGRATION_PROBE
         internal JObject ReceiptSnapshot(int slot)
         {
             Receipt receipt = At(slot);
@@ -331,6 +335,7 @@ namespace SkylinesLink.Mod.Native
             foreach (string field in fields) result[field] = value[field]?.DeepClone() ?? JValue.CreateNull();
             return result;
         }
+#endif
 
         private void RecordFailure(Receipt? receipt, string code, Exception error)
         {
@@ -356,9 +361,10 @@ namespace SkylinesLink.Mod.Native
             internal bool ReleaseSourceChecked, ReleaseSourceAvailable, DestroyAttempted, DestroyReturned, AbsentObserved, ReleaseFailed;
             internal string? FailureCode, ExceptionType, ReleaseFailureCode, ReleaseExceptionType;
         }
+#if SKYLINESLINK_INTEGRATION_PROBE
         private static JToken Value(string? value) => value == null ? JValue.CreateNull() : new JValue(value);
+#endif
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "NATIVE_ENTITY_BATCH_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw new InvalidOperationException(code); }
     }
 }
-#endif

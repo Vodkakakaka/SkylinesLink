@@ -1,15 +1,18 @@
 using System;
 using Colossal.Core;
+using Colossal.IO.AssetDatabase;
 using Colossal.Serialization.Entities;
 using Game;
+using Game.Assets;
 using Game.SceneFlow;
 using Game.Serialization;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Shared.Tasks;
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
 {
-    /// <summary>观察 OnLoad 交入的原生 World；不加载城市、不创建系统、不推断持久城市身份。</summary>
+    /// <summary>观察 OnLoad 交入的原生 World 及当前加载证据。</summary>
     public sealed class NativeWorldContextObserver : IDisposable
     {
         private readonly object sync = new object();
@@ -101,17 +104,18 @@ namespace SkylinesLink.Mod.Native
                         return;
                     }
                     var source = manager!;
-                    if (source.isGameLoading)
+                    if (source.isGameLoading && (source.state == GameManager.State.Booting || source.shouldUpdateManager))
                     {
                         if (context.Read().State != "loading") context.EnterLoading();
                     }
-                    else if (source.state == GameManager.State.WorldReady && source.gameMode == GameMode.MainMenu)
+                    else if (NativeMenuBindings.IsWorldReady(source))
                     {
-                        if (context.Read().State != "menu") context.EnterMenu();
-                    }
-                    else if (source.state == GameManager.State.WorldReady && source.gameMode == GameMode.Game)
-                    {
-                        ObserveReady();
+                        if (source.gameMode == GameMode.MainMenu)
+                        {
+                            if (context.Read().State != "menu") context.EnterMenu();
+                        }
+                        else if (source.gameMode == GameMode.Game) ObserveReady();
+                        else SetUnavailable();
                     }
                     else SetUnavailable();
                     lastIssue = null;
@@ -132,15 +136,43 @@ namespace SkylinesLink.Mod.Native
         private void ObserveReady()
         {
             var observed = context.Read();
-            if (observed.State == "ready") return;
+            if (observed.State == "ready" || observed.RequiresLoadBoundary) return;
+            string? cityId = null, sourceSaveAssetId = null, sourceSaveProviderId = null;
+            try { (cityId, sourceSaveAssetId, sourceSaveProviderId) = ReadLoadIdentity(loader!.context, loader.dataDescriptor); }
+            catch (Exception) { ReportIssue("LOAD_IDENTITY_UNAVAILABLE"); }
             // A late attachment can establish the current scope without having
             // witnessed its historical load. This is not an AI Load receipt.
-            long generation = observed.State == "loading" ? observed.Generation : context.EnterLoading();
-            if (!context.ObserveReady(generation)) throw new InvalidOperationException("The observed world scope changed.");
+            bool ready = observed.State == "loading"
+                ? context.ObserveReady(observed.Generation, cityId, sourceSaveAssetId, sourceSaveProviderId)
+                : context.ObserveAttachedReady(observed.Generation, sourceSaveAssetId, cityId, sourceSaveProviderId);
+            if (!ready) return;
             // A failed optional source listener cannot undo authoritative Ready
             // or disable unrelated observations. It receives each new scope once.
             try { observeReady?.Invoke(context.Read()); }
             catch { ReportIssue("WORLD_READY_LISTENER_UNAVAILABLE"); }
+        }
+
+        private static (string? CityId, string? SaveAssetId, string? ProviderId) ReadLoadIdentity(
+            Colossal.Serialization.Entities.Context loaded, AsyncReadDescriptor descriptor)
+        {
+            var database = AssetDatabase.global;
+            if (database == null || !loaded.instigatorGuid.isValid || descriptor == AsyncReadDescriptor.Invalid) return default;
+
+            var session = Game.PSI.Telemetry.GetCurrentSession();
+            if (loaded.purpose == Purpose.LoadGame)
+            {
+                // Load also accepts raw SaveGameData. Only matching metadata can identify a save.
+                var sourceSave = NativeSaveSource.DescribeLoadedSave(loaded.instigatorGuid, descriptor);
+                return !sourceSave.Matched ? default : (sourceSave.Session == session ? NativePlaythroughIdentity.FromSession(session) : null,
+                    loaded.instigatorGuid.ToString(), sourceSave.ProviderId);
+            }
+
+            // A fallback can report NewGame with the old save instigator.
+            if (loaded.purpose != Purpose.NewGame || !database.TryGetAsset(loaded.instigatorGuid, out MapMetadata map) ||
+                map.target?.mapData is not { } mapData) return default;
+            var source = mapData.GetAsyncReadDescriptor();
+            return descriptor.Equals(source) && descriptor.packaged == source.packaged
+                ? (NativePlaythroughIdentity.FromSession(session), null, null) : default;
         }
 
         private void SetUnavailable()

@@ -268,7 +268,7 @@ async function sdkRound(modern: boolean, timed: boolean) {
 
 async function sdkPathBenchmark(preflight: boolean) {
   const paths = [...fingerprintPaths, 'src/host/src/mcp/transports/stdio.ts', 'src/host/src/shared/control-admission.ts',
-    'contracts/schemas/operation-query-v3.json', 'contracts/schemas/operation-lookup-v4.json',
+    'contracts/schemas/operation-query-v3.json', 'contracts/schemas/operation-lookup-v5.json',
     'contracts/ts/index.ts', 'contracts/ts/runtime.ts'];
   const hashes = await fingerprints(paths);
   const codecPath = resolve(repositoryRoot, 'artifacts/host-codec-benchmark.json');
@@ -313,7 +313,7 @@ async function sdkPathBenchmark(preflight: boolean) {
     sdk: { server: sdk.version, client: clientPackage.version, publicEntries: ['Client', 'ReadBuffer', 'serializeMessage', 'startStdioHost via public StdioServerTransport/serveStdio'] },
     sampling: preflight ? { roundsPerProtocol: 1, timed: false } : runs, limits: probeLimits, sourceHashes: hashes,
     preservedCodecArtifactSha256: preservedCodec ? createHash('sha256').update(preservedCodec).digest('hex') : null,
-    workload: 'Eight operations.get revision 5 reads alternate four schema-valid live results with full-load facts. No writes or history disk IO.',
+    workload: 'Eight operations.get revision 14 calls alternate four schema-valid live lookup:13 envelopes with full-load facts. The workload queries the current operation capability only; no probe.submit, history disk IO or expanded business schema.',
     sentinelBaseline, protocols,
     includes: 'Official Client callTool and output-schema validation, public stdio framing, real Host raw scanner/admission/server input-output validation and handler, MemoryGame lookup, full text+structured encoding, response parsing and Client request correlation.',
     excludes: 'Fresh-session construction, protocol discovery/handshake, listTools and one output-schema priming call, cleanup, metadata counting, assertion checks after completion, OS pipes, real named-pipe game client, game execution and heap peaks.',

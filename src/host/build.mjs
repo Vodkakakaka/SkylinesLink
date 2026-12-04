@@ -16,17 +16,17 @@ if (reviewed.size !== manifest.packages.length) throw new Error('Duplicate Host 
 const result = await build({
   absWorkingDir: root,
   entryPoints: ['src/composition/main.ts'],
-  outfile: '../../artifacts/host/host.mjs',
+  outfile: '../../artifacts/host/host.cjs',
   bundle: true,
   platform: 'node',
   target: 'node26',
-  format: 'esm',
+  format: 'cjs',
   sourcemap: false,
   write: false,
   metafile: true,
   legalComments: 'external',
   tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
-  banner: { js: "// SkylinesLink Host: mechanically bundled and tree-shaken; see host.THIRD_PARTY_NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  banner: { js: "// SkylinesLink Host: mechanically bundled and tree-shaken; see host.THIRD_PARTY_NOTICES.txt." },
 });
 
 const inputs = new Set(Object.values(result.metafile.outputs).flatMap(output =>
@@ -68,7 +68,7 @@ for (const evidence of manifest.embeddedEvidence) {
 }
 
 const sections = ['SkylinesLink Host third-party notices', manifest.scope,
-  'Upstream code in host.mjs is mechanically bundled and tree-shaken. Upstream source packages were not edited. Original license texts follow; these notices do not replace the licenses of SkylinesLink or other Core components.'];
+  'Upstream code in host.cjs is mechanically bundled and tree-shaken. Upstream source packages were not edited. Original license texts follow; these notices do not replace the licenses of SkylinesLink or other Core components.'];
 for (const entry of manifest.packages) {
   if (entry.role === 'direct-input' && !packageRoots.has(entry.name)) throw new Error(`Reviewed input no longer present: ${entry.name}.`);
   if (!['direct-input', 'sdk-embedded'].includes(entry.role) || !/^[A-Za-z0-9._-]+\.txt$/.test(entry.licenseFile)) throw new Error('Invalid Host license entry.');

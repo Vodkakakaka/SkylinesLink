@@ -14,5 +14,7 @@ $historyProbeOriginal = Join-Path $historyProbeRoot 'connection-original'
 $historyProbeLinkItem = Get-Item -LiteralPath $historyProbeLink
 if ($historyProbeLinkItem.LinkType -cne 'Junction' -or $historyProbeLinkItem.LinkTarget -cne $historyProbeOriginal) { throw 'Expected owned junction missing or redirected.' }
 if ((Get-Item -LiteralPath $historyProbeOriginal).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Original fixture is redirected.' }
+# The development toolchain uses PowerShell 7. Remove only this verified junction;
+# its target stays in the same owned fixture and is restored below.
 Remove-Item -LiteralPath $historyProbeLink
 Move-Item -LiteralPath $historyProbeOriginal -Destination $historyProbeLink

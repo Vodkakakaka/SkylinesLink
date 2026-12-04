@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:new-game-map-list-result:4",
+  "description": "当前原版地图与按需选项。续页绑定原生列表与本次菜单代次。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "page"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "filter": {
+          "type": "string",
+          "enum": [
+            "all",
+            "default",
+            "custom",
+            "unknown"
+          ]
+        },
+        "selectedModeId": {
+          "description": "原版菜单当前提供的新建模式 ID。未能取得可提交的 ID 时为空。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "listVersion": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 66
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Map"
+          }
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "modeIds": {
+              "$ref": "#/$defs/OptionIds"
+            },
+            "themeIds": {
+              "$ref": "#/$defs/OptionIds"
+            }
+          },
+          "required": [
+            "modeIds",
+            "themeIds"
+          ],
+          "additionalProperties": false,
+          "description": "按请求窗口返回原版模式 ID 和实际已解锁主题 ID。null 表示相应来源未能读取。"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "filter",
+        "selectedModeId",
+        "listVersion",
+        "offset",
+        "nextCursor",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18,
+          "enum": [
+            "LOADING",
+            "STOPPED",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "LIST_CHANGED",
+            "SOURCE_UNAVAILABLE",
+            "CAPTURE_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "OptionIds": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "gameState": {
+          "type": "string",
+          "const": "menu"
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "gameState"
+      ],
+      "additionalProperties": false
+    },
+    "Map": {
+      "type": "object",
+      "properties": {
+        "metadataAssetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "dataAssetId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayText"
+        },
+        "defaultThemeId": {
+          "$ref": "#/$defs/DisplayText"
+        },
+        "startingYear": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "contentReady": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "metadataAssetId",
+        "dataAssetId",
+        "displayName",
+        "defaultThemeId",
+        "startingYear",
+        "locked",
+        "contentReady"
+      ],
+      "additionalProperties": false
+    },
+    "DisplayText": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Cursor": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "listVersion": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 66
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "listVersion",
+        "offset"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:industry-company-result:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "industryCompany" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "building": { "$ref": "#/$defs/Entity" },
+        "company": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "activity": { "type": "string", "enum": ["extraction", "processing", "commercialProcessing"] },
+        "recipe": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Recipe" }] },
+        "buildingEfficiency": { "type": ["number", "null"], "minimum": 0, "maximum": 3.4028234663852886e38, "description": "原版建筑效率比率，1 表示 100%。" },
+        "materialAvailabilityFactor": { "type": ["number", "null"], "minimum": 0, "maximum": 3.4028234663852886e38, "description": "加工时原版记录的缺料效率因子。1 表示此因子当前不减效率。" },
+        "currentPurchaseCost": { "$ref": "#/$defs/Quantity", "description": "本核算周期累计资源采购支出，以游戏货币计。" },
+        "lastClosedPurchaseCost": { "$ref": "#/$defs/Quantity", "description": "上一已结转周期的资源采购支出，以游戏货币计。" },
+        "lastExtractorDailyEquivalent": { "$ref": "#/$defs/Quantity", "description": "最近一次采掘更新缓存的原生量折算为日率。按原生资源单位计。" }
+      },
+      "required": ["kind", "scope", "building", "company", "simulationFrame", "activity", "recipe", "buildingEfficiency",
+        "materialAvailabilityFactor", "currentPurchaseCost", "lastClosedPurchaseCost", "lastExtractorDailyEquivalent"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Recipe": {
+      "type": "object",
+      "properties": {
+        "input1": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Resource" }] },
+        "input2": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Resource" }] },
+        "output": { "$ref": "#/$defs/Resource" },
+        "workPerUnit": { "$ref": "#/$defs/Quantity", "description": "原生配方的单位工作量参数。" }
+      },
+      "required": ["input1", "input2", "output", "workPerUnit"],
+      "additionalProperties": false
+    },
+    "Resource": {
+      "type": "object",
+      "properties": {
+        "resourceName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "recipeAmount": { "$ref": "#/$defs/Quantity", "description": "原生配方系数，以原生资源单位计。" },
+        "stored": { "$ref": "#/$defs/Quantity", "description": "当前公司记录的同种资源存量，以原生资源单位计。" }
+      },
+      "required": ["resourceName", "recipeAmount", "stored"],
+      "additionalProperties": false
+    },
+    "Quantity": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 }
+  }
+}

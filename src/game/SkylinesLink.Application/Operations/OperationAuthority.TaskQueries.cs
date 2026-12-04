@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SkylinesLink.Shared.Tasks;
 
 namespace SkylinesLink.Application.Operations
 {
@@ -44,7 +45,7 @@ namespace SkylinesLink.Application.Operations
             var last = facts?.Decisions.LastOrDefault();
             var evidence = last == null ? null : byKey[last.Decision.Key].Metadata;
             var position = evidence?.Position;
-            return new TaskLookupSnapshot(facts == null ? "pending" : "found", task.Id, task.CityId, task.Owner, facts?.CurrentGoal.Title,
+            return new TaskLookupSnapshot(facts == null ? "pending" : "found", task.Id, task.Origin, task.Owner, facts?.CurrentGoal.Title,
                 facts?.GoalRevision, facts?.ControlVersion, facts?.IsStopped ?? false, task.StopRequested,
                 task.PersistenceFailed || taskRetentionRisk?.Contains(task) == true ? "unavailable" : facts == null ? "pending" :
                     position == null ? "unavailable" : evidence!.Durability, position,
@@ -53,6 +54,15 @@ namespace SkylinesLink.Application.Operations
         }
 
         public TaskDecisionLookupSnapshot LookupTaskDecision(SubmissionKey key, GrantSnapshot subject)
+            => LookupTaskDecision(key, subject, null);
+
+        public TaskDecisionLookupSnapshot LookupTaskCreation(SubmissionKey key, GrantSnapshot subject)
+            => LookupTaskDecision(key, subject, "create");
+
+        internal TaskDecisionLookupSnapshot LookupTaskGoalRevision(SubmissionKey key, GrantSnapshot subject)
+            => LookupTaskDecision(key, subject, "reviseGoal");
+
+        private TaskDecisionLookupSnapshot LookupTaskDecision(SubmissionKey key, GrantSnapshot subject, string? kind)
         {
             lock (sync)
             {
@@ -60,7 +70,8 @@ namespace SkylinesLink.Application.Operations
                 {
                     Require(IsMixedJournal, "TASKS_UNAVAILABLE");
                     ReconcileTasks(); if (!byKey.TryGetValue(key, out var known)) return MissingTaskDecision(key);
-                    Require(known.Metadata != null, "COMMAND_KIND_MISMATCH"); return DecisionSnapshot(known.Metadata!);
+                    Require(known.Metadata != null && (kind == null || known.Metadata.Kind == kind), "COMMAND_KIND_MISMATCH");
+                    return DecisionSnapshot(known.Metadata!);
                 }, out TaskDecisionLookupSnapshot result), "UNAUTHORIZED");
                 return result;
             }
@@ -75,30 +86,35 @@ namespace SkylinesLink.Application.Operations
                     Require(IsMixedJournal, "TASKS_UNAVAILABLE");
                     var selectorKey = TaskCommandHash.StopKey(taskId, expectedControlVersion);
                     ReconcileTasks();
-                    if (!tasks.TryGetValue(taskId, out var task))
-                        return new TaskDecisionLookupSnapshot("unavailable", selectorKey,
-                            reason: retentionApplied ? "RETENTION_NOT_COVERED" : "STOP_NOT_COVERED");
                     // 按实际逻辑决定选择原key；不能把当前命名策略当历史记录的身份。
-                    if (task.LastStop?.Record is TaskStopped stopped && stopped.ExpectedControlVersion == expectedControlVersion &&
+                    if (tasks.TryGetValue(taskId, out var task) &&
+                        task.LastStop?.Record is TaskStopped stopped && stopped.ExpectedControlVersion == expectedControlVersion &&
                         byKey.TryGetValue(stopped.Decision.Key, out var known) && known.Metadata != null &&
                         ReferenceEquals(known.Metadata.Task, task)) return DecisionSnapshot(known.Metadata);
+                    if (!complete || !journal.IsHealthy || !journal.Recovery.DurableConfirmed)
+                        return new TaskDecisionLookupSnapshot("unavailable", selectorKey, reason: "JOURNAL_UNAVAILABLE");
                     return new TaskDecisionLookupSnapshot("unavailable", selectorKey,
-                        reason: complete && journal.IsHealthy && journal.Recovery.DurableConfirmed ? "STOP_NOT_COVERED" : "JOURNAL_UNAVAILABLE");
+                        reason: task == null && retentionApplied ? "RETENTION_NOT_COVERED" : "STOP_NOT_COVERED");
                 }, out TaskDecisionLookupSnapshot result), "UNAUTHORIZED");
                 return result;
             }
         }
 
-        public TaskStopHistorySelection ReadTaskStopHistory(string taskId, long expectedControlVersion, GrantSnapshot subject)
+        public TaskHistorySelection ReadTaskStopHistory(string taskId, long expectedControlVersion, GrantSnapshot subject) =>
+            ReadHistory(subject, published => published.SelectTaskStopDecision(taskId, expectedControlVersion));
+
+        internal TaskHistorySelection ReadTaskSubmissionHistory(SubmissionKey key, TaskDecisionKind kind, GrantSnapshot subject) =>
+            ReadHistory(subject, published => published.SelectTaskSubmission(key, kind));
+
+        internal (HistorySourceSnapshot Source, TaskGoalPage Page) ReadTaskGoalHistory(string taskId, long goalRevision,
+            TaskGoalSection section, int offset, int limit, GrantSnapshot subject) => ReadHistory(subject, published =>
         {
-            Require(grants.TryRead(subject, () =>
-            {
-                var published = history?.Current;
-                if (published == null) throw new OperationRejectedException("HISTORY_UNAVAILABLE");
-                return published.SelectTaskStopDecision(taskId, expectedControlVersion);
-            }, out TaskStopHistorySelection selected), "UNAUTHORIZED");
-            return selected;
-        }
+            ValidateGoalWindow(goalRevision, section, offset, limit);
+            var goal = published.SelectTaskGoal(taskId, goalRevision);
+            var page = goal == null ? new TaskGoalPage("unavailable", taskId, goalRevision, section, offset, reason: "HISTORY_NOT_COVERED")
+                : SliceGoal(taskId, goal, section, offset, limit, new JournalTaskReceipt(published.Source.StoreId, goal.Sequence), "durable");
+            return (published.Source, page);
+        });
 
         public TaskGoalPage ReadTaskGoal(string taskId, long goalRevision, TaskGoalSection section, int offset, int limit, GrantSnapshot subject)
         {
@@ -107,47 +123,49 @@ namespace SkylinesLink.Application.Operations
                 Require(grants.TryRead(subject, () =>
                 {
                     Require(IsMixedJournal, "TASKS_UNAVAILABLE");
-                    AuthorizationState.ValidateCounter(goalRevision);
-                    bool text = section == TaskGoalSection.Title || section == TaskGoalSection.RequestText;
-                    Require(Enum.IsDefined(typeof(TaskGoalSection), section) && offset >= 0 && limit >= 1 && limit <= (text ? 512 : 4), "INVALID_ARGUMENT");
+                    ValidateGoalWindow(goalRevision, section, offset, limit);
                     ReconcileTasks();
                     if (!tasks.TryGetValue(taskId, out var task))
                     { var missing = Missing(null); return new TaskGoalPage(missing.Kind, taskId, goalRevision, section, offset, reason: missing.Reason); }
-                    var facts = task.Facts?.GoalHistory.FirstOrDefault(goal => goal.GoalRevision == goalRevision);
+                    var facts = task.Facts?.FindGoal(goalRevision);
                     if (facts == null)
                     {
-                        var known = byKey.Values.Select(item => item.Metadata).FirstOrDefault(item => item != null &&
-                            ReferenceEquals(item.Task, task) && item.GoalRevision == goalRevision);
-                        string state = known?.Durability == "pending" ? "pending" : known?.Durability == "unavailable" ||
-                            !complete || !journal.Recovery.DurableConfirmed || !journal.IsHealthy ? "unavailable" : "absent";
+                        string state = task.Ordinary?.GoalRevision == goalRevision && task.Ordinary.Durability == "pending" ? "pending"
+                            : task.PersistenceFailed || !complete || !journal.Recovery.DurableConfirmed || !journal.IsHealthy ? "unavailable" : "absent";
                         return new TaskGoalPage(state, taskId, goalRevision, section, offset,
                             reason: state == "unavailable" ? "JOURNAL_UNAVAILABLE" : null);
                     }
-                    var decision = byKey[facts.Decision.Key].Metadata!; var receipt = Receipt(decision);
-                    if (!text)
-                    {
-                        var values = section == TaskGoalSection.ConstraintsText ? facts.Goal.ConstraintsText : facts.Goal.AcceptanceText;
-                        Require(offset <= values.Count, "INVALID_ARGUMENT");
-                        int count = Math.Min(limit, values.Count - offset); int end = offset + count;
-                        return new TaskGoalPage("found", taskId, goalRevision, section, offset, end < values.Count ? end : (int?)null,
-                            items: values.Skip(offset).Take(count).ToArray(), journal: receipt.Journal, durability: receipt.Durability);
-                    }
-                    string value = section == TaskGoalSection.Title ? facts.Goal.Title : facts.Goal.RequestText;
-                    int scalar = 0, begin = -1, finish = -1;
-                    for (int index = 0; index < value.Length; scalar++)
-                    {
-                        if (scalar == offset) begin = index;
-                        if (scalar == offset + limit) finish = index;
-                        index += char.IsHighSurrogate(value[index]) ? 2 : 1;
-                    }
-                    Require(offset <= scalar, "INVALID_ARGUMENT");
-                    if (begin < 0) begin = value.Length;
-                    if (finish < 0) finish = value.Length;
-                    return new TaskGoalPage("found", taskId, goalRevision, section, offset, offset + limit < scalar ? offset + limit : (int?)null,
-                        value.Substring(begin, finish - begin), journal: receipt.Journal, durability: receipt.Durability);
+                    var receipt = Receipt(byKey[facts.Decision.Key].Metadata!);
+                    return SliceGoal(taskId, facts, section, offset, limit, receipt.Journal, receipt.Durability);
                 }, out TaskGoalPage result), "UNAUTHORIZED");
                 return result;
             }
+        }
+
+        private static bool IsGoalText(TaskGoalSection section) => section == TaskGoalSection.Title || section == TaskGoalSection.RequestText;
+
+        private static void ValidateGoalWindow(long revision, TaskGoalSection section, int offset, int limit)
+        {
+            AuthorizationState.ValidateCounter(revision);
+            Require(Enum.IsDefined(typeof(TaskGoalSection), section) &&
+                TaskGoalPaging.IsWindowValid(IsGoalText(section), section == TaskGoalSection.Title, offset, limit), "INVALID_ARGUMENT");
+        }
+
+        private static TaskGoalPage SliceGoal(string taskId, TaskGoalRevisionFacts facts, TaskGoalSection section, int offset,
+            int limit, JournalTaskReceipt? journal, string durability)
+        {
+            if (IsGoalText(section))
+            {
+                string value = section == TaskGoalSection.Title ? facts.Goal.Title : facts.Goal.RequestText;
+                Require(TaskGoalPaging.TrySliceText(value, offset, limit, out var text, out var nextOffset), "INVALID_ARGUMENT");
+                return new TaskGoalPage("found", taskId, facts.GoalRevision, section, offset, nextOffset, text,
+                    journal: journal, durability: durability);
+            }
+            var values = section == TaskGoalSection.ConstraintsText ? facts.Goal.ConstraintsText : facts.Goal.AcceptanceText;
+            Require(offset <= values.Count, "INVALID_ARGUMENT");
+            int count = Math.Min(limit, values.Count - offset), end = offset + count;
+            return new TaskGoalPage("found", taskId, facts.GoalRevision, section, offset, end < values.Count ? end : (int?)null,
+                items: values.Skip(offset).Take(count), journal: journal, durability: durability);
         }
     }
 }

@@ -1,12 +1,21 @@
 import { TextDecoder, types } from 'node:util';
+import { parseContractJson } from '@skylineslink/contracts';
 import { TransportBudgetError, type TransportLimits } from './limits.ts';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
+function decodeRawJson(bytes: Uint8Array, limits: TransportLimits): string {
+  if (bytes.byteLength > limits.messageBytes) throw new TransportBudgetError('消息超过字节上限。');
+  return decoder.decode(bytes);
+}
+
+export function parseRawContractJson(bytes: Uint8Array, limits: TransportLimits): unknown {
+  return parseContractJson(decodeRawJson(bytes, limits), limits);
+}
+
 /** 只扫描结构成本；语法与协议校验仍交给官方 SDK，不实现第二套 JSON parser。 */
 export function checkRawJson(bytes: Uint8Array, limits: TransportLimits): string {
-  if (bytes.byteLength > limits.messageBytes) throw new TransportBudgetError('消息超过字节上限。');
-  const text = decoder.decode(bytes);
+  const text = decodeRawJson(bytes, limits);
   let depth = 0;
   let tokens = 0;
   let inString = false;

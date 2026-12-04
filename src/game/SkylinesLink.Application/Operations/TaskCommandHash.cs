@@ -9,9 +9,11 @@ namespace SkylinesLink.Application.Operations
     {
         public static string Create(WorldContextSnapshot source, TaskStatedGoal goal)
             => TaskJournalRules.ComputeCreateHash(SourceView(source), GoalView(goal));
-        public static string Revise(string taskId, long expectedGoalRevision, long expectedControlVersion, WorldContextSnapshot source, TaskStatedGoal goal)
+        public static string Revise(string taskId, long expectedGoalRevision, long expectedControlVersion, WorldContextSnapshot source,
+            TaskStatedGoal goal, TaskSaveSource? resumeSource = null)
         {
-            return TaskJournalRules.ComputeReviseHash(taskId, expectedGoalRevision, expectedControlVersion, SourceView(source), GoalView(goal));
+            return TaskJournalRules.ComputeReviseHash(taskId, expectedGoalRevision, expectedControlVersion, SourceView(source), GoalView(goal),
+                ResumeView(resumeSource));
         }
         public static string Stop(string taskId, long expectedControlVersion)
         {
@@ -25,6 +27,8 @@ namespace SkylinesLink.Application.Operations
             if (source == null) throw new ArgumentNullException(nameof(source));
             return new TaskSourceView(source.InstanceId, source.Generation, source.State, source.CityId);
         }
+        internal static TaskResumeProofView? ResumeView(TaskSaveSource? source) => source == null ? (TaskResumeProofView?)null :
+            new TaskResumeProofView(source.OperationId, source.Version.MetadataAssetId, source.Version.Bytes, source.Version.Sha256);
         internal static TaskGoalView GoalView(TaskStatedGoal goal)
         {
             if (goal == null) throw new ArgumentNullException(nameof(goal));

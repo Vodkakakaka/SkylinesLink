@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-build-query:1",
+  "description": "提交原道路定义输入及其非空候选版本。当前可施工范围为全新道路，两端为自由地面坐标，无既有路段需要拆分或重建。",
+  "type": "object",
+  "properties": {
+    "candidate": {
+      "$ref": "#/$defs/Candidate"
+    },
+    "candidateVersion": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    }
+  },
+  "required": [
+    "candidate",
+    "candidateVersion",
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Candidate": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "start": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "end": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "tangentIntersection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "填写则用游戏简易曲线，给两端切线的参考交点。它不是通过点，也不是 Bezier 控制柄。省略或 null 为直线。"
+        },
+        "includeSplit": {
+          "type": "boolean",
+          "description": "同时运行并回读本次候选的原生拆段阶段。"
+        },
+        "includeNodes": {
+          "type": "boolean",
+          "description": "读取本次分段的原生节点生成结果。启用时同时读取分段。"
+        },
+        "includeEdges": {
+          "type": "boolean",
+          "description": "回读原生道路边候选和实际方向。启用时同时读取分段及节点候选。"
+        },
+        "includeComposition": {
+          "type": "boolean",
+          "description": "读取当前原生道路断面、起终端宽度。启用时同时读取分段、节点和生成边。"
+        },
+        "includeGeometry": {
+          "type": "boolean",
+          "description": "读取原生生成边的三维几何包围范围，单位米。启用时同时读取原生断面。"
+        },
+        "includeCost": {
+          "type": "boolean",
+          "description": "回读新路段本体费用。可确认完整原生收费范围时，同时给出施工前报价和当时的可负担性。"
+        },
+        "includeEdgeValidation": {
+          "type": "boolean",
+          "description": "运行本次新候选边的原生路段检查，回读实际问题与作用对象。启用时同时读取几何。"
+        },
+        "includeLanes": {
+          "type": "boolean",
+          "description": "回读新候选边原生生成的车道曲线和用途。启用时同时读取几何。"
+        },
+        "includeCandidateVersion": {
+          "type": "boolean",
+          "description": "回读完整原生候选、费用、车道和校验，并请求本次范围内的候选事实版本。"
+        }
+      },
+      "required": [
+        "scope",
+        "asset",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Endpoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ground"
+            },
+            "x": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "z": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "elevationOffset": {
+              "type": "number",
+              "minimum": -2000000,
+              "maximum": 2000000,
+              "description": "自由端点的原生高程偏移，单位米。正数以当地地面或实际水位为基准，负数以地面为基准。省略为普通地面端点。"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "z"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "node"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "edge"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "curvePosition": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "现有三次曲线的 Bézier 参数。边中接点必须严格位于 0 和 1 之间。"
+            }
+          },
+          "required": [
+            "kind",
+            "index",
+            "version",
+            "curvePosition"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

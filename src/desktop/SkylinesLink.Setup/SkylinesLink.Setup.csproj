@@ -3,6 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14.0</LangVersion>
     <OutputType>Exe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../SkylinesLink.Deployment/SkylinesLink.Deployment.csproj" /></ItemGroup>

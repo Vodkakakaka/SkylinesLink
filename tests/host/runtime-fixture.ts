@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, rmdir, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { createInterface } from 'node:readline';
+import { homedir } from 'node:os';
 import assert from 'node:assert/strict';
 
 /** Directional peaks are independent measurements, never a simultaneous sum. */
@@ -25,49 +26,67 @@ function checkPayloadMetrics(value: Record<string, unknown>): void {
 }
 
 /** Isolated direct-spawn .NET fixture only; never resolves or launches a game/Steam process. */
-export async function startRuntimeFixture(options: { operationProbe?: boolean } = {}) {
-  const base = resolve('../../artifacts/host-fixtures', randomUUID());
-  const directory = resolve(base, '.skylineslink/environments/probe/connection');
-  await mkdir(dirname(directory), { recursive: true });
+export async function startRuntimeFixture(options: { operationProbe?: boolean; nativeHistory?: boolean } = {}) {
+  const base = options.nativeHistory ? homedir() : resolve('../../artifacts/host-fixtures', randomUUID());
+  const environment = options.nativeHistory ? `probe-${randomBytes(12).toString('hex')}` : 'probe';
+  const environmentRoot = resolve(base, '.skylineslink/environments', environment);
+  const directory = resolve(environmentRoot, 'connection');
+  const cleanupRoot = options.nativeHistory ? environmentRoot : base;
+  await mkdir(dirname(environmentRoot), { recursive: true });
+  await mkdir(environmentRoot);
   const token = randomBytes(32).toString('hex'); const coreManifestSha256 = 'a'.repeat(64);
   const child = spawn(resolve('../../artifacts/dotnet/bin/SkylinesLink.RuntimeProbe/debug/SkylinesLink.RuntimeProbe.exe'), ['--serve'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => { child.kill(); });
   let stderr = ''; child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); if (stderr.length > 8192) child.kill(); });
   const lines = createInterface({ input: child.stdout }); const iterator = lines[Symbol.asyncIterator]();
   const exit = new Promise<number | null>((done) => { child.once('exit', done); child.once('error', () => done(null)); });
+  const closed = new Promise<void>((done) => child.once('close', () => done()));
+  const failureStages = () => stderr.split(/\r?\n/).filter(line =>
+    /^Runtime probe failed: [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$|^Stage method: [A-Za-z0-9_.-]+$|^IO HRESULT: 0x[0-9A-F]{8}$/.test(line)).join('; ');
   const next = async (): Promise<Record<string, unknown>> => {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const line = await Promise.race([iterator.next(), new Promise<never>((_, reject) => { timer = setTimeout(() => { child.kill(); reject(new Error('Runtime fixture response timeout.')); }, 5000); })]);
-      assert.equal(line.done, false, 'Runtime fixture exited before expected response');
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { child.kill(); reject(new Error('Runtime fixture response timeout.')); }, 5000);
+      });
+      const line = await Promise.race([iterator.next(), deadline]);
+      if (line.done) {
+        await Promise.race([closed, deadline]);
+        assert.equal(stderr.includes(token), false);
+        assert.fail(failureStages() || 'Runtime fixture exited before expected response');
+      }
       assert.equal(line.value!.includes(token), false, 'fixture stdout must not disclose credentials');
       const value = JSON.parse(line.value!) as Record<string, unknown>;
       if (value.kind === 'metrics') checkPayloadMetrics(value);
       return value;
     } finally { clearTimeout(timer); }
   };
+  let ending: Promise<Record<string, unknown>> | undefined;
+  const finish = (reason: 'stop' | 'quitting' = 'stop') => ending ??= (async () => {
+    child.stdin.write(reason + '\n');
+    const reply = await next();
+    assert.equal(reply.kind, 'stopped'); assert.equal(reply.connected, 0);
+    assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
+    return reply;
+  })();
   let stopped = false;
   const stop = async () => {
     if (stopped) return; stopped = true;
     try {
-      if (child.exitCode === null && !child.killed) {
-        child.stdin.write('stop\n'); const reply = await next();
-        assert.equal(reply.kind, 'stopped'); assert.equal(reply.connected, 0);
-        assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
-      }
+      if (ending) await ending;
+      else if (child.exitCode === null && !child.killed) await finish();
       const code = await exit;
       assert.equal(stderr.includes(token), false);
-      const stages = stderr.split(/\r?\n/).filter(line => /^Runtime probe failed: [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$|^Stage method: [A-Za-z0-9_.-]+$/.test(line));
-      assert.equal(code, 0, stages.join('; ') || 'Runtime fixture failed without a public diagnostic.');
+      assert.equal(code, 0, failureStages() || 'Runtime fixture failed without a public diagnostic.');
     } finally {
       child.stdin.end(); if (child.exitCode === null && !child.killed) child.kill(); await exit; lines.close();
       for (const file of ['authorization.json', 'discovery.json', 'authority.lock', 'operations.journal', 'operations.history']) { try { await unlink(resolve(directory, file)); } catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error; } }
-      for (let current = directory; ; current = dirname(current)) { try { await rmdir(current); } catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error; } if (current === base) break; }
+      for (let current = directory; ; current = dirname(current)) { try { await rmdir(current); } catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error; } if (current === cleanupRoot) break; }
     }
   };
   try {
-    child.stdin.write(JSON.stringify({ initialize: true, operationProbe: options.operationProbe === true, internalToken: token, externalHttpToken: null, profileId: 'probe', environmentId: 'probe', coreManifestSha256, privateDirectory: directory, deadlineMilliseconds: 3000 }) + '\n');
+    child.stdin.write(JSON.stringify({ initialize: true, operationProbe: options.operationProbe === true, internalToken: token, externalHttpToken: null, profileId: 'probe', environmentId: environment, coreManifestSha256, privateDirectory: directory, deadlineMilliseconds: 3000 }) + '\n');
     const ready = await next(); assert.equal(ready.kind, 'ready');
-    return { base, directory, token, coreManifestSha256, ready, stop, async command(command: 'metrics' | 'revoke' | 'load-generation' | { command: 'context' } | { command: 'submit' | 'submit-lost-ack'; writeContextId: string; requestId: string }) { child.stdin.write((typeof command === 'string' ? command : JSON.stringify(command)) + '\n'); return next(); } };
+    return { base, directory, environment, token, coreManifestSha256, ready, stop, finish, exit, async command(command: 'metrics' | 'revoke' | 'load-generation' | 'load-known-city' | { command: 'context' } | { command: 'submit' | 'submit-lost-ack' | 'submit-complete-false'; writeContextId: string; requestId: string }) { child.stdin.write((typeof command === 'string' ? command : JSON.stringify(command)) + '\n'); return next(); } };
   } catch (error) { try { await stop(); } catch { /* preserve the initial setup failure */ } throw error; }
 }

@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-resume-evidence:5",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "found"
+        },
+        "taskId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "goalRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "latestSaveOperationId": {
+          "description": "最近一次已确认关联保存的原操作 ID。当前加载可能匹配该任务的另一个保留检查点。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "controlVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "activity": {
+          "type": "string",
+          "enum": [
+            "open",
+            "stopRequested",
+            "stopped"
+          ]
+        },
+        "current": {
+          "$ref": "#/$defs/Current"
+        },
+        "taskOriginRelation": {
+          "$ref": "#/$defs/ScopeRelation"
+        },
+        "checkpointPage": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 8,
+              "items": { "$ref": "#/$defs/Checkpoint" },
+              "description": "Retained verified receipts in operation ID order. Check current file availability separately."
+            },
+            "nextAfterOperationId": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 }
+          },
+          "required": ["items", "nextAfterOperationId"],
+          "additionalProperties": false
+        },
+        "save": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaveEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "taskId",
+        "goalRevision",
+        "latestSaveOperationId",
+        "controlVersion",
+        "activity",
+        "current",
+        "taskOriginRelation",
+        "save"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "taskId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "TASKS_UNAVAILABLE",
+            "TASK_NOT_COVERED",
+            "TASK_UNCONFIRMED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "taskId",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Current": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "menu",
+            "loading",
+            "ready",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ScopeRelation": {
+      "type": "string",
+      "enum": [
+        "sameLoad",
+        "sameCity",
+        "differentCity",
+        "unknown",
+        "notReady"
+      ],
+      "description": "Comparison of two trusted context observations. sameCity alone establishes no exact save match."
+    },
+    "SaveEvidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "verified"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "metadataAssetId": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "fingerprint": {
+              "$ref": "#/$defs/Fingerprint"
+            },
+            "taskOriginRelation": {
+              "$ref": "#/$defs/ScopeRelation"
+            },
+            "currentVersionMatch": {
+              "type": "string",
+              "enum": [
+                "exact",
+                "differentVersion",
+                "differentAsset",
+                "assetOnly",
+                "unknown",
+                "notReady"
+              ]
+            },
+            "boundGoalRevision": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "Goal revision explicitly bound by the original save admission for this task."
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "metadataAssetId",
+            "fingerprint",
+            "taskOriginRelation",
+            "currentVersionMatch",
+            "boundGoalRevision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "operationId": {
+              "$ref": "#/$defs/Identity"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "SAVE_NOT_COVERED",
+                "NOT_LOCAL_SAVE",
+                "SAVE_UNCONFIRMED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "operationId",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Checkpoint": {
+      "type": "object",
+      "properties": {
+        "operationId": { "$ref": "#/$defs/Identity" },
+        "name": {
+          "$ref": "#/$defs/Identity",
+          "description": "Local save name at the time of the operation."
+        },
+        "metadataAssetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "fingerprint": { "$ref": "#/$defs/Fingerprint" },
+        "goalRevision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      },
+      "required": ["operationId", "name", "metadataAssetId", "fingerprint", "goalRevision"],
+      "additionalProperties": false
+    },
+    "Fingerprint": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

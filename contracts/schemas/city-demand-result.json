@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-demand-result:1",
+  "description": "各原生需求系统最近发布的全城建筑需求。采集帧用于关联本次观察，原值的更新时间未知。需求分数不能用来断定某一地块会长楼。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "demand" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "residential": {
+          "type": "object",
+          "properties": {
+            "low": { "$ref": "#/$defs/Score" },
+            "medium": { "$ref": "#/$defs/Score" },
+            "high": { "$ref": "#/$defs/Score" }
+          },
+          "required": ["low", "medium", "high"],
+          "additionalProperties": false
+        },
+        "commercial": { "$ref": "#/$defs/Score" },
+        "industrial": { "$ref": "#/$defs/Score" },
+        "office": { "$ref": "#/$defs/Score" },
+        "storageBuildingIndex": {
+          "description": "原生仓储建筑需求指数，无百分比刻度。null 表示来源缺失或数值不可解释。",
+          "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 2147483647 }]
+        }
+      },
+      "required": ["kind", "scope", "simulationFrame", "residential", "commercial", "industrial", "office", "storageBuildingIndex"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["STOPPED", "MENU", "LOADING", "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "BUSY", "SCOPE_CHANGED", "CAPTURE_FAILED"] }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Score": {
+      "description": "原生 0 至 100 建筑需求分数。null 表示来源缺失或数值不在已核对范围。",
+      "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 100 }]
+    }
+  }
+}

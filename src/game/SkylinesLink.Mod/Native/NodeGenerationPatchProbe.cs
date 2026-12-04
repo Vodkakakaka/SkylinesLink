@@ -1,4 +1,3 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -10,7 +9,7 @@ namespace SkylinesLink.Mod.Native
     // executes private methods nor claims complete detour/call-graph coverage.
     internal static class NodeGenerationPatchProbe
     {
-        internal static DefinitionProducerPatchProbe Observe()
+        internal static DefinitionProducerPatchProbe Observe(bool allowMissingHarmony = false)
         {
             try
             {
@@ -21,6 +20,8 @@ namespace SkylinesLink.Mod.Native
                     Type? nested = parent.GetNestedType(name, BindingFlags.NonPublic);
                     if (nested == null || !nested.IsValueType) return new DefinitionProducerPatchProbe();
                     types.Add(nested);
+                    if (allowMissingHarmony && name == "FillNodeMapJob")
+                        types.AddRange(nested.GetNestedTypes(BindingFlags.NonPublic));
                 }
                 var methods = new List<MethodBase>();
                 bool entry = false;
@@ -36,10 +37,16 @@ namespace SkylinesLink.Mod.Native
                     methods.AddRange(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic |
                         BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly));
                 }
-                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), entry, "NODE_GENERATION");
+                if (allowMissingHarmony)
+                    foreach (string name in new[] { "GetReusedOwnerMap", "AddOwnerMapReader" })
+                    {
+                        var method = typeof(GenerateObjectsSystem).GetMethod(name, BindingFlags.Public | BindingFlags.Instance);
+                        if (method == null) return new DefinitionProducerPatchProbe();
+                        methods.Add(method);
+                    }
+                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), entry, "NODE_GENERATION", allowMissingHarmony);
             }
             catch (Exception) { return new DefinitionProducerPatchProbe(); }
         }
     }
 }
-#endif

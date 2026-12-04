@@ -5,6 +5,7 @@ import { resolve, join, isAbsolute, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { StringDecoder } from 'node:string_decoder';
 import assert from 'node:assert/strict';
+import { reservePort, waitForHttp, requireHttpClosed } from './loopback-http.mjs';
 
 const usage = `Manual Windows Codex MCP check (no model turn or game).
 
@@ -16,6 +17,7 @@ node tests/integration/clients/codex-readonly.mjs
   --expected-source-commit <40-lowercase-hex>
   --candidate-kind <managed|nativeaot>
   --runtime-probe <absolute-SkylinesLink.RuntimeProbe.exe>
+  [--transport <stdio|http>]
   [--pwsh-bin <absolute-pwsh.exe>]
 
 Requires an existing reviewed candidate; does not build, install, or fetch a client.
@@ -29,7 +31,7 @@ try {
     'client-bin': { type: 'string' }, 'expected-client-version': { type: 'string' },
     'core-root': { type: 'string' }, 'expected-manifest-sha256': { type: 'string' },
     'expected-source-commit': { type: 'string' }, 'candidate-kind': { type: 'string' },
-    'runtime-probe': { type: 'string' }, 'pwsh-bin': { type: 'string' },
+    'runtime-probe': { type: 'string' }, 'pwsh-bin': { type: 'string' }, transport: { type: 'string', default: 'stdio' },
   } }));
   if (options.help) { console.log(usage); process.exit(0); }
   for (const name of ['client-bin', 'expected-client-version', 'core-root', 'expected-manifest-sha256', 'expected-source-commit', 'candidate-kind', 'runtime-probe'])
@@ -40,6 +42,7 @@ try {
   assert.match(options['expected-source-commit'], /^[a-f0-9]{40}$/);
   assert.match(options['expected-client-version'], /^codex-cli [^\r\n]{1,128}$/);
   assert.ok(['managed', 'nativeaot'].includes(options['candidate-kind']));
+  assert.ok(['stdio', 'http'].includes(options.transport));
   assert.equal(process.platform, 'win32');
 } catch {
   // Never echo unknown arguments; they might contain data that does not belong in a report.
@@ -57,11 +60,13 @@ const helper = join(import.meta.dirname, 'fixture.ps1');
 const environment = 'probe-' + randomBytes(12).toString('hex');
 const profile = 'Codex.ReadOnly';
 const internalToken = randomBytes(32).toString('hex');
+const externalToken = options.transport === 'http' ? randomBytes(32).toString('hex') : null;
+const containsCredential = text => text.includes(internalToken) || (externalToken !== null && text.includes(externalToken));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalize = path => resolve(path).toLowerCase();
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const metadata = { candidateCommit: expectedCommit, candidateKindDeclared: options['candidate-kind'], candidateManifestSha256: expectedHash, clientVersion: expectedVersion, modelTurnSent: false, gameStarted: false, passed: false, stage: 'preflight', ownedEnvironment: environment };
-let fixture, runtime, app, appExitedNormally = false, runtimeStopped = false;
+const metadata = { candidateCommit: expectedCommit, candidateKindDeclared: options['candidate-kind'], candidateManifestSha256: expectedHash, clientVersion: expectedVersion, transport: options.transport, modelTurnSent: false, gameStarted: false, passed: false, stage: 'preflight', ownedEnvironment: environment };
+let fixture, runtime, app, http, httpClosedNormally = false, appExitedNormally = false, runtimeStopped = false;
 let knownProductProcesses = [];
 let failure;
 
@@ -95,7 +100,7 @@ function ownProcess(executable, args, options = {}) {
   child.stderr.on('data', bytes => {
     stderrBytes += bytes.length;
     const inspected = stderrTail + stderrDecoder.write(bytes);
-    if (stderrBytes > 65536 || inspected.includes(internalToken)) fail();
+    if (stderrBytes > 65536 || containsCredential(inspected)) fail();
     stderrTail = inspected.slice(-internalToken.length + 1);
   });
   child.stdout.on('data', bytes => {
@@ -106,7 +111,7 @@ function ownProcess(executable, args, options = {}) {
     if (Buffer.byteLength(buffered) > 1048576) { fail(); return; }
     for (let newline = buffered.indexOf('\n'); newline >= 0; newline = buffered.indexOf('\n')) {
       const line = buffered.slice(0, newline).replace(/\r$/, ''); buffered = buffered.slice(newline + 1);
-      if (line.includes(internalToken)) { fail(); return; }
+      if (containsCredential(line)) { fail(); return; }
       if (waiting.length) waiting.shift().resolve(line); else lines.push(line);
       if (lines.length > 256) { fail(); return; }
     }
@@ -181,15 +186,26 @@ try {
   const launcher = join(prepared, 'desktop/launcher/SkylinesLink.Launcher.exe');
   runtime = ownProcess(runtimeExe, ['--serve'], { cwd: fixture.environmentRoot });
   metadata.runtimeProbePid = runtime.child.pid;
-  const ready = await runtimeCommand({ initialize: true, operationProbe: false, internalToken, externalHttpToken: null, profileId: profile, environmentId: environment,
+  const ready = await runtimeCommand({ initialize: true, operationProbe: false, internalToken, externalHttpToken: externalToken, profileId: profile, environmentId: environment,
     coreManifestSha256: expectedHash, privateDirectory: join(fixture.environmentRoot, 'connection'), deadlineMilliseconds: 5000 });
   assert.equal(ready.kind, 'ready');
+  const launcherArgs = ['--profile', profile, '--environment', environment];
+  let url;
+  if (externalToken !== null) {
+    metadata.stage = 'start-verified-http';
+    const port = await reservePort();
+    url = `http://127.0.0.1:${port}/mcp`;
+    http = ownProcess(launcher, [...launcherArgs, '--http-port', String(port)], { cwd: fixture.environmentRoot });
+    await waitForHttp(url, http.child);
+  }
   metadata.stage = 'start-private-app-server';
   const home = join(fixture.environmentRoot, 'codex-home'), cwd = join(fixture.environmentRoot, 'codex-cwd');
   const sqlite = join(fixture.environmentRoot, 'codex-sqlite'), logs = join(fixture.environmentRoot, 'codex-logs');
   const config = { cli_auth_credentials_store: 'file', sqlite_home: sqlite, log_dir: logs, project_root_markers: [], history: { persistence: 'none' }, analytics: { enabled: false }, features: { apps: false, plugins: false } };
   const overrides = ['-c', 'cli_auth_credentials_store="file"', '-c', `sqlite_home=${JSON.stringify(sqlite)}`, '-c', `log_dir=${JSON.stringify(logs)}`, '-c', 'project_root_markers=[]', '-c', 'history.persistence="none"', '-c', 'analytics.enabled=false', '--disable', 'apps', '--disable', 'plugins'];
-  app = ownProcess(codex, ['app-server', '--listen', 'stdio://', '--strict-config', ...overrides], { cwd, env: { ...cleanEnvironment(), CODEX_HOME: home } });
+  const appEnv = { ...cleanEnvironment(), CODEX_HOME: home };
+  if (externalToken !== null) appEnv.SKYLINESLINK_TEST_HTTP_TOKEN = externalToken;
+  app = ownProcess(codex, ['app-server', '--listen', 'stdio://', '--strict-config', ...overrides], { cwd, env: appEnv });
   metadata.appServerPid = app.child.pid;
   const initialized = await rpc('initialize', { clientInfo: { name: 'skylineslink_isolated_probe', version: '0.1.0' }, capabilities: { experimentalApi: false } });
   assert.equal(normalize(initialized.codexHome), normalize(home));
@@ -200,7 +216,9 @@ try {
   assert.equal(effective.analytics.enabled, false);
   assert.deepEqual(effective.project_root_markers, []);
   assert.deepEqual(effective.mcp_servers ?? {}, {});
-  const servers = { skylineslink_probe: { command: launcher, args: ['--profile', profile, '--environment', environment], enabled: true, required: true,
+  const connection = url === undefined ? { command: launcher, args: launcherArgs }
+    : { url, bearer_token_env_var: 'SKYLINESLINK_TEST_HTTP_TOKEN' };
+  const servers = { skylineslink_probe: { ...connection, enabled: true, required: true,
     enabled_tools: ['skylines_context', 'skylines_operation_get'], startup_timeout_sec: 15, tool_timeout_sec: 10 } };
   metadata.stage = 'private-thread';
   const started = await rpc('thread/start', { cwd, ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never', config: { ...config, mcp_servers: servers } });
@@ -212,21 +230,34 @@ try {
   const toolNames = Object.values(inventory.data[0].tools).map(tool => tool.name).sort();
   assert.deepEqual(toolNames, ['skylines_context', 'skylines_operation_get']);
   assert.ok(inventory.nextCursor === null || inventory.nextCursor === undefined);
-  const lazy = await runtimeCommand('metrics'); assert.equal(lazy.connected, 0); assert.equal(lazy.authenticated, 0);
+  const beforeCalls = await runtimeCommand('metrics');
+  // Stdio discovers lazily. The HTTP endpoint verifies the available game before listening.
+  assert.equal(beforeCalls.connected, http ? 1 : 0); assert.equal(beforeCalls.authenticated, http ? 1 : 0);
   const call = (tool, args) => rpc('mcpServer/tool/call', { threadId, server: 'skylineslink_probe', tool, arguments: args });
   metadata.stage = 'read-context';
   const context = await call('skylines_context', {});
   assert.notEqual(context.isError, true); assert.equal(context.structuredContent.instanceId, ready.instanceId); assert.equal(context.structuredContent.gameState, 'menu');
+  assert.equal(context.structuredContent.world, null);
   metadata.stage = 'read-operation';
-  const operation = await call('skylines_operation_get', { selector: { kind: 'operationId', operationId: 'isolated-unknown-operation' } });
-  assert.notEqual(operation.isError, true); assert.deepEqual(operation.structuredContent, { lookup: { kind: 'absent' } });
+  const selector = { kind: 'operationId', operationId: 'isolated-unknown-operation' };
+  const operation = await call('skylines_operation_get', { selector, source: 'live' });
+  assert.notEqual(operation.isError, true);
+  assert.deepEqual(operation.structuredContent, {
+    selector, result: { kind: 'live', instanceId: ready.instanceId, lookup: { kind: 'absent' } },
+  });
   knownProductProcesses = inspectProcesses();
   assert.equal(knownProductProcesses.filter(p => normalize(p.path) === normalize(launcher)).length, 1);
   assert.equal(knownProductProcesses.filter(p => normalize(p.path) === normalize(join(prepared, 'runtime/node.exe'))).length, 1);
   metadata.stage = 'revoke';
   assert.equal((await runtimeCommand('revoke')).kind, 'revoked');
-  const rejected = await call('skylines_context', {});
-  assert.equal(rejected.isError, true); assert.equal(rejected.structuredContent.error.code, 'UNAUTHORIZED');
+  if (http) {
+    await requireHttpClosed(url, await within(http.closed, 5000, 'http-revoke-timeout'));
+    assert.ok(http.outputAccepted());
+    httpClosedNormally = true;
+  } else {
+    const rejected = await call('skylines_context', {});
+    assert.equal(rejected.isError, true); assert.equal(rejected.structuredContent.error.code, 'UNAUTHORIZED');
+  }
   metadata.stage = 'close-app-server';
 } catch (error) {
   // No exception text/config/token or arbitrary server message is persisted.
@@ -239,6 +270,16 @@ try {
     if (!appExitedNormally) failure ??= 'AppServerDidNotExitNormally';
     if (!app.outputAccepted()) failure ??= 'AppServerOutputRejected';
     metadata.appServerStderrBytes = app.stderrBytes();
+  }
+  if (http && !httpClosedNormally) {
+    try {
+      if (http.child.exitCode === null && http.child.signalCode === null) await runtimeCommand('disable-http');
+      await within(http.closed, 5000, 'http-cleanup-timeout');
+    } catch {
+      failure ??= 'HttpEndpointDidNotStop';
+      if (http.child.exitCode === null && http.child.signalCode === null) http.child.kill();
+      try { await within(http.closed, 5000, 'http-killed-close-timeout'); } catch { failure ??= 'HttpEndpointStreamsRemain'; }
+    }
   }
   if (fixture) {
     try {
@@ -258,7 +299,9 @@ try {
       runtime.child.stdin.end(); const exit = await within(runtime.closed, 5000, 'runtime-close-timeout'); assert.equal(exit.code, 0); assert.equal(runtime.outputAccepted(), true); runtimeStopped = true;
     } catch { failure ??= 'RuntimeDidNotStop'; runtime.child.kill(); try { await within(runtime.closed, 5000, 'runtime-killed-close-timeout'); } catch { failure ??= 'RuntimeStreamsRemain'; } }
   }
-  metadata.passed = failure === undefined && appExitedNormally && runtimeStopped && knownProductProcesses.length === 2;
+  metadata.passed = failure === undefined && appExitedNormally && runtimeStopped && knownProductProcesses.length === 2
+    && (options.transport === 'stdio' || httpClosedNormally);
+  if (options.transport === 'http') metadata.httpClosedNormally = httpClosedNormally;
   metadata.failureCategory = failure ?? null;
   metadata.appServerExitedNormally = appExitedNormally; metadata.runtimeStopped = runtimeStopped;
   metadata.observedProductProcessCount = knownProductProcesses.length;

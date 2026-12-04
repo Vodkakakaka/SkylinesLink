@@ -22,6 +22,8 @@ namespace SkylinesLink.RuntimeProbe
         private static int checks;
         private const string Profile = "Probe.With_Id";
         private static readonly string Core = new string('c', 64);
+        internal static readonly RegisteredBinding OperationLookupBinding = new RegisteredBinding("operations.get",
+            ContractCatalog.Capabilities.Single(row => row.Id == "operations.get").SchemaRevision);
         internal static async Task RunAsync()
         {
             CheckIntegrationProbeLaunch();
@@ -39,6 +41,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckSharedFrameVectorsAsync();
             await CheckFragmentedFramesAsync();
             await CheckIdleAndStartedPipeFramesAsync();
+            await CheckPipeSessionLifetimeAsync();
             checks += await PayloadOwnershipTests.RunAsync();
             checks += await LoadTransitionTests.RunAsync();
             checks += await DurableOperationTests.RunAsync();
@@ -56,6 +59,7 @@ namespace SkylinesLink.RuntimeProbe
             checks += await ModuleRuntimeObservationTests.RunAsync();
             checks += await CityOverviewTests.RunAsync();
             checks += await BuildingInspectionTests.RunAsync();
+            checks += await ZoneCellsObservationTests.RunAsync();
             checks += await HistoryPublisherTests.RunAsync();
             checks += await MixedHistoryPublisherTests.RunAsync();
             checks += await ConnectionLifecycleTests.RunAsync();
@@ -215,6 +219,17 @@ namespace SkylinesLink.RuntimeProbe
                 using (var input = RawJsonFrame(test.Json))
                     await RejectFrameAsync(() => FrameCodec.ReadAsync(input, shortBudget, shortBudget.FrameTimeout, CancellationToken.None), test.Code, "wire JSON rejected before publication");
             }
+            using (var output = new MemoryStream())
+            {
+                await FrameCodec.WriteAsync(output, new JObject { ["text"] = "城市🚆", ["value"] = 1e-8 }, shortBudget, CancellationToken.None);
+                output.Position = 0;
+                var frame = (await FrameCodec.ReadAsync(output, shortBudget, shortBudget.FrameTimeout, CancellationToken.None))!.Value;
+                Check((string?)frame.Document["text"] == "城市🚆" && (double?)frame.Document["value"] == 1e-8,
+                    "exact outbound token boundary keeps Unicode and a finite exponent");
+            }
+            using (var output = new MemoryStream())
+                await RejectFrameAsync(() => FrameCodec.WriteAsync(output, new JObject { ["a"] = 1, ["b"] = 2, ["c"] = 3 },
+                    shortBudget, CancellationToken.None), "JSON_LIMIT", "outbound token budget rejects before sending");
         }
         private static MemoryStream RawJsonFrame(string value)
         {
@@ -254,12 +269,31 @@ namespace SkylinesLink.RuntimeProbe
             Check(context.ObserveReady(second, "city-a") && first != second, "same city new generation");
             context.EnterMenu(); Check(!context.AllowsWorld("instance-a", second), "menu invalidates generation");
             long unidentified = context.EnterLoading();
-            Check(context.ObserveReady(unidentified) && context.Read().CityId == null && context.AllowsWorld("instance-a", unidentified) &&
+            string saveSource = new string('a', 32);
+            Check(context.ObserveReady(unidentified, sourceSaveAssetId: saveSource, sourceSaveProviderId: "cloud:Steam") && context.Read().CityId == null &&
+                context.Read().SourceSaveAssetId == saveSource && context.AllowsWorld("instance-a", unidentified) &&
                 !context.AllowsWorld("other-instance", unidentified), "verified loaded scope does not require persistent city identity");
             Check(context.ObserveCityIdentity(unidentified, "saved-city") && context.Read().Generation == unidentified &&
-                context.AllowsWorld("instance-a", unidentified), "first identity observation enriches the existing loaded scope");
-            Check(!context.ObserveCityIdentity(unidentified, "different-city") && !context.ObserveCityIdentity(second, "saved-city") &&
-                context.Read().CityId == "saved-city", "conflicting or stale identity cannot silently replace the loaded city");
+                context.Read().SourceSaveAssetId == saveSource && context.Read().SourceSaveProviderId == "cloud:Steam" &&
+                context.AllowsWorld("instance-a", unidentified),
+                "first identity observation enriches the existing loaded scope without replacing the load source");
+            var identified = context.Read();
+            Check(!context.ObserveCityIdentity(second, "different-city") && context.ObserveCityIdentity(unidentified, "saved-city") &&
+                ReferenceEquals(identified, context.Read()), "stale or repeated identity leaves the verified loaded scope intact");
+            Check(!context.ObserveCityIdentity(unidentified, "different-city") && context.Read().State == "unavailable" &&
+                context.Read().CityId == null && context.Read().SourceSaveAssetId == null && context.Read().SourceSaveProviderId == null &&
+                !context.AllowsWorld("instance-a", unidentified),
+                "conflicting trusted identity invalidates the old scope without accepting either city");
+            context.MarkUnavailable();
+            Check(!context.ObserveAttachedReady(context.Read().Generation) && !context.ObserveReady(unidentified, "saved-city"),
+                "a Ready read or repeated unavailability cannot recover from the conflict without a loading boundary");
+            long recovered = context.EnterLoading();
+            Check(context.ObserveReady(recovered, "different-city") && context.AllowsWorld("instance-a", recovered),
+                "a real loading boundary admits the new generation with its own identity");
+            var attached = new WorldContextTracker("late-attachment");
+            Check(!attached.ObserveAttachedReady(1) && attached.ObserveAttachedReady(0, saveSource) && attached.Read().CityId == null &&
+                attached.Read().SourceSaveAssetId == saveSource && attached.AllowsWorld("late-attachment", 1) && !attached.ObserveAttachedReady(1),
+                "late attachment creates exactly one ready scope without claiming a persistent city identity");
             context.Stop(); var terminal = context.Read();
             context.Stop(); context.MarkUnavailable();
             Check(context.IsStopped && terminal.State == "unavailable" && terminal.CityId == null &&
@@ -499,24 +533,25 @@ namespace SkylinesLink.RuntimeProbe
                         Check(HandshakeProof.EqualsProof(challenge.ServerProof, HandshakeProof.Compute(fixture.Token, "server", challenge)), "server possession proof");
                         await FinishHandshake(client, challenge, fixture.Token, limits);
                         await Query(client, "q-1", limits);
-                        var result = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "2"));
+                        var result = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "6"));
                         Check((string?)result["result"]?["gameState"] == "menu", "real v2 authenticated read");
                         long loaded = owner.Context.EnterLoading(); owner.Context.ObserveReady(loaded);
                         await Query(client, "q-unidentified", limits);
-                        var ready = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "2"));
+                        var ready = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("system.context", "6"));
                         Check((string?)ready["result"]?["gameState"] == "ready" && ready["result"]?["world"] is JObject &&
                             ready["result"]!["world"]!["cityId"]!.Type == JTokenType.Null &&
+                            ready["result"]!["world"]!["sourceSaveAssetId"]!.Type == JTokenType.Null &&
                             (string?)ready["result"]!["world"]!["generation"] == loaded.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            "real authenticated context revision 2 exposes a ready scope with unknown persistent identity");
+                            "real authenticated context revision 3 exposes a ready scope with unknown save and city identity");
                         await QueryOperation(client, "op-live", false, limits);
-                        var operation = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("operations.get", "5"));
+                        var operation = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, OperationLookupBinding);
                         Check((string?)operation["result"]?["result"]?["kind"] == "live" &&
-                            (string?)operation["result"]?["result"]?["lookup"]?["kind"] == "absent", "active operation revision 5 has real authenticated live envelope");
+                            (string?)operation["result"]?["result"]?["lookup"]?["kind"] == "absent", "active operation query has a real authenticated live envelope");
                         await owner.History.InitialAttempt;
                         await QueryOperation(client, "op-history", true, limits);
-                        var history = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, new RegisteredBinding("operations.get", "5"));
+                        var history = await ReadValidatedFrame(client, limits, SchemaIds.WireResult, OperationLookupBinding);
                         Check((string?)history["result"]?["result"]?["kind"] == "history" &&
-                            (string?)history["result"]?["result"]?["lookup"]?["reason"] == "HISTORY_NOT_COVERED", "active revision 5 history uses actual published source and never live absent");
+                            (string?)history["result"]?["result"]?["lookup"]?["reason"] == "HISTORY_NOT_COVERED", "active history query uses the published source and never returns live absent");
                         await owner.Authority.UpdateAsync(Profile, GrantScope.None, fixture.Token, null);
                         await Query(client, "q-2", limits);
                         var denied = await ReadError(client, limits);
@@ -608,13 +643,14 @@ namespace SkylinesLink.RuntimeProbe
             Check(accepted.InstanceId == challenge.InstanceId && accepted.GrantEpoch == challenge.GrantEpoch && accepted.AuthorityEpoch == challenge.AuthorityEpoch, "authenticated binding matches challenge");
         }
         private static Task Query(Stream client, string id, PipeLimits limits) => FrameCodec.WriteAsync(client,
-            new JObject { ["kind"] = "request", ["requestId"] = id, ["capabilityId"] = "system.context", ["schemaRevision"] = "2", ["arguments"] = new JObject() }, limits, CancellationToken.None);
+            new JObject { ["kind"] = "request", ["requestId"] = id, ["capabilityId"] = "system.context", ["schemaRevision"] = "6", ["arguments"] = new JObject() }, limits, CancellationToken.None);
         private static Task QueryOperation(Stream client, string id, bool history, PipeLimits limits)
         {
             var arguments = new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = "missing" } };
             if (history) arguments["source"] = "history";
             return FrameCodec.WriteAsync(client, new JObject { ["kind"] = "request", ["requestId"] = id,
-                ["capabilityId"] = "operations.get", ["schemaRevision"] = "5", ["arguments"] = arguments }, limits, CancellationToken.None);
+                ["capabilityId"] = OperationLookupBinding.CapabilityId, ["schemaRevision"] = OperationLookupBinding.SchemaRevision,
+                ["arguments"] = arguments }, limits, CancellationToken.None);
         }
         private static Task<JToken> ReadError(Stream client, PipeLimits limits) => ReadValidatedFrame(client, limits, SchemaIds.WireError);
         internal static async Task<JToken> ReadValidatedFrame(Stream client, PipeLimits limits, string schema, RegisteredBinding? binding = null)

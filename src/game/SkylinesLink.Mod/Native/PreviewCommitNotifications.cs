@@ -183,7 +183,7 @@ namespace SkylinesLink.Mod.Native
 
         private void ConfirmCommands()
         {
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             object view = abi.Constructor.Invoke(new object[] { output!.Borrow(slot) });
             var observed = (Array)abi.Commands.GetValue(view)!;
             var planned = inputs!;
@@ -218,7 +218,7 @@ namespace SkylinesLink.Mod.Native
             }
         }
 
-        private static void RequireScalar<T>(object command, string? kind, string expected, ObjectDefinitionCommandProbe.Abi abi)
+        private static void RequireScalar<T>(object command, string? kind, string expected, NativeDefinitionCommands.Abi abi)
         {
             Require(command.GetType() == abi.Component && kind == expected
                 && (TypeIndex)abi.Value(command, "ComponentTypeIndex", typeof(TypeIndex)) == TypeManager.GetTypeIndex<T>()
@@ -229,7 +229,7 @@ namespace SkylinesLink.Mod.Native
         }
 
         private static void RequireInlineIconBuffer(object command, int bytes, List<Entity> expected,
-            ObjectDefinitionCommandProbe.Abi abi)
+            NativeDefinitionCommands.Abi abi)
         {
             // The debug view borrows a command owned by the joined ECB. Read
             // only the pinned inline storage, never a spill allocation or a

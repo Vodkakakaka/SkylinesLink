@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:industry-supply-result:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "industrySupply" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "building": { "$ref": "#/$defs/Entity" },
+        "company": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "quantityUnit": { "type": "string", "const": "nativeResourceUnits" },
+        "lastSeller": { "$ref": "#/$defs/NullableEntity", "description": "公司原生最近交易方缓存。该缓存缺少货物及时间关联。" },
+        "lastSellerBuilding": { "$ref": "#/$defs/NullableEntity", "description": "最近交易方当前可核的经营建筑。" },
+        "purchaseSearch": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Search" }] },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "nextOffset": { "$ref": "#/$defs/Slots" },
+        "queuedSlots": { "$ref": "#/$defs/Slots", "description": "原生待发出行队列的槽数。null 表示该队列不可读。" },
+        "vehicleSlots": { "$ref": "#/$defs/Slots", "description": "公司原生自有车辆的槽数。null 表示该名册不可读。" },
+        "queuedTrips": { "type": "array", "items": { "$ref": "#/$defs/Trip" }, "maxItems": 16 },
+        "buyingTrucks": { "type": "array", "items": { "$ref": "#/$defs/Truck" }, "maxItems": 16 }
+      },
+      "required": ["kind", "scope", "building", "company", "simulationFrame", "quantityUnit", "lastSeller", "lastSellerBuilding",
+        "purchaseSearch", "offset", "nextOffset", "queuedSlots", "vehicleSlots", "queuedTrips", "buyingTrucks"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "NullableEntity": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Entity" }] },
+    "Slots": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+    "ResourceName": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "PathState": { "type": "string", "enum": ["unavailable", "pending", "failed", "stuck", "obsolete", "noFailureFlag"] },
+    "Search": {
+      "type": "object",
+      "properties": {
+        "resourceName": { "$ref": "#/$defs/ResourceName" },
+        "requested": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "pathState": { "$ref": "#/$defs/PathState" },
+        "candidateSeller": { "$ref": "#/$defs/NullableEntity" },
+        "candidateBuilding": { "$ref": "#/$defs/NullableEntity" }
+      },
+      "required": ["resourceName", "requested", "pathState", "candidateSeller", "candidateBuilding"],
+      "additionalProperties": false
+    },
+    "Trip": {
+      "type": "object",
+      "properties": {
+        "slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "resourceName": { "$ref": "#/$defs/ResourceName" },
+        "scheduledPickup": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "seller": { "$ref": "#/$defs/NullableEntity" },
+        "sellerBuilding": { "$ref": "#/$defs/NullableEntity" }
+      },
+      "required": ["slot", "resourceName", "scheduledPickup", "seller", "sellerBuilding"],
+      "additionalProperties": false
+    },
+    "Truck": {
+      "type": "object",
+      "properties": {
+        "slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "vehicle": { "$ref": "#/$defs/Entity" },
+        "target": { "$ref": "#/$defs/NullableEntity" },
+        "returning": { "type": "boolean" },
+        "cancelled": { "type": "boolean" },
+        "pathState": { "$ref": "#/$defs/PathState" },
+        "cargo": { "type": "array", "items": { "$ref": "#/$defs/Freight" }, "maxItems": 16 },
+        "cargoReason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["slot", "vehicle", "target", "returning", "cancelled", "pathState", "cargo", "cargoReason"],
+      "additionalProperties": false
+    },
+    "Freight": {
+      "type": "object",
+      "properties": {
+        "resourceName": { "$ref": "#/$defs/ResourceName" },
+        "loaded": { "type": "integer", "minimum": 0, "maximum": 34359738352 },
+        "plannedPickup": { "type": "integer", "minimum": 0, "maximum": 34359738352 }
+      },
+      "required": ["resourceName", "loaded", "plannedPickup"],
+      "additionalProperties": false
+    }
+  }
+}

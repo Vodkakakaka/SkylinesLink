@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-goal-lookup:1",
+  "description": "按原查询绑定一个目标窗口、持久性与活动或出版来源。",
+  "type": "object",
+  "properties": {
+    "selector": {
+      "$ref": "#/$defs/TaskGoalSelector"
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 4,
+              "const": "live"
+            },
+            "instanceId": {
+              "$ref": "#/$defs/Identity"
+            }
+          },
+          "required": [
+            "kind",
+            "instanceId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 7,
+              "const": "history"
+            },
+            "access": {
+              "type": "string",
+              "minLength": 12,
+              "maxLength": 15,
+              "enum": [
+                "activeAuthority",
+                "offlineLease"
+              ]
+            },
+            "checkpoint": {
+              "$ref": "#/$defs/HistorySource"
+            },
+            "ageMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "integrity": {
+              "type": "string",
+              "minLength": 14,
+              "maxLength": 14,
+              "const": "sha256Verified"
+            }
+          },
+          "required": [
+            "kind",
+            "access",
+            "checkpoint",
+            "ageMs",
+            "integrity"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 4,
+              "const": "text"
+            },
+            "nextOffset": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 512
+            },
+            "journal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/JournalReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "durability": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 11,
+              "enum": [
+                "durable",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "nextOffset",
+            "text",
+            "journal",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 5,
+              "const": "items"
+            },
+            "nextOffset": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "items": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "journal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/JournalReceipt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "durability": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 11,
+              "enum": [
+                "durable",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "nextOffset",
+            "items",
+            "journal",
+            "durability"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 7,
+              "maxLength": 7,
+              "const": "pending"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 6,
+              "maxLength": 6,
+              "const": "absent"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 11,
+              "maxLength": 11,
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 19,
+              "maxLength": 21,
+              "enum": [
+                "JOURNAL_UNAVAILABLE",
+                "JOURNAL_INCOMPATIBLE",
+                "RECOVERY_INCOMPLETE",
+                "RETENTION_NOT_COVERED",
+                "HISTORY_NOT_COVERED"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "selector",
+    "source",
+    "result"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "PositiveSafeInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "TaskGoalSelector": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "goalRevision": {
+          "$ref": "#/$defs/PositiveSafeInteger"
+        },
+        "section": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 15,
+          "enum": [
+            "title",
+            "requestText",
+            "constraintsText",
+            "acceptanceText"
+          ]
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2048
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        }
+      },
+      "required": [
+        "taskId",
+        "goalRevision",
+        "section",
+        "offset",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "JournalReceipt": {
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "storeId",
+        "sequence"
+      ],
+      "additionalProperties": false
+    },
+    "HistorySource": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "const": "skylineslink"
+        },
+        "environmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "storeId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "throughSequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "producerVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "producerInstanceId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "producerCoreManifestSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "journalSchemaRevision": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 3
+        },
+        "publishedAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "selection": {
+          "type": "string",
+          "minLength": 42,
+          "maxLength": 42,
+          "const": "confirmedTaskMetadataAndOperationTerminals"
+        },
+        "throughBytes": {
+          "type": "integer",
+          "minimum": 45,
+          "maximum": 2097152
+        }
+      },
+      "required": [
+        "formatVersion",
+        "productId",
+        "environmentId",
+        "storeId",
+        "throughSequence",
+        "producerVersion",
+        "producerInstanceId",
+        "producerCoreManifestSha256",
+        "journalSchemaRevision",
+        "publishedAtUnixMs",
+        "selection",
+        "throughBytes"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

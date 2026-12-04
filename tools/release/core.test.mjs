@@ -1,64 +1,77 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { archiveFiles } from './core.mjs';
-import { createSourceValidationSummary } from './source-validation.mjs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { archiveFiles, fingerprint } from './core.mjs';
 import { managedNames, managedComponentIndex, meetsMinimumVersion, rejectPrivatePrefixes, requireInspectedBytes, validateManagedClosure, validateOutputInventory, validateSourcePath } from './core-policy.mjs';
 
-test('开发工具接受基线及更高稳定版本，拒绝旧版及预发布版', () => {
-  for (const actual of ['v26.13.0', '26.13.1', '26.14.0', '27.0.0'])
-    assert.equal(meetsMinimumVersion(actual, '>=26.13.0'), true);
-  for (const actual of ['26.12.99', '25.99.99', '26.13.0-rc.1', 'invalid'])
-    assert.equal(meetsMinimumVersion(actual, '>=26.13.0'), false);
+test('开发工具接受同大版本内的基线及更高稳定版本，拒绝跨大版本、旧版及预发布版', () => {
+  for (const actual of ['v26.13.0', '26.13.1', '26.14.0'])
+    assert.equal(meetsMinimumVersion(actual, '>=26.13.0 <27'), true);
+  for (const actual of ['27.0.0', '26.12.99', '25.99.99', '26.13.0-rc.1', 'invalid'])
+    assert.equal(meetsMinimumVersion(actual, '>=26.13.0 <27'), false);
+  for (const actual of ['12.16.1', '12.21.0', '12.99.0'])
+    assert.equal(meetsMinimumVersion(actual, '>=12.16.1 <13'), true);
+  for (const actual of ['13.0.0', '12.16.0', '12.21.0-rc.1'])
+    assert.equal(meetsMinimumVersion(actual, '>=12.16.1 <13'), false);
 });
 
-test('源码预览保留 CommonJS 客户端适配器及无凭据的包管理配置', () => {
+test('Core 源码保留实际使用的工具和包管理配置', () => {
   validateSourcePath('tests/integration/clients/dsh-config-reader.cjs', '100644');
-  validateSourcePath('.npmrc', '100644');
+  validateSourcePath('tools/verification/silent-game-start.psm1', '100644');
+  validateSourcePath('pnpm-workspace.yaml', '100644');
+  validateSourcePath('src/desktop/SkylinesLink.Setup/app.manifest', '100644');
+  assert.throws(() => validateSourcePath('src/unowned.manifest', '100644'), /CORE_SOURCE_EXTENSION/);
 });
 
 const root = resolve(import.meta.dirname, '../..');
-test('源码验证摘要绑定本次源码和完整CI结果，保留管理员与未验游戏边界', () => {
-  const source = { commit: 'a'.repeat(40), tree: 'b'.repeat(40), productVersion: '0.1.0-dev.1' };
-  const manifest = { formatVersion: 1, productId: 'skylineslink', distribution: 'developer-source-preview',
-    playerInstallationPackage: false, gameRuntimeValidatedByPackaging: false,
-    sourceCommit: source.commit, sourceTree: source.tree, productVersion: source.productVersion };
-  const nativeReportBytes = Buffer.from(JSON.stringify({ kind: 'nativeaot-local-integration', integrationTests: 45,
-    isElevated: true, ordinaryUserValidated: false, cleanMachineValidated: false, gameValidated: false }));
-  const ci = { serverUrl: 'https://github.com', repository: 'example/project', runId: '123', runAttempt: '2' };
-  const checks = Object.fromEntries(['restore', 'build', 'test', 'packages', 'aot-build', 'aot-test', 'generated', 'source-package']
-    .map(id => [id, 'success']));
-  const workflow = readFileSync(resolve(root, '.github/workflows/foundation.yml'), 'utf8');
-  const workflowChecks = workflow.match(/SOURCE_PREVIEW_CHECKS: >-\r?\n((?: {12}[^\n]*\n)+)/)?.[1];
-  assert.ok(workflowChecks, 'the actual workflow supplies explicit preceding step outcomes');
-  assert.deepEqual(JSON.parse(workflowChecks.replace(/\$\{\{[^}]+\}\}/g, 'success')), checks);
-  for (const id of Object.keys(checks)) assert.ok(workflow.includes(`id: ${id}\n`));
-  const input = { source, manifest, nativeReportBytes, ci, checks };
-  const report = createSourceValidationSummary(input);
-  assert.equal(report.sourceCommit, source.commit); assert.equal(report.sourceTree, source.tree);
-  assert.equal(report.ci.url, 'https://github.com/example/project/actions/runs/123/attempts/2');
-  assert.equal(report.checks.length, 8); assert.equal(report.nativeAot.integrationTests, 45);
-  assert.equal(report.nativeAot.isElevated, true); assert.equal(report.nativeAot.ordinaryUserValidated, false);
-  assert.ok(Object.values(report.limits).every(value => value === false));
-  for (const mutate of [
-    value => { value.manifest.sourceCommit = 'c'.repeat(40); },
-    value => { value.manifest.sourceTree = 'c'.repeat(40); },
-    value => { value.manifest.productVersion = '0.1.0-dev.0'; },
-    value => { value.manifest.playerInstallationPackage = true; },
-    value => { value.checks['aot-test'] = 'skipped'; },
-    value => { delete value.checks.test; },
-    value => { value.ci.runId = '0'; },
-    value => { value.ci.runAttempt = 'unknown'; },
-    value => { value.nativeReportBytes = Buffer.from(JSON.stringify({ kind: 'nativeaot-local-integration', integrationTests: 45,
-      isElevated: true, ordinaryUserValidated: true, cleanMachineValidated: false, gameValidated: false })); },
-    value => { value.nativeReportBytes = Buffer.from(JSON.stringify({ kind: 'nativeaot-local-integration', integrationTests: 45,
-      isElevated: true, ordinaryUserValidated: false, cleanMachineValidated: false, gameValidated: true })); },
-  ]) {
-    const changed = { source: { ...source }, manifest: { ...manifest }, ci: { ...ci }, checks: { ...checks }, nativeReportBytes };
-    mutate(changed); assert.throws(() => createSourceValidationSummary(changed), /^Error: SOURCE_VALIDATION_/);
+
+test('两个发行入口共用同一清单，额外文件和内容漂移拒绝生成成功结果', { skip: process.platform !== 'win32' }, () => {
+  const temp = mkdtempSync(join(tmpdir(), 'sl-carrier-'));
+  const core = join(temp, '完整 Core');
+  const host = join(core, 'host');
+  const payload = join(host, 'host.cjs');
+  const manifest = join(core, 'core-manifest.json');
+  const extra = join(core, '.local-settings.json');
+  const installer = join(temp, 'SkylinesLink-win-x64.zip');
+  const digest = value => createHash('sha256').update(value).digest('hex');
+  const contents = 'trusted host bytes';
+  mkdirSync(host, { recursive: true });
+  try {
+    writeFileSync(payload, contents);
+    const manifestText = JSON.stringify({ files: [{ path: 'host/host.cjs', sha256: digest(contents) }] });
+    writeFileSync(manifest, manifestText);
+    const pack = () => spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(root, 'tools/release/write-installer-zip.ps1'),
+      '-CorePath', core, '-ZipPath', installer, '-ManifestSha256', digest(manifestText)], { encoding: 'utf8', windowsHide: true });
+
+    const packed = pack();
+    assert.equal(packed.status, 0, packed.stderr);
+    unlinkSync(installer);
+    writeFileSync(extra, '{}');
+    assert.match(pack().stderr, /CORE_CARRIER_FILE_SET/);
+    unlinkSync(extra);
+    writeFileSync(payload, 'changed host bytes');
+    const changed = pack();
+    assert.notEqual(changed.status, 0);
+    assert.match(changed.stderr, /CORE_CARRIER_FILE_HASH/);
+  } finally {
+    for (const file of [installer, extra, manifest, payload]) {
+      try { unlinkSync(file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    rmdirSync(host);
+    rmdirSync(core);
+    rmdirSync(temp);
   }
+});
+test('CI 运行 Core 同一套源码校验', () => {
+  const workflow = readFileSync(resolve(root, '.github/workflows/foundation.yml'), 'utf8');
+  const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts['verify:release-source'], 'node tools/release/core.mjs verify-source');
+  assert.match(workflow, /run: pnpm verify:release-source/);
+  assert.doesNotMatch(workflow, /source-preview|SOURCE_PREVIEW_CHECKS/);
 });
 test('SDK选择保持当前LTS系列内的更高feature band/patch，真实解析满足最低稳定版', () => {
   const { sdk } = JSON.parse(readFileSync(resolve(root, 'global.json'), 'utf8'));
@@ -101,16 +114,28 @@ const informationalVersion = '0.1.0-dev.0+' + 'a'.repeat(40);
 const records = () => managedNames.map((name, index) => ({ name, file: `${name}.dll`, managed: true, version: '0.1.0.0', probeTypePresent: false,
   informationalVersion, buildMode: null, moduleId: 'a'.repeat(30) + String(index + 1).padStart(2, '0'),
   size: 4096 + index, sha256: 'b'.repeat(62) + String(index + 1).padStart(2, '0'),
-  references: name === 'SkylinesLink.Mod' ? ['mscorlib', 'Game', 'Colossal.IO.AssetDatabase', 'SkylinesLink.Application'] : ['netstandard', 'Newtonsoft.Json'] }));
+  references: name === 'SkylinesLink.Mod' ? ['mscorlib', 'Game', 'Colossal.IO.AssetDatabase', 'Colossal.Mathematics', 'SkylinesLink.Application'] : ['netstandard', 'Newtonsoft.Json'] }));
 
 test('实际闭包策略拒绝probe、反向引用、未知依赖和错版身份', () => {
   validateManagedClosure(records(), '0.1.0.0', informationalVersion);
+  for (const reference of [
+    'Colossal.Collections', 'Colossal.UI', 'Colossal.UI.Binding', 'ICSharpCode.SharpZipLib',
+    'UnityEngine.AudioModule', 'Unity.RenderPipelines.Core.Runtime', 'Unity.RenderPipelines.HighDefinition.Runtime',
+  ]) {
+    const value = records();
+    value[3].references.push(reference);
+    validateManagedClosure(value, '0.1.0.0', informationalVersion);
+    value[1].references.push(reference);
+    assert.throws(() => validateManagedClosure(value, '0.1.0.0', informationalVersion), /CORE_ASSEMBLY_REFERENCE/);
+  }
   for (const mutate of [
     value => { value[3].probeTypePresent = true; },
     value => { value[0].references.push('Game'); },
     value => { value[0].references.push('Colossal.IO.AssetDatabase'); },
+    value => { value[1].references.push('Colossal.Mathematics'); },
     value => { value[3].references.push('SkylinesLink.Setup'); },
     value => { value[3].references.push('ThirdParty.Private.Mod'); },
+    value => { value[3].references.push('Unity.RenderPipelines.Universal.Runtime'); },
     value => { value[1].version = '0.2.0.0'; },
     value => { value[0].file = 'other.dll'; },
     value => { value[0].informationalVersion = '0.1.0-other+' + 'a'.repeat(40); },
@@ -128,7 +153,7 @@ test('实际闭包策略拒绝probe、反向引用、未知依赖和错版身份
 test('托管索引仅从同一已核复制字节派生固定四角色，不复制版本或SHA', () => {
   const images = records();
   const copied = images.map(image => ({ path: `mod/${image.file}`, size: image.size, sha256: image.sha256 }));
-  copied.push({ path: 'host/host.mjs', size: 999, sha256: 'c'.repeat(64) });
+  copied.push({ path: 'host/host.cjs', size: 999, sha256: 'c'.repeat(64) });
   const expected = { formatVersion: 1, productId: 'skylineslink', components: [
     { path: 'mod/SkylinesLink.Contracts.dll', moduleId: 'a'.repeat(30) + '01' },
     { path: 'mod/SkylinesLink.Application.dll', moduleId: 'a'.repeat(30) + '02' },
@@ -162,14 +187,29 @@ test('构建根白名单允许官方多平台输出，但禁止私有/游戏DLL�
   assert.throws(() => validateOutputInventory('Launcher', ['SkylinesLink.Setup.exe']));
   validateOutputInventory('Launcher', ['SkylinesLink.Launcher.exe', 'SkylinesLink.Launcher.pdb', 'SkylinesLink.Deployment.pdb']);
   assert.throws(() => validateOutputInventory('Launcher', ['ThirdParty.Private.pdb']));
-  assert.throws(() => validateOutputInventory('host', ['host.mjs.map']));
+  assert.throws(() => validateOutputInventory('host', ['host.cjs.map']));
+  assert.throws(() => validateOutputInventory('host', ['host.mjs']));
 });
 
 test('源码输入排除链接与私有二进制，只接收明确品牌源素材', () => {
   for (const path of ['LICENSE', 'NuGet.Config', 'src/host/licenses/zod-4.6.7.LICENSE.txt', '.gitattributes', 'src/example.cs', 'assets/branding/mark.svg', 'assets/branding/city-link-concept.png', 'assets/branding/app-icon-256.png']) validateSourcePath(path, '100644');
   for (const [path, mode] of [['src/link.cs', '120000'], ['artifacts/private.json', '100644'], ['.local/state.md', '100644'], ['Game.dll', '100644'], ['screenshot.png', '100644'], ['assets/branding/screenshot.png', '100644'], ['assets/branding/private.svg', '100644'], ['assets/elsewhere/mark.svg', '100644'], ['../bad.cs', '100644']]) assert.throws(() => validateSourcePath(path, mode));
+  for (const path of ['openspec/config.yaml', 'AGENTS.md', '.agents/state.json', '.dsh/settings.json',
+    'docs/research/history.md', 'docs/requirements/draft.md', 'docs/development/foundation-validation.md'])
+    assert.throws(() => validateSourcePath(path, '100644'), { message: 'CORE_PRIVATE_SOURCE' });
   for (const encoding of ['utf8', 'utf16le']) assert.throws(() => rejectPrivatePrefixes(Buffer.from('prefix C:\\Users\\SyntheticProbe\\work', encoding), ['C:\\Users\\SyntheticProbe']));
   rejectPrivatePrefixes(Buffer.from('/_/virtual-source.cs'), ['C:\\Users\\SyntheticProbe']);
+});
+
+test('编译输入字节与 Git blob 一致，拒绝仅换行不同的对应内容', async () => {
+  const path = resolve(root, 'package.json');
+  const bytes = readFileSync(path);
+  const text = bytes.toString('utf8');
+  const other = Buffer.from(text.includes('\r\n') ? text.replaceAll('\r\n', '\n') : text.replaceAll('\n', '\r\n'));
+  const blob = data => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+  assert.notDeepEqual(other, bytes);
+  await fingerprint(path, [], blob(bytes));
+  await assert.rejects(fingerprint(path, [], blob(other)), /CORE_SOURCE_WORKTREE_BYTES/);
 });
 
 test('真实git archive的成员与准确HEAD相同；损坏ZIP不当对应源码', () => {

@@ -155,7 +155,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 ends[checked((int)descriptor.SeedFrameCount - 1)] == descriptor.SeedBytes, "seed extent");
             Require(records[0].Entry is StoreOpened opened && opened.StoreId == descriptor.StoreId, "seed store");
             Require(HashRange(source, bodyStart, descriptor.SeedBytes) == descriptor.SeedDigest, "seed digest");
-            var folded = layout.Fold(records);
+            var folded = layout.Fold(records, descriptor.CompactedSeedFrames);
             Require(folded.AllRecordsValid && folded.EnvironmentId == root.EnvironmentId, "business fold");
             if (activation == null)
                 Require(descriptor.Generation != 0 && records.Count == descriptor.SeedFrameCount && ends[ends.Count - 1] == descriptor.SeedBytes, "prepared tail");
@@ -241,7 +241,8 @@ namespace SkylinesLink.Infrastructure.Operations
 
         internal static string? OperationId(JournalEntry entry) => entry is OperationAccepted accepted ? accepted.Intent.OperationId :
             entry is CommitIntended commit ? commit.OperationId : entry is NativeTerminated native ? native.OperationId :
-            entry is OperationFinished final ? final.OperationId : null;
+            entry is OperationFinished final ? final.OperationId : entry is SaveOverwriteOriginalVerified verified ? verified.OperationId :
+            (entry as NativeMutationFinished)?.OperationId;
 
         internal static string? TaskId(JournalEntry entry) => entry is TaskCreated created ? created.TaskId :
             entry is TaskGoalRevised revised ? revised.TaskId : entry is TaskStopped stopped ? stopped.TaskId : null;

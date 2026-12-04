@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:road-definition-result:3",
+  "description": "原生定义的曲线、长度和端点附件。端点坐标为 curve 首末元素，世界 x/y/z 单位为米。附件的 curvePosition 非空时，表示计划在指定边中接入。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "observed"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "asset": {
+          "$ref": "#/$defs/Asset"
+        },
+        "curve": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -2000000,
+              "maximum": 2000000
+            }
+          }
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6000000
+        },
+        "startAttachment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endAttachment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tangentIntersection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "asset",
+        "curve",
+        "length",
+        "startAttachment",
+        "endAttachment",
+        "tangentIntersection"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STOPPED",
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "SDK_UNSUPPORTED",
+            "PATCH_UNSUPPORTED",
+            "ASSET_UNAVAILABLE",
+            "ASSET_ID_CHANGED",
+            "ROAD_LOCKED",
+            "ROAD_MODE_UNAVAILABLE",
+            "ROAD_LENGTH_OUT_OF_RANGE",
+            "TERRAIN_UNAVAILABLE",
+            "SOURCE_BUSY",
+            "NATIVE_COMMANDS_INVALID",
+            "RESOURCE_RELEASE_UNCONFIRMED",
+            "NODE_UNAVAILABLE",
+            "NODE_INCOMPATIBLE",
+            "NODE_ELEVATION_UNSUPPORTED",
+            "EDGE_UNAVAILABLE",
+            "EDGE_INCOMPATIBLE",
+            "EDGE_ELEVATION_UNSUPPORTED",
+            "TANGENT_DEGENERATE"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nativeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "nativeId"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Attachment": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "curvePosition": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "现有三次曲线的 Bézier 参数。边中接点必须严格位于 0 和 1 之间。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "index",
+        "version",
+        "curvePosition"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -57,7 +57,7 @@ namespace SkylinesLink.Mod.Native
                 && oldNode.Count + newNode.Count + 4 <= admission.NodeCommandUpperBound,
                 "RELOCATION_GENERATION_COMMAND_EXPECTED_BOUND");
 
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             var objects = ReadStream(objectCommands, admission.ObjectArchetype, admission.ObjectCommandUpperBound,
                 original.Root, 1, 0, abi);
             var nodes = ReadStream(nodeCommands, admission.NodeArchetype, admission.NodeCommandUpperBound,
@@ -205,7 +205,7 @@ namespace SkylinesLink.Mod.Native
         }
 
         private static Stream ReadStream(EntityCommandBuffer buffer, EntityArchetype archetype, int bound,
-            Entity sourceTarget, int targetCount, int sortKey, ObjectDefinitionCommandProbe.Abi abi)
+            Entity sourceTarget, int targetCount, int sortKey, NativeDefinitionCommands.Abi abi)
         {
             Require(buffer.IsCreated, "RELOCATION_GENERATION_COMMAND_BUFFER_UNAVAILABLE");
             Type enabledView = typeof(EntityCommandBuffer).GetNestedType("EntityComponentEnabledCommandView", BindingFlags.NonPublic)
@@ -256,7 +256,7 @@ namespace SkylinesLink.Mod.Native
             return new Stream(targets, commands.Length, recordBytes);
         }
 
-        private static Write ReadWrite(object command, TypeIndex type, string kind, ObjectDefinitionCommandProbe.Abi abi)
+        private static Write ReadWrite(object command, TypeIndex type, string kind, NativeDefinitionCommands.Abi abi)
         {
             if (kind == Disable)
             {

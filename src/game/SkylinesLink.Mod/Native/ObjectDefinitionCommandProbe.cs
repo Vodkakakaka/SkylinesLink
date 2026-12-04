@@ -1,28 +1,27 @@
 #if SKYLINESLINK_INTEGRATION_PROBE
 using System;
-using System.Collections.Generic;
-using System.Reflection;
 using Game.Common;
 using Game.Tools;
 using Newtonsoft.Json.Linq;
 using Unity.Entities;
 using Unity.Mathematics;
+using static SkylinesLink.Mod.Native.NativeDefinitionCommands;
+using Target = SkylinesLink.Mod.Native.NativeDefinitionCommands.Target;
 
 namespace SkylinesLink.Mod.Native
 {
     /// <summary>
     /// Version-bound debugger observation of this one native producer, never
     /// Playback. This is not a public ECS command-reader or a construction API.
-    /// Buffer contents remain opaque; no native pointers are read or retained.
+    /// Area values are copied from the owner's completed buffer.
     /// </summary>
     internal static class ObjectDefinitionCommandProbe
     {
         internal static JObject Capture(ObjectDefinitionProducer producer, ObjectDefinitionInputProbe.Result input,
-            out ObjectDefinitionPayload? payload)
+            ControlPoint point, out ObjectDefinitionPayload payload)
         {
-            payload = null;
             if (producer == null || input == null || !input.Complete || input.Root == Entity.Null ||
-                !ReferenceEquals(producer.World, input.Source) || producer.CapturedPrefab != input.Root || producer.CapturedOriginal != Entity.Null ||
+                !ReferenceEquals(producer.World, input.Source) || producer.CapturedPrefab != input.Root ||
                 input.Candidates.Count > 128) throw Failure();
             ObjectDefinitionInputProbe.CandidateStatistics? selected = null;
             foreach (var candidate in input.Candidates)
@@ -32,7 +31,6 @@ namespace SkylinesLink.Mod.Native
                     selected = candidate;
                 }
             if (selected == null || !selected.Eligible || !selected.Complete || !selected.InspectedReferencesComplete) throw Failure();
-            Entity expectedPrefab = input.Root;
             int rootSubNets = selected.RootSubNetCount, rootSubAreas = selected.RootSubAreaCount;
             int areaOutputNodeUpperBound = selected.AreaOutputNodeUpperBound;
             // This admission bound is proved from the fixed producer's complete
@@ -43,73 +41,47 @@ namespace SkylinesLink.Mod.Native
                 throw Failure();
             int upperBound = 4 + 6 * rootSubNets + 5 * rootSubAreas;
             if (upperBound != selected.CommandUpperBound) throw Failure();
-            int entityBound = 1 + rootSubNets + rootSubAreas;
-            CommandObservation observation = ReadCommands(producer, upperBound, entityBound);
-            var targets = observation.Targets;
-            int objects = 0, nets = 0, areas = 0;
-            JObject? rootTransform = null;
+            var placement = ReadNew(producer, point, rootSubNets, rootSubAreas, areaOutputNodeUpperBound,
+                diagnostics: true, copyAreaNodes: true);
+            var observation = placement.Commands;
+            var root = placement.Root;
+            var rootTransform = new JObject { ["position"] = Vector(root.Object.m_Position),
+                ["rotation"] = Rotation(root.Object.m_Rotation) };
             var netGeometry = new JArray();
-            Target? objectRow = null, courseRow = null;
-            foreach (Target row in targets.Values)
-            {
-                if (row.Prefab == Entity.Null || row.Prefab.Index < 0 || row.Creation.m_Original != Entity.Null
-                    || row.Creation.m_Owner != Entity.Null) throw Failure();
-                bool isObject = row.Types.Contains(typeof(ObjectDefinition));
-                bool isNet = row.Types.Contains(typeof(NetCourse));
-                bool isArea = row.Types.Contains(typeof(Game.Areas.Node));
-                if ((isObject ? 1 : 0) + (isNet ? 1 : 0) + (isArea ? 1 : 0) != 1) throw Failure();
-                if (isObject)
-                {
-                    if (row.Prefab != expectedPrefab || row.Types.Contains(typeof(OwnerDefinition)) ||
-                        row.Types.Contains(typeof(Game.Net.Upgraded))) throw Failure();
-                    objects++;
-                    objectRow = row;
-                    rootTransform = new JObject { ["position"] = Vector(row.Object.m_Position),
-                        ["rotation"] = Rotation(row.Object.m_Rotation) };
-                }
-                else
-                {
-                    if (!row.Types.Contains(typeof(OwnerDefinition))) throw Failure();
-                    if (isNet)
-                    {
-                        if (nets >= rootSubNets) throw Failure();
-                        nets++;
-                        courseRow = row;
-                        netGeometry.Add(CourseGeometry(row));
-                    }
-                    else areas++;
-                }
-            }
-            if (objects != 1 || nets > rootSubNets || areas > rootSubAreas || observation.AddBuffers != areas
-                || observation.AddComponents > 3 + 5 * rootSubNets + 3 * rootSubAreas) throw Failure();
-            // This narrower materialization branch does not weaken observation
-            // coverage. Other complete diagnostics remain valid without a payload.
-            if (targets.Count == 2 && nets == 1 && areas == 0 && rootSubNets == 1 && rootSubAreas == 0 &&
-                observation.CommandCount == 9 && objectRow != null && courseRow != null &&
-                objectRow.Types.Count == 3 && courseRow.Types.Count == 4 &&
-                Detached(objectRow.Creation) && Detached(courseRow.Creation) &&
-                objectRow.Creation.m_SubPrefab == Entity.Null &&
-                courseRow.Owner.m_Prefab == objectRow.Creation.m_Prefab &&
-                courseRow.Owner.m_Position.Equals(objectRow.Object.m_Position) &&
-                courseRow.Owner.m_Rotation.Equals(objectRow.Object.m_Rotation) &&
-                courseRow.Course.m_StartPosition.m_Entity == Entity.Null && courseRow.Course.m_EndPosition.m_Entity == Entity.Null)
-                payload = new ObjectDefinitionPayload(input.Source, objectRow.Creation, objectRow.Object,
-                    courseRow.Creation, courseRow.Owner, courseRow.Course);
+            payload = CopyDetachedSet(input.Source, placement, netGeometry);
             var components = new JObject();
-            foreach (var count in observation.ComponentCounts) components[count.Key] = count.Value;
+            foreach (var count in observation.ComponentCounts!) components[count.Key] = count.Value;
             return new JObject {
                 ["kind"] = "native-definition-command-observation", ["commandUpperBound"] = upperBound,
-                ["commandsObserved"] = observation.CommandCount, ["deferredTargets"] = targets.Count,
-                ["addComponentCommands"] = observation.AddComponents, ["opaqueNodeBufferCommands"] = observation.AddBuffers,
+                ["commandsObserved"] = observation.CommandCount, ["deferredTargets"] = observation.Targets.Count,
+                ["addComponentCommands"] = observation.AddComponents, ["areaNodeBufferCommands"] = observation.AddBuffers,
                 ["recordBytes"] = observation.RecordBytes, ["recordBytesAreHeapBytes"] = false,
                 ["areaOutputNodeUpperBoundFromInput"] = areaOutputNodeUpperBound,
-                ["bufferContentsObserved"] = false, ["objectDefinitions"] = objects,
-                ["netCourses"] = nets, ["areaDefinitions"] = areas, ["rootTransform"] = rootTransform,
-                ["netCourseGeometryComplete"] = netGeometry.Count == nets, ["netCourseGeometry"] = netGeometry,
+                ["bufferContentsObserved"] = placement.Areas != 0, ["areaNodesObserved"] = placement.AreaNodes, ["objectDefinitions"] = 1,
+                ["netCourses"] = placement.Nets, ["areaDefinitions"] = placement.Areas, ["rootTransform"] = rootTransform,
+                ["netCourseGeometryComplete"] = netGeometry.Count == placement.Nets, ["netCourseGeometry"] = netGeometry,
                 ["nativeOutputsObserved"] = false,
                 ["componentCommands"] = components, ["playbackCalled"] = false,
-                ["scope"] = "Fixed producer command diagnostics only; buffer geometry, Temp, complete attachments, qualification and fees are not observed."
+                ["scope"] = "Scoped native definitions and detached input only. Generated Temp, complete attachments, eligibility and fees are separate stages."
             };
+        }
+
+        private static ObjectDefinitionPayload CopyDetachedSet(World source, NewPlacement placement, JArray netGeometry)
+        {
+            var root = placement.Root;
+            var courses = new ObjectDefinitionPayload.CourseDefinition[placement.Nets];
+            int course = 0;
+            foreach (var row in placement.Commands.Targets.Values)
+            {
+                if (ReferenceEquals(row, root)) continue;
+                if (row.Types.Contains(typeof(NetCourse)))
+                {
+                    courses[course++] = new ObjectDefinitionPayload.CourseDefinition(row.Creation, row.Owner, row.Course,
+                        row.Types.Contains(typeof(Game.Net.Upgraded)) ? row.Upgraded : (Game.Net.Upgraded?)null);
+                    netGeometry.Add(CourseGeometry(row));
+                }
+            }
+            return new ObjectDefinitionPayload(source, root.Creation, root.Object, courses, placement.CopyAreas());
         }
 
         internal static JObject CaptureRelocation(ObjectDefinitionProducer producer, RelocationDefinitionSource original, ControlPoint destination,
@@ -118,7 +90,7 @@ namespace SkylinesLink.Mod.Native
             payload = null;
             RelocationDefinitionSource.Require(producer.CapturedPrefab == original.Prefab && producer.CapturedOriginal == original.Root,
                 "RELOCATION_DEFINITION_INPUT_CHANGED");
-            CommandObservation observation = ReadCommands(producer, original.CommandCount, 3);
+            CommandObservation observation = Read(producer, original.CommandCount, 3, diagnostics: true);
             RelocationDefinitionSource.Require(observation.CommandCount == original.CommandCount && observation.Targets.Count == 3
                 && observation.AddBuffers == 0, "RELOCATION_DEFINITION_COMMAND_COUNT_CHANGED");
 
@@ -132,11 +104,7 @@ namespace SkylinesLink.Mod.Native
                 else throw new RelocationDefinitionSource.Rejection("RELOCATION_DEFINITION_UNEXPECTED_TARGET");
             }
 
-            RelocationDefinitionSource.Require(root != null && root.Types.Count == 3 && root.Types.Contains(typeof(ObjectDefinition))
-                && Rootless(root.Creation) && root.Prefab == original.Prefab && root.Creation.m_Flags == CreationFlags.Relocate
-                && root.Object.m_Position.Equals(destination.m_Position) && root.Object.m_Rotation.Equals(destination.m_Rotation)
-                && root.Object.m_LocalPosition.Equals(root.Object.m_Position) && root.Object.m_LocalRotation.Equals(root.Object.m_Rotation)
-                && root.Object.m_Elevation == destination.m_Elevation && root.Object.m_ParentMesh == -1,
+            RelocationDefinitionSource.Require(root != null && MatchesRelocationRoot(root, original.Prefab, original.Root, destination),
                 "RELOCATION_DEFINITION_BUILDING_UNQUALIFIED");
             RelocationDefinitionSource.Require(previousNode != null && previousNode.Types.Count == 3 && previousNode.Types.Contains(typeof(NetCourse))
                 && Rootless(previousNode.Creation) && previousNode.Prefab == Entity.Null && previousNode.Creation.m_RandomSeed == 0
@@ -199,120 +167,10 @@ namespace SkylinesLink.Mod.Native
                 && endpoint.m_Flags == (CoursePosFlags.IsFirst | CoursePosFlags.IsLast) && endpoint.m_SplitPosition == 0f;
         }
 
-        private static CommandObservation ReadCommands(ObjectDefinitionProducer producer, int upperBound, int entityBound)
-        {
-            var abi = new Abi();
-            EntityCommandBuffer buffer = producer.BorrowCompletedForInspection();
-            object proxy = abi.Constructor.Invoke(new object[] { buffer });
-            var commands = (Array)abi.Commands.GetValue(proxy)!;
-            if (commands.Length < 4 || commands.Length > upperBound) throw Failure();
-
-            var targets = new Dictionary<int, Target>();
-            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-            int addComponents = 0, addBuffers = 0;
-            int? bufferVersion = null;
-            long recordBytes = 0;
-            foreach (object command in commands)
-            {
-                int size = abi.Int(command, "TotalSizeInBytes");
-                if (size <= 0) throw Failure();
-                recordBytes = checked(recordBytes + size);
-                string kind = Enum.GetName(abi.CommandType.FieldType, abi.CommandType.GetValue(command)!) ?? "";
-                Type view = command.GetType();
-                if (kind == "CreateEntity" && view == abi.Create)
-                {
-                    int identity = abi.Int(command, "EntityIdentityIndex");
-                    // The selected job interleaves each Create with its fields;
-                    // it has no adjacent batch or source-archetype creation.
-                    if (identity >= 0 || abi.Int(command, "BatchCount") != 1 || targets.ContainsKey(identity) ||
-                        !((EntityArchetype)abi.Value(command, "EntityArchetype", typeof(EntityArchetype))).Equals(default(EntityArchetype)) ||
-                        targets.Count == entityBound) throw Failure();
-                    targets.Add(identity, new Target());
-                    continue;
-                }
-                if (abi.Int(command, "BatchCount") != 1) throw Failure();
-                Entity target = (Entity)abi.Value(command, "Entity", typeof(Entity));
-                if (target.Index >= 0 || !targets.TryGetValue(target.Index, out Target row)) throw Failure();
-                if (bufferVersion.HasValue && bufferVersion.Value != target.Version) throw Failure();
-                bufferVersion = target.Version;
-                row.DeferredEntity = target;
-                Type component = TypeManager.GetType((TypeIndex)abi.Value(command, "ComponentTypeIndex", typeof(TypeIndex)));
-                if (kind == "AddComponent" && view == abi.Component)
-                {
-                    if (!KnownComponent(component) || !row.Types.Add(component)) throw Failure();
-                    object? value = abi.Value(command, "ComponentValue", typeof(object));
-                    if (component == typeof(Updated))
-                    { if (value != null) throw Failure(); }
-                    else if (value == null || value.GetType() != component) throw Failure();
-                    if (component == typeof(CreationDefinition))
-                    {
-                        var creation = (CreationDefinition)value!;
-                        row.Prefab = creation.m_Prefab;
-                        row.CreationFlags = creation.m_Flags;
-                        row.Creation = creation;
-                    }
-                    else if (component == typeof(ObjectDefinition))
-                    {
-                        var definition = (ObjectDefinition)value!;
-                        if (!math.all(math.isfinite(definition.m_Position)) || !math.all(math.isfinite(definition.m_Rotation.value)) ||
-                            !math.all(math.isfinite(definition.m_LocalPosition)) || !math.all(math.isfinite(definition.m_LocalRotation.value)) ||
-                            !math.all(math.isfinite(definition.m_Scale)) || !math.isfinite(definition.m_Elevation) ||
-                            !math.isfinite(definition.m_Intensity) || !math.isfinite(definition.m_Age))
-                            throw Failure();
-                        row.Object = definition;
-                    }
-                    else if (component == typeof(OwnerDefinition))
-                    {
-                        var owner = (OwnerDefinition)value!;
-                        if (!math.all(math.isfinite(owner.m_Position)) || !math.all(math.isfinite(owner.m_Rotation.value))) throw Failure();
-                        row.Owner = owner;
-                    }
-                    else if (component == typeof(NetCourse))
-                    {
-                        var course = (NetCourse)value!;
-                        if (!math.all(math.isfinite(course.m_Curve.a)) || !math.all(math.isfinite(course.m_Curve.b)) ||
-                            !math.all(math.isfinite(course.m_Curve.c)) || !math.all(math.isfinite(course.m_Curve.d)) ||
-                            !math.all(math.isfinite(course.m_Elevation)) || !math.isfinite(course.m_Length) || course.m_Length < 0 ||
-                            !Finite(course.m_StartPosition) || !Finite(course.m_EndPosition)) throw Failure();
-                        // Fixed unmanaged copy only: no ECB/debug-view object,
-                        // buffer header, Native container or pointer is retained.
-                        row.Course = course;
-                    }
-                    else if (component == typeof(Game.Net.Upgraded)) row.Upgraded = (Game.Net.Upgraded)value!;
-                    addComponents++;
-                    Increment(counts, component.FullName!);
-                }
-                else if (kind == "AddBuffer" && view == abi.Buffer)
-                {
-                    if (component != typeof(Game.Areas.Node) || !row.Types.Add(component)) throw Failure();
-                    // BufferNode is deliberately never accessed. ComponentSize
-                    // and record size do not give element count or heap bytes.
-                    addBuffers++;
-                    Increment(counts, component.FullName!);
-                }
-                else throw Failure();
-            }
-
-            foreach (Target row in targets.Values)
-            {
-                if (!row.Types.Contains(typeof(CreationDefinition)) || !row.Types.Contains(typeof(Updated))) throw Failure();
-            }
-            return new CommandObservation(targets, counts, commands.Length, addComponents, addBuffers, recordBytes);
-        }
-
-        private static bool KnownComponent(Type type) => type == typeof(CreationDefinition) || type == typeof(ObjectDefinition) ||
-            type == typeof(Updated) || type == typeof(OwnerDefinition) || type == typeof(NetCourse) || type == typeof(Game.Net.Upgraded);
-        private static bool Detached(CreationDefinition value) => value.m_Flags == (CreationFlags)0 &&
-            value.m_Original == Entity.Null && value.m_Owner == Entity.Null && value.m_Attached == Entity.Null &&
-            value.m_Prefab != Entity.Null && value.m_Prefab.Index >= 0 &&
-            (value.m_SubPrefab == Entity.Null || value.m_SubPrefab.Index >= 0);
         private static JArray Vector(float3 value) => new JArray(value.x, value.y, value.z);
         private static JArray Pair(float2 value) => new JArray(value.x, value.y);
         private static JArray Rotation(quaternion value) => new JArray(value.value.x, value.value.y, value.value.z, value.value.w);
         private static JObject EntityValue(Entity value) => new JObject { ["index"] = value.Index, ["version"] = value.Version };
-        private static bool Finite(CoursePos value) => math.all(math.isfinite(value.m_Position))
-            && math.all(math.isfinite(value.m_Rotation.value)) && math.all(math.isfinite(value.m_Elevation))
-            && math.isfinite(value.m_CourseDelta) && math.isfinite(value.m_SplitPosition);
         private static JObject Position(CoursePos value) => new JObject {
             ["entity"] = EntityValue(value.m_Entity), ["position"] = Vector(value.m_Position),
             ["rotation"] = Rotation(value.m_Rotation), ["elevation"] = Pair(value.m_Elevation),
@@ -335,69 +193,8 @@ namespace SkylinesLink.Mod.Native
                 ["endpointsCoincident"] = value.m_StartPosition.m_Position.Equals(value.m_EndPosition.m_Position)
             };
         }
-        private static void Increment(Dictionary<string, int> values, string name)
-        { values.TryGetValue(name, out int old); values[name] = old + 1; }
         private static InvalidOperationException Failure() => new InvalidOperationException("OBJECT_DEFINITION_COMMANDS_UNQUALIFIED");
 
-        private sealed class Target
-        {
-            internal readonly HashSet<Type> Types = new HashSet<Type>();
-            internal Entity DeferredEntity;
-            internal Entity Prefab;
-            internal CreationFlags CreationFlags;
-            internal CreationDefinition Creation;
-            internal OwnerDefinition Owner;
-            internal ObjectDefinition Object;
-            internal NetCourse Course;
-            internal Game.Net.Upgraded Upgraded;
-        }
-
-        private sealed class CommandObservation
-        {
-            internal readonly Dictionary<int, Target> Targets;
-            internal readonly Dictionary<string, int> ComponentCounts;
-            internal readonly int CommandCount, AddComponents, AddBuffers;
-            internal readonly long RecordBytes;
-
-            internal CommandObservation(Dictionary<int, Target> targets, Dictionary<string, int> componentCounts,
-                int commandCount, int addComponents, int addBuffers, long recordBytes)
-            {
-                Targets = targets;
-                ComponentCounts = componentCounts;
-                CommandCount = commandCount;
-                AddComponents = addComponents;
-                AddBuffers = addBuffers;
-                RecordBytes = recordBytes;
-            }
-        }
-
-        internal sealed class Abi
-        {
-            internal readonly ConstructorInfo Constructor;
-            internal readonly PropertyInfo Commands;
-            internal readonly FieldInfo CommandType;
-            internal readonly Type Create, Component, Buffer;
-            internal Abi()
-            {
-                if (!NativeConstructionBuild.Entities(typeof(EntityCommandBuffer).Module)) throw Failure();
-                Type basic = Nested("BasicCommandView"), proxy = Nested("EntityCommandBufferDebugView");
-                Create = Nested("CreateCommandView"); Component = Nested("EntityComponentCommandView"); Buffer = Nested("EntityBufferCommandView");
-                Constructor = proxy.GetConstructor(BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(EntityCommandBuffer) }, null)
-                    ?? throw Failure();
-                Commands = proxy.GetProperty("Commands", BindingFlags.Public | BindingFlags.Instance) ?? throw Failure();
-                CommandType = basic.GetField("CommandType", BindingFlags.Public | BindingFlags.Instance) ?? throw Failure();
-                if (Commands.PropertyType != basic.MakeArrayType() || Commands.GetGetMethod(false) == null ||
-                    !CommandType.FieldType.IsEnum || CommandType.FieldType.Assembly != typeof(EntityCommandBuffer).Assembly) throw Failure();
-            }
-            private static Type Nested(string name) => typeof(EntityCommandBuffer).GetNestedType(name, BindingFlags.NonPublic) ?? throw Failure();
-            internal int Int(object value, string name) => (int)Value(value, name, typeof(int));
-            internal object Value(object value, string name, Type expected)
-            {
-                FieldInfo field = value.GetType().GetField(name, BindingFlags.Public | BindingFlags.Instance) ?? throw Failure();
-                if (field.FieldType != expected || field.Module != typeof(EntityCommandBuffer).Module) throw Failure();
-                return field.GetValue(value)!;
-            }
-        }
     }
 }
 #endif

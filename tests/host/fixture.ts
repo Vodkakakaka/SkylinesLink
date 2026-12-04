@@ -1,17 +1,18 @@
-import { capabilities, schemaById, schemaIds, validateContract, type OperationLookupV2, type OperationLookupV3, type OperationQueryV3, type OperationSelector, type OperationStatus } from '../../contracts/ts/index.ts';
+import { capabilities, schemaById, schemaIds, validateContract, type OperationLookupV14, type OperationQueryV3, type OperationSelector, type OperationStatus } from '../../contracts/ts/index.ts';
 import { GameClientError, type GameClient } from '../../src/host/src/game-client/game-client.ts';
 import type { Capability } from '../../src/host/src/catalog/catalog.ts';
 
-export const syntheticContext = Object.freeze({ productVersion: '0.1.0-dev.0', contractVersion: '1',
-  instanceId: 'offline-fixture', world: null, gameState: 'menu', catalogRevision: '1' });
+export const syntheticContext = Object.freeze({ productVersion: '0.1.0-dev.0', contractVersion: '6',
+  instanceId: 'offline-fixture', world: null, gameState: 'menu', menuGeneration: '0', catalogRevision: '1' });
 export const syntheticSubmissionKey = Object.freeze({ writeContextId: 'offline-write-context', requestId: 'offline-request' });
 
 /** 普通事实夹具：Host 只传输，真实 Task<bool> 与 Ready 的组合由 Runtime 测试证明。 */
-export function liveLookup(selector: OperationSelector, value: OperationLookupV2): OperationLookupV3 {
+type LiveLookup = Pick<Extract<OperationLookupV14['result'], { kind: 'live' }>, 'lookup'>;
+export function liveLookup(selector: OperationSelector, value: LiveLookup): OperationLookupV14 {
   return { selector: structuredClone(selector), result: { kind: 'live', instanceId: syntheticContext.instanceId, ...value } };
 }
 
-export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV3>> = Object.fromEntries([
+export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV14>> = Object.fromEntries([
   ['offline-load-true', 'ranToCompletion', true],
   ['offline-load-false', 'ranToCompletion', false],
   ['offline-load-unknown', 'unknown', null],
@@ -19,11 +20,11 @@ export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV3>> =
 ].map(([id, physicalTaskState, loadReturnValue]) => [id, liveLookup({ kind: 'operationId', operationId: id as string }, { lookup: {
   kind: 'found', operationId: id, originInstanceId: 'offline-previous-instance',
   state: loadReturnValue === true ? 'succeeded' : loadReturnValue === false ? 'failed' : 'unknown',
-  mayHaveApplied: true, durability: 'volatile', load: {
+  mayHaveApplied: true, durability: 'volatile', ...(loadReturnValue === false && { reasonCode: 'LOAD_RETURNED_FALSE' }), load: {
     physicalTaskState, loadReturnValue, targetMatch: 'exact', isObservationCurrent: false,
     correlatedTargetReady: true, historicalCompletionProven: loadReturnValue === true, observationEnd: 'ownerStopped',
   },
-} } as OperationLookupV2)])) as Record<string, OperationLookupV3>;
+} } as LiveLookup)])) as Record<string, OperationLookupV14>;
 
 /** 只存在于离线测试，不属于生产能力目录，也不代表真实游戏写入。 */
 export const fixtureCapabilities: readonly Capability[] = [...capabilities, {
@@ -47,7 +48,7 @@ export class MemoryGame implements GameClient {
     }
     if (id === 'operations.get') {
       const selector = (args as OperationQueryV3).selector;
-      const live = (value: OperationLookupV2) => liveLookup(selector, value);
+      const live = (value: LiveLookup) => liveLookup(selector, value);
       if (selector.kind === 'operationId') {
         if (Object.hasOwn(syntheticLoadQueries, selector.operationId)) return structuredClone(syntheticLoadQueries[selector.operationId]);
         if (selector.operationId === 'offline-old-load-shape') return { selector, result: { kind: 'live', instanceId: syntheticContext.instanceId, lookup: {

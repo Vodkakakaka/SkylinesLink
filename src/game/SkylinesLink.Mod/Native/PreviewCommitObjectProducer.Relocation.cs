@@ -134,14 +134,7 @@ namespace SkylinesLink.Mod.Native
                     role.Add(ObjectCommand.EventBirth());
                     role.Add(ObjectCommand.Component("SetComponent", Entity.Null,
                         new PathTargetMoved(original, role.OriginalTransform.m_Position, role.Transform.m_Position)));
-                    var recent = new Recent { m_ModificationFrame = frameIndex, m_ModificationCost = temp.m_Cost };
-                    if (role.OriginalRecent is Recent old)
-                    {
-                        int previousRefund = ObjectUtils.GetRefundAmount(old, frameIndex, config);
-                        old.m_ModificationFrame = frameIndex;
-                        recent.m_ModificationCost = Math.Min(temp.m_Value, checked(recent.m_ModificationCost + old.m_ModificationCost
-                            + previousRefund - ObjectUtils.GetRefundAmount(old, frameIndex, config)));
-                    }
+                    var recent = BuildingRootApply.Relocation.RecentAfter(temp, role.OriginalRecent, frameIndex, config).GetValueOrDefault();
                     Require(recent.m_ModificationCost > 0, "PREVIEW_COMMIT_RELOCATION_OBJECT_RECENT_BRANCH");
                     role.Add(ObjectCommand.Component(role.OriginalRecent.HasValue ? "SetComponent" : "AddComponent", original, recent));
                     plan.RecentCost = recent.m_ModificationCost;
@@ -194,7 +187,7 @@ namespace SkylinesLink.Mod.Native
         {
             var plan = RequireRelocationInputs(EntityManager, cohort!);
             relocationInputsRechecked = true;
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             Type? typeSetView = typeof(EntityCommandBuffer).GetNestedType("EntityMultipleComponentsCommandView", BindingFlags.NonPublic);
             Require(typeSetView != null, "PREVIEW_COMMIT_OBJECT_COMMAND_ABI");
             var buffer = output!.Borrow(PreviewCommitBarrier.ObjectBufferIndex);

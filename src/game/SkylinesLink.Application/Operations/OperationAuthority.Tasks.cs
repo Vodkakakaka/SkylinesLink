@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using SkylinesLink.Application.Context;
+using SkylinesLink.Shared.Tasks;
 
 namespace SkylinesLink.Application.Operations
 {
@@ -12,8 +14,8 @@ namespace SkylinesLink.Application.Operations
         private string? taskProjectionStore;
         private long taskProjectionSequence;
         private bool IsMixedJournal => journal.Recovery.JournalSchemaRevision == 3 && journal is ITaskJournal port && port.SupportsTaskMetadata;
-        private JournalFactsFoldResult FoldJournal(IReadOnlyList<JournalRecord> records) => journal.Recovery.JournalSchemaRevision == 3
-            ? JournalFactsFold.FoldMixed(records) : JournalFactsFold.Fold(records);
+        private JournalFactsFoldResult FoldJournal(IReadOnlyList<JournalRecord> records, int compactedSeedFrames) => journal.Recovery.JournalSchemaRevision == 3
+            ? JournalFactsFold.FoldMixed(records, compactedSeedFrames) : JournalFactsFold.Fold(records);
 
         public TaskDecisionLookupSnapshot BeginCreateTask(SubmissionKey key, TaskStatedGoal goal, GrantSnapshot subject)
         {
@@ -39,7 +41,7 @@ namespace SkylinesLink.Application.Operations
             string id = Guid.NewGuid().ToString("N");
             var record = new TaskCreated(id, Decision(key, subject, write.Source, TaskCommandHash.Create(write.Source, goal)), goal);
             var reservation = ((ITaskJournal)journal).TryReserveTaskCreation(id); Require(reservation != null, "BUSY");
-            var task = new TaskEntry(id, record.Decision.Source.CityId!, record.Decision.Actor);
+            var task = new TaskEntry(id, record.Decision.Source, record.Decision.Actor);
             return AdmitTaskOrdinary(task, record, "create", 1, 1, write, subject, reservation!);
         }
 
@@ -65,7 +67,8 @@ namespace SkylinesLink.Application.Operations
             {
                 var prior = RequireTaskDecision(known, "reviseGoal"); RequireTaskOwner(prior.Task, subject);
                 Require(prior.Task.Id == taskId && prior.Decision.CommandHash == TaskCommandHash.Revise(taskId,
-                    expectedGoalRevision, expectedControlVersion, prior.Decision.Source, goal), "IDEMPOTENCY_CONFLICT");
+                    expectedGoalRevision, expectedControlVersion, prior.Decision.Source, goal,
+                    ((TaskGoalRevised)prior.Record).ResumeSource), "IDEMPOTENCY_CONFLICT");
                 return prior;
             }
             RequireTaskOrdinaryAdmission(); ReconcileTasks(); var task = FindTask(taskId); RequireTaskOwner(task, subject);
@@ -73,9 +76,11 @@ namespace SkylinesLink.Application.Operations
             Require(task.Ordinary == null, "BUSY");
             Require(task.Facts != null && task.Facts.GoalRevision == expectedGoalRevision && task.Facts.ControlVersion == expectedControlVersion &&
                 expectedGoalRevision < AuthorizationState.MaximumCounter, "TASK_VERSION_CONFLICT");
-            var write = TaskWriteContext(key, subject); Require(write.Source.CityId == task.CityId, "STALE_CONTEXT");
+            var write = TaskWriteContext(key, subject);
+            var resume = ResolveTaskScope(task, new TaskSaveBinding(taskId, expectedGoalRevision, expectedControlVersion), write.Source, context.Read());
             var record = new TaskGoalRevised(taskId, expectedGoalRevision, expectedGoalRevision + 1, expectedControlVersion,
-                Decision(key, subject, write.Source, TaskCommandHash.Revise(taskId, expectedGoalRevision, expectedControlVersion, write.Source, goal)), goal);
+                Decision(key, subject, write.Source, TaskCommandHash.Revise(taskId, expectedGoalRevision, expectedControlVersion, write.Source, goal, resume)),
+                goal, resume);
             var reservation = ((ITaskJournal)journal).TryReserveTaskRevision(taskId); Require(reservation != null, "BUSY");
             return AdmitTaskOrdinary(task, record, "reviseGoal", record.GoalRevision, expectedControlVersion, write, subject, reservation!);
         }
@@ -170,6 +175,7 @@ namespace SkylinesLink.Application.Operations
                 reservation.ValidateEntry(record); TaskDecisionEntry? accepted = null;
                 Require(grants.TryCommit(subject, GrantScope.Control, () =>
                 {
+                    Require(write.Source.SameScope(context.Read()), "STALE_CONTEXT");
                     if (record is TaskCreated) tasks.Add(task.Id, task);
                     accepted = new TaskDecisionEntry(task, record, kind, goal, control, reservation);
                     byKey.Add(accepted.Decision.Key, new Submission(accepted)); task.Ordinary = accepted; write.Requests++;
@@ -250,8 +256,8 @@ namespace SkylinesLink.Application.Operations
         {
             Require(contexts.TryGetValue(key.WriteContextId, out var write), "CONTEXT_UNKNOWN");
             Require(write!.Deadline > clock(), "CONTEXT_EXPIRED");
-            Require(SameSubject(write.Subject, subject) && SameContext(write.Source, context.Read()), "STALE_CONTEXT");
-            Require(write.Source.State == "ready" && write.Source.CityId != null, "CONTEXT_UNAVAILABLE");
+            Require(SameSubject(write.Subject, subject) && write.Source.SameScope(context.Read()), "STALE_CONTEXT");
+            Require(write.Source.State == "ready", "CONTEXT_UNAVAILABLE");
             Require(write.Requests < OperationLimits.MaximumRequestsPerContext, "BUSY"); return write;
         }
         private static TaskDecision Decision(SubmissionKey key, GrantSnapshot subject, Context.WorldContextSnapshot source, string hash) =>
@@ -268,7 +274,7 @@ namespace SkylinesLink.Application.Operations
             if (journal.Recovery.JournalSchemaRevision != 3) return;
             foreach (var facts in folded.Tasks)
             {
-                var task = new TaskEntry(facts.TaskId, facts.CityId, facts.Owner) { Facts = facts, StopRequested = facts.IsStopped,
+                var task = new TaskEntry(facts.TaskId, facts.Origin, facts.Owner) { Facts = facts, StopRequested = facts.IsStopped,
                     PersistenceFailed = !journal.Recovery.DurableConfirmed };
                 tasks.Add(task.Id, task);
                 foreach (var item in facts.Decisions)
@@ -290,10 +296,9 @@ namespace SkylinesLink.Application.Operations
         private void ReconcileTasks()
         {
             if (!IsMixedJournal) return;
-            var prefix = journal.CaptureConfirmedPrefix();
+            var prefix = journal.CaptureConfirmedPrefix(taskProjectionStore, taskProjectionSequence);
             if (prefix == null || prefix.JournalSchemaRevision != 3 || !(prefix.Records[0].Entry is StoreOpened header)) return;
-            if (header.StoreId == taskProjectionStore && prefix.ThroughSequence <= taskProjectionSequence) return;
-            var folded = JournalFactsFold.FoldMixed(prefix.Records);
+            var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
             if (!folded.AllRecordsValid) throw new JournalPersistenceException(new InvalidOperationException("Confirmed mixed task prefix invalid."));
             foreach (var facts in folded.Tasks)
             {
@@ -329,8 +334,9 @@ namespace SkylinesLink.Application.Operations
         }
         private sealed class TaskEntry
         {
-            internal TaskEntry(string id, string cityId, TaskActor owner) { Id = id; CityId = cityId; Owner = owner; }
-            internal readonly string Id, CityId;
+            internal TaskEntry(string id, WorldContextSnapshot origin, TaskActor owner) { Id = id; Origin = origin; Owner = owner; }
+            internal readonly string Id;
+            internal readonly WorldContextSnapshot Origin;
             internal readonly TaskActor Owner;
             internal JournalTaskFacts? Facts;
             internal bool StopRequested, PersistenceFailed;

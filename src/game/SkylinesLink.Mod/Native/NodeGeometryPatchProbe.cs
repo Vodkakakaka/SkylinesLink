@@ -1,4 +1,3 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -15,12 +14,12 @@ namespace SkylinesLink.Mod.Native
         private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        internal static DefinitionProducerPatchProbe Observe()
+        internal static DefinitionProducerPatchProbe Observe(bool allowMissingHarmony = false)
         {
             try
             {
                 var parent = typeof(GeometrySystem);
-                if (!NativeConstructionBuild.Game(parent.Module))
+                if (allowMissingHarmony ? !NativeConstructionBuild.RoadDefinitions : !NativeConstructionBuild.Game(parent.Module))
                     return Unqualified();
 
                 var methods = new List<MethodBase>();
@@ -52,7 +51,7 @@ namespace SkylinesLink.Mod.Native
                     && AddMethod(methods, terrain, "get_positionOffset", typeof(Unity.Mathematics.float3))
                     && AddMethod(methods, terrain, "get_playableOffset", typeof(Unity.Mathematics.float2))
                     && AddMethod(methods, typeof(TerrainUtils), "GetBounds", typeof(Bounds3), typeof(TerrainHeightData).MakeByRefType());
-                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), qualified, "NODE_GEOMETRY");
+                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), qualified, "NODE_GEOMETRY", allowMissingHarmony);
             }
             catch (Exception) { return Unqualified(); }
         }
@@ -76,4 +75,3 @@ namespace SkylinesLink.Mod.Native
         };
     }
 }
-#endif

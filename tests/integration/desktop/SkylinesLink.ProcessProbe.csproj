@@ -9,10 +9,22 @@
     <Compile Include="ProcessProbe.cs" />
     <Compile Include="HistoryProbe.cs" />
     <Compile Include="TaskRuleProbe.cs" />
+    <Compile Include="HiddenGameParentProbe.cs" />
+    <Compile Include="GameLaunchAuthorityProbe.cs" />
     <Compile Include="../../../src/shared/Processes/WindowsOwnedChild.cs" Link="WindowsOwnedChild.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/HiddenGameParent.cs" Link="HiddenGameParent.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/GameLaunchWorker.cs" Link="GameLaunchWorker.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/GameLaunchWire.cs" Link="GameLaunchWire.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/GameLaunchBridge.cs" Link="GameLaunchBridge.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/GameLaunchWorkerCommand.cs" Link="GameLaunchWorkerCommand.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/SteamGameLaunchTarget.cs" Link="SteamGameLaunchTarget.cs" />
+    <Compile Include="../../../src/game/SkylinesLink.Mod/Native/EmbeddedGameWindow.cs" Link="EmbeddedGameWindow.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/IndependentProcess.cs" Link="IndependentProcess.cs" />
     <Compile Include="../../../src/desktop/SkylinesLink.Launcher/OwnedProcess.cs" Link="OwnedProcess.cs" />
     <Compile Include="../../../src/desktop/SkylinesLink.Launcher/StdioRelay.cs" Link="StdioRelay.cs" />
-    <Compile Include="../../../src/desktop/SkylinesLink.Setup/PreparationFiles.cs" Link="PreparationFiles.cs" />
   </ItemGroup>
-  <ItemGroup><ProjectReference Include="../../../src/desktop/SkylinesLink.Deployment/SkylinesLink.Deployment.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/desktop/SkylinesLink.Deployment/SkylinesLink.Deployment.csproj" />
+    <ProjectReference Include="../../../src/desktop/SkylinesLink.Setup/SkylinesLink.Setup.csproj" />
+  </ItemGroup>
 </Project>

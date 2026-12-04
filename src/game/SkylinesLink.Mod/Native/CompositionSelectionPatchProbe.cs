@@ -1,4 +1,3 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -16,13 +15,14 @@ namespace SkylinesLink.Mod.Native
         private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        internal static DefinitionProducerPatchProbe Observe()
+        internal static DefinitionProducerPatchProbe Observe(bool allowMissingHarmony = false)
         {
             try
             {
                 Type parent = typeof(CompositionSelectSystem);
-                if (!NativeConstructionBuild.Game(parent.Module)
-                    || !NativeConstructionBuild.Entities(typeof(EntityCommandBuffer).Module)) return Unqualified();
+                if (allowMissingHarmony ? !NativeConstructionBuild.RoadDefinitions :
+                    !NativeConstructionBuild.Game(parent.Module) || !NativeConstructionBuild.Entities(typeof(EntityCommandBuffer).Module))
+                    return Unqualified();
                 Type? handles = parent.GetNestedType("TypeHandle", BindingFlags.NonPublic);
                 Type? select = parent.GetNestedType("SelectCompositionJob", BindingFlags.NonPublic);
                 Type? create = parent.GetNestedType("CreateCompositionJob", BindingFlags.NonPublic);
@@ -63,7 +63,7 @@ namespace SkylinesLink.Mod.Native
                         typeof(NativeArray<NetGeometrySection>), typeof(CompositionFlags), typeof(BufferLookup<NetSubSection>),
                         typeof(BufferLookup<NetSectionPiece>) })) return Unqualified();
                 if (methods.Count > 128) return Unqualified();
-                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), true, "COMPOSITION_SELECTION");
+                return DefinitionProducerPatchProbe.ObserveMethods(methods.ToArray(), true, "COMPOSITION_SELECTION", allowMissingHarmony);
             }
             catch (Exception) { return Unqualified(); }
         }
@@ -92,4 +92,3 @@ namespace SkylinesLink.Mod.Native
         };
     }
 }
-#endif

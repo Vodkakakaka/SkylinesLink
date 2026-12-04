@@ -1,6 +1,6 @@
 # SkylinesLink 品牌说明
 
-SkylinesLink / 天际互联是本项目的名称。官方源码仓库为 <https://github.com/Vodkakakaka/SkylinesLink>。
+SkylinesLink / 天际互联。Copyright © 2026 Vodka。官方源码见 [GitHub](https://github.com/Vodkakakaka/SkylinesLink) · [Gitee](https://gitee.com/mercurialmemory/skylineslink)。
 
 项目代码许可见 [MPL-2.0](LICENSE)。该许可证不授予贡献者商标、服务标识或标志的使用权；本文件不限制许可证已经授予的源码使用、修改及分发权利，也不声称本项目名称已注册商标。
 

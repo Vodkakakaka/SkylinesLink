@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 
 namespace SkylinesLink.Application.Buildings
@@ -42,35 +43,6 @@ namespace SkylinesLink.Application.Buildings
         public BuildingEntityReference(int index, int version) { if (index < 0) throw new ArgumentOutOfRangeException(nameof(index)); Index = index; Version = version; }
         public int Index { get; }
         public int Version { get; }
-    }
-    public sealed class BuildingTextFact
-    {
-        private BuildingTextFact(string? value, string? reason) { Value = value; Reason = reason; }
-        public string? Value { get; }
-        public string? Reason { get; }
-        public static BuildingTextFact Unavailable(string reason)
-        {
-            if (reason != "MISSING_COMPONENT" && reason != "READ_FAILED" && reason != "INVALID_VALUE" && reason != "TOO_LONG" && reason != "MISSING_VALUE")
-                throw new ArgumentException("Unknown text coverage reason.");
-            return new BuildingTextFact(null, reason);
-        }
-        public static BuildingTextFact Read(Func<string?> read, int maximumScalars)
-        {
-            string? value;
-            try { value = read(); } catch { return new BuildingTextFact(null, "READ_FAILED"); }
-            if (string.IsNullOrEmpty(value)) return new BuildingTextFact(null, "MISSING_VALUE");
-            // Reject, never shorten, native names/IDs. Stop before scanning an oversized string.
-            if (value!.Length > maximumScalars * 2) return new BuildingTextFact(null, "TOO_LONG");
-            int scalars = 0;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (char.IsHighSurrogate(c)) { if (++i == value.Length || !char.IsLowSurrogate(value[i])) return new BuildingTextFact(null, "INVALID_VALUE"); }
-                else if (char.IsLowSurrogate(c)) return new BuildingTextFact(null, "INVALID_VALUE");
-                if (++scalars > maximumScalars) return new BuildingTextFact(null, "TOO_LONG");
-            }
-            return new BuildingTextFact(value, null);
-        }
     }
     public sealed class BuildingRelationEntry
     {
@@ -118,7 +90,7 @@ namespace SkylinesLink.Application.Buildings
     }
     public sealed class BuildingInspectionData
     {
-        public BuildingInspectionData(BuildingEntityReference prefab, BuildingTextFact name, BuildingTextFact nativeId,
+        public BuildingInspectionData(BuildingEntityReference prefab, NativeTextFact name, NativeTextFact nativeId, NativeTextFact nativeLabel,
             int? lotWidth, int? lotDepth, string? lotIssue, uint? baseCost, string? costIssue, bool? locked, string? lockedIssue,
             IReadOnlyList<double> position, IReadOnlyList<double> rotation, BuildingEntityReference? roadEdge, bool roadEdgeExists,
             double curvePosition, uint optionMask, byte flags, BuildingDirectRelations subObjects,
@@ -131,7 +103,7 @@ namespace SkylinesLink.Application.Buildings
                 throw new ArgumentException("Prefab field availability is inconsistent.");
             if (subObjects.Entries.Concat(subNets.Entries).Any(entry => entry.OptionMask.HasValue) ||
                 installedUpgrades.Entries.Any(entry => !entry.OptionMask.HasValue)) throw new ArgumentException("Upgrade masks belong only to installed-upgrade entries.");
-            Prefab = prefab; Name = name; NativeId = nativeId; LotWidth = lotWidth; LotDepth = lotDepth; LotIssue = lotIssue;
+            Prefab = prefab; Name = name; NativeId = nativeId; NativeLabel = nativeLabel; LotWidth = lotWidth; LotDepth = lotDepth; LotIssue = lotIssue;
             BaseCost = baseCost; CostIssue = costIssue; Locked = locked; LockedIssue = lockedIssue;
             Position = Array.AsReadOnly(position.ToArray()); Rotation = Array.AsReadOnly(rotation.ToArray());
             RoadEdge = roadEdge; RoadEdgeExists = roadEdgeExists; CurvePosition = curvePosition; OptionMask = optionMask; Flags = flags;
@@ -139,8 +111,9 @@ namespace SkylinesLink.Application.Buildings
             PrefabLocalBounds = prefabLocalBounds ?? new BuildingBoundsFact(null, null, "MISSING_COMPONENT");
         }
         public BuildingEntityReference Prefab { get; }
-        public BuildingTextFact Name { get; }
-        public BuildingTextFact NativeId { get; }
+        public NativeTextFact Name { get; }
+        public NativeTextFact NativeId { get; }
+        public NativeTextFact NativeLabel { get; }
         public int? LotWidth { get; }
         public int? LotDepth { get; }
         public string? LotIssue { get; }

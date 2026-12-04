@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:operation-journal-record:9",
+  "description": "已封存覆盖的确切旧档已核验且恢复链接已清理。",
+  "type": "object",
+  "properties": {
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "environmentId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "overwriteOriginalVerified" },
+        "operationId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["kind", "operationId"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["sequence", "environmentId", "entry"],
+  "additionalProperties": false
+}

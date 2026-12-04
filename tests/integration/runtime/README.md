@@ -11,6 +11,8 @@ pnpm test:runtime
 
 `--module-runtime-probe` 单独检查注册模块观察的纯值、共享采样/消费者、分页、固定寿命与真正publisher结束；完整`--self-test`也包含它。两者均不调用Unity采集器，不证明真实模组列表或Mono表现。
 
+`--pipe-session-tests` 单独验证同一认证OSpipe空闲超过组帧期限后的继续读取、半帧期限及实际关闭；`--connection-lifecycle-tests` 验证初始化、慢恢复Flush期间同权威读取、写门及停止收尾。完整自测包含两组，不启动游戏；通过不代表Mono、普通用户或原生城市资格。
+
 自测覆盖加载世代、原生加载互斥、有界帧与连接、当前 logon SID ACL、持久用户权限存储、双向认证及离线原生提交端口。授权夹具实际经过 ack、排入提交队列、撤权落盘和运行提交回调，确认原生端口未被调用。新增单 Load 持久切片使用真实受保护文件和 Flush，仍只有合成原生端口。另用少量隐藏直启子进程核排他权、崩溃后持久 epoch 和未知原生任务的宿主寿命，完成后释放自身夹具。输出保留 `isElevated`；管理员测试不代表普通权限通过。探针没有 Shell 或普通权限模拟入口。
 
 `--serve` 用于跨语言与 Launcher 集成。第一行 stdin 提供测试配置：
@@ -24,9 +26,9 @@ pnpm test:runtime
 
 ready 只输出公开发现身份、所选 grantEpoch、运行时及当前权限条件。随后支持 `metrics`、`revoke`、`rotate`、`load-generation` 和 `stop`；EOF 同样停止。加载与城市身份均为合成夹具。发现与授权位置固定为目录内两个 JSON 文件，单一操作账是同目录 `operations.journal`，独立历史发布器生成有界 `operations.history`，pipe 名由接入 owner 生成。既有目录缺失操作账返回不可用，不创建健康空账掩盖缺失。
 
-`operationProbe` 的有限 JSON stdin 控制为 `{command:"context"}`（返回 writeContextId），以及 `{command:"submit",writeContextId,requestId}`（返回 operationId）。`submit-lost-ack` 写入同一真实 accepted 记录后仅返回 ack-suppressed；两个客户端随后用 `operations.get` 修订 4 按原请求键或 ID 查询同一记录。输入使用 operation-query:3，输出使用 operation-lookup:3，回显 selector 并区分 live/history；旧 schema 保留原文，活动能力不再接收旧 revision 3。合成提交目标固定；这些控制不调用原生加载、不开公开写能力。
+`operationProbe` 的有限 JSON stdin 控制为 `{command:"context"}`（返回 writeContextId），以及 `{command:"submit",writeContextId,requestId}`（返回 operationId）。`submit-lost-ack` 写入同一真实 accepted 记录后仅返回 ack-suppressed。两个客户端随后用 `operations.get` 修订 7 按原请求键或 ID 查询同一记录。输入使用 operation-query:3，输出使用 operation-lookup:6，回显 selector 并区分 live/history。history 保留实际检查点来源，当前注册边界拒绝停用修订。合成提交目标固定，这些控制仅用于离线探针。
 
-握手明确消费 v2：双方先交换带身份绑定的 fresh nonce/HMAC 证明，长期内部凭据不发送到管道。旧 v1 schema 保留作契约历史，当前接入不回退。共用完整握手绝对期限；每个连接只允许一次挑战。普通读取按Read授权；精确`tasks.stop`经独立Control入口受理，不能经通用读取执行。其他公开游戏写入及普通Mod生产接入仍待原任务验收。
+握手明确消费 v2：双方先交换带身份绑定的 fresh nonce/HMAC 证明，长期内部凭据不发送到管道。旧 v1 schema 保留作契约历史，当前接入不回退。共用完整握手绝对期限；每个连接只允许一次挑战。认证后帧间空闲只持有界连接槽，从首字节起整帧共用不可续延期限，答复准备和真实发送另按原期限。普通读取按Read授权；精确`tasks.stop`经独立Control入口受理，不能经通用读取执行。普通Mod已装配有界读取；生产施工、完整玩家接入及全面资格仍待原任务验收。
 
 探针预算为最多 4 个连接、64 KiB 帧/授权文件、64 profiles、4 KiB 发现记录及有限绝对期限；这些是当前边界实验预算，不是最终性能承诺。私有文件按用户 SID 保护，管道按当前 logon SID 保护。停止先拒绝新调用，待本次持久 writer 与真实 pipe completion 均结束后才释放环境排他权。
 
@@ -54,7 +56,7 @@ Application `LoadTransition` 只归属一个 Operations 记录，保留有界普
 
 该夹具覆盖菜单无 World、同城不同保存内容的逻辑代次、双客户端竞争、等待取消、B/C 交错、同步已完成/失败/取消 Task、内容绑定缺失及提交未知。它未验证游戏 World 对象、GameManager Task 与每次通知的真实时序、玩家加载起点覆盖、订阅释放、内容版本绑定时的文件变化、游戏线程/保存屏障或禁用模组后的恢复；真实原生端口没有装配，2.12 仍未整体完成。
 
-单 Load 持久切片由同一个 `OperationAuthority` 持有 writeContext、去重和查询索引；`OperationJournal` 只有一个后台 writer。正常顺序为 accepted → commitIntent → nativeTerminal → terminal；明确尚未调用原生或无法取得可靠句柄时使用对应的有限分支。commitIntent 保存冻结意图，真实绑定来自原生回执，恢复时按顺序、绑定目标、原生返回值和终态事实组合复核。操作先分配 ID，再等待真实 Flush；同键不同参数拒绝，同键相同参数先查已有记录，不因容量或 context 失效变成新提交。`operations.get` 修订 4 消费同一记录，当前同环境 Read profile 可以读取脱敏事实。
+单 Load 持久切片由同一个 `OperationAuthority` 持有 writeContext、去重和查询索引；`OperationJournal` 只有一个后台 writer。正常顺序为 accepted → commitIntent → nativeTerminal → terminal；明确尚未调用原生或无法取得可靠句柄时使用对应的有限分支。commitIntent 保存冻结意图，真实绑定来自原生回执，恢复时按顺序、绑定目标、原生返回值和终态事实组合复核。操作先分配 ID，再等待真实 Flush；同键不同参数拒绝，同键相同参数先查已有记录，不因容量或 context 失效变成新提交。`operations.get` 修订 7 消费同一记录，当前同环境 Read profile 可以读取脱敏事实。
 
 新写入使用 operation-journal-record:2 与 SLJO frame version 2。旧/混合格式明确标为 JOURNAL_INCOMPATIBLE，查询不可用、拒绝新写、保留原文件，不猜测旧 Task 成功是否等于返回 true，也不自动重建、迁移或混合追加。真实 nativeTerminal 已记录 false 而收尾记录缺失/确认失败时，恢复仍保 failed 与原始 false；恢复后的整体投影可以是 volatile，不把已知负回执变为 unknown。跨记录试图把 false 改为 true 的成功终态被拒绝。
 

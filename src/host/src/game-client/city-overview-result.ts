@@ -1,5 +1,6 @@
 import { requireContract, schemaIds, type CityOverviewV2 } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
+import { validReadScope } from './read-scope.ts';
 import { measureJson } from '../shared/json-budget.ts';
 import { probeLimits } from '../shared/limits.ts';
 
@@ -13,10 +14,7 @@ export function requireCityOverview(value: unknown, expectedInstanceId?: string)
   } catch { throw invalid(); }
   const result = value as CityOverviewV2;
   if (result.kind === 'unavailable') return result;
-  const generation = result.scope.generation;
-  if (expectedInstanceId !== undefined && result.scope.instanceId !== expectedInstanceId
-    || !/^[1-9][0-9]{0,18}$/.test(generation)
-    || generation.length === 19 && generation > '9223372036854775807'
+  if (!validReadScope(result.scope, expectedInstanceId)
     || result.capture.startedAtUnixMs > result.capture.endedAtUnixMs) throw invalid();
   for (const observation of [result.population, result.treasury]) {
     if (observation.status === 'observed'

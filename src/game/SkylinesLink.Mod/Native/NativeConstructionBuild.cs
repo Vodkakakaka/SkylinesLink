@@ -1,12 +1,11 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System.Reflection;
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
 {
-    // Identity of the reviewed construction experiment's SDK set. Each caller
-    // still proves its own fields, methods, queries and patch observations.
-    // This is neither a general game compatibility claim nor a file hash check.
+    // Reviewed SDK identities for the independent native construction stages.
+    // Each consumer still verifies its fields, signatures, queries and patches.
+    // Module identity is neither file integrity nor game/runtime qualification.
     internal static class NativeConstructionBuild
     {
         private static readonly Module game = typeof(global::Game.GameSystemBase).Module;
@@ -20,6 +19,23 @@ namespace SkylinesLink.Mod.Native
             || Matches(
             "46198354d4f94d23bf327e3c085d8b92", "bfb47e8c9b6e4acf8c6dc80a7bff1c41",
             "4951ab8144ac480a9dbcbef7fda2a8c4", "1817618d5b2d40eb99041021cd3b6e28", "47506b756d9c4ea7a027823f03022cb2");
+        private static readonly bool parkAdventures = Matches(
+            NativeGameBuild.ParkAdventures.ToString("N"), "448ca7c52c89423097335ec411e01f75",
+            "3d53097a63224d8facf3df3270f29e6e", "12137c2681c546c7b64bba0413e55577", "307c3f89eb554b96bb47e1e68fd5d850");
+
+        // Each call site admits only the native stage reviewed for this SDK.
+        internal static bool RequiresObjectSpawnableFilter => parkAdventures;
+        internal static bool ObjectDefinitions => reviewed || parkAdventures;
+        internal static bool FixedUpgradeDefinitions => parkAdventures;
+        internal static bool RoadDefinitions => parkAdventures;
+        internal static bool NetCost => reviewed || parkAdventures;
+        internal static bool ToolPayment => reviewed || parkAdventures;
+        internal static bool NetApply => reviewed || parkAdventures;
+        internal static bool DirectObjectApply => parkAdventures;
+        internal static bool DirectObjectGeneration => parkAdventures;
+        internal static bool AttachedAreaGeneration => reviewed || parkAdventures;
+        internal static bool AttachedAreaHeights => parkAdventures;
+        internal static bool ZoneApply => reviewed || parkAdventures;
 
         internal static bool Game(Module module) => reviewed && ReferenceEquals(module, game);
         internal static bool Entities(Module module) => reviewed && ReferenceEquals(module, entities);
@@ -35,4 +51,3 @@ namespace SkylinesLink.Mod.Native
             && mathematics.ModuleVersionId.ToString("N") == mathematicsId;
     }
 }
-#endif

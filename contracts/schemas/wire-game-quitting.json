@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:wire-game-quitting:1",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "gameQuitting"
+    },
+    "instanceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "kind",
+    "instanceId"
+  ],
+  "additionalProperties": false
+}

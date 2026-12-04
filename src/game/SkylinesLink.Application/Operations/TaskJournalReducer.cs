@@ -13,7 +13,7 @@ namespace SkylinesLink.Application.Operations
         internal static bool IsMetadata(JournalEntry entry) => entry is TaskCreated || entry is TaskGoalRevised || entry is TaskStopped;
         internal bool Apply(JournalRecord record, HashSet<SubmissionKey> globalKeys)
         {
-            if (record.SchemaRevision != 3) return false;
+            if (record.SchemaRevision != 3 && record.SchemaRevision != 17) return false;
             TaskTransitionInput input;
             TaskDecision decision;
             if (record.Entry is TaskCreated created)
@@ -26,7 +26,8 @@ namespace SkylinesLink.Application.Operations
             {
                 decision = revised.Decision;
                 input = Input(TaskDecisionKind.ReviseGoal, revised.TaskId, decision, revised.ExpectedGoalRevision, revised.GoalRevision,
-                    revised.ExpectedControlVersion, revised.ExpectedControlVersion, TaskCommandHash.GoalView(revised.Goal));
+                    revised.ExpectedControlVersion, revised.ExpectedControlVersion, TaskCommandHash.GoalView(revised.Goal),
+                    TaskCommandHash.ResumeView(revised.ResumeSource));
             }
             else if (record.Entry is TaskStopped stopped)
             {
@@ -51,11 +52,27 @@ namespace SkylinesLink.Application.Operations
             globalKeys.Add(decision.Key); return true;
         }
         private static TaskTransitionInput Input(TaskDecisionKind kind, string taskId, TaskDecision decision, long expectedGoal, long goal,
-            long expectedControl, long control, TaskGoalView? statedGoal) => new TaskTransitionInput(kind, taskId,
+            long expectedControl, long control, TaskGoalView? statedGoal, TaskResumeProofView? resumeProof = null) => new TaskTransitionInput(kind, taskId,
                 new TaskOwnerView(decision.Actor.ProfileId, decision.Actor.ProfileInstanceId, decision.Actor.AuthorityEpoch, decision.Actor.GrantEpoch),
-                TaskCommandHash.SourceView(decision.Source), decision.CommandHash, expectedGoal, goal, expectedControl, control, statedGoal);
-        internal JournalTaskFacts[] Snapshot() => ordered.Select(item => new JournalTaskFacts(item.State.TaskId, item.State.CityId, item.Owner,
-            item.State.GoalRevision, item.State.ControlVersion, item.State.IsStopped, item.Goals, item.Decisions)).ToArray();
+                TaskCommandHash.SourceView(decision.Source), decision.CommandHash, expectedGoal, goal, expectedControl, control, statedGoal, resumeProof);
+
+        internal bool AcceptsSave(TaskSaveBinding binding, OperationIntent intent)
+        {
+            if (!entries.TryGetValue(binding.TaskId, out var task) || task.State.IsStopped ||
+                task.Owner.ProfileId != intent.ProfileId || task.Owner.ProfileInstanceId != intent.ProfileInstanceId ||
+                task.State.GoalRevision != binding.GoalRevision || task.State.ControlVersion != binding.ControlVersion) return false;
+            var origin = task.State.Origin;
+            var source = TaskCommandHash.SourceView(intent.Source);
+            bool matchesScope = TaskJournalRules.MatchesTaskScope(origin, task.State.ResumedLoad, source);
+            if (intent.TaskSaveSource == null) return matchesScope;
+            return !matchesScope && !TaskJournalRules.ConflictingCities(origin, source);
+        }
+
+        internal void RecordSave(TaskSaveBinding binding, string operationId) => entries[binding.TaskId].LatestSaveOperationId = operationId;
+
+        internal JournalTaskFacts[] Snapshot() => ordered.Select(item => new JournalTaskFacts(item.State.TaskId, item.Owner,
+            item.State.GoalRevision, item.State.ControlVersion, item.State.IsStopped, item.Goals, item.Decisions, item.LatestSaveOperationId,
+            item.State.ResumedLoad.HasValue)).ToArray();
         private sealed class Accumulator
         {
             internal Accumulator(TaskCreated created, long sequence, TaskStateView state)
@@ -66,6 +83,7 @@ namespace SkylinesLink.Application.Operations
             }
             internal readonly TaskActor Owner;
             internal TaskStateView State;
+            internal string? LatestSaveOperationId;
             internal readonly List<TaskGoalRevisionFacts> Goals = new List<TaskGoalRevisionFacts>();
             internal readonly List<TaskDecisionFacts> Decisions = new List<TaskDecisionFacts>();
         }

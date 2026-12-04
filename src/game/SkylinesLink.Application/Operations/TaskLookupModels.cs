@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SkylinesLink.Application.Context;
 
 namespace SkylinesLink.Application.Operations
 {
@@ -32,16 +33,17 @@ namespace SkylinesLink.Application.Operations
     /// <summary>有界摘要；正文和目标历史通过指定revision的分字段页读取。</summary>
     public sealed class TaskLookupSnapshot
     {
-        internal TaskLookupSnapshot(string kind, string taskId, string? cityId = null, TaskActor? owner = null, string? title = null,
+        internal TaskLookupSnapshot(string kind, string taskId, WorldContextSnapshot? origin = null, TaskActor? owner = null, string? title = null,
             long? goalRevision = null, long? controlVersion = null, bool isStopped = false, bool stopRequested = false,
             string durability = "unavailable", JournalTaskReceipt? journal = null, TaskMutationReceipt? ordinary = null,
             TaskMutationReceipt? stop = null, string? reason = null)
-        { Kind = kind; TaskId = taskId; CityId = cityId; Owner = owner; Title = title; GoalRevision = goalRevision;
+        { Kind = kind; TaskId = taskId; Origin = origin; Owner = owner; Title = title; GoalRevision = goalRevision;
             ControlVersion = controlVersion; IsStopped = isStopped; StopRequested = stopRequested; Durability = durability;
             Journal = journal; PendingOrdinary = ordinary; PendingStop = stop; Reason = reason; }
         public string Kind { get; }
         public string TaskId { get; }
-        public string? CityId { get; }
+        public WorldContextSnapshot? Origin { get; }
+        public string? CityId => Origin?.CityId;
         public TaskActor? Owner { get; }
         public string? Title { get; }
         public long? GoalRevision { get; }
@@ -58,7 +60,7 @@ namespace SkylinesLink.Application.Operations
     public sealed class TaskGoalPage
     {
         internal TaskGoalPage(string kind, string taskId, long revision, TaskGoalSection section, int offset, int? nextOffset = null,
-            string? text = null, IReadOnlyList<string>? items = null, JournalTaskReceipt? journal = null, string durability = "unavailable", string? reason = null)
+            string? text = null, IEnumerable<string>? items = null, JournalTaskReceipt? journal = null, string durability = "unavailable", string? reason = null)
         { Kind = kind; TaskId = taskId; GoalRevision = revision; Section = section; Offset = offset; NextOffset = nextOffset;
             Text = text; Items = Array.AsReadOnly(items?.ToArray() ?? Array.Empty<string>()); Journal = journal; Durability = durability; Reason = reason; }
         public string Kind { get; }

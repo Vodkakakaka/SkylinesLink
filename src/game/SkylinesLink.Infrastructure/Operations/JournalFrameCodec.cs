@@ -6,6 +6,7 @@ using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Observation;
 using SkylinesLink.Application.Operations;
 using SkylinesLink.Application.Simulation;
 using SkylinesLink.Contracts;
@@ -62,9 +63,10 @@ namespace SkylinesLink.Infrastructure.Operations
             if (header[0] != 'S' || header[1] != 'L' || header[2] != 'J' || header[3] != 'O' || header[5] != 0 || header[6] != 0 || header[7] != 0)
                 throw new InvalidDataException("Journal frame header invalid.");
             byte version = header[4];
-            if (version != 2 && (version != 3 || !allowMixed)) throw new UnsupportedJournalVersionException();
+            if (version != 2 && (!allowMixed || version < 3 || version > JournalRecord.MaximumSchemaRevision))
+                throw new UnsupportedJournalVersionException();
             uint size = (uint)header[8] | ((uint)header[9] << 8) | ((uint)header[10] << 16) | ((uint)header[11] << 24);
-            int maximumPayload = version == 3 ? MaximumMixedMetadataPayload : OperationLimits.MaximumRecordPayload;
+            int maximumPayload = version == 3 || version == 17 ? MaximumMixedMetadataPayload : OperationLimits.MaximumRecordPayload;
             if (size == 0 || size > maximumPayload) throw new InvalidDataException("Journal frame length invalid.");
             var frame = new byte[checked((int)size + 44)];
             try
@@ -77,15 +79,47 @@ namespace SkylinesLink.Infrastructure.Operations
                     for (int i = 0; i < 32; i++) different |= hash[i] ^ frame[12 + (int)size + i];
                     if (different != 0) throw new InvalidDataException("Journal frame digest invalid.");
                 }
-                var schemaId = version == 3 ? SchemaIds.OperationJournalRecordV3 : SchemaIds.OperationJournalRecordV2;
-                var value = (JObject)ContractCatalog.ParseAndValidate(schemaId, Utf8.GetString(frame, 12, (int)size));
-                var record = version == 3 ? FromMixedJson(value) : FromJson(value);
+                var value = (JObject)ContractCatalog.ParseAndValidate(Schema(version), Utf8.GetString(frame, 12, (int)size));
+                var record = version == 2 ? FromJson(value) : FromMixedJson(value, version);
                 if (!IsTaskMetadata(record.Entry) && size > OperationLimits.MaximumRecordPayload)
                     throw new InvalidDataException("Operation frame exceeds its own payload budget.");
                 return record;
             }
             finally { Array.Clear(frame, 0, frame.Length); }
         }
+        private static string Schema(int revision) => revision switch
+        {
+            2 => SchemaIds.OperationJournalRecordV2,
+            3 => SchemaIds.OperationJournalRecordV3,
+            4 => SchemaIds.OperationJournalRecordV4,
+            5 => SchemaIds.OperationJournalRecordV5,
+            6 => SchemaIds.OperationJournalRecordV6,
+            7 => SchemaIds.OperationJournalRecordV7,
+            8 => SchemaIds.OperationJournalRecordV8,
+            9 => SchemaIds.OperationJournalRecordV9,
+            10 => SchemaIds.OperationJournalRecordV10,
+            11 => SchemaIds.OperationJournalRecordV11,
+            12 => SchemaIds.OperationJournalRecordV12,
+            13 => SchemaIds.OperationJournalRecordV13,
+            14 => SchemaIds.OperationJournalRecordV14,
+            15 => SchemaIds.OperationJournalRecordV15,
+            16 => SchemaIds.OperationJournalRecordV16,
+            17 => SchemaIds.OperationJournalRecordV17,
+            18 => SchemaIds.OperationJournalRecordV18,
+            19 => SchemaIds.OperationJournalRecordV19,
+            20 => SchemaIds.OperationJournalRecordV20,
+            21 => SchemaIds.OperationJournalRecordV21,
+            22 => SchemaIds.OperationJournalRecordV22,
+            23 => SchemaIds.OperationJournalRecordV23,
+            24 => SchemaIds.OperationJournalRecordV24,
+            25 => SchemaIds.OperationJournalRecordV25,
+            26 => SchemaIds.OperationJournalRecordV26,
+            27 => SchemaIds.OperationJournalRecordV27,
+            28 => SchemaIds.OperationJournalRecordV28,
+            29 => SchemaIds.OperationJournalRecordV29,
+            30 => SchemaIds.OperationJournalRecordV30,
+            _ => throw new UnsupportedJournalVersionException()
+        };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
         {
             while (length != 0)
@@ -103,14 +137,23 @@ namespace SkylinesLink.Infrastructure.Operations
                     body = new JObject { ["kind"] = "accepted", ["operationId"] = intent.OperationId, ["originInstanceId"] = intent.OriginInstanceId,
                         ["writeContextId"] = intent.Key.WriteContextId, ["requestId"] = intent.Key.RequestId, ["commandHash"] = intent.CommandHash,
                         ["profileId"] = intent.ProfileId, ["authorityEpoch"] = intent.AuthorityEpoch, ["grantEpoch"] = intent.GrantEpoch,
-                        ["source"] = Source(intent.Source), ["target"] = Target(intent.Target) }; break;
+                        ["source"] = Source(intent.Source), ["target"] = Target(intent.Target, taskSave: intent.TaskSave != null) };
+                    if (intent.TaskSave is { } binding)
+                        body["taskSave"] = new JObject { ["taskId"] = binding.TaskId, ["goalRevision"] = binding.GoalRevision,
+                            ["controlVersion"] = binding.ControlVersion };
+                    if (intent.TaskSaveSource is { } taskSource) body["taskSaveSource"] = TaskSourceProof(taskSource);
+                    break;
                 case CommitIntended commit:
                     body = new JObject { ["kind"] = "commitIntent", ["operationId"] = commit.OperationId, ["target"] = Target(commit.Target),
-                        ["nativeHost"] = new JObject { ["processId"] = commit.NativeHost.ProcessId, ["creationTime"] = commit.NativeHost.CreationTime.ToString(CultureInfo.InvariantCulture) } }; break;
+                        ["nativeHost"] = new JObject { ["processId"] = commit.NativeHost.ProcessId, ["creationTime"] = commit.NativeHost.CreationTime.ToString(CultureInfo.InvariantCulture) } };
+                    if (commit.OverwriteRecovery is SaveOverwriteRecovery recovery)
+                        body["overwriteRecovery"] = new JObject { ["dataAssetId"] = recovery.DataAssetId, ["outerCid"] = recovery.OuterCid,
+                            ["dataOffset"] = recovery.DataOffset, ["dataBytes"] = recovery.DataBytes };
+                    break;
                 case NativeTerminated terminal:
                     body = new JObject { ["kind"] = "nativeTerminal", ["operationId"] = terminal.OperationId, ["physicalTaskState"] = Word(terminal.State),
                         ["loadReturnValue"] = terminal.LoadReturnValue.HasValue ? new JValue(terminal.LoadReturnValue.Value) : JValue.CreateNull(),
-                        ["boundTarget"] = terminal.BoundTarget == null ? JValue.CreateNull() : Target(terminal.BoundTarget) }; break;
+                        ["boundTarget"] = terminal.BoundTarget == null ? JValue.CreateNull() : Target(terminal.BoundTarget, includeNewGame: false) }; break;
                 case OperationFinished final:
                     body = new JObject { ["kind"] = "terminal", ["operationId"] = final.OperationId, ["state"] = final.State,
                         ["mayHaveApplied"] = final.MayHaveApplied, ["submissionKnowledge"] = Word(final.Submission), ["reasonCode"] = final.ReasonCode,
@@ -119,7 +162,7 @@ namespace SkylinesLink.Infrastructure.Operations
             }
             return new JObject { ["sequence"] = record.Sequence, ["environmentId"] = record.EnvironmentId, ["entry"] = body };
         }
-        private static JournalRecord FromJson(JObject value)
+        private static JournalRecord FromJson(JObject value, int revision = 2)
         {
             var body = (JObject)value["entry"]!;
             string kind = (string)body["kind"]!;
@@ -127,29 +170,149 @@ namespace SkylinesLink.Infrastructure.Operations
             switch (kind)
             {
                 case "header": entry = new StoreOpened((string)body["storeId"]!); break;
-                case "accepted": entry = new OperationAccepted(new OperationIntent((string)body["operationId"]!, (string)body["originInstanceId"]!,
-                    new SubmissionKey((string)body["writeContextId"]!, (string)body["requestId"]!), (string)body["commandHash"]!,
-                    (string)body["profileId"]!, (long)body["authorityEpoch"]!, (long)body["grantEpoch"]!,
-                    Source((JObject)body["source"]!), Target((JObject)body["target"]!))); break;
+                case "accepted": entry = ReadAccepted(body, revision); break;
                 case "commitIntent":
                     var native = (JObject)body["nativeHost"]!;
-                    entry = new CommitIntended((string)body["operationId"]!, Target((JObject)body["target"]!),
-                        new NativeHostIdentity((int)native["processId"]!, CanonicalNumber((string)native["creationTime"]!))); break;
+                    var recovery = body["overwriteRecovery"] as JObject;
+                    entry = new CommitIntended((string)body["operationId"]!, Target((JObject)body["target"]!, revision),
+                        new NativeHostIdentity((int)native["processId"]!, CanonicalNumber((string)native["creationTime"]!)),
+                        recovery == null ? null : new SaveOverwriteRecovery((string)recovery["dataAssetId"]!, (string)recovery["outerCid"]!,
+                            (long)recovery["dataOffset"]!, (long)recovery["dataBytes"]!)); break;
                 case "nativeTerminal": entry = new NativeTerminated((string)body["operationId"]!, EnumValue<NativeLoadTaskState>((string)body["physicalTaskState"]!),
                     (bool?)body["loadReturnValue"],
-                    body["boundTarget"]!.Type == JTokenType.Null ? null : Target((JObject)body["boundTarget"]!)); break;
+                    body["boundTarget"]!.Type == JTokenType.Null ? null : ReadLoadTarget((JObject)body["boundTarget"]!)); break;
                 case "terminal": entry = new OperationFinished((string)body["operationId"]!, (string)body["state"]!, (bool)body["mayHaveApplied"]!,
                     EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, Facts((JObject)body["load"]!)); break;
                 default: throw new InvalidDataException("Unsupported journal entry.");
             }
-            return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry);
+            return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry, revision);
         }
+        private static OperationAccepted ReadAccepted(JObject body, int revision, string? profileInstanceId = null)
+        {
+            var binding = body["taskSave"] as JObject;
+            var taskSource = body["taskSaveSource"] as JObject;
+            return new OperationAccepted(new OperationIntent((string)body["operationId"]!, (string)body["originInstanceId"]!,
+                new SubmissionKey((string)body["writeContextId"]!, (string)body["requestId"]!), (string)body["commandHash"]!,
+                (string)body["profileId"]!, (long)body["authorityEpoch"]!, (long)body["grantEpoch"]!,
+                Source((JObject)body["source"]!), Target((JObject)body["target"]!, revision), profileInstanceId,
+                binding == null ? null : new TaskSaveBinding((string)binding["taskId"]!, (long)binding["goalRevision"]!, (long)binding["controlVersion"]!),
+                taskSource == null ? null : TaskSourceProof(taskSource)));
+        }
+        private static JObject TaskSourceProof(TaskSaveSource value) => new JObject { ["operationId"] = value.OperationId, ["version"] = Version(value.Version) };
+        private static TaskSaveSource TaskSourceProof(JObject value) => new TaskSaveSource((string)value["operationId"]!, Version((JObject)value["version"]!));
+        private static JObject Version(LocalSaveVersion value) => new JObject { ["metadataAssetId"] = value.MetadataAssetId,
+            ["bytes"] = value.Bytes, ["sha256"] = value.Sha256 };
+        private static LocalSaveVersion Version(JObject value) => new LocalSaveVersion((string)value["metadataAssetId"]!,
+            (long)value["bytes"]!, (string)value["sha256"]!);
         private static JObject Source(WorldContextSnapshot value) => new JObject { ["instanceId"] = value.InstanceId,
             ["generation"] = value.Generation.ToString(CultureInfo.InvariantCulture), ["gameState"] = value.State, ["cityId"] = value.CityId == null ? JValue.CreateNull() : new JValue(value.CityId) };
         private static WorldContextSnapshot Source(JObject value) => new WorldContextSnapshot((string)value["instanceId"]!,
             CanonicalNumber((string)value["generation"]!), (string)value["gameState"]!, (string?)value["cityId"]);
-        private static JObject Target(LoadTarget value) => new JObject { ["providerId"] = value.ProviderId, ["assetId"] = value.AssetId, ["contentVersion"] = value.ContentVersion == null ? JValue.CreateNull() : new JValue(value.ContentVersion) };
-        private static LoadTarget Target(JObject value) => new LoadTarget((string)value["providerId"]!, (string)value["assetId"]!, (string?)value["contentVersion"]);
+        private static JObject Target(OperationTarget value, bool taskSave = false, bool includeNewGame = true)
+        {
+            if (value is BuildingServicePolicyTarget policy)
+                return new JObject { ["building"] = new JObject { ["index"] = policy.Index, ["version"] = policy.Version },
+                    ["policy"] = policy.Policy, ["expected"] = policy.Expected, ["desired"] = policy.Desired };
+            if (value is BuildingServiceDistrictTarget district)
+                return new JObject { ["building"] = new JObject { ["index"] = district.Index, ["version"] = district.Version },
+                    ["district"] = new JObject { ["index"] = district.DistrictIndex, ["version"] = district.DistrictVersion },
+                    ["districtType"] = district.DistrictType, ["expected"] = district.Expected, ["desired"] = district.Desired };
+            if (value is BuildingBuildTarget building) return building.CommandFacts();
+            if (value is RoadBuildTarget road) return new JObject {
+                ["candidateVersion"] = road.CandidateVersion, ["query"] = road.QueryFacts() };
+            if (value is RoadZoningTarget zoning)
+            {
+                var zoningTarget = new JObject {
+                    ["candidateVersion"] = zoning.CandidateVersion, ["query"] = ContractCodec.EncodeRoadZoningPreflightQuery(zoning.ToQuery()) };
+                if (zoning.ExpectedNetAmount != 0) zoningTarget["expectedNetAmount"] = zoning.ExpectedNetAmount;
+                return zoningTarget;
+            }
+            if (value is ZonePaintTarget paint) return new JObject {
+                ["candidateVersion"] = paint.CandidateVersion, ["selection"] = ContractCodec.EncodeZonePaintQuery(paint.Selection.ToQuery()) };
+            if (value is ObjectNameChangeTarget naming) return new JObject {
+                ["requestedIndex"] = naming.RequestedIndex, ["requestedVersion"] = naming.RequestedVersion,
+                ["targetIndex"] = naming.TargetIndex, ["targetVersion"] = naming.TargetVersion,
+                ["name"] = naming.Name == null ? JValue.CreateNull() : new JValue(naming.Name) };
+            if (value is GameExitTarget exit) return new JObject {
+                ["saveOperationId"] = exit.SaveOperationId == null ? JValue.CreateNull() : new JValue(exit.SaveOperationId) };
+            if (value is SimulationSpeedTarget speed) return new JObject { ["speed"] = speed.Speed };
+            if (value is SimulationAdvanceTarget advance) return new JObject { ["speed"] = advance.Speed,
+                ["maximumFrames"] = advance.MaximumFrames, ["maximumMilliseconds"] = advance.MaximumMilliseconds };
+            if (value is MilestoneCloseTarget milestone) return new JObject { ["index"] = milestone.Index,
+                ["entityIndex"] = milestone.EntityIndex, ["entityVersion"] = milestone.EntityVersion };
+            if (value is LandPurchaseTarget land) return new JObject { ["selectionFingerprint"] = land.SelectionFingerprint,
+                ["tileCount"] = land.TileCount, ["expectedCost"] = land.ExpectedCost, ["expectedUpkeepChange"] = land.ExpectedUpkeepChange };
+            if (value is DevelopmentUnlockTarget development) return new JObject { ["entityIndex"] = development.EntityIndex,
+                ["entityVersion"] = development.EntityVersion, ["expectedPointCost"] = development.ExpectedPointCost };
+            if (value is LocalSaveTarget save)
+            {
+                var destination = new JObject { ["name"] = save.Name, ["maximumBytes"] = save.MaximumBytes };
+                if (save.Previous is LocalSaveVersion previous)
+                {
+                    destination["capturePreview"] = save.CapturePreview;
+                    destination["previous"] = Version(previous);
+                }
+                else if (taskSave)
+                {
+                    destination["capturePreview"] = save.CapturePreview;
+                    destination["previous"] = JValue.CreateNull();
+                }
+                else if (save.CapturePreview) destination["preview"] = "capture";
+                return destination;
+            }
+            if (value is AutosaveSettingsChangeTarget settings)
+                return new JObject { ["expected"] = Settings(settings.Expected), ["desired"] = Settings(settings.Desired) };
+            var load = (LoadTarget)value;
+            var target = new JObject { ["providerId"] = load.ProviderId, ["assetId"] = load.AssetId,
+                ["contentVersion"] = load.ContentVersion == null ? JValue.CreateNull() : new JValue(load.ContentVersion) };
+            if (includeNewGame && load.NewGame is { } options)
+                target["newGame"] = new JObject {
+                    ["cityName"] = options.CityName == null ? JValue.CreateNull() : new JValue(options.CityName),
+                    ["themeId"] = options.ThemeId == null ? JValue.CreateNull() : new JValue(options.ThemeId),
+                    ["modeId"] = options.ModeId, ["leftHandTraffic"] = options.LeftHandTraffic,
+                    ["naturalDisasters"] = options.NaturalDisasters };
+            return target;
+        }
+        private static LoadTarget ReadLoadTarget(JObject value) =>
+            new LoadTarget((string)value["providerId"]!, (string)value["assetId"]!, (string?)value["contentVersion"]);
+        private static LoadTarget ReadNewGameTarget(JObject value)
+        {
+            var options = (JObject)value["newGame"]!;
+            return LoadTarget.NativeNewGame((string)value["assetId"]!, (string)value["contentVersion"]!,
+                new NewGameConfiguration((string?)options["cityName"], (string?)options["themeId"], (string)options["modeId"]!,
+                    (bool)options["leftHandTraffic"]!, (bool)options["naturalDisasters"]!));
+        }
+        private static OperationTarget Target(JObject value, int revision) => revision switch
+        {
+            4 or 6 => new LocalSaveTarget((string)value["name"]!, (long)value["maximumBytes"]!, capturePreview: revision == 6),
+            7 or 8 or 15 or 16 => new LocalSaveTarget((string)value["name"]!, (long)value["maximumBytes"]!, (bool)value["capturePreview"]!,
+                value["previous"] is JObject previous ? Version(previous) : null),
+            5 => new AutosaveSettingsChangeTarget(Settings((JObject)value["expected"]!), Settings((JObject)value["desired"]!)),
+            10 => new SimulationSpeedTarget((int)value["speed"]!),
+            11 => new SimulationAdvanceTarget((int)value["speed"]!, (int)value["maximumFrames"]!, (int)value["maximumMilliseconds"]!),
+            12 => new MilestoneCloseTarget((int)value["index"]!, (int)value["entityIndex"]!, (int)value["entityVersion"]!),
+            14 => new LandPurchaseTarget((string)value["selectionFingerprint"]!, (int)value["tileCount"]!,
+                (int)value["expectedCost"]!, (int)value["expectedUpkeepChange"]!),
+            13 => new DevelopmentUnlockTarget((int)value["entityIndex"]!, (int)value["entityVersion"]!, (int)value["expectedPointCost"]!),
+            18 => ReadNewGameTarget(value),
+            19 => new GameExitTarget((string?)value["saveOperationId"]),
+            20 => new ObjectNameChangeTarget((int)value["requestedIndex"]!, (int)value["requestedVersion"]!,
+                (int)value["targetIndex"]!, (int)value["targetVersion"]!, (string?)value["name"]),
+            21 => new ZonePaintTarget(ZonePaintSelection.Create(ContractCodec.DecodeZonePaintQuery(value["selection"]!))
+                ?? throw new InvalidDataException("Zone paint selection is invalid."), (string)value["candidateVersion"]!),
+            22 => new RoadBuildTarget(ContractCodec.DecodeRoadDefinitionQueryV14(value["query"]!), (string)value["candidateVersion"]!),
+            23 => new BuildingBuildTarget(ContractCodec.DecodeBuildingBuildCommand(value)),
+            25 => new BuildingBuildTarget(ContractCodec.DecodeFixedUpgradeInstallCommand(value)),
+            28 => new BuildingBuildTarget(ContractCodec.DecodeFixedUpgradeInstallCommandV2(value)),
+            29 => new BuildingServicePolicyTarget((int)value["building"]!["index"]!, (int)value["building"]!["version"]!,
+                (string)value["policy"]!, (bool)value["expected"]!, (bool)value["desired"]!),
+            30 => new BuildingServiceDistrictTarget((int)value["building"]!["index"]!, (int)value["building"]!["version"]!,
+                (int)value["district"]!["index"]!, (int)value["district"]!["version"]!, (string)value["districtType"]!,
+                (bool)value["expected"]!, (bool)value["desired"]!),
+            26 or 27 => new RoadZoningTarget(ContractCodec.DecodeRoadZoningPreflightQuery(value["query"]!),
+                (string)value["candidateVersion"]!, (int?)value["expectedNetAmount"] ?? 0),
+            _ => ReadLoadTarget(value)
+        };
         private static JObject Facts(PersistedLoadFacts value) => new JObject { ["physicalTaskState"] = Word(value.PhysicalTaskState),
             ["loadReturnValue"] = value.LoadReturnValue.HasValue ? new JValue(value.LoadReturnValue.Value) : JValue.CreateNull(), ["targetMatch"] = Word(value.TargetMatch),
             ["correlatedTargetReady"] = value.CorrelatedTargetReady, ["historicalCompletionProven"] = value.HistoricalCompletionProven,

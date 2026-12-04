@@ -6,6 +6,7 @@ $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $previousLauncher = $env:SKYLINESLINK_TEST_LAUNCHER
 $previousSetup = $env:SKYLINESLINK_TEST_SETUP
 $previousLauncherKind = $env:SKYLINESLINK_TEST_LAUNCHER_KIND
+$previousConsoleEncoding = [Console]::OutputEncoding
 Push-Location -LiteralPath $repository
 try {
     $evidence = @()
@@ -49,20 +50,30 @@ try {
         if ($name -eq 'Launcher') { $env:SKYLINESLINK_TEST_LAUNCHER = $file } else { $env:SKYLINESLINK_TEST_SETUP = $file }
     }
     $env:SKYLINESLINK_TEST_LAUNCHER_KIND = 'nativeaot'
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $slTestOutput = @(& node --test --test-reporter=tap tests/integration/desktop/launcher.test.mjs tests/integration/desktop/history.test.mjs tests/integration/desktop/history-runtime.test.mjs tests/integration/desktop/mixed-history.test.mjs)
     $slTestExit = $LASTEXITCODE
     $slTestOutput | Where-Object { $_ -match '^(ok |not ok |# (tests|pass|fail|cancelled|skipped|todo|duration))' } | Write-Output
     if ($slTestExit -ne 0) { $slTestOutput | Write-Output; throw 'NativeAOT desktop integration failed.' }
-    $slCountLines = @($slTestOutput | Where-Object { $_ -match '^# tests [0-9]+$' })
-    if ($slCountLines.Count -ne 1 -or $slCountLines[0] -notmatch '^# tests ([1-9][0-9]*)$') { throw 'Missing actual integration test count.' }
-    $slIntegrationCount = [int]$Matches[1]
+    $counts = @{}
+    foreach ($line in $slTestOutput) {
+        if ($line -notmatch '^# (tests|pass|fail|cancelled|skipped|todo) ([0-9]+)$') { continue }
+        $kind = $Matches[1]
+        if ($counts.ContainsKey($kind)) { throw 'Duplicate NativeAOT test count.' }
+        $counts[$kind] = [int]$Matches[2]
+    }
+    if ($counts.Count -ne 6 -or $counts.tests -lt 1 -or $counts.pass -ne $counts.tests -or
+        $counts.fail -ne 0 -or $counts.cancelled -ne 0 -or $counts.skipped -ne 0 -or $counts.todo -ne 0) {
+        throw 'NativeAOT evidence requires every test to run and pass.'
+    }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     try { $isElevated = ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
     finally { $identity.Dispose() }
-    [ordered]@{ kind = 'nativeaot-local-integration'; components = $evidence; integrationTests = $slIntegrationCount; isElevated = $isElevated; cleanMachineValidated = $false; ordinaryUserValidated = !$isElevated; gameValidated = $false } |
+    [ordered]@{ kind = 'nativeaot-local-integration'; components = $evidence; integrationTests = $counts.tests; isElevated = $isElevated; cleanMachineValidated = $false; ordinaryUserValidated = !$isElevated; gameValidated = $false } |
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath 'artifacts/nativeaot/validation.json' -Encoding utf8NoBOM
 }
 finally {
+    [Console]::OutputEncoding = $previousConsoleEncoding
     $env:SKYLINESLINK_TEST_LAUNCHER = $previousLauncher
     $env:SKYLINESLINK_TEST_SETUP = $previousSetup
     $env:SKYLINESLINK_TEST_LAUNCHER_KIND = $previousLauncherKind

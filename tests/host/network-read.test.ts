@@ -1,0 +1,1206 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, NetworkAssetQuery, NetworkAssetResult,
+  IndustryCompanyQuery, IndustryCompanyResult, IndustryResourceQuery, IndustryResourceResult,
+  IndustrySupplyQuery, IndustrySupplyResult,
+  UtilityEdgeQuery, UtilityEdgeResult, UtilityFacilityQuery, UtilityFacilityResult, UtilityOutsideQuery, UtilityOutsideResult,
+  UtilityOverviewQuery, UtilityOverviewResult,
+  BuildingSearchQueryV2, BuildingSearchResultV2,
+  BuildingGarbageTransfersQuery, BuildingGarbageTransfersResult,
+  BuildingServiceDistrictsQuery, BuildingServiceDistrictsResult,
+  DistrictListQuery, DistrictListResult,
+  BuildingUpgradeDefinitionQueryV5, BuildingUpgradeDefinitionResultV13, BuildingUpgradePreflightQuery, BuildingUpgradePreflightResult,
+  BuildingUpgradesQuery, BuildingUpgradesResult, BuildingServiceStatusQueryV2, BuildingServiceStatusResultV3,
+  NetworkEdgeQueryV2, NetworkEdgeResultV4, NetworkEdgeSearchQuery, NetworkEdgeSearchResult, NetworkLaneQuery, NetworkLaneResult,
+  NetworkNodeQuery, NetworkNodeResultV3, RoadZoningPreflightQuery, RoadZoningPreflightResultV4, WorkplaceQuery, WorkplaceResult } from '../../contracts/ts/index.ts';
+import { readEntityQuery, requireEntityReadResult } from '../../src/host/src/game-client/entity-read-result.ts';
+import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
+import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
+import { probeLimits } from '../../src/host/src/shared/limits.ts';
+
+const query: NetworkEdgeQueryV2 = { scope: { instanceId: 'edge-fixture', generation: '9' },
+  edge: { index: 42, version: 3 }, laneOffset: 16, zoneBlockOffset: 0 };
+const sample = {
+  kind: 'edge', scope: query.scope, edge: query.edge, simulationFrame: 123,
+  startNode: { index: 5, version: 1 }, endNode: { index: 6, version: 2 },
+  curve: { controlPoints: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 1, 0]], length: 3.2 },
+  roadControls: [
+    { endpoint: 'start', turnRestrictions: ['left'], composition: { crosswalk: true, trafficLights: false, allWayStop: true } },
+    { endpoint: 'end', turnRestrictions: [], composition: null },
+  ],
+  laneWindow: { offset: 16, totalSlots: 40, nextOffset: 32,
+    entries: [{ slot: 17, lane: { index: 80, version: 4 }, pathMethods: ['pedestrian', 'bicycle'], carUnsafe: null }] },
+  zoneBlockWindow: { offset: 0, totalSlots: 20, nextOffset: 16, reason: null,
+    zoningToggle: { supportedByAsset: true, enabledSides: 'left' },
+    entries: [
+      { slot: 0, block: { index: 93, version: 5 }, side: 'right', refreshPending: false },
+      { slot: 3, block: { index: 94, version: 1 }, side: null, refreshPending: true },
+    ] },
+} satisfies NetworkEdgeResultV4;
+const zoningQuery: RoadZoningPreflightQuery = { scope: query.scope, edge: query.edge, enabledSides: 'left' };
+const noAffectedBlocks = { blockCount: 0, cellCount: 0, occupiedCellCount: 0, occupiedBlockSample: [] };
+const zoningSample = {
+  kind: 'zoningPreflight', scope: query.scope, edge: query.edge, simulationFrame: 123,
+  startNode: sample.startNode, endNode: sample.endNode, currentEnabledSides: 'both', requestedEnabledSides: 'left',
+  nativeDefinition: { state: 'prepared', reason: null },
+  candidateVersion: 'a'.repeat(64), netAmount: 0,
+  left: noAffectedBlocks,
+  right: { blockCount: 1, cellCount: 60, occupiedCellCount: 3, occupiedBlockSample: [{ index: 93, version: 5 }] },
+  entrances: { connectedBuildingCount: 1, sample: [{ index: 95, version: 4 }] },
+} satisfies RoadZoningPreflightResultV4;
+const nodeQuery: NetworkNodeQuery = { scope: query.scope, node: { index: 5, version: 1 }, edgeOffset: 0, laneOffset: 16 };
+const nodeSample = {
+  kind: 'node', scope: nodeQuery.scope, node: nodeQuery.node, simulationFrame: 123, position: [0, 0, 0],
+  signalController: { phase: 'extending', groupCount: 16, currentGroup: 1, nextGroup: 16,
+    levelCrossing: false, movableBridge: false, secondaryNode: false },
+  edgeWindow: { offset: 0, totalSlots: 1, nextOffset: null,
+    entries: [{ slot: 0, edge: query.edge, endpointRole: 'start' }] },
+  laneWindow: { offset: 16, totalSlots: 17, nextOffset: null,
+    entries: [{ slot: 16, lane: { index: 81, version: 2 }, pathMethods: ['road'], carUnsafe: true, master: false, virtual: null,
+      startPathNode: { ownerIndex: query.edge.index, laneIndex: 3, curvePosition: 0, secondary: false },
+      endPathNode: { ownerIndex: 100, laneIndex: 2, curvePosition: 0, secondary: true },
+      edgeAttachments: [{ laneEndpoint: 'start', edge: query.edge, edgeEndpoint: 'start', lane: { index: 80, version: 4 } }],
+      signal: { indication: 'safeStop', groups: [1] } }] },
+} satisfies NetworkNodeResultV3;
+const laneQuery: NetworkLaneQuery = { scope: nodeSample.scope, lane: nodeSample.laneWindow.entries[0]!.lane };
+const laneSample = {
+  kind: 'lane', scope: laneQuery.scope, lane: laneQuery.lane, simulationFrame: 124,
+  owner: { kind: 'node', entity: nodeQuery.node }, curve: sample.curve, edgeSpan: null,
+  startPathNode: nodeSample.laneWindow.entries[0]!.startPathNode,
+  middlePathNode: { ownerIndex: 5, laneIndex: 9, curvePosition: 0.5, secondary: false },
+  endPathNode: null, master: false, virtual: null,
+  road: { unsafe: true, twoWay: false, publicOnly: true, bicyclesForbidden: false, forbidden: false,
+    movements: ['uTurnRight'] },
+  track: true, pedestrian: false, parking: false,
+} satisfies NetworkLaneResult;
+
+test('路网空间查询在认证 MCP 保留高度范围和确切引用', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: NetworkEdgeSearchQuery = { scope: { instanceId: 'network-search', generation: '4' },
+    bounds: { min: { x: 10, y: 8, z: 20 }, max: { x: 90, y: 14, z: 95 } } };
+  const edge = {
+    edge: { index: 30, version: 2 }, startNode: { index: 10, version: 1 }, endNode: { index: 11, version: 1 },
+    networkKind: 'road',
+    indexedBounds: { min: { x: 12, y: 7, z: 30 }, max: { x: 48, y: 12, z: 50 } },
+    curve: { controlPoints: [[12, 9, 40], [24, 9, 40], [36, 9, 40], [48, 9, 40]], length: 36 },
+  } as const;
+  const result: NetworkEdgeSearchResult = { kind: 'edges', ...query, simulationFrame: 123, partialReason: null, edges: [edge] };
+  let response: unknown = result;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'network.edges.search'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return response;
+    }, close: async () => {} },
+  });
+  const client = new Client({ name: 'network-search-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = (args = query) => client.callTool({ name: 'skylines_network_edges_search', arguments: { ...args } });
+    assert.deepEqual((await call()).structuredContent, result);
+    const upperEdge = { ...edge, indexedBounds: { min: { ...edge.indexedBounds.min, y: 22 }, max: { ...edge.indexedBounds.max, y: 27 } } };
+    for (const invalid of [
+      { scope: { ...query.scope, generation: '3' } },
+      { edges: [upperEdge] }, { edges: [edge, edge] }, { edges: [edge], partialReason: 'EDGE_LIMIT' },
+    ]) {
+      response = { ...result, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    response = { ...result, partialReason: 'WORK_LIMIT', edges: [edge] };
+    assert.deepEqual((await call()).structuredContent, response);
+    const oversized = { ...query, bounds: { ...query.bounds, max: { ...query.bounds.max, x: 1100 } } };
+    assert.equal((await call(oversized)).isError, true);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
+test('公用设施总览经认证 MCP 区分容量、实际满足和外部流量', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'utility-fixture', generation: '9' };
+  const query: UtilityOverviewQuery = { scope };
+  const sample = {
+    kind: 'utilities', scope, simulationFrame: 129,
+    electricity: { productionCapacityKw: 260.4, demandKw: 305.2, fulfilledKw: 290.8,
+      storedKwh: 0, storageCapacityKwh: 320 },
+    electricityTrade: { importKw: 30.4, exportKw: 0 },
+    water: { freshCapacity: 60000, freshDemand: 62000, freshFulfilled: 61500,
+      sewageCapacity: 68000, sewageDemand: 62000, sewageFulfilled: null },
+    waterTrade: null,
+  } satisfies UtilityOverviewResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, rev, args) => {
+      assert.equal(id, 'utilities.overview.get'); assert.equal(rev, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'utility-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_utility_overview_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { scope: { ...scope, generation: '8' } },
+      { electricityTrade: { importKw: -1, exportKw: 0 } },
+      { waterTrade: { freshImport: 0.1, freshExport: 1, sewageExport: 2 } },
+      { electricity: null, electricityTrade: null, water: null, waterTrade: null },
+    ]) {
+      reply = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    reply = { kind: 'unavailable', reason: 'LOADING' };
+    assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('公用边查询经认证 MCP 保留两端的方向和独立状态', async () => {
+  const token = randomBytes(32).toString('hex');
+  const electricity: UtilityEdgeQuery = { scope: { instanceId: 'utility-edge', generation: '9' },
+    edge: { index: 42, version: 3 }, service: 'electricity' };
+  const sample = {
+    kind: 'utilityEdge', ...electricity, unit: 'kW', simulationFrame: 129,
+    startNode: { index: 7, version: 3 }, endNode: { index: 9, version: 2 },
+    atStart: { kind: 'observed', flow: -30.4, capacity: 40000, flags: ['bottleneck'] },
+    atEnd: { kind: 'observed', flow: 7.2, capacity: 40000, flags: [] },
+  } satisfies UtilityEdgeResult;
+  let request = electricity;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, rev, args) => {
+      assert.equal(id, 'utilities.edge.get'); assert.equal(rev, '1'); assert.deepEqual(args, request);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'utility-edge-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_utility_edge_get', arguments: { ...request } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { edge: { ...electricity.edge, version: 4 } }, { service: 'sewage' }, { unit: 'm3PerGameMonth' }, { atStart: null },
+      { startNode: null }, { atStart: { ...sample.atStart, flags: ['bottleneck', 'bottleneck'] } },
+    ]) {
+      reply = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    request = { ...electricity, service: 'sewage' };
+    const water = { ...sample, service: 'sewage', unit: 'm3PerGameMonth',
+      atStart: { kind: 'observed', flow: -320, capacity: 4100, flags: ['sewageBackup'] },
+      atEnd: { kind: 'unavailable', reason: 'LINK_AMBIGUOUS' } };
+    reply = water;
+    assert.deepEqual((await call()).structuredContent, water);
+    reply = { ...water, atStart: { ...water.atStart, flow: -320.3 } };
+    assert.equal((await call()).isError, true);
+    reply = { ...water, atStart: null, atEnd: null };
+    assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('公用设施 MCP 分别保留发电、储能和变电证据', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: UtilityFacilityQuery = { scope: { instanceId: 'utility-facility', generation: '7' },
+    facility: { index: 13, version: 4 } };
+  const sample = {
+    kind: 'utilityFacility', ...query, simulationFrame: 127,
+    equipment: [
+      { kind: 'generator', capacityKw: 271.4, producedKw: 180.3 },
+      { kind: 'battery', capacityKwh: 336.1, storedKwh: 100, chargeFlowKw: -41.8 },
+      { kind: 'transformer', registeredCapacityKw: 600.2, netToLowVoltageKw: null },
+      { kind: 'waterPump', capacity: 3500, supplied: 0 },
+      { kind: 'unavailable', equipment: 'sewageOutlet', reason: 'SOURCE_BUSY' },
+    ],
+  } satisfies UtilityFacilityResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, rev, args) => {
+      assert.equal(id, 'utilities.facility.get'); assert.equal(rev, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'utility-facility-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_utility_facility_get', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { facility: { index: 13, version: 5 } },
+      { scope: { ...query.scope, generation: '6' } },
+      { equipment: [sample.equipment[0], { kind: 'unavailable', equipment: 'generator', reason: 'SOURCE_BUSY' }] },
+      { equipment: [{ kind: 'waterPump', capacity: 20, supplied: 20.1 }] },
+    ]) {
+      reply = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    reply = { ...sample, equipment: [] };
+    assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('外部水务连接的分页、进出口与污水外排沿同一加载回读', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: UtilityOutsideQuery = { scope: { instanceId: 'outside-fixture', generation: '7' },
+    outsideNetwork: 'water', afterNodeIndex: 16 };
+  const sample = {
+    kind: 'utilityOutside', scope: query.scope, outsideNetwork: 'water', unit: 'm3PerGameMonth', simulationFrame: 145,
+    unresolvedOwnerCount: 1, nextAfterNodeIndex: null, nodes: [{
+      node: { index: 17, version: 4 }, flows: [
+        { direction: 'import', flow: 430, reason: null },
+        { direction: 'export', flow: 0, reason: null },
+        { direction: 'sewageExport', flow: null, reason: 'LINK_AMBIGUOUS' },
+      ],
+    }],
+  } satisfies UtilityOutsideResult;
+  let response: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, rev, args) => {
+      assert.equal(id, 'utilities.outside.list'); assert.equal(rev, '1'); assert.deepEqual(args, query);
+      return response;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'utility-outside-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_utility_outside_list', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    const row = sample.nodes[0]!;
+    for (const invalid of [
+      { outsideNetwork: 'electricity' }, { unit: 'kW' },
+      { nodes: [{ ...row, node: { ...row.node, index: 16 } }] },
+      { nodes: [row, row] }, { nextAfterNodeIndex: 17 },
+      { nodes: [{ ...row, flows: [{ direction: 'export', flow: 430, reason: null }, ...row.flows.slice(1)] }] },
+      { nodes: [{ ...row, flows: [...row.flows.slice(0, 2), { direction: 'sewageExport', flow: null, reason: null }] }] },
+    ]) {
+      response = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    response = { ...sample, nodes: Array.from({ length: 16 }, (_, i) => ({ ...row, node: { index: 17 + i, version: 4 } })),
+      nextAfterNodeIndex: 32 };
+    assert.deepEqual((await call()).structuredContent, response);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('城市生产按原生资源发现或回读，保留存量、平滑统计与净贸易方向', async () => {
+  const token = randomBytes(32).toString('hex');
+  let query: IndustryResourceQuery = { scope: { instanceId: 'industry-fixture', generation: '24' }, resourceName: null };
+  const ore = { resourceName: 'Ore', processingConsumedPerSimulationDay: 85, producedPerSimulationDay: 0,
+    reportedCapacityPerSimulationDay: 600, cityStored: null, outsideNetExportPerSimulationDay: -82 };
+  const metals = { resourceName: 'Metals', processingConsumedPerSimulationDay: 0, producedPerSimulationDay: 38,
+    reportedCapacityPerSimulationDay: 100, cityStored: 0, outsideNetExportPerSimulationDay: 17 };
+  const sample = { kind: 'industryResources', scope: query.scope, simulationFrame: 22901,
+    quantityUnit: 'nativeResourceUnits', resources: [ore, metals] } satisfies IndustryResourceResult;
+  let result: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, arguments_) => {
+      assert.equal(id, 'industry.resources.get'); assert.equal(revision, '1'); assert.deepEqual(arguments_, query);
+      return result;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'industry-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_industry_resources_get', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    result = { ...sample, resources: [ore, { ...ore, cityStored: 9 }] };
+    assert.equal((await call()).isError, true);
+    query = { ...query, resourceName: metals.resourceName };
+    result = { ...sample, resources: [ore] };
+    assert.equal((await call()).isError, true);
+    result = { ...sample, resources: [metals], scope: { ...sample.scope, generation: '23' } };
+    assert.equal((await call()).isError, true);
+    result = { ...sample, resources: [metals] };
+    assert.deepEqual((await call()).structuredContent, result);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('从建筑雇主接续公司查询并核对确切建筑、公司和统计含义', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'company-fixture', generation: '10' };
+  const building = { index: 128, version: 4 }, company = { index: 684, version: 6 };
+  const workplaceRequest = { scope, building, employer: null, offset: 0 } satisfies WorkplaceQuery;
+  const workplaces = { kind: 'workplaces', scope, building, simulationFrame: 705, offset: 0, nextOffset: null,
+    totalSlots: 1, directEmployer: false, entries: [{ slot: 0, employer: company }] } satisfies WorkplaceResult;
+  const sample = { kind: 'industryCompany', scope, building, company, simulationFrame: 710, activity: 'processing',
+    recipe: { input1: { resourceName: 'Ore', recipeAmount: 2, stored: 0 }, input2: null,
+      output: { resourceName: 'Metals', recipeAmount: 1, stored: null }, workPerUnit: 30 },
+    buildingEfficiency: 0.75, materialAvailabilityFactor: 0, currentPurchaseCost: 0, lastClosedPurchaseCost: 235,
+    lastExtractorDailyEquivalent: null } satisfies IndustryCompanyResult;
+  let response: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(revision, '1');
+      if (id === 'workplaces.get') { assert.deepEqual(args, workplaceRequest); return workplaces; }
+      assert.equal(id, 'industry.company.get'); assert.deepEqual(args, { scope, building, company });
+      return response;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'company-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const employers = await client.callTool({ name: 'skylines_workplaces_get', arguments: workplaceRequest });
+    assert.deepEqual(employers.structuredContent, workplaces);
+    const result = employers.structuredContent as typeof workplaces;
+    const query: IndustryCompanyQuery = { scope: result.scope, building: result.building, company: result.entries[0]!.employer };
+    const call = () => client.callTool({ name: 'skylines_industry_company_get', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [{ company: { ...company, version: 5 } }, { building: { ...building, index: 127 } },
+      { scope: { ...scope, generation: '9' } }, { lastExtractorDailyEquivalent: 17 }]) {
+      response = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('公司采购查询保留找货、待发、返程载荷和历史交易方的独立证据', async () => {
+  const token = randomBytes(32).toString('hex');
+  let query: IndustrySupplyQuery = { scope: { instanceId: 'supply-fixture', generation: '12' },
+    building: { index: 71, version: 3 }, company: { index: 98, version: 4 }, offset: 0 };
+  const seller = { index: 720, version: 2 }, sellerBuilding = { index: 31, version: 5 };
+  const truck = { slot: 1, vehicle: { index: 1154, version: 2 }, target: query.company, returning: true, cancelled: false,
+    pathState: 'noFailureFlag', cargo: [{ resourceName: 'Ore', loaded: 120, plannedPickup: 0 }], cargoReason: null } as const;
+  const trip = { slot: 4, resourceName: 'Wood', scheduledPickup: 160, seller, sellerBuilding };
+  const sample = { kind: 'industrySupply', scope: query.scope, building: query.building, company: query.company, simulationFrame: 8290,
+    quantityUnit: 'nativeResourceUnits', lastSeller: { index: 561, version: 1 }, lastSellerBuilding: null,
+    purchaseSearch: { resourceName: 'Coal', requested: 36, pathState: 'pending', candidateSeller: null, candidateBuilding: null },
+    offset: 0, nextOffset: 16, queuedSlots: 19, vehicleSlots: 2, queuedTrips: [trip], buyingTrucks: [truck] } satisfies IndustrySupplyResult;
+  let response: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'industry.supply.get'); assert.equal(revision, '1'); assert.deepEqual(args, query); return response;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'supply-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_industry_supply_get', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { nextOffset: null }, { vehicleSlots: null }, { queuedTrips: [trip, { ...trip, slot: 19 }] },
+      { purchaseSearch: { ...sample.purchaseSearch, candidateSeller: seller } },
+      { buyingTrucks: [{ ...truck, cargo: [{ ...truck.cargo[0], plannedPickup: 120 }] }] },
+    ]) {
+      response = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    query = { ...query, offset: 16 };
+    response = { ...sample, offset: 16, nextOffset: null, queuedTrips: [{ ...trip, slot: 17 }], buyingTrucks: [] };
+    assert.deepEqual((await call()).structuredContent, response);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('建筑搜索在认证 MCP 保留设施筛选、空间边界与部分结果', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: BuildingSearchQueryV2 = { scope: { instanceId: 'building-search', generation: '6' }, buildingType: 'garbage',
+    bounds: { min: { x: 10, y: 8, z: 20 }, max: { x: 90, y: 14, z: 95 } } };
+  const row = { building: { index: 17, version: 4 }, service: true, garbage: true, deathcare: false,
+    indexedBounds: { min: { x: 12, y: 5, z: 25 }, max: { x: 33, y: 11, z: 60 } } };
+  const result: BuildingSearchResultV2 = { kind: 'buildings', ...query, simulationFrame: 45, partialReason: null, buildings: [row] };
+  const school = { ...row, garbage: false };
+  const schoolStatus = { kind: 'serviceStatus', scope: query.scope, building: school.building, simulationFrame: 46,
+    inactivePolicy: false, emptyingPolicy: false, inactiveChange: 'eligible', emptyingChange: 'NOT_LONG_TERM_GARBAGE_STORAGE',
+    storage: [], occupancy: [{ unit: 'students', rosterCount: { value: 72, reason: null },
+      configuredCapacity: { value: 200, reason: null } }] } satisfies BuildingServiceStatusResultV3;
+  let requested = query;
+  let response: unknown = result;
+  let calls = 0;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      calls++;
+      if (id === 'buildings.service-status.get') {
+        assert.equal(revision, '3');
+        assert.deepEqual(args, { scope: query.scope, building: school.building, includeStorage: false, includeOccupancy: true });
+        return schoolStatus;
+      }
+      assert.equal(id, 'buildings.search'); assert.equal(revision, '2'); assert.deepEqual(args, requested);
+      return response;
+    }, close: async () => {} },
+  });
+  const client = new Client({ name: 'facility-search-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = (args = query) => client.callTool({ name: 'skylines_buildings_search', arguments: { ...args } });
+    assert.deepEqual((await call()).structuredContent, result);
+
+    const elevated = { ...row.indexedBounds, min: { ...row.indexedBounds.min, y: 15 }, max: { ...row.indexedBounds.max, y: 20 } };
+    for (const invalid of [
+      { scope: { ...query.scope, generation: '5' } }, { buildingType: 'service' },
+      { buildings: [row, row] }, { partialReason: 'BUILDING_LIMIT' },
+      { buildings: [{ ...row, garbage: false }] }, { buildings: [{ ...row, indexedBounds: elevated }] },
+    ]) {
+      response = { ...result, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    response = { ...result, partialReason: 'WORK_LIMIT' };
+    assert.deepEqual((await call()).structuredContent, response);
+    response = { ...result, buildings: [] };
+    assert.deepEqual((await call()).structuredContent, response);
+    const beforeOversized = calls;
+    const oversized = { ...query, bounds: { ...query.bounds, max: { ...query.bounds.max, x: 1100 } } };
+    assert.equal((await call(oversized)).isError, true);
+    assert.equal(calls, beforeOversized);
+
+    for (const buildingType of ['healthcare', 'fireStation', 'policeStation', 'prison', 'welfare', 'post', 'telecom', 'park'] as const) {
+      requested = { ...query, buildingType };
+      response = { ...result, buildingType, buildings: [] };
+      assert.deepEqual((await call(requested)).structuredContent, response);
+    }
+    requested = { ...query, buildingType: 'education' };
+    response = { ...result, buildingType: 'healthcare', buildings: [school] };
+    assert.equal((await call(requested)).isError, true);
+    response = { ...result, buildingType: 'education', buildings: [school] };
+    const found = (await call(requested)).structuredContent;
+    assert.deepEqual(found, response);
+    const { scope, buildings } = found as BuildingSearchResultV2 & { kind: 'buildings' };
+    const status = await client.callTool({ name: 'skylines_building_service_status_get', arguments: {
+      scope, building: buildings[0]!.building, includeStorage: false, includeOccupancy: true,
+    } });
+    assert.deepEqual(status.structuredContent, schoolStatus);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
+test('路网窗口按原生位置推进，保留稀疏槽并拒绝错绑和错误游标', () => {
+  assert.equal(requireEntityReadResult(query, sample, 'edge-fixture'), sample);
+  const invalid = (value: unknown, scope = 'edge-fixture') =>
+    assert.throws(() => requireEntityReadResult(query, value, scope),
+      error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+  invalid(sample, 'other-game');
+  invalid({ ...sample, scope: { ...sample.scope, generation: '10' } });
+  invalid({ ...sample, edge: { ...sample.edge, version: 8 } });
+  invalid({ ...sample, laneWindow: { ...sample.laneWindow, nextOffset: 33 } });
+  invalid({ ...sample, laneWindow: { ...sample.laneWindow, entries: [{ ...sample.laneWindow.entries[0], slot: 32 }] } });
+  invalid({ ...sample, laneWindow: { ...sample.laneWindow, entries: sample.laneWindow.entries.concat(sample.laneWindow.entries) } });
+  invalid({ ...sample, zoneBlockWindow: null });
+  invalid({ ...sample, zoneBlockWindow: undefined });
+  invalid({ ...sample, zoneBlockWindow: { ...sample.zoneBlockWindow, nextOffset: 15 } });
+  invalid({ ...sample, zoneBlockWindow: { ...sample.zoneBlockWindow,
+    entries: [{ ...sample.zoneBlockWindow.entries[1]!, side: 'left' }] } });
+  invalid({ ...sample, endNode: null, roadControls: sample.roadControls.slice(0, 1) });
+  invalid({ ...sample, zoneBlockWindow: { ...sample.zoneBlockWindow, zoningToggle: undefined } });
+  const pending = { ...sample, zoneBlockWindow: { offset: 0, totalSlots: null, nextOffset: null,
+    entries: [], reason: 'REFRESH_PENDING', zoningToggle: null } };
+  assert.equal(requireEntityReadResult(query, pending), pending);
+  invalid({ ...pending, zoneBlockWindow: { ...pending.zoneBlockWindow, zoningToggle: sample.zoneBlockWindow.zoningToggle } });
+  assert.throws(() => readEntityQuery('edge', { ...query, scope: { ...query.scope, generation: '01' } }),
+    error => error instanceof GameClientError && error.code === 'INVALID_ARGUMENT');
+});
+
+test('路口的边与车道窗口独立核对，原生端点保留来源与丢失字段', () => {
+  assert.equal(requireEntityReadResult(nodeQuery, nodeSample, 'edge-fixture'), nodeSample);
+  const invalid = (value: unknown) => assert.throws(() => requireEntityReadResult(nodeQuery, value),
+    error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+  invalid(sample);
+  invalid({ ...nodeSample, node: { ...nodeSample.node, version: 3 } });
+  invalid({ ...nodeSample, edgeWindow: { ...nodeSample.edgeWindow, offset: 16, entries: [] } });
+  invalid({ ...nodeSample, laneWindow: { ...nodeSample.laneWindow, offset: 0 } });
+  const row = nodeSample.laneWindow.entries[0]!;
+  const attachment = row.edgeAttachments[0]!;
+  for (const edgeAttachments of [[attachment, attachment], [{ ...attachment, laneEndpoint: 'end' }],
+    [{ ...attachment, edge: { ...attachment.edge, version: 999 } }], [{ ...attachment, edgeEndpoint: 'end' }],
+    [{ ...attachment, lane: row.lane }]])
+    invalid({ ...nodeSample, laneWindow: { ...nodeSample.laneWindow, entries: [{ ...row, edgeAttachments }] } });
+  const noEdgePage = { ...nodeSample, edgeWindow: null };
+  assert.equal(requireEntityReadResult(nodeQuery, noEdgePage), noEdgePage);
+  const unmapped = { ...nodeSample, laneWindow: { ...nodeSample.laneWindow, entries: [{ ...row, edgeAttachments: [] }] } };
+  assert.equal(requireEntityReadResult(nodeQuery, unmapped), unmapped);
+});
+
+test('道路分区预检按确切道路和计划侧核对现有占用与入口', () => {
+  assert.deepEqual(readEntityQuery('roadZoning', zoningQuery), zoningQuery);
+  assert.equal(requireEntityReadResult(zoningQuery, zoningSample, query.scope.instanceId), zoningSample);
+  const unchanged = { ...zoningSample, currentEnabledSides: 'left', right: noAffectedBlocks, entrances: null, candidateVersion: null,
+    nativeDefinition: { state: 'unchanged', reason: null } };
+  assert.equal(requireEntityReadResult(zoningQuery, unchanged), unchanged);
+  const parallel = { ...zoningSample, candidateVersion: null, netAmount: null,
+    nativeDefinition: { state: 'unavailable', reason: 'ROAD_ENDPOINTS_UNCONFIRMED' } };
+  assert.equal(requireEntityReadResult(zoningQuery, parallel), parallel);
+  const priced = { ...parallel, netAmount: 50, nativeDefinition: { state: 'unavailable', reason: 'ZONING_COST_NOT_ZERO' } };
+  assert.equal(requireEntityReadResult(zoningQuery, priced), priced);
+  const refund = { ...priced, netAmount: -24 };
+  assert.equal(requireEntityReadResult(zoningQuery, refund), refund);
+  for (const netAmount of [23, -24]) {
+    const prepared = { ...zoningSample, netAmount };
+    assert.equal(requireEntityReadResult(zoningQuery, prepared), prepared);
+  }
+  for (const invalid of [
+    { ...zoningSample, requestedEnabledSides: 'right' },
+    { ...zoningSample, edge: { ...zoningSample.edge, version: 4 } },
+    { ...zoningSample, scope: { ...zoningSample.scope, generation: '10' } },
+    { ...zoningSample, left: zoningSample.right },
+    { ...zoningSample, right: { ...zoningSample.right, occupiedCellCount: 61 } },
+    { ...zoningSample, entrances: { ...zoningSample.entrances, sample: [] } },
+    { ...zoningSample, nativeDefinition: { state: 'unavailable', reason: null } },
+    { ...zoningSample, candidateVersion: null },
+    { ...zoningSample, candidateVersion: 'g'.repeat(64) },
+    { ...unchanged, netAmount: 23 },
+    { ...zoningSample, netAmount: -2147483648 },
+    { ...zoningSample, netAmount: null },
+    { ...priced, netAmount: null },
+    { ...priced, netAmount: 0 },
+    { ...parallel, candidateVersion: zoningSample.candidateVersion },
+    { ...unchanged, nativeDefinition: zoningSample.nativeDefinition },
+  ]) assert.throws(() => requireEntityReadResult(zoningQuery, invalid), error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('普通 MCP 工具共享路网读取并拒绝其他实体的回包', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  let returned: NetworkEdgeResultV4 = sample;
+  let returnedNode: NetworkNodeResultV3 = nodeSample;
+  let returnedLane: NetworkLaneResult = laneSample;
+  const assetQuery: NetworkAssetQuery = { scope: query.scope, asset: { index: 90, version: 2, nativeId: 'RoadPrefab/双车道' } };
+  const assetSample = { kind: 'asset', ...assetQuery, networkKind: 'road', locked: false, requiresContent: true, trackModes: null,
+    layers: { required: ['road'], connect: ['road', 'tram'], localConnect: [] },
+    geometry: { defaultWidthMetres: 16, elevatedWidthMetres: null, maxSlopeRatio: 0.2, edgeLengthMetres: { min: 8, max: 200 } },
+    placement: { onGround: true, floating: false, upgrade: false, upgradeOnly: false, allowParallel: true,
+      relativeElevationMetres: { min: -20, max: 40 } },
+    groundStraightDefinition: 'availableForAsset',
+  } satisfies NetworkAssetResult;
+  let returnedAsset: NetworkAssetResult = assetSample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      if (id === 'network.road.zoning.preflight') {
+        assert.equal(revision, '4');
+        assert.deepEqual(args, zoningQuery);
+        return zoningSample;
+      }
+      if (id === 'network.node.get') {
+        assert.equal(revision, '3');
+        assert.deepEqual(args, nodeQuery);
+        return returnedNode;
+      }
+      if (id === 'network.lane.get') {
+        assert.equal(revision, '1');
+        assert.deepEqual(args, laneQuery);
+        return returnedLane;
+      }
+      if (id === 'network.asset.get') {
+        assert.equal(revision, '1');
+        assert.deepEqual(args, assetQuery);
+        return returnedAsset;
+      }
+      assert.equal(id, 'network.edge.get'); assert.equal(revision, '4'); assert.deepEqual(args, query); return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'edge-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const name = 'skylines_network_edge_get';
+    const tools = (await client.listTools()).tools;
+    const zoningTool = 'skylines_road_zoning_preflight';
+    assert.equal(tools.find(entry => entry.name === zoningTool)?.annotations?.readOnlyHint, true);
+    assert.deepEqual((await client.callTool({ name: zoningTool, arguments: zoningQuery })).structuredContent, zoningSample);
+    const tool = tools.find(entry => entry.name === name);
+    assert.equal(tool?.annotations?.readOnlyHint, true);
+    const nodeName = 'skylines_network_node_get';
+    assert.equal(tools.find(entry => entry.name === nodeName)?.annotations?.readOnlyHint, true);
+    const call = () => client.callTool({ name, arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    returned = { ...sample, edge: { ...sample.edge, version: 9 } };
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, roadControls: [...sample.roadControls].reverse() };
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, roadControls: [{ ...sample.roadControls[0]!, turnRestrictions: null }, sample.roadControls[1]!] };
+    assert.deepEqual((await call()).structuredContent, returned);
+    const callNode = () => client.callTool({ name: nodeName, arguments: { ...nodeQuery } });
+    assert.deepEqual((await callNode()).structuredContent, nodeSample);
+    returnedNode = { ...nodeSample, laneWindow: { ...nodeSample.laneWindow,
+      entries: [{ ...nodeSample.laneWindow.entries[0]!, startPathNode: { ...nodeSample.laneWindow.entries[0]!.startPathNode, curvePosition: 2 } }] } };
+    assert.equal((await callNode()).isError, true);
+    returnedNode = { ...nodeSample, signalController: { ...nodeSample.signalController, currentGroup: 0 } };
+    assert.equal((await callNode()).isError, true);
+    returnedNode = { ...nodeSample, signalController: null };
+    assert.deepEqual((await callNode()).structuredContent, returnedNode);
+    const laneName = 'skylines_network_lane_get';
+    assert.equal(tools.find(entry => entry.name === laneName)?.annotations?.readOnlyHint, true);
+    const callLane = () => client.callTool({ name: laneName, arguments: { ...laneQuery } });
+    assert.deepEqual((await callLane()).structuredContent, laneSample);
+    returnedLane = { ...laneSample, lane: { ...laneSample.lane, version: 17 } };
+    assert.equal((await callLane()).isError, true);
+    returnedLane = { ...laneSample, scope: { ...laneSample.scope, generation: '10' } };
+    assert.equal((await callLane()).isError, true);
+    returnedLane = { ...laneSample, middlePathNode: { ...laneSample.middlePathNode, curvePosition: -1 } };
+    assert.equal((await callLane()).isError, true);
+    returnedLane = { kind: 'unavailable', reason: 'ENTITY_UNAVAILABLE' };
+    assert.deepEqual((await callLane()).structuredContent, returnedLane);
+    const assetName = 'skylines_network_asset_get';
+    assert.equal(tools.find(entry => entry.name === assetName)?.annotations?.readOnlyHint, true);
+    const callAsset = () => client.callTool({ name: assetName, arguments: { ...assetQuery } });
+    assert.deepEqual((await callAsset()).structuredContent, assetSample);
+    for (const invalid of [
+      { asset: { ...assetSample.asset, nativeId: 'RoadPrefab/同名旧资产' } },
+      { scope: { ...assetSample.scope, generation: '10' } },
+      { locked: true },
+      { placement: { ...assetSample.placement, relativeElevationMetres: { min: 12, max: 2 } } },
+    ]) {
+      returnedAsset = { ...assetSample, ...invalid };
+      assert.equal((await callAsset()).isError, true);
+    }
+    returnedAsset = { ...assetSample, trackModes: ['train'], networkKind: 'track', placement: null, geometry: null,
+      groundStraightDefinition: 'unsupportedAsset' };
+    assert.deepEqual((await callAsset()).structuredContent, returnedAsset);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
+test('认证只读 MCP 返回建筑道路核对和三种独立服务观测', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: BuildingInfrastructureQuery = { scope: { instanceId: 'infrastructure-fixture', generation: '3' },
+    building: { index: 71, version: 4 } };
+  const sample = { kind: 'infrastructure', ...query, simulationFrame: 24,
+    road: { state: 'LINKED', edge: { index: 42, version: 3 } },
+    services: [
+      { service: 'electricity', reading: { kind: 'observed', nativeConnectionFlag: true, wanted: 0, fulfilled: 0 } },
+      { service: 'freshWater', reading: { kind: 'observed', nativeConnectionFlag: false, wanted: 14, fulfilled: 5 } },
+      { service: 'sewage', reading: { kind: 'unavailable', reason: 'INVALID_QUANTITY' } },
+    ] } satisfies BuildingInfrastructureResult;
+  let returned: BuildingInfrastructureResult = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'buildings.infrastructure.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'infrastructure-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const name = 'skylines_building_infrastructure_get';
+    const call = () => client.callTool({ name, arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { ...sample, building: { ...sample.building, version: 5 } },
+      { ...sample, scope: { ...sample.scope, generation: '4' } },
+      { ...sample, road: { state: 'LINKED' as const, edge: null } },
+      { ...sample, services: [sample.services[0]!, sample.services[0]!, sample.services[2]!] },
+    ]) {
+      returned = invalid;
+      assert.equal((await call()).isError, true);
+    }
+    returned = { kind: 'unavailable', reason: 'SOURCE_BUSY' };
+    assert.deepEqual((await call()).structuredContent, returned);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 在当前建筑读取设施政策和可选存量、名册及容量', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const target: BuildingServiceStatusQueryV2 = { scope: { instanceId: 'service-fixture', generation: '7' },
+    building: { index: 66, version: 5 }, includeStorage: true };
+  const garbage = { unit: 'garbage', amount: { value: 0, reason: null },
+    capacity: { value: null, reason: 'INCOMPLETE_STORAGE' },
+    ratedProcessingPerDay: { value: 250, reason: null }, reportedProcessingPerDay: { value: 0, reason: null } } as const;
+  const sample = { kind: 'serviceStatus', scope: target.scope, building: target.building, simulationFrame: 41,
+    inactivePolicy: false, emptyingPolicy: true, inactiveChange: 'eligible', emptyingChange: 'eligible',
+    storage: [garbage] } satisfies BuildingServiceStatusResultV3;
+  let requested = target;
+  let returned: BuildingServiceStatusResultV3 = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'buildings.service-status.get'); assert.equal(revision, '3'); assert.deepEqual(args, requested);
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'service-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_building_service_status_get', arguments: { ...requested } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    returned = { ...sample, building: { index: 66, version: 6 } };
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, storage: [garbage, garbage] };
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, storage: [{ ...garbage, amount: { value: 0, reason: 'SOURCE_BUSY' } }] };
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, storage: [{ ...garbage, amount: { value: null, reason: null } }] };
+    assert.equal((await call()).isError, true);
+    requested = { ...target, includeStorage: false };
+    returned = sample;
+    assert.equal((await call()).isError, true);
+    returned = { ...sample, storage: [] };
+    assert.deepEqual((await call()).structuredContent, returned);
+
+    const patients = { unit: 'patients', rosterCount: { value: 0, reason: null },
+      configuredCapacity: { value: 100, reason: null } } as const;
+    const students = { unit: 'students', rosterCount: { value: null, reason: 'ROSTER_UNAVAILABLE' },
+      configuredCapacity: { value: 300, reason: null } } as const;
+    const occupancy = { ...sample, storage: [], occupancy: [students, patients] };
+    returned = occupancy;
+    assert.equal((await call()).isError, true);
+    requested = { ...requested, includeOccupancy: true };
+    assert.deepEqual((await call()).structuredContent, occupancy);
+    returned = { ...occupancy, occupancy: [] };
+    assert.deepEqual((await call()).structuredContent, returned);
+    returned = { ...sample, storage: [] };
+    assert.equal((await call()).isError, true);
+    returned = { ...occupancy, occupancy: [students, students] };
+    assert.equal((await call()).isError, true);
+    returned = { ...occupancy, occupancy: [{ ...patients, rosterCount: { value: null, reason: null } }] };
+    assert.equal((await call()).isError, true);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 地区目录保留同名地区及引用，并拒绝过期或缺损页', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: DistrictListQuery = { scope: { instanceId: 'district-catalogue', generation: '7' }, districtType: 'district', offset: 0 };
+  const first: DistrictListResult = { kind: 'districts', ...query, simulationFrame: 44, totalSlots: 17, nextOffset: 16,
+    entries: Array.from({ length: 16 }, (_, slot) => ({
+      slot, district: { index: 80 + slot, version: 2 }, nativeLabel: { value: '河畔区', reason: null }, center: { x: slot * 50, y: 4, z: 60 },
+    })) };
+  let requested = query;
+  let response: unknown = first;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'districts.list'); assert.equal(revision, '1'); assert.deepEqual(args, requested);
+      return response;
+    }, close: async () => {} },
+  });
+  const client = new Client({ name: 'district-directory-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_districts_list', arguments: { ...requested } });
+    assert.deepEqual((await call()).structuredContent, first);
+    requested = { ...query, offset: 16 };
+    const last = { ...first, ...requested, simulationFrame: 47, nextOffset: null,
+      entries: [{ slot: 16, district: { index: 300, version: 4 }, nativeLabel: { value: null, reason: 'READ_FAILED' }, center: null }] };
+    response = last;
+    assert.deepEqual((await call()).structuredContent, last);
+    for (const unequal of [
+      { districtType: 'overlay' }, { scope: { ...query.scope, generation: '8' } }, { offset: 0 },
+      { nextOffset: 17 }, { totalSlots: 15 }, { entries: [] },
+      { entries: [{ ...last.entries[0], nativeLabel: { value: null, reason: null } }] },
+    ]) {
+      response = { ...last, ...unequal };
+      assert.equal((await call()).isError, true);
+    }
+    requested = { ...query, districtType: 'overlay' };
+    response = { ...first, ...requested, totalSlots: 0, nextOffset: null, entries: [] };
+    assert.deepEqual((await call()).structuredContent, response);
+    response = { kind: 'unavailable', reason: 'DISTRICT_WINDOW_CHANGED' };
+    assert.deepEqual((await call()).structuredContent, response);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
+test('MCP 设施辖区保留原生槽位、空名单及不存在的名单', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: BuildingServiceDistrictsQuery = { scope: { instanceId: 'districts-city', generation: '7' },
+    building: { index: 20, version: 3 }, districtType: 'district', offset: 16 };
+  const sample: BuildingServiceDistrictsResult = { kind: 'serviceDistricts', ...query, simulationFrame: 44,
+    totalSlots: 18, nextOffset: null, entries: [{ slot: 16, district: { index: 21, version: 4 } }, { slot: 17, district: null }] };
+  let requested = query;
+  let response: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'buildings.service-districts.get'); assert.equal(revision, '1'); assert.deepEqual(args, requested);
+      return response;
+    }, close: async () => {} },
+  });
+  const client = new Client({ name: 'facility-district-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_building_service_districts_get', arguments: { ...requested } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const invalid of [
+      { building: { ...query.building, version: 2 } }, { scope: { ...query.scope, generation: '6' } },
+      { districtType: 'overlay' }, { offset: 0 }, { totalSlots: 15 }, { nextOffset: 18 },
+      { entries: sample.entries.slice(0, 1) }, { entries: [sample.entries[0], sample.entries[0]] },
+      { totalSlots: null, entries: [] },
+    ]) {
+      response = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+    requested = { ...query, districtType: 'overlay', offset: 0 };
+    for (const totalSlots of [null, 0]) {
+      response = { ...sample, ...requested, totalSlots, entries: [] };
+      assert.deepEqual((await call()).structuredContent, response);
+    }
+    response = { kind: 'unavailable', reason: 'DISTRICT_WINDOW_CHANGED' };
+    assert.deepEqual((await call()).structuredContent, response);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
+test('MCP 垃圾转运读取绑定车辆登记页，保留载荷、计划和未知槽位', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const owned: BuildingGarbageTransfersQuery = { scope: { instanceId: 'transfer-fixture', generation: '7' },
+    building: { index: 66, version: 5 }, fleet: 'owned', offset: 16 };
+  const truck = { kind: 'transfer', slot: 18, vehicle: { index: 84, version: 2 }, owner: owned.building,
+    target: { index: 101, version: 4 }, returning: false, cancelled: false, pathState: 'pending',
+    loadedGarbage: 0, plannedPickupGarbage: 220, cargoReason: null } as const;
+  const missing = { kind: 'unavailable', slot: 19, reason: 'VEHICLE_UNAVAILABLE' } as const;
+  const page = { kind: 'garbageTransfers', ...owned, simulationFrame: 222, totalSlots: 40, nextOffset: 32,
+    entries: [truck, missing] } satisfies BuildingGarbageTransfersResult;
+  let query = owned;
+  let returned: BuildingGarbageTransfersResult = page;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'buildings.garbage-transfers.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'transfer-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_building_garbage_transfers_get', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, page);
+    for (const wrong of [
+      { ...page, fleet: 'visiting' as const },
+      { ...page, nextOffset: 33 },
+      { ...page, entries: [missing, truck] },
+      { ...page, entries: [{ ...truck, owner: { index: 66, version: 6 } }] },
+      { ...page, entries: [{ ...truck, cargoReason: 'LAYOUT_UNAVAILABLE' }] },
+    ]) {
+      returned = wrong;
+      assert.equal((await call()).isError, true);
+    }
+    query = { ...owned, fleet: 'visiting', offset: 0 };
+    returned = { ...page, ...query, nextOffset: null, totalSlots: 1, entries: [
+      { ...truck, slot: 0, owner: truck.target, target: owned.building, cargoReason: 'LAYOUT_UNAVAILABLE',
+        loadedGarbage: null, plannedPickupGarbage: null },
+    ] };
+    assert.deepEqual((await call()).structuredContent, returned);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 按建筑分页读取升级，保留安装覆盖范围并拒绝错配响应', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: BuildingUpgradesQuery = { scope: { instanceId: 'upgrade-fixture', generation: '3' },
+    building: { index: 71, version: 4 }, offset: 16 };
+  const upgrade = { slot: 17, source: 'upgrade', ref: { index: 21, version: 2 }, name: 'Extension',
+    nativeId: 'upgrade:extension', locked: true, externalLot: true, maxPerBuilding: 1,
+    observedInstalled: 1, baseUpgradeCost: 2500 } as const;
+  const module = { slot: 23, source: 'module', ref: { index: 22, version: 1 }, name: null,
+    nativeId: null, locked: false, externalLot: null, maxPerBuilding: null,
+    observedInstalled: null, baseUpgradeCost: null } as const;
+  const sample = { kind: 'upgrades', ...query, simulationFrame: 39, totalSlots: 40, nextOffset: 32,
+    installedCoverage: 'partial', entries: [upgrade, module] } satisfies BuildingUpgradesResult;
+  let returned: BuildingUpgradesResult = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'buildings.upgrades.list'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'upgrade-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const name = 'skylines_building_upgrades_list';
+    const call = () => client.callTool({ name, arguments: { ...query } });
+    assert.equal((await client.listTools()).tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    assert.deepEqual((await call()).structuredContent, sample);
+    returned = { ...sample, installedCoverage: 'missing', entries: [{ ...upgrade, observedInstalled: null }, module] };
+    assert.deepEqual((await call()).structuredContent, returned);
+    for (const invalid of [
+      { ...sample, building: { ...query.building, version: 5 } },
+      { ...sample, scope: { ...query.scope, generation: '4' } },
+      { ...sample, offset: 0 },
+      { ...sample, nextOffset: 31 },
+      { ...sample, entries: [module, upgrade] },
+      { ...sample, entries: [upgrade, { ...module, observedInstalled: 0 }] },
+      { ...sample, installedCoverage: 'missing' as const },
+    ]) {
+      returned = invalid;
+      assert.equal((await call()).isError, true);
+    }
+    returned = { kind: 'unavailable', reason: 'OFFSET_OUT_OF_RANGE' };
+    assert.deepEqual((await call()).structuredContent, returned);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 按同一登记槽读取升级预检与原生定义，校验确切来源', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const query: BuildingUpgradePreflightQuery = { scope: { instanceId: 'upgrade-preflight-fixture', generation: '3' },
+    building: { index: 71, version: 4 }, upgrade: { index: 12, version: 1, nativeId: 'upgrade:garage' }, slot: 3 };
+  const sample = { kind: 'upgradePreflight', ...query, simulationFrame: 40, mode: 'fixed', locked: false,
+    localLimit: 'reached', cityLimit: 'notRestricted', fixedPose: { position: [64, 32, 16], rotation: [0, 1, 0, 0] },
+  } satisfies BuildingUpgradePreflightResult;
+  const defined = { kind: 'observed', ...query, ...sample.fixedPose, existingUpgrades: 1, newNetworkCourses: 2, newAreas: 0,
+  } satisfies BuildingUpgradeDefinitionResultV13;
+  let returned: BuildingUpgradePreflightResult = sample;
+  let definition: BuildingUpgradeDefinitionResultV13 = defined;
+  let requestDefinition: BuildingUpgradeDefinitionQueryV5 = query;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    limits: { ...probeLimits, messagesPerWindow: 96 },
+    game: { call: async (id, revision, args) => {
+      if (id === 'buildings.upgrades.definition.get') {
+        assert.equal(revision, '13'); assert.deepEqual(args, requestDefinition);
+        return definition;
+      }
+      assert.equal(revision, '1'); assert.deepEqual(args, query);
+      assert.equal(id, 'buildings.upgrades.preflight');
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'upgrade-preflight-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const call = () => client.callTool({ name: 'skylines_building_upgrade_preflight', arguments: { ...query } });
+    assert.deepEqual((await call()).structuredContent, sample);
+    returned = { ...sample, mode: 'positioned', fixedPose: null, localLimit: 'unknown', cityLimit: 'reached' };
+    assert.deepEqual((await call()).structuredContent, returned);
+    for (const invalid of [
+      { ...sample, slot: 4 },
+      { ...sample, scope: { ...sample.scope, generation: '4' } },
+      { ...sample, upgrade: { ...sample.upgrade, nativeId: 'upgrade:other' } },
+      { ...sample, mode: 'positioned' as const },
+      { ...sample, fixedPose: { ...sample.fixedPose, rotation: [0, 0, 0, 0] } },
+      { ...sample, mode: 'module' as const, fixedPose: null },
+    ]) {
+      returned = invalid;
+      assert.equal((await call()).isError, true);
+    }
+    returned = { kind: 'unavailable', reason: 'UPGRADE_CHANGED' };
+    assert.deepEqual((await call()).structuredContent, returned);
+
+    const readDefinition = () => client.callTool({ name: 'skylines_building_upgrade_definition_get', arguments: { ...requestDefinition } });
+    assert.deepEqual((await readDefinition()).structuredContent, defined);
+    for (const invalid of [
+      { ...defined, building: { ...defined.building, version: 5 } },
+      { ...defined, upgrade: { ...defined.upgrade, nativeId: 'upgrade:other' } },
+      { ...defined, slot: 2 },
+      { ...defined, scope: { ...defined.scope, generation: '4' } },
+      { ...defined, rotation: [0, 0, 0, 0] },
+    ]) {
+      definition = invalid;
+      assert.equal((await readDefinition()).isError, true);
+    }
+    definition = { kind: 'unavailable', reason: 'UPGRADE_MODE_UNSUPPORTED' };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+
+    const cost = { kind: 'observed', initialObjectCost: 0, simulationFrame: 245 } as const;
+    definition = { ...defined, nativeCost: cost };
+    assert.equal((await readDefinition()).isError, true);
+    requestDefinition = { ...query, includeCost: true };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...defined, nativeCost: { kind: 'unavailable', reason: 'VALUE_UNCONFIRMED' } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = defined;
+    assert.equal((await readDefinition()).isError, true);
+
+    const site = { kind: 'observed', issues: [{ code: 'OverlapExisting', severity: 'error', against: query.building }] } as const;
+    requestDefinition = { ...query, includeObjectSite: true };
+    definition = { ...defined, objectSite: { kind: site.kind, issues: [...site.issues] } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...requestDefinition, includeCost: true };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...definition, nativeCost: cost };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...requestDefinition, includeAreaValidation: true };
+    assert.equal((await readDefinition()).isError, true);
+    const area = { kind: 'observed', areasChecked: 1, trianglesChecked: 2,
+      issues: [{ area: 0, role: 'area', code: 'OverlapExisting', severity: 'error', existingEntity: query.building }] } as const;
+    const withArea = { ...definition, newAreas: 1, areaValidation: { ...area, issues: [...area.issues] } };
+    definition = withArea;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    for (const invalid of [
+      { ...withArea, newAreas: 2 },
+      { ...withArea, areaValidation: { ...withArea.areaValidation, issues: [{ ...area.issues[0], area: 1 }] } },
+      { ...withArea, areaValidation: { ...withArea.areaValidation, issues: [{ ...area.issues[0], role: 'areaAgainstOwner' as const }] } },
+    ]) {
+      definition = invalid;
+      assert.equal((await readDefinition()).isError, true);
+    }
+    requestDefinition = { ...requestDefinition, includeNetworkValidation: true };
+    definition = withArea;
+    assert.equal((await readDefinition()).isError, true);
+    const network = { kind: 'observed', coursesObserved: 2, nodesObserved: 3, segmentsChecked: 2, issues: [
+      { segment: 0, code: 'OverlapExisting', severity: 'error', position: [64, 32, 16],
+        against: { kind: 'existing', ...query.building } },
+    ] } satisfies Extract<NonNullable<Extract<BuildingUpgradeDefinitionResultV13, { kind: 'observed' }>['networkValidation']>, { kind: 'observed' }>;
+    definition = { ...withArea, networkValidation: network };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...withArea, networkValidation: { ...network, coursesObserved: 3 } };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...withArea, networkValidation: { ...network, issues: [
+      { ...network.issues[0]!, against: { kind: 'candidate', segment: 0 } },
+    ] } };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...withArea, networkValidation: { kind: 'unavailable', reason: 'NETWORK_INPUT_UNSUPPORTED' } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...requestDefinition, includeNetworkValidation: false };
+    assert.equal((await readDefinition()).isError, true);
+    const quote = { kind: 'observed', objectCost: 0, areaCost: 0, networkCost: 75,
+      totalCost: 75, treasury: 70, covered: false, simulationFrame: cost.simulationFrame } as const;
+    definition = { ...withArea, constructionQuote: quote };
+    assert.equal((await readDefinition()).isError, true);
+    requestDefinition = { ...requestDefinition, includeQuote: true };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = withArea;
+    assert.equal((await readDefinition()).isError, true);
+    for (const invalid of [
+      { ...quote, totalCost: 74 },
+      { ...quote, covered: true },
+      { ...quote, simulationFrame: quote.simulationFrame + 1 },
+    ]) {
+      definition = { ...withArea, constructionQuote: invalid };
+      assert.equal((await readDefinition()).isError, true);
+    }
+    definition = { ...withArea, constructionQuote: { kind: 'unavailable', reason: 'LAYOUT_UNSUPPORTED' } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...query, includeQuote: true, includeObjectSite: true };
+    const bare = { ...defined, newAreas: 0, newNetworkCourses: 0,
+      objectSite: { kind: 'observed', issues: [] },
+      constructionQuote: { ...quote, objectCost: 75, networkCost: 0 },
+      objectApplication: 'prepared',
+    } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = bare;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    const preparedAreas = { ...bare, newAreas: 2 } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = preparedAreas;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...requestDefinition, includeAreaValidation: true };
+    const groupedAreas = { kind: 'observed', areasChecked: 2, trianglesChecked: 4, issues: [] } as const;
+    definition = { ...preparedAreas, areaValidation: { ...groupedAreas, issues: [] } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...preparedAreas, areaValidation: { ...groupedAreas, trianglesChecked: 0, issues: [] } };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...preparedAreas, areaValidation: { ...groupedAreas, issues: [...area.issues] } };
+    assert.equal((await readDefinition()).isError, true);
+    requestDefinition = { ...query, includeQuote: true, includeObjectSite: true };
+    for (const invalid of [
+      { ...preparedAreas, constructionQuote: { ...bare.constructionQuote, areaCost: 1, totalCost: 76 } },
+      { ...bare, constructionQuote: { kind: 'unavailable', reason: 'SOURCE_UNAVAILABLE' } as const },
+      { ...bare, newNetworkCourses: 1 },
+      { ...bare, objectSite: { kind: site.kind, issues: [...site.issues] } },
+      { ...bare, objectApplication: 'site-blocked' as const },
+    ]) {
+      definition = invalid;
+      assert.equal((await readDefinition()).isError, true);
+    }
+    requestDefinition = { ...requestDefinition, includeNetworkValidation: true };
+    const preparedNetwork = { ...bare, newNetworkCourses: 2, constructionQuote: quote,
+      networkValidation: { ...network, issues: [] } } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = preparedNetwork;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...preparedNetwork, networkValidation: network };
+    assert.equal((await readDefinition()).isError, true);
+    requestDefinition = { ...requestDefinition, includeAreaValidation: true };
+    const preparedJoint = { ...preparedNetwork, newAreas: 2, areaValidation: { ...groupedAreas, issues: [] } } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = preparedJoint;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...preparedJoint, networkValidation: { ...network, issues: [{ segment: 0,
+      code: 'OverlapProposedArea', severity: 'error', position: [64, 32, 16] }] } };
+    assert.equal((await readDefinition()).isError, true);
+    const connectionPoint = { road: { index: 300, version: 5 }, curvePosition: 0.4,
+      roadPosition: [12, 0, 90], attachedNodePosition: [12, 0, 105] };
+    const jointValidation = { kind: 'observed', newSegmentsChecked: 2, existingRoadsChecked: 3, proposedAreasIncluded: true,
+      issues: [{ source: { kind: 'existing', index: 301, version: 5 }, against: { kind: 'candidate', part: 1 },
+        code: 'OverlapExisting', severity: 'error', position: [12, 0, 90] }],
+    } as const;
+    const existingRoad = { ...preparedJoint, objectApplication: 'unavailable',
+      constructionQuote: { kind: 'unavailable', reason: 'NETWORK_COST_UNCONFIRMED' },
+      networkValidation: { kind: 'existingConnections', coursesObserved: 2, connections: [connectionPoint,
+        { ...connectionPoint, road: { index: 301, version: 5 }, nativeReferenceRetained: true },
+        { ...connectionPoint, road: { index: 302, version: 5 }, nativeReferenceRetained: false },
+      ], jointValidation },
+    } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = existingRoad;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    definition = { ...existingRoad, newNetworkCourses: 1 };
+    assert.equal((await readDefinition()).isError, true);
+    for (const invalidJoint of [
+      { ...jointValidation, newSegmentsChecked: 1 },
+      { ...jointValidation, existingRoadsChecked: 2 },
+    ]) {
+      definition = { ...existingRoad, networkValidation: { ...existingRoad.networkValidation, jointValidation: invalidJoint } };
+      assert.equal((await readDefinition()).isError, true);
+    }
+    const laneConnection = { road: { index: 301, version: 5 }, roadLane: 6, attachedLane: 2,
+      direction: 'intoRoad', uses: ['road'], endpoint: { kind: 'candidate', part: 1, atEnd: true },
+    } as const;
+    const clearJoint = { ...jointValidation, issues: [], laneValidation: { kind: 'observed', retainedOriginalLanes: 8,
+      connections: [laneConnection],
+    } } as const;
+    definition = { ...existingRoad, networkValidation: { ...existingRoad.networkValidation, jointValidation: clearJoint } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    const linkedPrice = { ...existingRoad, networkValidation: { ...existingRoad.networkValidation, jointValidation: clearJoint },
+      constructionQuote: { kind: 'observed', objectCost: 75, areaCost: 0, networkCost: -90, totalCost: -15,
+        treasury: -20, covered: true, simulationFrame: 12,
+        linkedNetwork: { newSegmentsCost: 40, existingRoads: [
+          { road: { index: 300, version: 5 }, amount: -150 },
+          { road: { index: 301, version: 5 }, amount: 20 },
+          { road: { index: 302, version: 5 }, amount: 0 },
+        ] },
+      },
+    } satisfies BuildingUpgradeDefinitionResultV13;
+    definition = linkedPrice;
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    const detail = linkedPrice.constructionQuote.linkedNetwork;
+    for (const existingRoads of [
+      [{ ...detail.existingRoads[0]!, amount: -149 }, ...detail.existingRoads.slice(1)],
+      [detail.existingRoads[0]!, { ...detail.existingRoads[1]!, road: detail.existingRoads[0]!.road }, detail.existingRoads[2]!],
+      [detail.existingRoads[0]!, { ...detail.existingRoads[1]!, road: { index: 301, version: 6 } }, detail.existingRoads[2]!],
+    ]) {
+      definition = { ...linkedPrice, constructionQuote: { ...linkedPrice.constructionQuote, linkedNetwork: { ...detail, existingRoads } } };
+      assert.equal((await readDefinition()).isError, true);
+    }
+    definition = { ...linkedPrice, networkValidation: { ...linkedPrice.networkValidation, jointValidation: { ...clearJoint, proposedAreasIncluded: false } } };
+    assert.equal((await readDefinition()).isError, true);
+    const wrongRoad = { ...laneConnection, road: { index: 302, version: 5 } };
+    definition = { ...existingRoad, networkValidation: { ...existingRoad.networkValidation, jointValidation: {
+      ...clearJoint, laneValidation: { ...clearJoint.laneValidation, connections: [wrongRoad] },
+    } } };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...existingRoad, constructionQuote: quote };
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...existingRoad, objectApplication: 'prepared' };
+    assert.equal((await readDefinition()).isError, true);
+    requestDefinition = { ...query, includeQuote: true, includeObjectSite: true };
+    definition = { ...bare, objectApplication: 'site-blocked', objectSite: { kind: site.kind, issues: [...site.issues] } };
+    assert.deepEqual((await readDefinition()).structuredContent, definition);
+    requestDefinition = { ...query, includeQuote: true };
+    definition = bare;
+    assert.equal((await readDefinition()).isError, true);
+    definition = { ...defined, nativeCost: cost };
+    assert.equal((await readDefinition()).isError, true);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('只读 MCP 区分同楼的不同雇主，回包保留实时窗口和缺失名册', { timeout: 8000 }, async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'workplace-fixture', generation: '4' };
+  const building = { index: 82, version: 3 };
+  const employer = { index: 91, version: 4 };
+  const otherEmployer = { index: 92, version: 1 };
+  const query: WorkplaceQuery = { scope, building, employer: null, offset: 0 };
+  const workplaces = {
+    kind: 'workplaces', scope, building, simulationFrame: 100,
+    directEmployer: false, offset: 0, totalSlots: 32, nextOffset: 16,
+    entries: [{ slot: 1, employer }, { slot: 3, employer: otherEmployer }],
+  } satisfies WorkplaceResult;
+  const employees = {
+    kind: 'workplace', scope, building, employer, simulationFrame: 101,
+    maximumWorkers: 6, offset: 0, totalSlots: 2, nextOffset: null, entries: [
+      { slot: 0, citizen: { index: 7, version: 3 }, assignedToEmployer: false, inEmployerBuilding: true },
+      { slot: 1, citizen: null, assignedToEmployer: null, inEmployerBuilding: null },
+    ],
+  } satisfies WorkplaceResult;
+  let returned: WorkplaceResult = workplaces;
+  let expected: WorkplaceQuery = query;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'workplaces.get'); assert.equal(revision, '1'); assert.deepEqual(args, expected);
+      return returned;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'workplace-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const name = 'skylines_workplaces_get';
+    const call = () => client.callTool({ name, arguments: { ...expected } });
+    assert.equal((await client.listTools()).tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    assert.deepEqual((await call()).structuredContent, workplaces);
+
+    expected = { ...query, employer };
+    returned = employees;
+    assert.deepEqual((await call()).structuredContent, employees);
+    for (const totalSlots of [null, 0]) {
+      returned = { ...employees, totalSlots, entries: [] };
+      assert.deepEqual((await call()).structuredContent, returned);
+    }
+    for (const invalid of [
+      { ...employees, employer: otherEmployer },
+      { ...employees, scope: { ...scope, generation: '3' } },
+      { ...employees, entries: employees.entries.slice(0, 1) },
+      { ...employees, totalSlots: null, nextOffset: 16, entries: [] },
+      { ...employees, entries: [employees.entries[0]!, { ...employees.entries[1]!, inEmployerBuilding: true }] },
+    ]) {
+      returned = invalid;
+      assert.equal((await call()).isError, true);
+    }
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});

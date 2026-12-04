@@ -1,12 +1,12 @@
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [GitHub](https://github.com/Vodkakakaka/SkylinesLink) | [Gitee](https://gitee.com/mercurialmemory/skylineslink)
 
 # SkylinesLink · 天际互联
 
-让 AI 工具连接你的城市。
+借助 AI 规划、建设和经营你的城市。
 
-SkylinesLink 是面向**《城市：天际线 II》**的独立 Model Context Protocol（MCP）项目，目标是让 AI 助手和智能体读取、理解并操作城市。项目从头设计和开发。
+SkylinesLink 连接玩家、AI 助手和**《城市：天际线 II》**。你可以向 AI 了解城市现状、一起比较方案，或委托游戏操作，也可以继续按自己的方式游玩和接管。
 
-核心是把有用的游戏信息、正常游玩操作、规划与可核结果链接成统一框架。公共AI指引将随产品按任务提供，玩家偏好来自当前任务，不写进默认规则。这些是产品交付目标，不代表相应能力已经实现。
+SkylinesLink 向 AI 客户端提供结构化游戏事实、获准的操作、模组适配和可核回执。已有动作直接复用，游玩所需的缺口由项目补齐。客户端可以围绕当前存档规划，换档或重载后按原任务和操作身份核对并接续。
 
 **开发者预览版：[GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases)。** 源码下载附准确提交清单、校验值及验证摘要。源码结构、构建命令和已知限制见[预览版说明](docs/development/preview.md)。目前尚无经过游戏验收的玩家安装发行版，源码归档是贡献者下载内容，不是玩家安装包。
 
@@ -16,7 +16,7 @@ SkylinesLink 是面向**《城市：天际线 II》**的独立 Model Context Pro
 
 ## 当前状态
 
-项目处于骨架开发与关键可行性验证阶段，已有模块化代码结构、有界连接、持久操作与历史查询实验，以及桌面入口。当前源码声明十个工具：`skylines_context`、`skylines_operation_get`、`skylines_guidance_search`、`skylines_guidance_get`、`skylines_capability_describe`、`skylines_task_stop`、`skylines_task_stop_decision_get`、`skylines_module_runtime_get`、`skylines_city_overview` 和 `skylines_building_inspect`。
+项目处于骨架开发与关键可行性验证阶段，已有有界连接、持久操作、历史查询和桌面入口。MCP 工具目录分页返回完整输入输出契约。离线夹具覆盖城市 ID 未知时登记目标、按原实例与加载代次修订，并在退出后显式查询已发布的原创建决定。普通游戏实载验收仍待完成。[能力声明](contracts/capabilities.json)
 
 模组观察接口采集加载器事实，后续分页读取同一份不可变观察。原生适配器使用已配置的普通模组连接；未配置采集源的运行时明确返回不可用。它不等于全部安装或订阅清单，也不证明已启用、功能健康或已经适配；完整覆盖与帧成本仍待验收。
 
@@ -24,9 +24,9 @@ SkylinesLink 是面向**《城市：天际线 II》**的独立 Model Context Pro
 
 城市概览读取当前城市的原生人口、玩家资金、选定模拟速度和游戏时钟，附加载作用域、采样帧及缺失原因。来源更新时间、暂停原因和实际模拟吞吐仍未知。指定候选曾在有界的原生新城夹具中，经普通模组连接和两种 MCP 协议读取四组事实。完整城市覆盖、玩家并行操作和性能仍待验证。
 
-Task停止请求使用Control权限；完整决定读取使用Read权限，显式选择live或history。生产Task创建与执行尚未启用，不支持Task的运行时明确返回unavailable。停止受理表示请求停止后续工作，不证明所有原生工作已经结束；它不会停止AI客户端或撤销已经提交的游戏动作。
+`skylines_tasks_list` 用 Read 权限从支持任务日志的活动连接读取保留任务和已确认的控制版本。创建待确认时，标题和控制版本尚不可用。请求停止需要 Control 权限，受理后可能仍待落盘。停止约束任务的后续工作，已提交动作和 AI 客户端各自按原生命周期运行。用 Read 权限查询完整决定，按需选择活动来源或历史。生产任务创建和执行仍在开发，旧日志读取任务清单会返回 `TASKS_UNAVAILABLE`。
 
-三个公共数据工具无需连接游戏，即可读取随包的英语/简体中文指引和精确输入输出契约。可先用 `{}` 调用 `skylines_guidance_search`，再用返回的指南 ID 调用 `skylines_guidance_get`；传入 `language: "zh-CN"` 选择简体中文。它们说明本构建，不代表当前城市事实或动作执行许可。施工工具与可供玩家使用的完整安装仍在开发，这些改动也不会自动升级旧 Core 候选。
+三个公共数据工具无需连接游戏，即可读取随包的中英文指引和精确输入输出契约。用 `{}` 调用 `skylines_guidance_search`，再用返回的指南 ID 调用 `skylines_guidance_get`。传入 `language: "zh-CN"` 选择简体中文。`building-inspection` 指引涵盖当前源码中铺路、沿街分区、放置独立建筑及逐步回查的流程。提交需要就绪的城市和 Control 权限。普通玩家安装与全流程实机验收仍在进行。
 
 离线检查覆盖 Launcher、随包 Node.js/Host 和独立 C# 运行时探针。Codex 与 DeepSeek Harness 的隔离检查为具体受测客户端及制品组合提供证据，不代表所有客户端、当前源码修订、真实模型决策或实际游戏均已适配。当前实现与限制见[架构说明](docs/architecture.md)。
 
@@ -36,7 +36,9 @@ Task停止请求使用Control权限；完整决定读取使用Read权限，显�
 
 ## 架构与产品目标
 
-架构为 **C# 游戏模组 + TypeScript/Node.js MCP Host**，分别运行在独立进程中。Host 使用官方 TypeScript MCP SDK，通过认证的 Windows 命名管道调用 C# 运行时。稳定 Launcher 是对外的 stdio 入口。Streamable HTTP 已有实现及离线检查，完整的玩家启动与生命周期接入仍在开发中。
+架构为 **C# 游戏模组 + TypeScript/Node.js MCP Host**，分别运行在独立进程中。Host 使用官方 TypeScript MCP SDK，通过认证的 Windows 命名管道调用 C# 运行时。同一稳定 Launcher 提供 stdio，也可在连接已授权且明确指定端口时提供本机 Streamable HTTP。HTTP 启动与退出收尾已通过 Windows 隔离进程验证。[连接说明](docs/architecture.md#本机-stdio)
+
+当前源码构建中的本机 CLI 供 AI 用已有连接发现同一批工具、查询输入输出契约、调用工具和回查回执。[CLI 命令与示例](docs/architecture.md#本机-cli)
 
 预期的玩家体验是：
 
@@ -49,7 +51,7 @@ Task停止请求使用Control权限；完整决定读取使用Read权限，显�
 
 ## 开发入口
 
-使用 Windows 及达到[工具链说明](docs/development/toolchain.md)最低版本的稳定 Node.js、pnpm 和 .NET SDK。允许更高稳定版本的开发工具，源码依赖仍锁定。TypeScript 是项目依赖，不需全局安装。包管理以 pnpm 为主、npm 备用。
+使用 Windows、Node.js 26、pnpm 12、.NET SDK 10 和 PowerShell 7。最低版本与官方 Mod 构建配置见[工具链说明](docs/development/toolchain.md)。开发工具在所选大版本内使用稳定更新，项目依赖按锁文件安装。TypeScript 随项目安装。
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -73,6 +75,6 @@ pnpm test
 
 项目自身内容采用 [Mozilla Public License 2.0](LICENSE)，第三方材料依各自许可。
 
-Copyright © 2026 Vodka and SkylinesLink contributors. 品牌使用见[品牌说明](BRANDING.md)。
+Copyright © 2026 Vodka. 品牌使用见[品牌说明](BRANDING.md)。
 
 SkylinesLink 是独立社区项目，与 Paradox Interactive、Colossal Order、OpenAI 或 DeepSeek 没有官方隶属或背书关系。相关产品名称和商标属于其各自权利人。

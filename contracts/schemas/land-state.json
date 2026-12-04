@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:land-state:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "tiles"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "remainingPermits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/Tile"
+          }
+        },
+        "nextAfterEntityIndex": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "remainingPermits",
+        "entries",
+        "nextAfterEntityIndex"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "quote"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "selection": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 529,
+          "items": {
+            "$ref": "#/$defs/Entity"
+          }
+        },
+        "remainingPermits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "cash": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upkeepChange": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restrictions": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 7,
+          "items": {
+            "type": "string",
+            "enum": [
+              "NO_CURRENT_PERMITS",
+              "NO_PERMITS_LEFT",
+              "INSUFFICIENT_PERMITS",
+              "INSUFFICIENT_FUNDS",
+              "UNLIMITED_MONEY",
+              "MAP_TILES_UNLOCKED",
+              "QUOTE_UNVERIFIED"
+            ]
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "selection",
+        "remainingPermits",
+        "cash",
+        "cost",
+        "upkeepChange",
+        "restrictions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "SCOPE_CHANGED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "STOPPED",
+            "NO_SELECTION",
+            "SELECTION_BUSY",
+            "SELECTION_TOO_LARGE",
+            "INVALID_SELECTION"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "entityIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "entityVersion": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "entityIndex",
+        "entityVersion"
+      ],
+      "additionalProperties": false
+    },
+    "Tile": {
+      "type": "object",
+      "properties": {
+        "entityIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "entityVersion": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "initial": {
+          "type": "boolean"
+        },
+        "center": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Center"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "entityIndex",
+        "entityVersion",
+        "owned",
+        "initial",
+        "center"
+      ],
+      "additionalProperties": false
+    },
+    "Center": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000000,
+          "maximum": 1000000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -1000000000,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "x",
+        "z"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

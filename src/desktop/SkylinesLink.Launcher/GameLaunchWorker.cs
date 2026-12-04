@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using SkylinesLink.Deployment;
+using SkylinesLink.Shared.Processes;
+
+namespace SkylinesLink.Launcher;
+
+// The caller runs this outside the Host Job.
+internal static class GameLaunchWorker
+{
+    internal static (bool Attached, bool HandedOff, uint? ExitCode) RunInstalled(GameLaunchIdentity identity, string token,
+        GameLaunchMode mode, Action<GameLaunchReply> acknowledge)
+    {
+        var installation = GameInstallTargets.ResolveSteamLaunch() ??
+            throw new InvalidDataException("The registered game and its existing player data could not be matched.");
+        if (GameInstallTargets.IsGameRunning()) throw new InvalidOperationException("Cities: Skylines II is already running.");
+        bool hide = (mode & GameLaunchMode.HideWindow) != 0;
+        return Run(identity, token, mode, installation.GameExecutable, installation.GameDirectory,
+            hide ? ["--noSplash"] : [], installation, acknowledge);
+    }
+
+    internal static (bool Attached, bool HandedOff, uint? ExitCode) Run(GameLaunchIdentity identity,
+        string token, GameLaunchMode mode, string executable, string directory, IReadOnlyList<string> arguments) =>
+        Run(identity, token, mode, executable, directory, arguments, null, null);
+
+    private static (bool Attached, bool HandedOff, uint? ExitCode) Run(GameLaunchIdentity identity,
+        string token, GameLaunchMode mode, string executable, string directory, IReadOnlyList<string> arguments,
+        GameInstallTarget? installation, Action<GameLaunchReply>? acknowledge)
+    {
+        bool hide = (mode & GameLaunchMode.HideWindow) != 0;
+        using var decision = hide ? CreateSignal(EventResetMode.ManualReset, GameLaunchReceipt.AttachmentEventName(identity.RequestId)) : null;
+        using var handoff = hide ? CreateSignal(EventResetMode.AutoReset, GameLaunchReceipt.HandoffEventName(identity.RequestId)) : null;
+        HiddenGameParent? parent = null;
+        WindowsProcessObservation? visible = null;
+        FileStream? attachmentWriter = null;
+        FileStream? verifiedPlayer = null;
+        uint visiblePid = 0;
+        try
+        {
+            using (var target = installation == null ? null : SteamGameLaunchTarget.Open(installation))
+            using (var creationSlot = target == null ? null : GameInstallTargets.AcquireCreationSlot())
+            {
+                installation?.RequireGameLaunchAvailable();
+                CorePackage.RequireNoPendingLocalUpdate(CorePackage.EnvironmentRoot(identity.Environment));
+                using var package = CorePackage.OpenActive(identity.Environment);
+                target?.RequireSameSessionAndStoppedGame();
+                using var authority = GameLaunchAuthority.Claim(package, identity, token, mode);
+                if (hide)
+                {
+                    verifiedPlayer = target?.OpenVerifiedHiddenPlayer();
+                    if (target != null && verifiedPlayer == null)
+                    {
+                        authority.RecordNotStarted();
+                        acknowledge?.Invoke(GameLaunchReply.HiddenStartupUnavailable);
+                        return (false, false, null);
+                    }
+                    try { parent = new HiddenGameParent(); }
+                    catch
+                    {
+                        authority.RecordNotStarted();
+                        throw;
+                    }
+                    parent.StartClaimed(authority, executable, directory, arguments, target?.EnvironmentBlock);
+                    attachmentWriter = authority.TakeAttachmentReceipt();
+                }
+                else
+                {
+                    var command = IndependentProcess.GameCommand(executable, arguments, authority.RequestId);
+                    visible = IndependentProcess.StartClaimed(authority, executable, directory, command, out visiblePid,
+                        environmentBlock: target?.EnvironmentBlock);
+                    authority.RecordReleased();
+                }
+            }
+            acknowledge?.Invoke(new GameLaunchReply(GameLaunchState.Created, parent?.ProcessId ?? visiblePid,
+                parent?.CreationTime ?? visible!.CreationTime));
+            if (parent == null) return (false, false, null);
+            while (!parent.WaitForExit(0))
+            {
+                var attachment = parent.TryEmbed();
+                if (attachment == GameLaunchAttachment.Unconfirmed)
+                {
+                    if (parent.WaitForExit(125)) break;
+                    continue;
+                }
+                // Unity has either created its window or supplied a terminal startup outcome.
+                verifiedPlayer?.Dispose();
+                verifiedPlayer = null;
+                RecordAttachment(ref attachmentWriter, attachment);
+                if (parent.AttachedWindow != IntPtr.Zero)
+                {
+                    bool handedOff = parent.WaitForHandoffOrExit(decision!, handoff!);
+                    return (true, handedOff, handedOff ? null : parent.ReadExit().ExitCode);
+                }
+                if (attachment == GameLaunchAttachment.VisibleStartupWindow) parent.TryCloseStartupErrorDialog();
+                decision!.Set();
+                parent.WaitForExit(Timeout.Infinite);
+                return (false, false, parent.ReadExit().ExitCode);
+            }
+            // A queued show event can outlive the window and even the process.
+            // Preserve its observed outcome before dropping the last handle.
+            RecordAttachment(ref attachmentWriter, parent.TryEmbed());
+            decision!.Set();
+            return (false, false, parent.ReadExit().ExitCode);
+        }
+        catch (Exception error)
+        {
+            decision?.Set();
+            if (parent is { ProcessId: > 0 } || visiblePid != 0 || error is IndependentProcess.UnconfirmedCreationException)
+            {
+                acknowledge?.Invoke(GameLaunchReply.Unknown);
+                if (parent is { ProcessId: > 0 }) parent.WaitForExit(Timeout.Infinite);
+            }
+            throw;
+        }
+        finally
+        {
+            using (parent)
+            using (visible)
+            using (verifiedPlayer)
+                attachmentWriter?.Dispose();
+        }
+    }
+
+    private static void RecordAttachment(ref FileStream? receipt, GameLaunchAttachment attachment)
+    {
+        if (receipt == null || attachment == GameLaunchAttachment.Unconfirmed) return;
+        using var writer = receipt;
+        receipt = null;
+        try
+        {
+            GameLaunchReceipt.WriteAttachment(writer, attachment);
+            writer.Flush(flushToDisk: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A missing observation must not prevent the native handoff.
+        }
+    }
+
+    private static EventWaitHandle CreateSignal(EventResetMode mode, string name)
+    {
+        var signal = new EventWaitHandle(false, mode, name,
+            new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true }, out bool created);
+        if (created) return signal;
+        signal.Dispose();
+        throw new InvalidOperationException("A launch event already exists.");
+    }
+}

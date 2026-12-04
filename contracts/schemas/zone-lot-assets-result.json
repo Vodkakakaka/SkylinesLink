@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:zone-lot-assets-result:1",
+  "description": "按原版生长组、一级建筑、地块尺寸和高度筛选的当前资产。角位参与评分，生长仍取决于需求和模拟条件。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "page"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "block": {
+          "$ref": "#/$defs/Entity"
+        },
+        "lot": {
+          "$ref": "#/$defs/Lot"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        "version": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zone": {
+          "type": "object",
+          "properties": {
+            "prefab": {
+              "$ref": "#/$defs/Entity"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "theme": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "category": {
+              "type": "string",
+              "enum": [
+                "residential",
+                "commercial",
+                "industrial",
+                "office",
+                "other"
+              ]
+            },
+            "density": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "unknown"
+              ]
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "contentAvailable": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "prefab",
+            "name",
+            "theme",
+            "category",
+            "density",
+            "locked",
+            "contentAvailable"
+          ],
+          "additionalProperties": false
+        },
+        "heightAllowanceMeters": {
+          "type": "number",
+          "minimum": -1100000,
+          "maximum": 1100000
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "cornerLeft": {
+          "type": "boolean"
+        },
+        "cornerRight": {
+          "type": "boolean"
+        },
+        "roadInputsReady": {
+          "type": "boolean"
+        },
+        "assets": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Asset"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "block",
+        "lot",
+        "offset",
+        "total",
+        "version",
+        "next",
+        "zone",
+        "heightAllowanceMeters",
+        "simulationFrame",
+        "cornerLeft",
+        "cornerRight",
+        "roadInputsReady",
+        "assets"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STOPPED",
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "SOURCE_BUSY",
+            "BUSY",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "BLOCK_UNAVAILABLE",
+            "BLOCK_DATA_INCOMPLETE",
+            "LOT_REFRESH_PENDING",
+            "LOT_CHANGED",
+            "LOT_AMBIGUOUS",
+            "ZONE_UNAVAILABLE",
+            "CATALOG_LIMIT",
+            "CATALOG_CHANGED",
+            "PAGE_OUT_OF_RANGE"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Lot": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "integer",
+          "minimum": -6,
+          "maximum": 15
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+        },
+        "widthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 22
+        },
+        "depthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "zoneType": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "column",
+        "row",
+        "widthCells",
+        "depthCells",
+        "zoneType"
+      ],
+      "additionalProperties": false
+    },
+    "Cursor": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4095
+        },
+        "version": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "offset",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Asset": {
+      "type": "object",
+      "properties": {
+        "prefab": {
+          "$ref": "#/$defs/Entity"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "widthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 22
+        },
+        "depthCells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "heightMeters": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "leftAccess": {
+          "type": "boolean"
+        },
+        "rightAccess": {
+          "type": "boolean"
+        },
+        "storage": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "contentAvailable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "prefab",
+        "name",
+        "theme",
+        "widthCells",
+        "depthCells",
+        "heightMeters",
+        "leftAccess",
+        "rightAccess",
+        "storage",
+        "locked",
+        "contentAvailable"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

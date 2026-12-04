@@ -1,0 +1,473 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-node-result:3",
+  "description": "原生路网节点、当前信号控制器、连接边及生成车道的同次观察。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "node"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "node": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "position": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "minimum": -3.4028234663852886e+38,
+            "maximum": 3.4028234663852886e+38
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "edgeWindow": {
+          "$ref": "#/$defs/EdgeWindow"
+        },
+        "laneWindow": {
+          "$ref": "#/$defs/LaneWindow"
+        },
+        "signalController": {
+          "$ref": "#/$defs/SignalController"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "node",
+        "simulationFrame",
+        "position",
+        "edgeWindow",
+        "laneWindow",
+        "signalController"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "EdgeWindow": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "totalSlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncidentEdge"
+          },
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "LaneWindow": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "totalSlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeLane"
+          },
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "IncidentEdge": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "edge": {
+          "$ref": "#/$defs/Entity"
+        },
+        "endpointRole": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end",
+            "both",
+            "unverified"
+          ]
+        }
+      },
+      "required": [
+        "slot",
+        "edge",
+        "endpointRole"
+      ],
+      "additionalProperties": false
+    },
+    "NodeLane": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "lane": {
+          "$ref": "#/$defs/Entity"
+        },
+        "pathMethods": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pedestrian",
+              "road",
+              "parking",
+              "publicTransportDay",
+              "track",
+              "taxi",
+              "cargoTransport",
+              "cargoLoading",
+              "flying",
+              "publicTransportNight",
+              "boarding",
+              "offroad",
+              "specialParking",
+              "mediumRoad",
+              "bicycle",
+              "bicycleParking"
+            ]
+          },
+          "maxItems": 16
+        },
+        "startPathNode": {
+          "$ref": "#/$defs/PathNode"
+        },
+        "endPathNode": {
+          "$ref": "#/$defs/PathNode"
+        },
+        "carUnsafe": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "master": {
+          "type": "boolean"
+        },
+        "virtual": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "signal": {
+          "$ref": "#/$defs/LaneSignal"
+        },
+        "edgeAttachments": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "properties": {
+              "laneEndpoint": {
+                "type": "string",
+                "enum": [
+                  "start",
+                  "end"
+                ]
+              },
+              "edge": {
+                "$ref": "#/$defs/Entity"
+              },
+              "edgeEndpoint": {
+                "type": "string",
+                "enum": [
+                  "start",
+                  "end"
+                ]
+              },
+              "lane": {
+                "$ref": "#/$defs/Entity"
+              }
+            },
+            "required": [
+              "laneEndpoint",
+              "edge",
+              "edgeEndpoint",
+              "lane"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "slot",
+        "lane",
+        "pathMethods",
+        "startPathNode",
+        "endPathNode",
+        "carUnsafe",
+        "master",
+        "virtual",
+        "signal",
+        "edgeAttachments"
+      ],
+      "additionalProperties": false
+    },
+    "PathNode": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "ownerIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "laneIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "curvePosition": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "secondary": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ownerIndex",
+        "laneIndex",
+        "curvePosition",
+        "secondary"
+      ],
+      "additionalProperties": false
+    },
+    "SignalController": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": [
+            "inactive",
+            "beginning",
+            "ongoing",
+            "ending",
+            "changing",
+            "extending",
+            "extended",
+            "unknown"
+          ],
+          "description": "采样时的原生控制器状态。"
+        },
+        "groupCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 16
+        },
+        "currentGroup": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 16
+        },
+        "nextGroup": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 16
+        },
+        "levelCrossing": {
+          "type": "boolean"
+        },
+        "movableBridge": {
+          "type": "boolean"
+        },
+        "secondaryNode": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phase",
+        "groupCount",
+        "currentGroup",
+        "nextGroup",
+        "levelCrossing",
+        "movableBridge",
+        "secondaryNode"
+      ],
+      "additionalProperties": false
+    },
+    "LaneSignal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "indication": {
+          "type": "string",
+          "enum": [
+            "none",
+            "stop",
+            "safeStop",
+            "yield",
+            "go",
+            "unknown"
+          ],
+          "description": "采样时车道实际收到的原生信号。"
+        },
+        "groups": {
+          "description": "该车道所登记的原生信号组，从 1 编号。",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "indication",
+        "groups"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

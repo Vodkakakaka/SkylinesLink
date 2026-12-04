@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:object-name-result:1",
+  "description": "The effective native naming target for this exact object. A road edge can resolve to its named street aggregate. Street segment slots are the current native registry size.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 18,
+          "enum": [
+            "MENU",
+            "LOADING",
+            "STOPPED",
+            "BUSY",
+            "SOURCE_UNAVAILABLE",
+            "SCOPE_CHANGED",
+            "CAPTURE_FAILED",
+            "ENTITY_UNAVAILABLE",
+            "UNSUPPORTED_TARGET",
+            "STREET_NOT_READY"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "const": "resolved"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "requested": {
+          "$ref": "#/$defs/EntityRef"
+        },
+        "target": {
+          "$ref": "#/$defs/EntityRef"
+        },
+        "targetType": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 13,
+          "enum": [
+            "building",
+            "district",
+            "transportLine",
+            "street"
+          ]
+        },
+        "streetSegmentSlots": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "customName": {
+          "$ref": "#/$defs/CustomName"
+        },
+        "nativeLabel": {
+          "$ref": "#/$defs/Label"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "requested",
+        "target",
+        "targetType",
+        "streetSegmentSlots",
+        "customName",
+        "nativeLabel"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "EntityRef": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "CustomName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 17,
+              "enum": [
+                "MISSING_COMPONENT",
+                "READ_FAILED",
+                "INVALID_VALUE",
+                "TOO_LONG",
+                "MISSING_VALUE",
+                "UNSET"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Label": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 17,
+              "enum": [
+                "MISSING_COMPONENT",
+                "READ_FAILED",
+                "INVALID_VALUE",
+                "TOO_LONG",
+                "MISSING_VALUE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

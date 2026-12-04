@@ -8,5 +8,10 @@
     <Compile Include="../../shared/Tasks/*.cs" Link="Shared/Tasks/%(Filename)%(Extension)" />
     <Compile Include="../../shared/Installation/CoreInstallationPaths.cs" Link="Shared/Installation/CoreInstallationPaths.cs" />
     <Compile Include="../../shared/Installation/CorePayloadFiles.cs" Link="Shared/Installation/CorePayloadFiles.cs" />
+    <Compile Include="../../shared/Installation/WindowsPrivateCreation.cs" Link="Shared/Installation/WindowsPrivateCreation.cs" />
+    <Compile Include="../../shared/Installation/InitialLocalControl.cs" Link="Shared/Installation/InitialLocalControl.cs" />
+    <Compile Include="../../shared/Installation/SetupInitializationExitCode.cs" Link="Shared/Installation/SetupInitializationExitCode.cs" />
+    <Compile Include="../../shared/Processes/WindowsProcessObservation.cs" Link="Shared/Processes/WindowsProcessObservation.cs" />
+    <Compile Include="../../shared/Processes/GameLaunchReceipt.cs" Link="Shared/Processes/GameLaunchReceipt.cs" />
   </ItemGroup>
 </Project>

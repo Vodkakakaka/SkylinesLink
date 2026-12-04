@@ -1,7 +1,8 @@
-#if SKYLINESLINK_INTEGRATION_PROBE
 using System;
 using Colossal.Core;
+#if SKYLINESLINK_INTEGRATION_PROBE
 using Newtonsoft.Json.Linq;
+#endif
 using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
@@ -15,7 +16,10 @@ namespace SkylinesLink.Mod.Native
         internal T Instance { get; }
         private bool addCalled, addAttempted, addReturned;
         private bool destroyCalled, destroyAttempted, destroyReturned;
-        private bool observationAttempted, observationReturned;
+        private bool observationReturned;
+#if SKYLINESLINK_INTEGRATION_PROBE
+        private bool observationAttempted;
+#endif
         private bool sourceObserved, sourceCreated, registrationObserved, registered;
         private bool instanceWorldObserved, instanceWorldNull, instanceWorldMatchesSource;
         private string? failureCode, exceptionType, observationFailureCode, observationExceptionType;
@@ -92,7 +96,9 @@ namespace SkylinesLink.Mod.Native
         private void ObserveIdentity()
         {
             RequireMainThread();
+#if SKYLINESLINK_INTEGRATION_PROBE
             observationAttempted = true;
+#endif
             observationReturned = false;
             sourceObserved = registrationObserved = instanceWorldObserved = false;
             sourceCreated = registered = instanceWorldNull = instanceWorldMatchesSource = false;
@@ -102,7 +108,10 @@ namespace SkylinesLink.Mod.Native
                 // A destroyed Source cannot supply a trustworthy registry
                 // observation. Do not infer absence from unavailable getters.
                 Require(sourceCreated, "NATIVE_SYSTEM_SOURCE_UNAVAILABLE");
-                registered = NativeProbeSourceProtection.IsRegistered(source, Instance);
+                var systems = source.Systems;
+                Require(systems.Count <= 4112, "NATIVE_SYSTEM_OBSERVATION_BUDGET");
+                for (int i = 0; i < systems.Count && !registered; i++)
+                    registered = ReferenceEquals(systems[i], Instance);
                 registrationObserved = true;
                 World? actualWorld = Instance.World;
                 instanceWorldNull = actualWorld == null;
@@ -133,6 +142,7 @@ namespace SkylinesLink.Mod.Native
         }
 
         // Cached facts only: diagnostics remain safe after SDK state release.
+#if SKYLINESLINK_INTEGRATION_PROBE
         internal JObject Snapshot() => new JObject {
             ["addCalled"] = addCalled, ["addAttempted"] = addAttempted, ["addReturned"] = addReturned,
             ["destroyCalled"] = destroyCalled, ["destroyAttempted"] = destroyAttempted, ["destroyReturned"] = destroyReturned,
@@ -146,17 +156,12 @@ namespace SkylinesLink.Mod.Native
         };
 
         private static JToken Text(string? value) => value == null ? JValue.CreateNull() : new JValue(value);
+#endif
         private static string ShortType(Exception error)
         { string name = error.GetType().FullName ?? error.GetType().Name; return name.Length <= 128 ? name : name.Substring(0, 128); }
         private static void RequireMainThread() => Require(MainThreadDispatcher.isMainThread, "NATIVE_SYSTEM_MAIN_THREAD_REQUIRED");
         private static void Require(bool condition, string code) { if (!condition) throw new Rejection(code); }
-        private sealed class Rejection : InvalidOperationException, INativeProbeFailure
-        {
-            string INativeProbeFailure.Code => Code;
-            internal readonly string Code;
-            internal Rejection(string code) : base(code)
-            { Code = code; }
-        }
+        private sealed class Rejection : InvalidOperationException
+        { internal readonly string Code; internal Rejection(string code) : base(code) { Code = code; } }
     }
 }
-#endif

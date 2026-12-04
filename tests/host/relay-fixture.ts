@@ -1,7 +1,7 @@
 import { createServer, type Socket } from 'node:net';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { ReadBuffer, serializeMessage, type Transport } from '@modelcontextprotocol/server';
+import { ReadBuffer, serializeMessage, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/server';
 import { relayPipeNames } from '../../src/host/src/composition/stdio-relay.ts';
 
 export async function within<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -72,7 +72,7 @@ export async function startRelayChild(file: string, args: string[], options: { e
   } catch (error) { await cleanup(); throw error; }
 }
 
-export function relayClientTransport(relay: Awaited<ReturnType<typeof startRelayChild>>): Transport {
+export function relayClientTransport(relay: Awaited<ReturnType<typeof startRelayChild>>, deliver?: (message: JSONRPCMessage) => boolean): Transport {
   const reader = new ReadBuffer({ maxBufferSize: 131072 });
   let receivedBytes = 0;
   let started = false;
@@ -85,7 +85,9 @@ export function relayClientTransport(relay: Awaited<ReturnType<typeof startRelay
           receivedBytes += chunk.length;
           if (receivedBytes > 4 * 1024 * 1024) throw new Error('Fixture response budget exceeded.');
           reader.append(chunk);
-          for (let message = reader.readMessage(); message !== null; message = reader.readMessage()) transport.onmessage?.(message);
+          for (let message = reader.readMessage(); message !== null; message = reader.readMessage()) {
+            if (deliver === undefined || deliver(message)) transport.onmessage?.(message);
+          }
         } catch (error) {
           transport.onerror?.(error instanceof Error ? error : new Error('Invalid fixture response.'));
           void relay.close().catch(() => {});

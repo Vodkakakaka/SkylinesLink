@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:simulation-progress:3",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "observed"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 19
+            }
+          },
+          "required": [
+            "instanceId",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "elapsedMicroseconds": {
+          "type": "integer",
+          "minimum": 250000,
+          "maximum": 5000000
+        },
+        "startFrame": {
+          "$ref": "#/$defs/SimulationFrame"
+        },
+        "endFrame": {
+          "$ref": "#/$defs/SimulationFrame"
+        },
+        "advancedFrames": {
+          "$ref": "#/$defs/SimulationFrame"
+        },
+        "startSelectedSpeed": {
+          "$ref": "#/$defs/NativeSpeed"
+        },
+        "endSelectedSpeed": {
+          "$ref": "#/$defs/NativeSpeed"
+        },
+        "renderedFrames": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "在同一实际时间窗口内，Unity 渲染帧计数的增量。计数不可用或不连续时为 null。0 表示计数保持不变。"
+        },
+        "processCpuMicroseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "同一采样窗口内，游戏进程各线程在用户态和内核态累计执行的微秒数。并行执行可使它大于窗口时长。计数缺失或回退时为 null。"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "elapsedMicroseconds",
+        "startFrame",
+        "endFrame",
+        "advancedFrames",
+        "startSelectedSpeed",
+        "endSelectedSpeed",
+        "renderedFrames",
+        "processCpuMicroseconds"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "SCOPE_CHANGED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "STOPPED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "SimulationFrame": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "NativeSpeed": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3.4028234663852886e+38
+    }
+  }
+}

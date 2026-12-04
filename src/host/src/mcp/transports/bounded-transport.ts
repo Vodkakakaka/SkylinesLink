@@ -3,16 +3,12 @@ import { measureJson } from '../../shared/json-budget.ts';
 import { TransportBudgetError, validateLimits, type TransportLimits } from '../../shared/limits.ts';
 import { ControlClassifier, MessageRate, RequestLifecycle, controlTransportProfile, type OutputLane } from '../../shared/control-admission.ts';
 
-export type TransportOwner = {
+export interface TransportOwner {
   /** 必须真正关闭自有流并等待 close；不能只解除 SDK 的事件订阅。 */
   close(): Promise<void>;
-} & ({
   /** Writes the encoded frame and waits for the underlying write callback. */
-  writeEncoded(json: string): Promise<void>;
-} | {
-  /** 对应流实际 write callback / finish 已结束。 */
-  settled(): Promise<void>;
-});
+  writeEncoded(json: string, options?: TransportSendOptions): Promise<void>;
+}
 interface Output {
   json: string;
   options?: TransportSendOptions;
@@ -51,7 +47,7 @@ export class BoundedTransport implements Transport {
     classifier = new ControlClassifier()) {
     validateLimits(limits);
     this.classifier = classifier;
-    this.#rate = new MessageRate(limits, classifier.binding !== undefined);
+    this.#rate = new MessageRate(limits, classifier.enabled);
     this.lifecycle = new RequestLifecycle(limits, () => this.#closeAfterEvent());
     if (inner.hasPerRequestStream !== undefined) this.hasPerRequestStream = inner.hasPerRequestStream;
   }
@@ -94,7 +90,7 @@ export class BoundedTransport implements Transport {
       if ((control || classification.setup) && 'result' in message && typeof message.result === 'object' && message.result !== null && '_meta' in message.result)
         measureJson(message.result._meta, { ...limits, messageBytes: controlTransportProfile.maximumOutputMetadataBytes });
       const reservation = bytes * 3;
-      const controlReserve = this.classifier.binding ? controlTransportProfile.maximumControlRequests
+      const controlReserve = this.classifier.enabled ? controlTransportProfile.maximumControlRequests
         * controlTransportProfile.maximumResponseBytes * 3 : 0;
       const setupReserve = controlTransportProfile.maximumSetupRequests * controlTransportProfile.maximumSetupResponseBytes * 3;
       const ordinaryMaximum = Math.min(this.limits.activeRequests, this.limits.sendCount);
@@ -127,9 +123,7 @@ export class BoundedTransport implements Transport {
           const { promise, resolve, reject } = Promise.withResolvers<void>();
           // Close can interrupt the current write only after the I/O owners settle.
           this.#rejectWrite = reject;
-          const owner = this.owner;
-          const writing = 'writeEncoded' in owner ? owner.writeEncoded(output.json)
-            : this.inner.send(JSON.parse(output.json) as JSONRPCMessage, output.options).then(() => owner.settled());
+          const writing = this.owner.writeEncoded(output.json, output.options);
           void writing.then(resolve, reject);
           await promise;
           output.complete?.();

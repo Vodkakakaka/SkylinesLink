@@ -16,15 +16,6 @@ using Unity.Jobs;
 
 namespace SkylinesLink.Mod.Native
 {
-    // One developer actor, not a production identity across loading boundaries.
-    public struct ObjectGenerationScope : ISharedComponentData, IEquatable<ObjectGenerationScope>
-    {
-        public int Value;
-        public bool Equals(ObjectGenerationScope other) => Value == other.Value;
-        public override bool Equals(object? value) => value is ObjectGenerationScope other && Equals(other);
-        public override int GetHashCode() => Value;
-    }
-
     /// <summary>Own query/map adapter; no default-system mutation or output playback.</summary>
     [DisableAutoCreation]
     public sealed partial class ObjectGenerationProducer : GenerateObjectsSystem

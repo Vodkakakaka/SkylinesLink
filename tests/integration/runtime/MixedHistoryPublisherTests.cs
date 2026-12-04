@@ -87,6 +87,12 @@ namespace SkylinesLink.RuntimeProbe
                     "full stated goals, durable Stop/menu audit, owner and actual false survive the mixed projection");
                 var bytes = new byte[HistoryFrameCodec.RequiredCapacity(projection)]; int length = HistoryFrameCodec.Encode(projection, bytes);
                 var decoded = HistoryFrameCodec.Decode(bytes, length);
+                var terminal = decoded.Records.Single();
+                var byId = decoded.Select(terminal.OperationId);
+                var byKey = decoded.Select(terminal.Key);
+                Check(ReferenceEquals(byId.Record, terminal) && ReferenceEquals(byKey.Record, terminal) &&
+                    ReferenceEquals(byId.Source, decoded.Source) && byId.Source.FormatVersion == 2 &&
+                    decoded.Select("missing").Record == null, "shared operation selection preserves the actual mixed source and original record");
                 Check(bytes[4] == 2 && decoded.TaskRecords.Count == 3 && decoded.Tasks.Single().GoalHistory.Count == 2 &&
                     decoded.Records.Single().Load.LoadReturnValue == false && decoded.Source.ThroughBytes == prefix.ThroughBytes,
                     "actual SLHC2 frame roundtrip preserves both halves of the complete mixed checkpoint");
@@ -309,7 +315,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
-                Journal = OperationJournal.OpenMixedForAuthority(boundary, lease, EnvironmentId, true, flush);
+                Journal = OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, true, flush);
             }
             internal OperationIntent Intent(string id)
             {
@@ -353,7 +359,7 @@ namespace SkylinesLink.RuntimeProbe
                 Store?.Release.Set(); await Program.MustComplete(Journal.StopAsync());
                 if (History != null) await Program.MustComplete(History.StopAsync());
                 History = null; Store?.Dispose(); Store = null;
-                Journal = OperationJournal.OpenMixedForAuthority(boundary, lease, EnvironmentId, false);
+                Journal = OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, false);
             }
             internal async Task<long> SeedRawGoals(TaskStatedGoal goal, int count)
             {

@@ -9,12 +9,13 @@ namespace SkylinesLink.Application.Operations
     public static class JournalFactsFold
     {
         public static JournalFactsFoldResult Fold(IReadOnlyList<JournalRecord> records)
-            => FoldCore(records, false);
-        public static JournalFactsFoldResult FoldMixed(IReadOnlyList<JournalRecord> records)
-            => FoldCore(records, true);
-        private static JournalFactsFoldResult FoldCore(IReadOnlyList<JournalRecord> records, bool mixed)
+            => FoldCore(records, false, 0);
+        public static JournalFactsFoldResult FoldMixed(IReadOnlyList<JournalRecord> records, int compactedSeedFrames = 0)
+            => FoldCore(records, true, compactedSeedFrames);
+        private static JournalFactsFoldResult FoldCore(IReadOnlyList<JournalRecord> records, bool mixed, int compactedSeedFrames)
         {
             if (records == null) throw new ArgumentNullException(nameof(records));
+            if (compactedSeedFrames < 0 || compactedSeedFrames > records.Count) throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             var entries = new Dictionary<string, Accumulator>(StringComparer.Ordinal);
             var keys = new HashSet<SubmissionKey>();
             var ordered = new List<Accumulator>();
@@ -24,23 +25,34 @@ namespace SkylinesLink.Application.Operations
             foreach (var record in records)
             {
                 if (validCount >= OperationLimits.MaximumFrames || record.Sequence != validCount + 1 ||
-                    (mixed ? record.SchemaRevision != 2 && record.SchemaRevision != 3 : record.SchemaRevision != 2) ||
+                    !mixed && record.SchemaRevision != 2 ||
                     record.SchemaRevision == 2 && record.Entry is OperationAccepted recorded && recorded.Intent.ProfileInstanceId != null) break;
                 if (validCount == 0)
                 {
                     if (!(record.Entry is StoreOpened header)) break;
                     environment = record.EnvironmentId; storeId = header.StoreId;
                 }
-                else if (record.EnvironmentId != environment ||
-                    !(mixed && TaskJournalReducer.IsMetadata(record.Entry) ? tasks!.Apply(record, keys) : Apply(record, entries, keys, ordered))) break;
+                else
+                {
+                    if (record.EnvironmentId != environment) break;
+                    bool compacted = record.Sequence <= compactedSeedFrames;
+                    if (mixed && TaskJournalReducer.IsMetadata(record.Entry))
+                    {
+                        if (record.Entry is TaskGoalRevised { ResumeSource: { } source } revision &&
+                            !MatchesEarlierSave(entries, new TaskSaveBinding(revision.TaskId, revision.ExpectedGoalRevision, revision.ExpectedControlVersion),
+                                source, compacted) || !tasks!.Apply(record, keys)) break;
+                    }
+                    else if (!Apply(record, entries, keys, ordered, tasks, compacted)) break;
+                }
                 validCount++;
             }
             return new JournalFactsFoldResult(environment, storeId, validCount, validCount > 0 && validCount == records.Count,
-                ordered.Select(entry => new JournalOperationFacts(entry.Intent, entry.Commit, entry.Native, entry.Final, entry.FinalSequence)).ToArray(), tasks?.Snapshot());
+                ordered.Select(entry => new JournalOperationFacts(entry.Intent, entry.Commit, entry.Native, entry.Final,
+                    entry.MutationFinal, entry.FinalSequence, entry.OverwriteVerified)).ToArray(), tasks?.Snapshot());
         }
 
         private static bool Apply(JournalRecord record, Dictionary<string, Accumulator> entries,
-            HashSet<SubmissionKey> keys, List<Accumulator> ordered)
+            HashSet<SubmissionKey> keys, List<Accumulator> ordered, TaskJournalReducer? tasks, bool compacted)
         {
             if (record.Entry is OperationAccepted accepted)
             {
@@ -48,14 +60,37 @@ namespace SkylinesLink.Application.Operations
                 if (entries.ContainsKey(intent.OperationId) || keys.Contains(intent.Key) || entries.Count >= OperationLimits.MaximumRetained ||
                     intent.OriginInstanceId != intent.Source.InstanceId ||
                     !(intent.Source.State == "menu" ? intent.Source.CityId == null : intent.Source.State == "ready") ||
-                    intent.CommandHash != OperationCommandHash.Compute(intent.Source, intent.Target)) return false;
+                    intent.Target is not LoadTarget && intent.ProfileInstanceId == null ||
+                    intent.Target is LoadTarget { IsNativeNewGame: true } start &&
+                    (start.NewGame == null || intent.ProfileInstanceId == null || intent.Source.State != "menu") ||
+                    (intent.Target is LocalSaveTarget or SimulationSpeedTarget or SimulationAdvanceTarget or MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget) &&
+                    intent.Source.State != "ready" ||
+                    intent.Target is ZonePaintTarget paint && !paint.MatchesScope(intent.Source) ||
+                    intent.Target is RoadBuildTarget road && !road.MatchesScope(intent.Source) ||
+                    intent.Target is RoadZoningTarget zoning && !zoning.MatchesScope(intent.Source) ||
+                    intent.Target is BuildingBuildTarget building && !building.MatchesScope(intent.Source) ||
+                    intent.CommandHash != OperationCommandHash.Compute(intent.Source, intent.Target, intent.TaskSave, intent.TaskSaveSource) ||
+                    intent.TaskSave is { } taskSave && tasks?.AcceptsSave(taskSave, intent) != true) return false;
+                if (intent.TaskSaveSource is { } source && !MatchesEarlierSave(entries, intent.TaskSave!, source, compacted)) return false;
+                if (intent.Target is GameExitTarget { SaveOperationId: { } exitSave } && (intent.Source.State != "ready" ||
+                    (entries.TryGetValue(exitSave, out var saved) ? !saved.Intent.Source.SameScope(intent.Source) ||
+                        saved.MutationFinal is not SaveOperationFinished { Artifact: not null } : !compacted))) return false;
                 var entry = new Accumulator(intent);
                 entries.Add(intent.OperationId, entry); keys.Add(intent.Key); ordered.Add(entry);
                 return true;
             }
             string? id = record.Entry is CommitIntended ci ? ci.OperationId : record.Entry is NativeTerminated nt ? nt.OperationId :
-                record.Entry is OperationFinished of ? of.OperationId : null;
-            if (id == null || !entries.TryGetValue(id, out var current) || current.Final != null) return false;
+                record.Entry is OperationFinished of ? of.OperationId : record.Entry is SaveOverwriteOriginalVerified verified ? verified.OperationId :
+                (record.Entry as NativeMutationFinished)?.OperationId;
+            if (id == null || !entries.TryGetValue(id, out var current)) return false;
+            if (record.Entry is SaveOverwriteOriginalVerified)
+            {
+                if (current.OverwriteVerified || current.Commit?.OverwriteRecovery == null ||
+                    current.MutationFinal is not SaveOperationFinished { Artifact: null, NeedsOverwriteRecovery: true }) return false;
+                current.OverwriteVerified = true;
+                return true;
+            }
+            if (current.FinalSequence.HasValue) return false;
             if (record.Entry is CommitIntended commit)
             {
                 if (current.Commit != null || !SameTarget(commit.Target, current.Intent.Target)) return false;
@@ -63,19 +98,34 @@ namespace SkylinesLink.Application.Operations
             }
             else if (record.Entry is NativeTerminated native)
             {
-                if (current.Commit == null || current.Native != null) return false;
+                if (!(current.Intent.Target is LoadTarget) || current.Commit == null || current.Native != null) return false;
                 current.Native = native;
             }
             else if (record.Entry is OperationFinished final)
             {
-                if (!ValidFinal(current, final)) return false;
+                if (!(current.Intent.Target is LoadTarget load) || !ValidFinal(current, load, final)) return false;
                 current.Final = final; current.FinalSequence = record.Sequence;
+            }
+            else if (record.Entry is NativeMutationFinished mutation)
+            {
+                if (!mutation.Matches(current.Intent.Target) ||
+                    mutation.MayHaveApplied && current.Commit == null) return false;
+                current.MutationFinal = mutation; current.FinalSequence = record.Sequence;
+                if (mutation is SaveOperationFinished { Artifact: not null } && current.Intent.TaskSave is { } taskSave)
+                    tasks!.RecordSave(taskSave, id);
             }
             else return false;
             return true;
         }
 
-        private static bool ValidFinal(Accumulator entry, OperationFinished final)
+        private static bool MatchesEarlierSave(Dictionary<string, Accumulator> entries, TaskSaveBinding binding, TaskSaveSource source, bool compacted)
+        {
+            // The verified retained cut can omit retired predecessors. New rows still need their earlier receipt.
+            if (!entries.TryGetValue(source.OperationId, out var prior)) return compacted;
+            return binding.Matches(prior.Intent.TaskSave) && source.Version.Matches((prior.MutationFinal as SaveOperationFinished)?.Artifact);
+        }
+
+        private static bool ValidFinal(Accumulator entry, LoadTarget target, OperationFinished final)
         {
             var facts = final.Load;
             if (facts.ObservationContext != null && (facts.ObservationContext.InstanceId != entry.Intent.Source.InstanceId ||
@@ -95,8 +145,8 @@ namespace SkylinesLink.Application.Operations
             if (facts.CorrelatedTargetReady || facts.HistoricalCompletionProven)
             {
                 var bound = entry.Native.BoundTarget;
-                if (bound == null || !entry.Intent.Target.SameIdentity(bound) || bound.ContentVersion == null ||
-                    (entry.Intent.Target.ContentVersion != null && entry.Intent.Target.ContentVersion != bound.ContentVersion)) return false;
+                if (bound == null || !target.SameIdentity(bound) || bound.ContentVersion == null ||
+                    (target.ContentVersion != null && target.ContentVersion != bound.ContentVersion)) return false;
             }
             if (facts.HistoricalCompletionProven != (final.State == "succeeded")) return false;
             if (facts.PhysicalTaskState == NativeLoadTaskState.RanToCompletion)
@@ -106,7 +156,31 @@ namespace SkylinesLink.Application.Operations
             return facts.PhysicalTaskState == NativeLoadTaskState.Faulted ? final.State == "failed" : facts.PhysicalTaskState == NativeLoadTaskState.Cancelled && final.State == "cancelled";
         }
 
-        private static bool SameTarget(LoadTarget a, LoadTarget b) => a.SameIdentity(b) && a.ContentVersion == b.ContentVersion;
+        private static bool SameTarget(OperationTarget a, OperationTarget b) => a switch
+        {
+            LoadTarget loadA when b is LoadTarget loadB => loadA.SameIdentity(loadB) &&
+                loadA.ContentVersion == loadB.ContentVersion && Equals(loadA.NewGame, loadB.NewGame),
+            LocalSaveTarget saveA when b is LocalSaveTarget saveB =>
+                saveA.Name == saveB.Name && saveA.MaximumBytes == saveB.MaximumBytes && saveA.CapturePreview == saveB.CapturePreview &&
+                (saveA.Previous?.Matches(saveB.Previous) ?? saveB.Previous == null),
+            AutosaveSettingsChangeTarget changeA when b is AutosaveSettingsChangeTarget changeB =>
+                changeA.Expected.Equals(changeB.Expected) && changeA.Desired.Equals(changeB.Desired),
+            SimulationSpeedTarget speedA when b is SimulationSpeedTarget speedB => speedA.Speed == speedB.Speed,
+            SimulationAdvanceTarget advanceA when b is SimulationAdvanceTarget advanceB => advanceA.Speed == advanceB.Speed &&
+                advanceA.MaximumFrames == advanceB.MaximumFrames && advanceA.MaximumMilliseconds == advanceB.MaximumMilliseconds,
+            MilestoneCloseTarget milestoneA when b is MilestoneCloseTarget milestoneB => milestoneA.SameIdentity(milestoneB),
+            GameExitTarget exitA when b is GameExitTarget exitB => exitA.SaveOperationId == exitB.SaveOperationId,
+            LandPurchaseTarget landA when b is LandPurchaseTarget landB => landA.SameIntent(landB),
+            DevelopmentUnlockTarget developmentA when b is DevelopmentUnlockTarget developmentB => developmentA.SameIntent(developmentB),
+            ObjectNameChangeTarget nameA when b is ObjectNameChangeTarget nameB => nameA.SameIntent(nameB),
+            BuildingServicePolicyTarget policyA when b is BuildingServicePolicyTarget policyB => policyA.SameIntent(policyB),
+            BuildingServiceDistrictTarget districtA when b is BuildingServiceDistrictTarget districtB => districtA.SameIntent(districtB),
+            ZonePaintTarget paintA when b is ZonePaintTarget paintB => paintA.SameIntent(paintB),
+            RoadBuildTarget roadA when b is RoadBuildTarget roadB => roadA.SameIntent(roadB),
+            RoadZoningTarget zoningA when b is RoadZoningTarget zoningB => zoningA.SameIntent(zoningB),
+            BuildingBuildTarget buildingA when b is BuildingBuildTarget buildingB => buildingA.SameIntent(buildingB),
+            _ => false
+        };
         private sealed class Accumulator
         {
             internal Accumulator(OperationIntent intent) { Intent = intent; }
@@ -114,18 +188,26 @@ namespace SkylinesLink.Application.Operations
             internal CommitIntended? Commit;
             internal NativeTerminated? Native;
             internal OperationFinished? Final;
+            internal NativeMutationFinished? MutationFinal;
             internal long? FinalSequence;
+            internal bool OverwriteVerified;
         }
     }
 
     public sealed class JournalOperationFacts
     {
-        internal JournalOperationFacts(OperationIntent intent, CommitIntended? commit, NativeTerminated? native, OperationFinished? final, long? finalSequence)
-        { Intent = intent; Commit = commit; Native = native; Final = final; FinalSequence = finalSequence; }
+        internal JournalOperationFacts(OperationIntent intent, CommitIntended? commit, NativeTerminated? native, OperationFinished? final,
+            NativeMutationFinished? mutationFinal, long? finalSequence, bool overwriteVerified)
+        {
+            Intent = intent; Commit = commit; Native = native; Final = final; MutationFinal = mutationFinal; FinalSequence = finalSequence;
+            SaveFinal = mutationFinal is SaveOperationFinished saved && overwriteVerified ? saved.WithVerifiedOriginal() : mutationFinal as SaveOperationFinished;
+        }
         public OperationIntent Intent { get; }
         public CommitIntended? Commit { get; }
         public NativeTerminated? Native { get; }
         public OperationFinished? Final { get; }
+        public NativeMutationFinished? MutationFinal { get; }
+        public SaveOperationFinished? SaveFinal { get; }
         public long? FinalSequence { get; }
     }
 

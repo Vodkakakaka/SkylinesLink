@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Buildings;
 using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Query = SkylinesLink.Application.Buildings.BuildingInspectionQuery;
 
@@ -19,15 +20,16 @@ namespace SkylinesLink.RuntimeProbe
         internal static Query Exact(WorldContextSnapshot scope, int index = 42, int version = 7, int limit = 8) => Query.Parse(new JObject {
             ["target"] = new JObject { ["kind"] = "entityRef", ["ref"] = new JObject { ["instanceId"] = scope.InstanceId,
                 ["generation"] = scope.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture), ["index"] = index, ["version"] = version } }, ["relationLimit"] = limit });
-        internal static BuildingInspectionCapture Facts(WorldContextSnapshot scope, Query query, bool maximum = false)
+        internal static BuildingInspectionCapture Facts(WorldContextSnapshot scope, Query query, bool maximum = false, NativeTextFact? label = null)
         {
             var empty = new BuildingDirectRelations(true, 0, Array.Empty<BuildingRelationEntry>(), null);
             BuildingDirectRelations Rows(bool upgrades) => maximum ? new BuildingDirectRelations(true, int.MaxValue,
                 Enumerable.Range(0, query.RelationLimit).Select(_ => new BuildingRelationEntry(new BuildingEntityReference(int.MaxValue, int.MinValue), true,
                     upgrades ? (uint?)uint.MaxValue : null)).ToArray(), "LIMIT") : empty;
             var data = new BuildingInspectionData(new BuildingEntityReference(77, 1),
-                BuildingTextFact.Read(() => maximum ? new string('\0', 128) : "风力发电机", 128),
-                BuildingTextFact.Read(() => maximum ? new string('\0', 512) : "BuildingPrefab:WindTurbine", 512),
+                NativeTextFact.Read(() => maximum ? new string('\0', 128) : "风力发电机", 128),
+                NativeTextFact.Read(() => maximum ? new string('\0', 512) : "BuildingPrefab:WindTurbine", 512),
+                label ?? NativeTextFact.Read(() => maximum ? new string('\0', 128) : "北岸风力站", 128),
                 3, 3, null, 0, null, false, null,
                 new double[] { float.MaxValue, -float.MaxValue, 0 }, new double[] { 0, 0, 0, 1 }, null, false, 0, uint.MaxValue, byte.MaxValue,
                 Rows(false), Rows(false), maximum ? Rows(true) : BuildingDirectRelations.Missing(),
@@ -43,14 +45,21 @@ namespace SkylinesLink.RuntimeProbe
             var result = BuildingInspectionQueryService.Encode(Facts(context.Read(), query));
             Check((string?)result["kind"] == "observed" && ContractCatalog.Validate(SchemaIds.BuildingInspection, result).Valid,
                 "one exact building encodes under the shared schema without native types");
+            Check((string?)result["building"]?["nativeLabel"]?["value"] == "北岸风力站" &&
+                (string?)result["prefab"]?["name"]?["value"] == "风力发电机", "the current object label is independent of the prefab name");
+            var noLabel = BuildingInspectionQueryService.Encode(Facts(context.Read(), query,
+                label: NativeTextFact.Read(() => new string('字', 129), 128)));
+            Check((string?)noLabel["building"]?["nativeLabel"]?["reason"] == "TOO_LONG" &&
+                noLabel["building"]?["nativeLabel"]?["value"]?.Type == JTokenType.Null &&
+                (string?)noLabel["prefab"]?["name"]?["value"] == "风力发电机", "an oversized native label leaves independent object facts available");
             Check((uint)result["prefab"]!["baseConstructionCost"]!["value"]! == 0 && !(bool)result["prefab"]!["locked"]!["value"]! &&
                 result["selectionSourceUpdatedFrame"]!.Type == JTokenType.Null, "zero cost and false marker are facts while panel refresh time remains unknown");
             Check((bool)result["relations"]!["subObjects"]!["complete"]! && !(bool)result["relations"]!["installedUpgrades"]!["complete"]! &&
                 result["relations"]!["installedUpgrades"]!["length"]!.Type == JTokenType.Null,
                 "empty observed buffers differ from missing buffers and neither implies a complete transitive facility");
-            Check(BuildingTextFact.Read(() => new string('字', 129), 128).Reason == "TOO_LONG" &&
-                BuildingTextFact.Read(() => new string('字', 129), 128).Value == null &&
-                BuildingTextFact.Read(() => "\ud800", 128).Reason == "INVALID_VALUE", "oversized and invalid native text is unavailable, never shortened");
+            Check(NativeTextFact.Read(() => new string('字', 129), 128).Reason == "TOO_LONG" &&
+                NativeTextFact.Read(() => new string('字', 129), 128).Value == null &&
+                NativeTextFact.Read(() => "\ud800", 128).Reason == "INVALID_VALUE", "oversized and invalid native text is unavailable, never shortened");
             foreach (string generation in new[] { "0", "01", "-1", "9223372036854775808" })
             {
                 bool rejected = false;

@@ -4,7 +4,7 @@
 
 ## English
 
-This preview publishes the engineering foundation of SkylinesLink. It is intended for contributors reviewing the structure, building the source and running isolated tests. It is not a player installation package. Do not copy development probe output into a normal game profile.
+This page records a historical source snapshot of SkylinesLink for contributor review, source builds and isolated tests. SkylinesLink has one product line and one complete player release target. Use development probes in isolated test profiles.
 
 The 0.1.0-dev.2 source update fixes shared connection ownership: cancelling the first query during discovery or authentication no longer cancels other queries or permanently prevents later queries. Host shutdown still waits for the actual connection attempt to finish, and cancelled requests cannot send a late RPC. This update retains one-building inspection, the .NET 10.0.15 LTS build inputs, and NativeAOT verification in the regular Windows workflow. Its downloadable validation summary identifies the exact source and CI run. Earlier game observations remain scoped to their original candidates; packaging and CI do not qualify this source revision for normal gameplay, player installation or silent operation.
 
@@ -45,7 +45,7 @@ pnpm test:core
 
 These checks do not require starting the game. `pnpm test` explicitly skips the NativeAOT real-process installation case in its ordinary managed test form. Official Mod compilation additionally requires a legitimate game installation and its configured toolchain. NativeAOT publishing has separate native build prerequisites. Neither is supplied or installed by these commands.
 
-The [Foundation workflow](../../.github/workflows/foundation.yml) runs game-independent checks on Windows, including NativeAOT publication and process integration on every configured push, pull request and manual run. A successful managed-only check is insufficient. Its run belongs to the exact commit shown by GitHub; a successful local run is not a remote CI result. [Architecture](../architecture.md) describes component boundaries and the current implementation.
+The [Foundation workflow](../../.github/workflows/foundation.yml) runs the game-independent checks on Windows. Its run belongs to the exact commit shown by GitHub; a successful local run is not a remote CI result. [Architecture](../architecture.md) describes component boundaries and the current implementation.
 
 ### Downloads and provenance
 
@@ -57,7 +57,7 @@ To verify a download on Windows:
 Get-FileHash -LiteralPath ./SkylinesLink-0.1.0-dev.2-source.zip -Algorithm SHA256
 ```
 
-Compare the result with `SHA256SUMS.txt`. `pnpm build:source-preview` packages a clean public checkout after checking every tracked path and each archived Git blob. Existing output is refused. It does not filter private files out of an internal tree, compile binaries, upload a release or claim game validation. The source ZIP is not the shared player Core planned for GitHub and Paradox Mods.
+Compare the downloaded historical snapshot with its `SHA256SUMS.txt`. Current builds use the Core pipeline, which includes its matching source archive and records verification for the exact build.
 
 ### Open work
 
@@ -65,7 +65,7 @@ Player installation and updates, the game UI, full city information and actions,
 
 ## 简体中文
 
-本预览版公开 SkylinesLink 的工程骨架，供贡献者阅读结构、构建源码和运行隔离测试。它不是玩家安装包，请勿将开发探针产物复制到日常游戏配置中。
+本页记录 SkylinesLink 过往公开的源码快照，供贡献者阅读结构、构建源码和运行隔离测试。项目沿一条主线交付同一个完整版。开发探针用于隔离测试环境。
 
 0.1.0-dev.2 源码更新修复共享连接的寿命归属：发现或认证期间取消第一个查询，不再连带取消其他查询或使后续查询永久失败。Host关闭仍等待真实连接尝试结束，已取消请求不能随后发送RPC。本次保留单建筑查询、.NET 10.0.15 LTS 构建输入，以及常规 Windows 工作流中的 NativeAOT 验证。下载附带的验证摘要绑定准确源码和 CI 运行；早先游戏观测仍归属于各自原候选，打包和 CI 不代表本源码修订已经通过正常游玩、玩家安装或静默运行验收。
 
@@ -106,7 +106,7 @@ pnpm test:core
 
 上述检查不启动游戏。普通托管测试形态下，`pnpm test` 会明确跳过 NativeAOT 实进程安装用例。官方 Mod 编译另需合法游戏及已配置的配套工具链，NativeAOT 发布另需原生构建前提；上述命令不会提供或安装这些工具。
 
-[Foundation 工作流](../../.github/workflows/foundation.yml) 在配置的推送、PR 和手动运行时执行 Windows 游戏无关检查，包含 NativeAOT 发布与实际进程集成；仅托管检查成功不足以通过。运行结果属于 GitHub 显示的准确提交，本地通过不等于远端 CI 通过。组件边界和当前实现见[架构说明](../architecture.md)。
+[Foundation 工作流](../../.github/workflows/foundation.yml) 在 Windows 执行游戏无关检查，运行结果属于 GitHub 显示的准确提交；本地通过不等于远端 CI 通过。组件边界和当前实现见[架构说明](../architecture.md)。
 
 ### 下载与来源
 
@@ -118,7 +118,7 @@ Windows 下载后可运行：
 Get-FileHash -LiteralPath ./SkylinesLink-0.1.0-dev.2-source.zip -Algorithm SHA256
 ```
 
-将结果与 `SHA256SUMS.txt` 对照。`pnpm build:source-preview` 只打包干净的公开源码树，检查全部跟踪路径与归档内每个 Git blob，拒绝覆盖既有输出。它不会从内部树靠排除文件生成公开包、编译二进制、上传或宣称游戏验收。此源码 ZIP 不是未来 GitHub 与 Paradox Mods 共用的玩家 Core。
+将下载的历史快照与该次的 `SHA256SUMS.txt` 对照。当前构建沿统一 Core 流程生成对应的源码归档，并记录准确构建的验证结果。
 
 ### 尚未完成
 

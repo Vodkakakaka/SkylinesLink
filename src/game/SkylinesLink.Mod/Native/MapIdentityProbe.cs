@@ -27,6 +27,7 @@ namespace SkylinesLink.Mod.Native
 
         internal MapIdentityProbe(World? source) { this.source = source; }
         internal bool ResourcesReleased { get { lock (sync) return released; } }
+        internal bool ChecksPassed { get { lock (sync) return checksPassed && released && defaultUnchanged && worldsUnchanged && sourceSystemsUnchanged && failureCode == null; } }
 
         internal void Run()
         {
@@ -140,7 +141,7 @@ namespace SkylinesLink.Mod.Native
                 return new JObject
                 {
                     ["kind"] = "mapIdentity", ["ran"] = ran,
-                    ["passed"] = checksPassed && released && defaultUnchanged && worldsUnchanged && sourceSystemsUnchanged && failureCode == null,
+                    ["passed"] = ChecksPassed,
                     ["resourcesReleased"] = released, ["ownedNativeResources"] = 0,
                     ["visited"] = visited, ["scanComplete"] = scanComplete, ["candidates"] = rows,
                     ["skip"] = new JObject { ["type"] = typeSkipped, ["external"] = externalSkipped,

@@ -25,6 +25,8 @@ namespace SkylinesLink.Mod.Native
         private double elapsedMilliseconds;
         private bool constructorUncertain, nativeReleaseFailed, releaseAttempted, releaseConfirmed;
         private string? failureCode, exceptionType, releaseExceptionType;
+        private JObject? zoneApply;
+        private bool zoneApplyStarted;
 
         internal bool ResourcesReleased => releaseConfirmed && !constructorUncertain && !nativeReleaseFailed;
 
@@ -83,12 +85,19 @@ namespace SkylinesLink.Mod.Native
                 // The external data is read only through its known owner.
                 sourceUnchanged = source.EntityManager.GetComponentData<Sentinel>(external).Value == 17;
                 Check(sourceUnchanged, "SOURCE_DATA_CHANGED");
+                zoneApplyStarted = true;
+                var painted = ScopedZoneApplyProbe.Run(target, ref commands, clear: false);
+                ReleaseBuffer(ref commands);
+                var cleared = ScopedZoneApplyProbe.Run(target, ref commands, clear: true);
+                zoneApply = new JObject { ["paint"] = painted, ["clear"] = cleared };
+                ReleaseBuffer(ref commands);
                 checksPassed = true;
             }
             catch (Exception error)
             {
-                failureCode = error is ProbeCheckFailure failure ? failure.Code : "CONTAINER_EXPERIMENT_FAILED";
-                exceptionType = error.GetType().Name;
+                failureCode = error is ProbeCheckFailure failure ? failure.Code :
+                    zoneApplyStarted ? "ZONE_APPLY_FIXTURE_FAILED" : "CONTAINER_EXPERIMENT_FAILED";
+                exceptionType = (error.InnerException ?? error).GetType().Name;
             }
             finally
             {
@@ -170,8 +179,10 @@ namespace SkylinesLink.Mod.Native
             ["positiveComponentRetained"] = componentExternalRetained, ["discardUnpublished"] = discardUnpublished,
             ["defaultWorldUnchanged"] = defaultUnchanged, ["worldMembersUnchanged"] = membersUnchanged,
             ["elapsedMilliseconds"] = elapsedMilliseconds,
+            ["ownedZoneApplyStarted"] = zoneApplyStarted,
+            ["ownedZoneApply"] = (JToken?)zoneApply ?? JValue.CreateNull(),
             ["failureCode"] = Value(failureCode), ["exceptionType"] = Value(exceptionType), ["releaseExceptionType"] = Value(releaseExceptionType),
-            ["scope"] = "owned synthetic component container only; not buffers, native generator, qualification, preview, construction, sandbox or performance acceptance"
+            ["scope"] = "owned synthetic component container and exact native zoning apply job; no gameplay, native generation, lot refresh or performance acceptance"
         };
         private static JToken Value(string? value) => value == null ? JValue.CreateNull() : new JValue(value);
         private static void Check(bool condition, string code) { if (!condition) throw new ProbeCheckFailure(code); }

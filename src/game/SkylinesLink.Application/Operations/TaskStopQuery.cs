@@ -47,9 +47,9 @@ namespace SkylinesLink.Application.Operations
             {
                 if (authority == null) throw new OperationRejectedException("HISTORY_UNAVAILABLE");
                 var selected = authority.ReadTaskStopHistory(pair.TaskId, pair.ExpectedControlVersion, subject);
-                TaskStopHistoryLookup lookup = selected.Record == null
-                    ? (TaskStopHistoryLookup)new TaskStopHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" }
-                    : new TaskStopHistoryLookupFound { Kind = "found", Receipt = HistoryReceipt(pair, selected.Record) };
+                TaskDecisionHistoryLookup lookup = selected.Record == null
+                    ? (TaskDecisionHistoryLookup)new TaskDecisionHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" }
+                    : new TaskDecisionHistoryLookupFound { Kind = "found", Receipt = HistoryReceipt(pair, selected.Record) };
                 return ContractCodec.EncodeTaskStopDecisionLookup(new TaskStopDecisionLookup { Selector = pair,
                     Result = new TaskStopDecisionLookupResultHistory { Kind = "history", Access = "activeAuthority",
                         Source = selected.Source.ToContractV2(), AgeMs = selected.Source.AgeAt(nowUnixMs),

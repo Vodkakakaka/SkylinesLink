@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:save-overwrite-recovery-result:1",
+  "type": "object",
+  "properties": {
+    "operationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "status": { "type": "string", "enum": ["pending", "verified", "unconfirmed"] }
+  },
+  "required": ["operationId", "status"],
+  "additionalProperties": false
+}

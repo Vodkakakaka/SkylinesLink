@@ -11,6 +11,15 @@ import { managedNames, managedComponentIndex, meetsMinimumVersion, rejectPrivate
 
 const root = resolve(import.meta.dirname, '../..');
 const maximumFile = 256 * 1024 * 1024;
+const maximumArchive = 64 * 1024 * 1024;
+const requiredSource = [
+  'README.md', 'README.zh-CN.md', 'LICENSE', 'package.json', 'pnpm-lock.yaml',
+  'global.json', 'SkylinesLink.slnx', 'docs/architecture.md', 'src/host/package.json',
+  'src/game/SkylinesLink.Mod/SkylinesLink.Mod.csproj',
+  'src/game/SkylinesLink.Application/SkylinesLink.Application.csproj',
+  'src/game/SkylinesLink.Infrastructure/SkylinesLink.Infrastructure.csproj',
+  'contracts/cs/SkylinesLink.Contracts/SkylinesLink.Contracts.csproj',
+];
 function run(command, args, capture = true) {
   const result = spawnSync(command, args, { cwd: root, windowsHide: true, encoding: 'utf8',
     maxBuffer: 4 * 1024 * 1024, stdio: capture ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit'],
@@ -21,9 +30,40 @@ function run(command, args, capture = true) {
 function git(...args) { return run('git', args); }
 function cleanCommit() {
   if (git('status', '--porcelain=v1', '--untracked-files=all') !== '') throw new Error('CORE_SOURCE_DIRTY');
+  if (git('ls-files', '-v', '-z').split('\0').some(record => record && !record.startsWith('H ')))
+    throw new Error('CORE_SOURCE_UNCHECKED');
   const commit = git('rev-parse', '--verify', 'HEAD');
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('CORE_SOURCE_COMMIT');
   return commit;
+}
+
+function sourceIndex(commit) {
+  const blobs = new Map();
+  for (const record of git('ls-tree', '-r', '-z', commit).split('\0').filter(Boolean)) {
+    const row = /^(\d+) blob ([a-f0-9]{40})\t([\s\S]+)$/.exec(record);
+    if (!row) throw new Error('CORE_SOURCE_INDEX');
+    const [, mode, blob, path] = row;
+    validateSourcePath(path, mode);
+    blobs.set(path, blob);
+  }
+  if (blobs.size > 4096) throw new Error('CORE_SOURCE_BUDGET');
+  if (requiredSource.some(path => !blobs.has(path))) throw new Error('CORE_SOURCE_INCOMPLETE');
+  return blobs;
+}
+
+function verifiedArchive(commit, blobs, privatePrefixes) {
+  const result = spawnSync('git', ['archive', '--format=zip', commit], { cwd: root, windowsHide: true, maxBuffer: maximumArchive });
+  if (result.error || result.status !== 0) throw new Error('CORE_SOURCE_ARCHIVE');
+  const files = archiveFiles(result.stdout, blobs, (path, bytes) => {
+    if (path.endsWith('.png')) return;
+    rejectPrivatePrefixes(bytes, privatePrefixes);
+    const text = bytes.toString('utf8');
+    if (path.endsWith('.gitattributes') && /\bexport-(?:ignore|subst)\b/.test(text)) throw new Error('CORE_SOURCE_ARCHIVE_ATTRIBUTES');
+    if (/(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(text))
+      throw new Error('CORE_SOURCE_SENSITIVE_CONTENT');
+  });
+  if (files.length !== blobs.size) throw new Error('CORE_SOURCE_ARCHIVE_SET');
+  return { bytes: result.stdout, sha256: createHash('sha256').update(result.stdout).digest('hex') };
 }
 async function absent(path) {
   try { await lstat(path); throw new Error('CORE_EXISTING_BUILD_OUTPUT'); }
@@ -41,19 +81,22 @@ async function ordinary(path, directory = false) {
   if (!directory && (value.size < 1n || value.size > BigInt(maximumFile))) throw new Error('CORE_FILE_BUDGET');
   return value;
 }
-async function fingerprint(path, privatePrefixes) {
+export async function fingerprint(path, privatePrefixes, expectedGitBlob) {
   const before = await ordinary(path);
   const digest = createHash('sha256');
+  const gitBlob = expectedGitBlob === undefined ? null : createHash('sha1').update(`blob ${before.size}\0`);
   let count = 0, tail = Buffer.alloc(0);
   const overlap = Math.max(1, ...privatePrefixes.map(value => value.length * 2 + 4));
   for await (const part of createReadStream(path, { highWaterMark: 65536 })) {
     count += part.length; if (count > maximumFile) throw new Error('CORE_FILE_BUDGET');
     digest.update(part);
+    gitBlob?.update(part);
     const joined = Buffer.concat([tail, part]); rejectPrivatePrefixes(joined, privatePrefixes);
     tail = Buffer.from(joined.subarray(Math.max(0, joined.length - overlap)));
   }
   const after = await ordinary(path);
   if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size || before.mtimeNs !== after.mtimeNs || BigInt(count) !== after.size) throw new Error('CORE_INPUT_CHANGED');
+  if (gitBlob && gitBlob.digest('hex') !== expectedGitBlob) throw new Error('CORE_SOURCE_WORKTREE_BYTES');
   return { size: count, sha256: digest.digest('hex') };
 }
 async function inventory(path, kind) {
@@ -66,7 +109,7 @@ async function inventory(path, kind) {
 // Git ZIP is generated here, not accepted from outside. Check its exact file set so
 // local export-ignore/substitution cannot silently remove matching source material.
 export function archiveFiles(bytes, expectedBlobs, inspectBlob) {
-  if (bytes.length > 64 * 1024 * 1024) throw new Error('CORE_SOURCE_ARCHIVE_BUDGET');
+  if (bytes.length > maximumArchive) throw new Error('CORE_SOURCE_ARCHIVE_BUDGET');
   let end = bytes.length - 22;
   while (end >= Math.max(0, bytes.length - 65557) && bytes.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < 0 || end < bytes.length - 65557 || bytes.readUInt16LE(end + 4) !== 0 || bytes.readUInt16LE(end + 6) !== 0) throw new Error('CORE_SOURCE_ARCHIVE');
@@ -151,21 +194,19 @@ export async function buildCore() {
   await ordinary(nodeExe);
   const node = await verifyNodeRuntime(nodeExe);
   const privatePrefixes = [root, process.env.USERPROFILE ?? ''].filter(Boolean);
-  const blobs = new Map();
-  const tracked = git('ls-files', '--stage', '-z').split('\0').filter(Boolean).map(record => {
-    const match = /^(\d+) ([0-9a-f]{40}) 0\t([\s\S]+)$/.exec(record);
-    if (!match) throw new Error('CORE_SOURCE_INDEX');
-    validateSourcePath(match[3], match[1]); blobs.set(match[3], match[2]); return match[3];
-  }).sort();
-  if (tracked.length < 1 || tracked.length > 4096) throw new Error('CORE_SOURCE_BUDGET');
+  const blobs = sourceIndex(sourceCommit);
+  const tracked = [...blobs.keys()].sort();
   let sourceBytes = 0;
   for (const path of tracked) {
     // Empty .gitkeep files are allowed in source; they are not payload files.
     const file = join(root, path); const stat = await lstat(file);
     sourceBytes += stat.size;
     if (stat.size > 8 * 1024 * 1024 || sourceBytes > 64 * 1024 * 1024) throw new Error('CORE_SOURCE_BUDGET');
-    if (stat.size === 0 && !stat.isSymbolicLink()) continue;
-    await fingerprint(file, privatePrefixes);
+    if (stat.size === 0 && stat.isFile()) {
+      if (blobs.get(path) !== createHash('sha1').update('blob 0\0').digest('hex')) throw new Error('CORE_SOURCE_WORKTREE_BYTES');
+      continue;
+    }
+    await fingerprint(file, privatePrefixes, blobs.get(path));
     if (path.endsWith('.gitattributes') && /\bexport-(?:ignore|subst)\b/.test(await readFile(file, 'utf8'))) throw new Error('CORE_SOURCE_ARCHIVE_ATTRIBUTES');
   }
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
@@ -192,7 +233,7 @@ export async function buildCore() {
   await mkdir(output); await mkdir(core);
   const sources = [
     ...managedNames.map(name => [join(mod, `${name}.dll`), `mod/${name}.dll`]),
-    ...['host.mjs', 'host.mjs.LEGAL.txt', 'host.THIRD_PARTY_NOTICES.txt'].map(name => [join(host, name), `host/${name}`]),
+    ...['host.cjs', 'host.cjs.LEGAL.txt', 'host.THIRD_PARTY_NOTICES.txt'].map(name => [join(host, name), `host/${name}`]),
     [nodeExe, 'runtime/node.exe'], [node.license.sourcePath, node.license.relativePath],
     [join(root, 'LICENSE'), 'LICENSE'],
   ];
@@ -218,12 +259,10 @@ export async function buildCore() {
   files.push({ path: moduleIndexPath, ...await fingerprint(join(core, moduleIndexPath), privatePrefixes) });
   await mkdir(join(core, 'source'));
   const archive = join(core, 'source/SkylinesLink-source.zip');
-  run('git', ['archive', '--format=zip', `--output=${archive}`, sourceCommit]);
-  if ((await ordinary(archive)).size > 64n * 1024n * 1024n) throw new Error('CORE_SOURCE_ARCHIVE_BUDGET');
-  const archiveSet = archiveFiles(await readFile(archive), blobs);
-  if (JSON.stringify(archiveSet) !== JSON.stringify(tracked)) throw new Error('CORE_SOURCE_ARCHIVE_SET');
-  files.push({ path: 'source/SkylinesLink-source.zip', ...await fingerprint(archive, []) });
-  const sourceNotice = `SkylinesLink / 天际互联\nDeveloper foundation candidate; not a usable initial release.\nDeclared tools and validation limits are documented in README.md and docs/architecture.md.\nEarlier checks do not qualify this specific artifact; ordinary-user, clean-machine and marketplace acceptance remain incomplete.\n\nProduct version: ${pkg.version}\nSource commit: ${sourceCommit}\nMatching source is included in source/SkylinesLink-source.zip. Original project source is under MPL-2.0; see LICENSE. Third-party original notices remain adjacent to their components.\nOfficial repository identity: https://github.com/Vodkakakaka/SkylinesLink\nCommit identity: https://github.com/Vodkakakaka/SkylinesLink/tree/${sourceCommit}\nThis local build does not upload the commit or assert that this URL is remotely available. Use the included source archive.\n\nThis directory is a developer candidate, not an installer or a Paradox Mods upload. No activation, authorization, client registration or game files were changed by this build.\n`;
+  const source = verifiedArchive(sourceCommit, blobs, privatePrefixes);
+  await writeFile(archive, source.bytes, { flag: 'wx' });
+  files.push({ path: 'source/SkylinesLink-source.zip', size: source.bytes.length, sha256: source.sha256 });
+  const sourceNotice = `SkylinesLink / 天际互联\nCore build record. The adjacent validation report states the checks performed for this assembly.\n\nProduct version: ${pkg.version}\nSource commit: ${sourceCommit}\nMatching source is included in source/SkylinesLink-source.zip. Original project source is under MPL-2.0. See LICENSE and the third-party notices.\nRepository: https://github.com/Vodkakakaka/SkylinesLink\nThe included archive provides the exact source for this Core.\n`;
   await writeFile(join(core, 'SOURCE.txt'), sourceNotice, { flag: 'wx' });
   files.push({ path: 'SOURCE.txt', ...await fingerprint(join(core, 'SOURCE.txt'), privatePrefixes) });
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -233,11 +272,17 @@ export async function buildCore() {
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
   // This is the existing verified native consumer, not another manifest implementation.
   run(join(core, 'desktop/setup/SkylinesLink.Setup.exe'), ['verify-core', core], false);
-  if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
   const manifestFact = await fingerprint(join(core, 'core-manifest.json'), privatePrefixes);
-  const report = { kind: 'developer-core-candidate', sourceCommit, sourceTree: git('rev-parse', 'HEAD^{tree}'), version: pkg.version,
+  const installerName = `SkylinesLink-${pkg.version}-win-x64.zip`;
+  const installer = join(output, installerName);
+  run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/release/write-installer-zip.ps1',
+    '-CorePath', core, '-ZipPath', installer, '-ManifestSha256', manifestFact.sha256]);
+  const installerFact = await fingerprint(installer, privatePrefixes);
+  if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
+  const report = { kind: 'core-candidate', sourceCommit, sourceTree: git('rev-parse', 'HEAD^{tree}'), version: pkg.version,
     platform: 'win-x64', coreManifestSha256: manifestFact.sha256, payloadFiles: files.length, sourceFiles: tracked.length, evaluatedCompileInputs: compileInputs,
     totalBytes: files.reduce((total, file) => total + file.size, 0), images, setupVerified: true, sourceArchiveIncluded: true,
+    marketplaceContent: 'core', githubInstaller: { path: installerName, ...installerFact },
     privacyCheck: 'tracked file policy, PE debug-path boundary and local workspace/user-prefix scan only; complete publication review still required',
     gameValidated: false, cleanMachineValidated: false, ordinaryUserValidated: false, marketplaceValidated: false, published: false };
   await writeFile(join(output, 'validation.json'), `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx' });
@@ -246,11 +291,22 @@ export async function buildCore() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length !== 3 || process.argv[2] !== 'build') throw new Error('CORE_COMMAND_REQUIRED');
-    const result = await buildCore();
-    console.log(JSON.stringify({ kind: result.kind, sourceCommit: result.sourceCommit, coreManifestSha256: result.coreManifestSha256, payloadFiles: result.payloadFiles, published: false }));
+    if (process.argv.length !== 3) throw new Error('CORE_COMMAND_REQUIRED');
+    if (process.argv[2] === 'verify-source') {
+      const sourceCommit = cleanCommit();
+      if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_SHA !== sourceCommit) throw new Error('CORE_SOURCE_CI_COMMIT');
+      const blobs = sourceIndex(sourceCommit);
+      const archive = verifiedArchive(sourceCommit, blobs, [root, process.env.USERPROFILE].filter(Boolean));
+      if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
+      console.log(JSON.stringify({ kind: 'core-source-verification', sourceCommit, sourceFiles: blobs.size,
+        archiveSha256: archive.sha256 }));
+    } else if (process.argv[2] === 'build') {
+      const result = await buildCore();
+      console.log(JSON.stringify({ kind: result.kind, sourceCommit: result.sourceCommit, coreManifestSha256: result.coreManifestSha256,
+        payloadFiles: result.payloadFiles, marketplaceContent: result.marketplaceContent, githubInstaller: result.githubInstaller, published: false }));
+    } else throw new Error('CORE_COMMAND_REQUIRED');
   } catch (error) {
-    console.error(JSON.stringify({ kind: 'developer-core-failed', code: /^CORE_[A-Z_]+$/.test(error.message) ? error.message : 'CORE_BUILD_FAILED' }));
+    console.error(JSON.stringify({ kind: 'core-failed', code: /^CORE_[A-Z_]+$/.test(error.message) ? error.message : 'CORE_BUILD_FAILED' }));
     process.exitCode = 1;
   }
 }

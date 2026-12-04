@@ -12,6 +12,8 @@ using SkylinesLink.Mod.Runtime;
 
 namespace SkylinesLink.Mod.Settings
 {
+    public enum LocalHttpChange { KeepExisting, Enable, Disable }
+
     /// <summary>连接配置草稿与只读状态；只有显式按钮才提交配置请求。</summary>
     [FileLocation("SkylinesLink/ConnectionSettings")]
     [SettingsUISection(ConnectionSettings.TabName, ConnectionSettings.GroupName)]
@@ -19,12 +21,13 @@ namespace SkylinesLink.Mod.Settings
     {
         internal const string TabName = "Connection";
         internal const string GroupName = "Connection";
-        private Action<string, bool>? requestApply;
+        private Action<string, bool, bool?>? requestApply;
         private Func<string>? readStatus;
         private Func<bool>? isBusy;
         private Func<string>? readLocale;
+        private string profile = "local";
 
-        public ConnectionSettings(IMod mod, Action<string, bool> requestApply, Func<string> readStatus, Func<bool> isBusy,
+        public ConnectionSettings(IMod mod, Action<string, bool, bool?> requestApply, Func<string> readStatus, Func<bool> isBusy,
             Func<string> readLocale, string loadedVersion, string environment = "default")
             : base(mod)
         {
@@ -43,9 +46,19 @@ namespace SkylinesLink.Mod.Settings
         public string LoadedVersion { get; }
 
         [SettingsUITextInput]
-        public string Profile { get; set; } = "local";
+        public string Profile
+        {
+            get => profile;
+            set
+            {
+                if (profile != value) LocalHttp = LocalHttpChange.KeepExisting;
+                profile = value;
+            }
+        }
 
         public bool AllowCityChanges { get; set; }
+        [Exclude]
+        public LocalHttpChange LocalHttp { get; set; }
 
         // LoadSettings deserializes writable properties. Exclusion is required
         // so loading a settings file cannot invoke this explicit UI action.
@@ -56,7 +69,12 @@ namespace SkylinesLink.Mod.Settings
         {
             set
             {
-                if (value) Volatile.Read(ref requestApply)?.Invoke(Profile, AllowCityChanges);
+                if (value) Volatile.Read(ref requestApply)?.Invoke(Profile, AllowCityChanges, LocalHttp switch
+                {
+                    LocalHttpChange.Enable => true,
+                    LocalHttpChange.Disable => false,
+                    _ => (bool?)null
+                });
             }
         }
 
@@ -104,6 +122,14 @@ namespace SkylinesLink.Mod.Settings
         {
             Profile = "local";
             AllowCityChanges = false;
+            LocalHttp = LocalHttpChange.KeepExisting;
+        }
+
+        internal void ConfirmHttpChange(string appliedProfile, bool? requested)
+        {
+            if (appliedProfile == Profile && requested.HasValue &&
+                LocalHttp == (requested.Value ? LocalHttpChange.Enable : LocalHttpChange.Disable))
+                LocalHttp = LocalHttpChange.KeepExisting;
         }
 
         // No native UI access. Root still owns in-flight requests and must

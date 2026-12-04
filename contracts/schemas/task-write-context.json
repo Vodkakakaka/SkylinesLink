@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-write-context:1",
+  "description": "游戏权威签发的普通任务元数据受理身份，绑定当前授权及给定加载代次。",
+  "type": "object",
+  "properties": {
+    "writeContextId": {
+      "$ref": "#/$defs/Identity"
+    },
+    "instanceId": {
+      "$ref": "#/$defs/Identity"
+    },
+    "generation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 19
+    }
+  },
+  "required": [
+    "writeContextId",
+    "instanceId",
+    "generation"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

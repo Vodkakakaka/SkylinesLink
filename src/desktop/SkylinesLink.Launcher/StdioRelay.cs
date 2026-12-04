@@ -44,6 +44,17 @@ internal sealed class StdioRelay : IDisposable
         (int)Math.Max(0, Math.Ceiling(limit - Stopwatch.GetElapsedTime(start).TotalMilliseconds));
     public int LiveBufferBytes => inputWorker.LiveBufferBytes + outputWorker.LiveBufferBytes;
 
+    internal static bool TrySendResult(SafeFileHandle externalOutput, byte[] bytes, int length)
+    {
+        using var worker = new Worker(externalOutput, null, null, toExternal: true, bytes, length);
+        worker.Start();
+        if (worker.Join(WriteMilliseconds)) return !worker.Failed;
+        var cleanupStarted = Stopwatch.GetTimestamp();
+        do { worker.RequestStop(); }
+        while (!worker.Join(10) && MillisecondsRemaining(cleanupStarted, CleanupMilliseconds) != 0);
+        return false;
+    }
+
     private NamedPipeServerStream CreatePipe(string suffix) => new(
         "skylineslink-stdio-" + Nonce + "-" + suffix, PipeDirection.InOut, 1,
         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, BufferCapacity, BufferCapacity);
@@ -104,9 +115,11 @@ internal sealed class StdioRelay : IDisposable
     {
         private readonly object sync = new();
         private readonly SafeFileHandle external;
-        private readonly NamedPipeServerStream pipe;
-        private readonly AutoResetEvent activity;
+        private readonly NamedPipeServerStream? pipe;
+        private readonly AutoResetEvent? activity;
         private readonly bool toExternal;
+        private readonly byte[]? singleOutput;
+        private readonly int singleOutputLength;
         private readonly CancellationTokenSource cancellation = new();
         private readonly Thread thread;
         private SafeFileHandle? nativeThread;
@@ -119,9 +132,11 @@ internal sealed class StdioRelay : IDisposable
         private long nativeWriteStarted;
         private bool watchWriteStart;
 
-        public Worker(SafeFileHandle external, NamedPipeServerStream pipe, AutoResetEvent activity, bool toExternal)
+        public Worker(SafeFileHandle external, NamedPipeServerStream? pipe, AutoResetEvent? activity, bool toExternal,
+            byte[]? singleOutput = null, int singleOutputLength = 0)
         {
             this.external = external; this.pipe = pipe; this.activity = activity; this.toExternal = toExternal;
+            this.singleOutput = singleOutput; this.singleOutputLength = singleOutputLength;
             thread = new Thread(Run) { IsBackground = true, Name = toExternal ? "SkylinesLink stdout" : "SkylinesLink stdin" };
         }
         public bool Completed => Volatile.Read(ref completed) != 0;
@@ -159,7 +174,7 @@ internal sealed class StdioRelay : IDisposable
         {
             try
             {
-                var bytes = new byte[BufferCapacity];
+                var bytes = singleOutput ?? new byte[BufferCapacity];
                 pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
                 Volatile.Write(ref liveBufferBytes, bytes.Length);
                 var process = GetCurrentProcess();
@@ -168,25 +183,24 @@ internal sealed class StdioRelay : IDisposable
                 ioEvent = CreateEventW(IntPtr.Zero, true, false, null);
                 if (ioEvent.IsInvalid) throw new Win32Exception();
                 overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlappedValue>());
+                if (singleOutput is not null)
+                {
+                    Send(singleOutputLength, ioEvent);
+                    return;
+                }
                 while (Volatile.Read(ref stopping) == 0)
                 {
                     if (toExternal)
                     {
-                        var count = pipe.ReadAsync(bytes.AsMemory(), cancellation.Token).AsTask().GetAwaiter().GetResult();
+                        var count = pipe!.ReadAsync(bytes.AsMemory(), cancellation.Token).AsTask().GetAwaiter().GetResult();
                         if (count == 0) break;
-                        var offset = 0;
-                        while (offset < count && Volatile.Read(ref stopping) == 0)
-                        {
-                            var sent = Transfer(pin.AddrOfPinnedObject() + offset, count - offset, ioEvent);
-                            if (sent == 0) throw new IOException("STDIO_RELAY_ZERO_WRITE");
-                            offset += sent;
-                        }
+                        Send(count, ioEvent);
                     }
                     else
                     {
                         var count = Transfer(pin.AddrOfPinnedObject(), bytes.Length, ioEvent);
                         if (count == 0) break;
-                        pipe.WriteAsync(bytes.AsMemory(0, count), cancellation.Token).AsTask().GetAwaiter().GetResult();
+                        pipe!.WriteAsync(bytes.AsMemory(0, count), cancellation.Token).AsTask().GetAwaiter().GetResult();
                     }
                 }
             }
@@ -197,9 +211,20 @@ internal sealed class StdioRelay : IDisposable
             {
                 // 每个异步调用也已等待真实completion；绝不把Cancel/Dispose请求当完成。
                 lock (sync) nativePending = false;
-                pipe.Dispose();
+                pipe?.Dispose();
                 Volatile.Write(ref completed, 1);
-                activity.Set();
+                activity?.Set();
+            }
+        }
+
+        private void Send(int count, SafeFileHandle ioEvent)
+        {
+            var offset = 0;
+            while (offset < count && Volatile.Read(ref stopping) == 0)
+            {
+                var sent = Transfer(pin.AddrOfPinnedObject() + offset, Math.Min(BufferCapacity, count - offset), ioEvent);
+                if (sent == 0) throw new IOException("STDIO_RELAY_ZERO_WRITE");
+                offset += sent;
             }
         }
 
@@ -217,7 +242,7 @@ internal sealed class StdioRelay : IDisposable
                     if (watchWriteStart)
                     {
                         watchWriteStart = false;
-                        activity.Set();
+                        activity?.Set();
                     }
                 }
             }

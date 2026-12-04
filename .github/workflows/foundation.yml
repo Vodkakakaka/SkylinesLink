@@ -24,59 +24,46 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select reviewed player Node payload
+        id: player-node
+        run: |
+          $slNodeVersion = (Get-Content -Raw tools/release/runtime-inputs.json | ConvertFrom-Json).node.version
+          if ($slNodeVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid reviewed Node version.' }
+          "version=$slNodeVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.player-node.outputs.version }}
+      - name: Keep player runtime separate from developer Node
+        run: '"SKYLINESLINK_NODE_RUNTIME=$((Get-Command node).Source)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          check-latest: true
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+        with:
+          version: latest-12
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
       - name: Restore locked dependencies
-        id: restore
         run: |
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet restore SkylinesLink.slnx --locked-mode
       - name: Build foundation
-        id: build
         run: pnpm build
       - name: Test foundation
-        id: test
         run: pnpm test
       - name: Test package boundaries
-        id: packages
         run: pnpm test:core
       - name: Build NativeAOT desktop
-        id: aot-build
         run: pnpm build:aot
       # The report records elevation. Elevated CI does not establish
       # ordinary-user or clean-machine qualification.
       - name: Verify NativeAOT desktop
-        id: aot-test
         run: pnpm test:desktop:aot
-      - name: Check generated source is unchanged
-        id: generated
-        run: git diff --exit-code
-      - name: Package exact source preview
-        id: source-package
-        run: pnpm build:source-preview
-      - name: Write source validation summary
-        env:
-          SOURCE_PREVIEW_CHECKS: >-
-            {"restore":"${{ steps.restore.outcome }}",
-            "build":"${{ steps.build.outcome }}",
-            "test":"${{ steps.test.outcome }}",
-            "packages":"${{ steps.packages.outcome }}",
-            "aot-build":"${{ steps['aot-build'].outcome }}",
-            "aot-test":"${{ steps['aot-test'].outcome }}",
-            "generated":"${{ steps.generated.outcome }}",
-            "source-package":"${{ steps['source-package'].outcome }}"}
-        run: node tools/release/source-validation.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: source-preview
-          path: artifacts/source-preview/*
-          if-no-files-found: error
+      - name: Verify the exact Core source
+        run: pnpm verify:release-source
       - name: Upload NativeAOT validation report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

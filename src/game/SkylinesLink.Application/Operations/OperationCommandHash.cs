@@ -10,13 +10,106 @@ namespace SkylinesLink.Application.Operations
 {
     public static class OperationCommandHash
     {
-        public static string Compute(WorldContextSnapshot source, LoadTarget target)
+        public static string Compute(WorldContextSnapshot source, OperationTarget target, TaskSaveBinding? taskSave = null,
+            TaskSaveSource? taskSaveSource = null)
         {
             // 此有限类型只有普通字符串/null；长度前缀避免分隔符碰撞，不推导通用 JSON 规范化。
+            string?[] values = target switch
+            {
+                GameExitTarget exit => new[] { "SkylinesLink/game-exit/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId, exit.SaveOperationId },
+                LoadTarget { NewGame: { } settings } start => new[] { "SkylinesLink/new-game/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    start.AssetId, start.ContentVersion, settings.CityName, settings.ThemeId, settings.ModeId,
+                    settings.LeftHandTraffic ? "true" : "false", settings.NaturalDisasters ? "true" : "false" },
+                LoadTarget load => new[] { "SkylinesLink/single-load/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    load.ProviderId, load.AssetId, load.ContentVersion },
+                LocalSaveTarget save when save.Previous is LocalSaveVersion previous => new[] { "SkylinesLink/overwrite-local-save/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    save.Name, save.MaximumBytes.ToString(CultureInfo.InvariantCulture), save.CapturePreview ? "true" : "false",
+                    previous.MetadataAssetId, previous.Bytes.ToString(CultureInfo.InvariantCulture), previous.Sha256 },
+                LocalSaveTarget save => new[] { save.CapturePreview ? "SkylinesLink/new-local-save-with-preview/1" : "SkylinesLink/new-local-save/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    save.Name, save.MaximumBytes.ToString(CultureInfo.InvariantCulture) },
+                AutosaveSettingsChangeTarget settings => new[] { "SkylinesLink/autosave-settings-change/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    settings.Expected.Enabled ? "true" : "false", settings.Expected.IntervalSeconds.ToString(CultureInfo.InvariantCulture),
+                    settings.Expected.RetentionCount.ToString(CultureInfo.InvariantCulture), settings.Desired.Enabled ? "true" : "false",
+                    settings.Desired.IntervalSeconds.ToString(CultureInfo.InvariantCulture), settings.Desired.RetentionCount.ToString(CultureInfo.InvariantCulture) },
+                SimulationSpeedTarget speed => new[] { "SkylinesLink/simulation-speed/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    speed.Speed.ToString(CultureInfo.InvariantCulture) },
+                SimulationAdvanceTarget advance => new[] { "SkylinesLink/simulation-advance/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    advance.Speed.ToString(CultureInfo.InvariantCulture), advance.MaximumFrames.ToString(CultureInfo.InvariantCulture),
+                    advance.MaximumMilliseconds.ToString(CultureInfo.InvariantCulture) },
+                MilestoneCloseTarget milestone => new[] { "SkylinesLink/milestone-close/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    milestone.Index.ToString(CultureInfo.InvariantCulture), milestone.EntityIndex.ToString(CultureInfo.InvariantCulture),
+                    milestone.EntityVersion.ToString(CultureInfo.InvariantCulture) },
+                LandPurchaseTarget land => new[] { "SkylinesLink/land-purchase/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    land.SelectionFingerprint, land.TileCount.ToString(CultureInfo.InvariantCulture),
+                    land.ExpectedCost.ToString(CultureInfo.InvariantCulture), land.ExpectedUpkeepChange.ToString(CultureInfo.InvariantCulture) },
+                DevelopmentUnlockTarget development => new[] { "SkylinesLink/development-unlock/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    development.EntityIndex.ToString(CultureInfo.InvariantCulture), development.EntityVersion.ToString(CultureInfo.InvariantCulture),
+                    development.ExpectedPointCost.ToString(CultureInfo.InvariantCulture) },
+                ObjectNameChangeTarget naming => new[] { "SkylinesLink/object-name-change/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    naming.RequestedIndex.ToString(CultureInfo.InvariantCulture), naming.RequestedVersion.ToString(CultureInfo.InvariantCulture),
+                    naming.TargetIndex.ToString(CultureInfo.InvariantCulture), naming.TargetVersion.ToString(CultureInfo.InvariantCulture), naming.Name },
+                BuildingServicePolicyTarget policy => new[] { "SkylinesLink/building-service-policy/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    policy.Index.ToString(CultureInfo.InvariantCulture), policy.Version.ToString(CultureInfo.InvariantCulture), policy.Policy,
+                    policy.Expected ? "true" : "false", policy.Desired ? "true" : "false" },
+                BuildingServiceDistrictTarget district => new[] { "SkylinesLink/building-service-district/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    district.Index.ToString(CultureInfo.InvariantCulture), district.Version.ToString(CultureInfo.InvariantCulture),
+                    district.DistrictIndex.ToString(CultureInfo.InvariantCulture), district.DistrictVersion.ToString(CultureInfo.InvariantCulture),
+                    district.DistrictType, district.Expected ? "true" : "false", district.Desired ? "true" : "false" },
+                ZonePaintTarget paint => new[] { "SkylinesLink/zone-paint/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    paint.CandidateVersion, paint.Selection.IntentFingerprint() },
+                RoadBuildTarget road => new[] { "SkylinesLink/road-build/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    road.CandidateVersion, road.IntentFacts() },
+                RoadZoningTarget zoning => new[] { "SkylinesLink/road-zoning/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
+                    zoning.EdgeIndex.ToString(CultureInfo.InvariantCulture), zoning.EdgeVersion.ToString(CultureInfo.InvariantCulture),
+                    zoning.EnabledSides, zoning.CandidateVersion },
+                BuildingBuildTarget building => new[] { "SkylinesLink/building-build/1", source.InstanceId,
+                    source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId, building.IntentFacts() },
+                _ => throw new ArgumentException("Unsupported operation target.", nameof(target))
+            };
+            if (target is RoadZoningTarget { ExpectedNetAmount: not 0 } pricedZoning)
+            {
+                int count = values.Length;
+                Array.Resize(ref values, count + 1);
+                values[count] = pricedZoning.ExpectedNetAmount.ToString(CultureInfo.InvariantCulture);
+            }
+            if (taskSave != null)
+            {
+                int count = values.Length;
+                Array.Resize(ref values, count + 4);
+                values[count] = "SkylinesLink/task-save/1";
+                values[count + 1] = taskSave.TaskId;
+                values[count + 2] = taskSave.GoalRevision.ToString(CultureInfo.InvariantCulture);
+                values[count + 3] = taskSave.ControlVersion.ToString(CultureInfo.InvariantCulture);
+            }
+            if (taskSaveSource != null)
+            {
+                int count = values.Length;
+                Array.Resize(ref values, count + 5);
+                values[count] = "SkylinesLink/task-save-source/1";
+                values[count + 1] = taskSaveSource.OperationId;
+                values[count + 2] = taskSaveSource.Version.MetadataAssetId;
+                values[count + 3] = taskSaveSource.Version.Bytes.ToString(CultureInfo.InvariantCulture);
+                values[count + 4] = taskSaveSource.Version.Sha256;
+            }
             var bytes = new List<byte>(1024);
-            foreach (var value in new string?[] { "SkylinesLink/single-load/1", source.InstanceId,
-                source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
-                target.ProviderId, target.AssetId, target.ContentVersion })
+            foreach (var value in values)
             {
                 if (value == null) { bytes.Add(0); continue; }
                 bytes.Add(1);

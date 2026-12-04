@@ -30,7 +30,7 @@ namespace SkylinesLink.Mod.Native
                 || !expectedArchetype.Valid || expectedArchetype.TypesCount < 1 || expectedArchetype.TypesCount > 256
                 || !Detached(payload.CourseCreation) || !Detached(payload.RootCreation)
                 || payload.RootCreation.m_SubPrefab != Entity.Null
-                || !payload.IsDetachedSingleNodeCourse
+                || !payload.IsSinglePointCourse
                 || !Finite(payload.Course.m_EndPosition.m_Rotation.value) || !Finite(payload.Course.m_EndPosition.m_Elevation)
                 || payload.CourseOwner.m_Prefab != payload.RootCreation.m_Prefab
                 || !payload.CourseOwner.m_Position.Equals(payload.RootObject.m_Position)
@@ -39,7 +39,7 @@ namespace SkylinesLink.Mod.Native
             // This producer has already proved the one-entry queue, empty old
             // map and spatial no-hit bound. Only then may this getter walk all
             // native commands; the length check below is a consistency check.
-            var abi = new ObjectDefinitionCommandProbe.Abi();
+            var abi = new NativeDefinitionCommands.Abi();
             EntityCommandBuffer buffer = producer.BorrowCompletedForInspection(payload);
             object proxy = abi.Constructor.Invoke(new object[] { buffer });
             var commands = (Array)abi.Commands.GetValue(proxy)!;

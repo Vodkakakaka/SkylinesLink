@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 
+// The reviewed player payload may differ from the developer's Node patch.
+// Its bytes are still verified by verifyNodeRuntime before distribution.
 export function nodeRuntimeExecutable() {
   return process.env.SKYLINESLINK_NODE_RUNTIME ?? process.execPath;
 }

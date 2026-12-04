@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:building-upgrade-preflight-result:1",
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "upgradePreflight" },
+        "scope": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"]
+        },
+        "building": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "index": { "$ref": "#/$defs/PositiveInt" }, "version": { "$ref": "#/$defs/PositiveInt" } },
+          "required": ["index", "version"]
+        },
+        "upgrade": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "index": { "$ref": "#/$defs/PositiveInt" }, "version": { "$ref": "#/$defs/PositiveInt" },
+            "nativeId": { "type": "string", "minLength": 1, "maxLength": 512 }
+          },
+          "required": ["index", "version", "nativeId"]
+        },
+        "slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "mode": { "type": "string", "enum": ["fixed", "positioned", "module", "unknown"] },
+        "locked": { "type": "boolean" },
+        "localLimit": { "$ref": "#/$defs/Limit" },
+        "cityLimit": { "$ref": "#/$defs/Limit" },
+        "fixedPose": { "anyOf": [{ "$ref": "#/$defs/Pose" }, { "type": "null" }], "description": "固定升级原生控制点的世界姿态，未知或不适用时为空。" }
+      },
+      "required": ["kind", "scope", "building", "upgrade", "slot", "simulationFrame", "mode", "locked", "localLimit", "cityLimit", "fixedPose"]
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "enum": ["STOPPED", "MENU", "LOADING", "SOURCE_UNAVAILABLE", "SOURCE_BUSY", "BUSY", "SCOPE_CHANGED", "CAPTURE_FAILED", "ENTITY_UNAVAILABLE", "NOT_BUILDING", "PARENT_BUILDING_REQUIRED", "PREFAB_UNAVAILABLE", "UPGRADE_CHANGED", "UPGRADE_UNAVAILABLE"] }
+      },
+      "required": ["kind", "reason"]
+    }
+  ],
+  "$defs": {
+    "PositiveInt": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "Limit": { "type": "string", "enum": ["notRestricted", "available", "reached", "unknown"] },
+    "Pose": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": -1000000, "maximum": 1000000 } },
+        "rotation": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": -1, "maximum": 1 } }
+      },
+      "required": ["position", "rotation"]
+    }
+  }
+}

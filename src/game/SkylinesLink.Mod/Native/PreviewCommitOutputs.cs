@@ -85,19 +85,18 @@ namespace SkylinesLink.Mod.Native
         protected override void OnStopRunning() { }
         protected override void OnUpdate() => throw new InvalidOperationException("PREVIEW_COMMIT_TRIGGER_UNSCHEDULED_ONLY");
 
-        internal TriggerAction[] CaptureJoined(JobHandle objects, JobHandle net, int memberCount)
+        internal TriggerAction[] CaptureJoined(JobHandle objects, JobHandle net)
         {
-            if (!PreviewCommitGraph.IsNewMemberCount(memberCount) || captureAttempted || !CreationReturned || !Enabled || queues.Count != 2
+            if (captureAttempted || !CreationReturned || !Enabled || queues.Count != 2
                 || !queues[0].IsCreated || !queues[1].IsCreated || !ReferenceEquals(queuesField!.GetValue(this), queues)
                 || objects.Equals(default(JobHandle)) || !objects.IsCompleted || net.Equals(default(JobHandle)) || !net.IsCompleted)
                 throw new InvalidOperationException("PREVIEW_COMMIT_TRIGGER_INPUT_UNCONFIRMED");
             captureAttempted = true;
             JoinRegisteredWriter(requireWriter: true);
-            int objectCount = memberCount - 1;
-            if (queues[0].Count != objectCount || queues[1].Count != 0)
+            if (queues[0].Count != 6 || queues[1].Count != 0)
                 throw new InvalidOperationException("PREVIEW_COMMIT_TRIGGER_COUNT_CHANGED");
             using var actions = queues[0].ToArray(Allocator.Temp);
-            if (actions.Length != objectCount) throw new InvalidOperationException("PREVIEW_COMMIT_TRIGGER_COUNT_CHANGED");
+            if (actions.Length != 6) throw new InvalidOperationException("PREVIEW_COMMIT_TRIGGER_COUNT_CHANGED");
             return actions.ToArray();
         }
 

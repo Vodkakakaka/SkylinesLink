@@ -33,6 +33,7 @@ namespace SkylinesLink.Infrastructure.Operations
         internal long SeedBytes { get; set; }
         internal string SeedDigest { get; set; } = default!;
         internal bool RetentionApplied { get; set; }
+        internal int CompactedSeedFrames => RetentionApplied ? checked((int)SeedFrameCount) : 0;
     }
     internal sealed class JournalActivationControl : JournalPhysicalControl
     {

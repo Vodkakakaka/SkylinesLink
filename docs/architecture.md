@@ -4,19 +4,116 @@
 
 ## English
 
-SkylinesLink links useful game information, normal gameplay capabilities, user intent, planning and verifiable results. A C# game mod owns game access and operation facts. A separate TypeScript/Node.js Host exposes MCP over stdio and Streamable HTTP; authenticated Windows named pipes connect the components. The stable Launcher is the stdio entry point.
+SkylinesLink connects players, their AI assistants and Cities: Skylines II. Players can use AI to understand the city, compare options and delegate gameplay. A C# game mod provides game facts, authorized actions and verifiable results. A separate TypeScript/Node.js Host serves local CLI and MCP over stdio or Streamable HTTP through the same stable Launcher. Authenticated Windows named pipes connect the Host and the game.
+
+Saving, loading and silent startup require a Control profile. The fixed Launcher can apply the first Control profile from the local CLI. Use the game’s connection settings to apply read-only access or manage existing profiles.
+
+### Local stdio
+
+After applying the profile, use **AI client setup fields** to add a local stdio MCP server in your client. Copy **Command** as the executable path and pass each item in **Arguments** separately. Keep the profile and environment shown there. Stdio needs no HTTP port or bearer token. With the game at the main menu, call `skylines_context` to check the live connection. A connected game reports the menu with no city loaded.
+
+### Local CLI
+
+Given an extracted player package, an authorized AI can use `Setup locate-game` to discover the verified installation and `Setup install-game` to install or update it with the game closed. Both return JSON. When the target is ambiguous, select it from verified paths or ask the player which installation to use. [Setup commands and receipts](../src/desktop/README.md#玩家首装)
+
+These PowerShell 7 examples use profile `local` and environment `default`. For a named installation, pass `--profile NAME` and `--environment NAME` immediately after `--cli`.
+
+With the game closed, an AI with explicit player approval can run `--cli authorize-local-control` through the matching installed Launcher. The command creates the first local Control profile for an unconfigured environment and preserves existing connection storage. It returns status without exposing credentials. The usual `game.launch` command uses the new grant after setup succeeds.
+
+For an approved quiet launch, set `hideWindow` and `lowPower` in `game.launch` and keep its request ID to check launch and presentation. Once the native menu is ready, inspect the Continue candidate with `saves.continue.get`. Use `saves.continue` with its current identity, `saves.reopen` for a specific save, or `game.new` for a selected map. The same CLI exposes each operation's schema and receipt lookup.
+
+```powershell
+$launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylineslink\environments\default\launcher\SkylinesLink.Launcher.exe'
+& $launcher --cli help
+& $launcher --cli tools
+& $launcher --cli describe saves.reopen
+& $launcher --cli call skylines_context
+'{"language":"zh-CN"}' | Set-Content -LiteralPath .\args.json -Encoding utf8NoBOM
+& $launcher --cli call skylines_guidance_search --json-file .\args.json
+@{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
+```
+
+Use `tools` to discover names, effects and revisions, and `describe` to get the exact input and output schemas. These commands work with the game closed. `call` accepts a tool name or capability ID and one UTF-8 JSON object up to 64 KiB. Use `--json` for a short argument, `--json-file` for a saved file, or `--json-stdin` to pass data directly from another command. Close stdin after sending the object. Input defaults to `{}` when omitted. Each delivered result is one JSON object on stdout. Read `.result.error` for a tool failure or `.error` for a CLI or startup failure. Exit code 0 means the tool or command returned a result. Code 74 indicates interrupted result delivery. For a game action, read the receipt to determine whether it is already complete. If an attempted action has an uncertain outcome, keep its original key and query the corresponding operation or launch receipt. CLI uses the same local profile, game permissions and native behavior as stdio.
+
+On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could not be read within the file requirements. `INVALID_JSON` points to the UTF-8 encoding or JSON content. `INVALID_ARGUMENTS` includes schema issues in `.error.details`. These errors occur before invoking the tool.
+
+For a save workflow, first call `skylines_context`. At the main menu, read `saves.continue.get` to inspect the native Continue candidate, `saves.list` to find a particular save, or `game.maps.list` to find a new-game map. Choose the matching operation based on the requested outcome and the returned facts. Read the original operation receipt to verify native completion and the target city becoming ready. Then refresh `skylines_context` before referring to city objects. Use the receipt state to track the operation and the current loading generation to scope object references. For an original submission key, describe `operations.get` and pass its `submissionKey` selector. `game.launch.get` queries a launch request by its original ID.
+
+If the original receipt records a visible startup window while the process is still running, keep that request ID. After connection, `game.launch.presentation.get` reads the current window and presentation state. Use `game.launch.release` on the same ID when the player asks to take over.
+
+`LAUNCH_NATIVE_HIDE_UNAVAILABLE` means the Launcher could not verify native hidden startup for the installed Unity player, so it recorded the request before creating a game process. A verified fatal startup dialog can be closed by the Launcher. Use the original receipt to check the resulting process state.
+
+### Local Streamable HTTP
+
+In the game’s connection settings, set **Local HTTP access** to **Enable** and apply the selected profile. **Keep current access** preserves that profile’s HTTP setting when applying other permissions. Run the installed Launcher with `--profile local --http-port 32731`, substituting your profile and available port. Add `--environment` for a named installation. Configure the client to use `http://127.0.0.1:32731/mcp` and set its bearer credential to that profile’s `externalHttpToken` from the private environment’s `connection/authorization.json`. Keep this credential in the client’s private credential settings.
+
+During normal game shutdown, the same HTTP endpoint allows explicit history reads for up to 15 seconds. The next Launcher waits for a verified previous instance to release that same port within the original deadline. Updating or disabling the profile’s HTTP grant closes its idle listener.
+
+For exit code 5 (port in use) or 7 (Windows denied the bind), retry with an available port in both the Launcher and the client URL. For code 6 (profile or HTTP grant unavailable), select the same profile in the game settings, enable Local HTTP access and apply. Code 8 means a verified previous instance began shutting down but the port is still unavailable. Wait for it to stop or change the port in both places. Code 3 is another Host startup failure, including discovery and authentication failures. The Launcher lifecycle has been verified with isolated Windows processes.
 
 The neutral Contracts assembly defines shared values and wire contracts. Application owns use cases, operation state and domain rules. Infrastructure implements persistence, environment leases and release binding. Mod owns the authenticated game endpoint and composes it with game-thread adapters and the game's lifecycle. The Host handles protocol and client presentation rather than implementing game rules. Generated contracts keep both languages aligned.
 
-Reads, planning/preview and writes have distinct paths. Information includes identity, geometry, relationships, qualifications and operational evidence, with source, scope, freshness and completeness. Commands enter one operation authority with stable identity, durable intent and truthful outcomes. Unknown submission results remain queryable and are not automatically replayed. Task and interface views derive from the same facts.
+Reads, previews and writes have distinct paths. Game facts preserve identity, source, scope and freshness. The mod reuses existing actions and adds domain capabilities where a play scenario needs them. Complex work composes independently verifiable actions under one operation authority. Each action has a stable identity and its own outcome. Tasks and views derive from the same facts.
+
+MCP returns game facts in a form clients can use directly. Each native load establishes a fresh generation and reports the save asset when verified. Earlier entity references and quotes expire at the load boundary. Clients can resume from recorded task IDs, submission keys and save evidence, then confirm facts in the current load. The client owns chat history, general memory and planning decisions.
 
 The intended game UI has a Planning & Activity entry for longer plans/history and a Quick Tools entry for explicit player selection, regions and annotations. Public AI guidance is retrieved by task and version. Player preferences come from the current task. Background AI must not take the player's input, active tool, selection or camera.
 
 Start from the player’s expected result and use the simplest path that preserves native rules, lifetime and failure behavior. Apply this to existing code and planned work. Work and results have explicit owners, finite capacities and real cleanup lifetimes. Backpressure covers actual processing and IO, not just the caller's wait. Performance acceptance measures the game and all owned processes together. Game rules, funds, unlocks and native validation remain authoritative.
 
-**Current implementation:** foundation components, ten declared tools, bounded connections, durable-operation/history experiments and desktop entry points. Three Host-local tools search/read bundled bilingual public guides and describe the exact schemas exposed by this connection. The guides are versioned product documentation, not city observations; descriptions are declarations, not runtime qualification. Handler composition checks exact capability/revision/effect/schema bindings. Local reads share request/output budgets with game reads and never fall back to a game call. Task Stop uses Control permission and a bounded transport lane; complete original decision reads use Read and explicit live/history sources. Production task creation/execution remains disabled, and accepted Stop metadata does not prove native work has ended. Complete game actions, game-mechanism/asset/mod knowledge, the game UI, player installation and full in-game performance acceptance remain work in progress. Offline checks are not game acceptance. Player packages are not yet released.
+**Current implementation.** Foundation components, bounded connections, durable operations, history and desktop entry points. The Host serves complete tool schemas in bounded MCP catalogue pages and provides three local tools for bilingual guides and exact schema descriptions. The task admission tools use Control permission and a write context issued for the requested loading generation. Creation records the stated goal and original source in the mixed journal. A task whose city ID was unknown at creation keeps its original instance and generation for goal revisions. Read permission and the original submission key recover the creation decision from the active authority or an explicitly requested published checkpoint. Goal pages read a fixed revision from the same source even after later revisions are recorded. Stop uses its existing Control lane and keeps native work under its own lifecycle. Task execution, complete game actions, the knowledge index, game UI, player installation and in-game acceptance remain in development.
 
 The module-runtime read port shares one bounded native capture and publishes separate immutable pages under the current profile identity. It retains loader facts without retaining native objects, and distinguishes a complete observation from a bounded prefix and missing fields. Consumer cancellation, actual capture completion, retained observations and output ownership have separate lifetimes. The ordinary mod connection returned bounded module observations in a native new-city fixture through both tested MCP protocol versions. An unconfigured runtime returns unavailable. Complete installed inventories, provider adaptation, normal-user operation and full performance acceptance remain pending.
+
+`skylines_zoning_cells_get` reads a rectangle of the current city, selected by cell centers on the XZ plane. Use a current `scope` and bounds up to 256 metres per axis. It reports the cell's block and slot, center, block-facing direction, occupancy and update flags. Type IDs refer to the returned `zoneTypes` for this observation. Names appear once per type. Replies cover up to 64 cells and identify partial coverage explicitly. These are current grid observations. Changes to zoning and evidence of growable lots have separate requirements.
+
+Pass the `block` references from cell reads or paint preflight to `zoning.lots.get` in the CLI or `skylines_zoning_lots_get` in MCP. Each response covers up to eight blocks and 64 vacant-lot candidates from the simulation, with actual corners, size, use and the road edge when known. Treat `refreshPending` as a reason to observe again. An `observed` block with no lots and no partial reason has no current candidates. Building growth and operation require their own observations.
+
+To find buildings that fit one vacant lot, use `zoning.lot.assets.list` in the CLI or `skylines_zoning_lot_assets_list` in MCP. Pass its `scope`, `block` and the lot's `column`, `row`, `widthCells`, `depthCells` and `zoneType`. Start with `page: null`, then pass `next` as `page`. The page shows level-one assets in the active spawn group that fit the measured footprint and height, along with theme, lock and content facts. Corner access affects native preference. Demand and actual growth are observed separately.
+
+Pass the current `scope` to `city.demand.get` in the CLI or `skylines_city_demand_get` in MCP for citywide building demand. Residential scores are split by density. Residential, commercial, industrial and office scores use a 0–100 scale. `storageBuildingIndex` uses the game's own scale. `null` marks a missing or out-of-range value. The simulation frame shows when the scores were read. Individual source update times are unknown, and growth on a particular lot also depends on local conditions.
+
+Recheck a previously observed lot with `zoning.lot.buildings.get` in the CLI or `skylines_zoning_lot_buildings_get` in MCP. Use the original `scope`, `block`, five `lot` locator fields and `corners` in their original order at the top level. The read returns up to 16 buildings whose declared footprints overlap the lot in the native static object index. It includes building references, base elevation, construction state and known road references. `SITE_CHANGED` means the current block no longer matches the original geometry. Compare observations over time to establish that a building appeared. Use `buildings.inspect` to follow up on an exact building; service and occupancy require separate evidence.
+
+Pass the current `scope` and exact `building` reference to `buildings.infrastructure.get` in the CLI or `skylines_building_infrastructure_get` in MCP. `LINKED` confirms that the stored road edge is live and lists the building in its reverse references. Use the edge reference for lane and route follow-up. Read electricity, fresh water and sewage separately. Compare `wanted` and `fulfilled` within the same service. Positive demand with lower fulfillment shows a shortfall in the sampled values. The native connection flag and a zero demand sample need separate interpretation. The capture frame records when the fields were read; the last service update frame is unknown.
+
+For a city-wide check, pass the current `scope` to `utilities.overview.get`. The result includes available generating capacity, demand, fulfilled demand and outside electricity flows in kW, battery charge and capacity in kWh, and water and sewage rates in cubic metres per game month. Each source publishes on its own schedule. Compare samples over a simulation window to diagnose ongoing shortfalls. Use the building query and network evidence to locate a shortfall.
+
+Pass a current `scope`, exact `edge` reference, and `service` to `utilities.edge.get` to compare flow, capacity and native flags at the two ends of a road or standalone utility line. Positive values travel from the physical start toward the physical end. An edge can serve connections between its ends, so compare the two observations individually. Both port values are null when the edge has no native registration for that utility network. An unavailable port reports its specific reason.
+
+Use `utilities.outside.list` with `scope`, `outsideNetwork` and `afterNodeIndex: null` to find external electricity or water connections. Continue with `nextAfterNodeIndex`. Each physical contact reports actual import and export, and the water page also reports sewage export. Use the returned node with `network.node.get` and follow the local edges to compare their capacity with measured trade.
+
+Use `industry.resources.get` with `scope` and `resourceName: null` to discover the resources shown by the city's production panel. Pass an exact name from the response to reread that resource. The result includes inventory, smoothed daily production and processing use, estimated capacity, and the daily outside inventory trade balance in native resource units. A positive balance denotes net exports. The balance reflects the game's inventory adjustments at outside connections. Each source updates on its own schedule.
+
+Use `workplaces.get` to find the current employer at a building. Pass the employer reference as `company` to `industry.company.get` with the same `scope` and `building`. Its recipe preserves the two input slots and output, along with stock levels. Costs describe the current and last closed accounting periods. If the company moves, refresh the employer list at that building.
+
+Pass the same references and `offset: 0` to `industry.supply.get` to read supplier search, queued pickups and owned purchasing trucks. The trucks report their current target, path state, load and pickup plan. Continue with `nextOffset`. The queues can change between observations, so use each page's simulation frame when comparing results.
+
+Pass the matching `scope` and building reference as `facility` to `utilities.facility.get` for equipment-level readings. It returns the equipment present on the building, including local power output, battery storage and signed charge flow, registered transformer capacity and low-side net flow, water supplied, and sewage treated or purified. Positive battery flow means charging. Positive transformer net flow is toward the low-voltage network. An unavailable equipment reading preserves the other items in the response.
+
+Use `buildings.service-status.get` with the same scope and building to read the applied inactive and emptying policies and whether the building qualifies for each normal game action. Set `includeStorage` to true for garbage or body counts, storage capacity and per-simulation-day processing rates. Compare amounts for the same building across capture frames to observe stock changes. Set `includeOccupancy` to true for the current student or patient roster count and capacity including active upgrades. Use separate arrival evidence to verify on-site or district service. Each measurement has its own value or reason.
+
+Use `buildings.search` to find building references within a world-coordinate box. The static object index matches three-dimensional bounding boxes, including objects with an origin outside the requested box. Use `buildingType` to filter by a registered facility function. For example, `education` finds schools and `healthcare` finds clinics and hospitals with the native healthcare facility component. Pass a returned `building` and `scope` to `buildings.service-status.get` with `includeOccupancy` to read the roster and capacity. A query returns up to 16 matches from one capture frame. If a limit produces `partialReason`, reduce the search area and deduplicate exact references within the same loading scope. Verify service coverage and actual arrivals separately.
+
+Use `districts.list` to find districts in the loaded city by native name and available center. Choose `district` or `overlay`, start at offset zero and follow `nextOffset`. Each page reports its own sample frame. Districts with the same name retain separate references. A center helps identify a district. Actual boundaries and eligibility follow their own observations.
+
+Use `buildings.service-districts.get` on an exact building with `districtType` set to `district` or `overlay`. Start at offset zero and follow `nextOffset` to inspect up to 16 native assignment slots per capture. A null total means the selected roster is absent. Zero means it exists with no entries. A null district keeps a slot whose reference could not be verified. Use the returned district references with `objects.name.get`. Garbage transfer, service coverage and actual arrivals are separate operational observations.
+
+With Control, `buildings.service-district.set` adds or removes one exact district for one facility without opening the facility panel. Submit the current load scope, both entity references, the district type, the observed membership as `expected`, the desired membership and a submission key. The game rechecks the target and observed membership. Conflicts include the player editing the same facility. Other assignments retain their current values. Read the result through `operations.get` with the original key, then use the roster and operational observations to check the effect.
+
+Use `buildings.garbage-transfers.get` with the exact facility and `fleet` set to `owned` or `visiting`. Each page inspects up to 16 native roster entries and reports the current destination, path status, carried garbage and planned pickup. To verify unloading and receipt, compare stock at both facilities across frames and check the unloading evidence.
+
+With Control, use `buildings.service-policy.set` to change one policy, `inactive` or `emptying`. Supply the same scope and building, the observed value in `expected`, the requested value in `desired`, and a submission key. Query `operations.get` with that key for admission and applied policy evidence. Observe stock separately to track emptying.
+
+`skylines_zoning_types_list` discovers registered player zoning types even on an unpainted map. Begin with the current `scope` and `afterId: null`, then follow `nextAfterId` for pages of up to 16 entries. Each entry includes a type ID, exact prefab reference, use category and current native lock. The ID matches `zoneType` in grid reads from the same load. Pages reflect the current catalogue and clear on a load change. An unlocked type still needs a site check before painting.
+
+`skylines_zoning_paint_preflight` assesses a simple XZ polygon against the current grid, including cell centers on its boundary. Supply ordered `points` and the chosen type's `id` and `prefab` in `target`. Use `target: null` to assess clearing. The result lists proposed changes, existing uses to preserve, cells that already match, and protected cells. A complete assessment with eligible changes includes a `candidateVersion`. `partialReason` explains incomplete coverage.
+
+Submit the original preflight input as `selection` to `zoning.paint` in the CLI or `skylines_zoning_paint` in MCP. Include the returned `candidateVersion` and a `submissionKey` from the current write context. The game checks the live grid and player preview before applying. Use `operations.get` with that same key to confirm the applied cells. Cell readback and lot refresh are separate observations.
+
+The operation query uses one public tool for live facts and explicitly requested durable history. An active authority serves its published checkpoint. Offline, the pinned Launcher opens one checkpoint under the environment lease and verifies the Read grant and profile instance there. Both paths preserve the actual checkpoint format and original operation identity. The Host binds the first verified subject for subsequent queries.
+
+The ordinary connection initializes new journals in the mixed format for operations and task metadata. It selects the layout of an existing journal from its header and verifies the root, banks and records through the same open file. Supported legacy journals keep their original format and operation history. Unknown formats and incomplete recovery leave the corresponding journal coverage unavailable.
 
 City overview reads population, treasury balance, selected simulation speed and the game clock on demand. All four groups were read in a bounded native new-city fixture through both tested MCP protocol versions. Each group reports unavailable values and unknown refresh times explicitly. The clock comes from current ECS components and public time functions. Pause causes and actual simulation throughput remain unobserved.
 
@@ -26,17 +123,112 @@ Planned city blueprints can keep a coarse overall structure and refine the area 
 
 ## 简体中文
 
-SkylinesLink把有用的游戏信息、正常游玩能力、用户意图、规划和可核结果链接起来。C#模组负责游戏访问与操作事实；独立TypeScript/Node.js Host通过stdio和Streamable HTTP提供MCP，组件间使用认证Windows命名管道。稳定Launcher是stdio接入入口。
+SkylinesLink（天际互联）连接玩家、AI 助手与《城市：天际线 II》。玩家可以借助 AI 了解城市、比较方案和委托操作。C# 模组提供结构化游戏事实、获准的游戏操作和可核对的回执。独立 TypeScript/Node.js Host 从同一稳定 Launcher 提供本机 CLI 和 MCP 的 stdio、Streamable HTTP，通过认证的 Windows 命名管道与游戏连接。
+
+保存、读档和静默启动需要 Control 连接。首次授权可通过本机 CLI 或游戏连接设置应用。游戏连接设置中的**允许控制游戏和修改城市**可选择 Control 或只读。
+
+### 本机 stdio
+
+应用连接配置后，用**AI 客户端接入字段**在客户端添加本机 stdio MCP 服务。将**启动程序**填为可执行文件路径，按顺序逐项填写**参数**，沿用显示的连接名称和环境。stdio 无需 HTTP 端口或访问令牌。游戏停在主菜单时，可调用 `skylines_context` 验证连接，成功响应会显示主菜单且未加载城市。
+
+### 本机 CLI
+
+对已解压的玩家包，获准的 AI 可以先用 `Setup locate-game` 核对目录，游戏关闭后用 `Setup install-game` 安装或更新。两条命令均给出 JSON。目标有歧义时，先依据已确认的路径选择，仍无法确定时再向玩家确认。[安装命令及回执](../src/desktop/README.md#玩家首装)
+
+以下 PowerShell 7 示例使用连接 `local` 和环境 `default`。使用其他连接或环境时，采用对应固定 Launcher，在 `--cli` 后先传 `--profile NAME` 和 `--environment NAME`。
+
+玩家明确允许首次 Control 时，AI 可在游戏关闭期间通过同源固定 Launcher 执行 `--cli authorize-local-control`。命令只为尚未配置的环境建立首个本机连接，已有存储按原样保留。命令回报设置状态，凭据沿受保护目录保存。成功后用同一连接调用 `game.launch`。
+
+获准静默启动时，在 `game.launch` 中启用 `hideWindow` 和 `lowPower`，保留请求 ID 回查进程和呈现状态。原版主菜单就绪后，用 `saves.continue.get` 查看继续游戏的候选。按玩家意图使用该候选的当前身份调用 `saves.continue`，用 `saves.reopen` 加载指定存档，或用 `game.new` 在选定地图新建。参数契约和回执查询也从同一 CLI 获取。
+
+```powershell
+$launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylineslink\environments\default\launcher\SkylinesLink.Launcher.exe'
+& $launcher --cli help
+& $launcher --cli tools
+& $launcher --cli describe saves.reopen
+& $launcher --cli call skylines_context
+'{"language":"zh-CN"}' | Set-Content -LiteralPath .\args.json -Encoding utf8NoBOM
+& $launcher --cli call skylines_guidance_search --json-file .\args.json
+@{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
+```
+
+用 `tools` 发现工具名、读写类型及修订，用 `describe` 取得完整输入输出 schema。游戏关闭时仍可查询。`call` 接受工具名或能力 ID，参数为一个至多 64 KiB 的 UTF-8 JSON 对象。短参数用 `--json`，已有文件用 `--json-file`，从前一步程序结果取参数时用 `--json-stdin`。写入完整对象后关闭标准输入。省略输入选项时使用 `{}`。完整结果在标准输出返回一个 JSON 对象。工具失败时读 `.result.error`，CLI 或启动失败时读 `.error`。退出码 0 表示调用返回结果，游戏操作是否完成以回执状态为准。退出码 74 表示结果传输失败。写入结果不确定时，保留原键并先查对应的操作或启动回执。CLI 与 stdio 使用同一个本机连接、游戏授权及原生操作路径。
+
+退出码为 2 时查看 `.error.code`。`INVALID_ARGUMENT_FILE` 表示未能按要求读取文件，`INVALID_JSON` 表示编码或 JSON 内容无效，`INVALID_ARGUMENTS` 的 `.error.details` 给出不符合契约的位置。三种情况均发生在调用工具前。
+
+处理存档时先调用 `skylines_context`。在主菜单，用 `saves.continue.get` 确认原版“继续”候选，用 `saves.list` 查指定档案，或用 `game.maps.list` 查新游戏地图。按玩家要求及返回的事实选择对应动作。按原操作回执核对原生加载结果和目标就绪，再重新读取 `skylines_context`。用操作状态判断进度，用当前加载代次定位城市对象。按原提交键查操作时，用 `describe operations.get` 查看 `submissionKey` 选择器的形状。启动请求用 `game.launch.get` 按原请求 ID 查询。
+
+如果原回执记有启动露窗且进程仍在运行，沿用原请求 ID。连上游戏后用 `game.launch.presentation.get` 读取当前窗口和呈现状态。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
+
+`LAUNCH_NATIVE_HIDE_UNAVAILABLE` 表示无法确认当前 Unity 播放器支持原生隐藏启动，原请求记录为尚未创建游戏进程。Launcher 可对本次启动中已确认归属的致命错误弹窗请求正常关闭。用原回执查询进程结果。
+
+新建道路时，先用 `network.road.definition.get` 传自由地面端点、确切地面节点或既有边内的接点，将 `includeCandidateVersion` 设为 `true`。核预览版本、报价、校验及受影响的既有路段。接入边内时同时核对原边和预览的两段替换曲线。玩家批准后，用 `tasks.context.issue` 签发的写入上下文和新请求 ID 组成提交键。调用 `describe network.road.build` 取得参数契约，再提交 `candidate`（原道路定义输入）、`candidateVersion` 及 `submissionKey`。`operations.get` 按同一键返回实建路段与扣款。已确认的边中拆分还会返回 `replacements`，含原边、新接点及沿原边方向排列的两段。载入其他档案后可用原键查询历史，重新引用游戏对象前先核当前加载代次。
+
+### 本机 Streamable HTTP
+
+在游戏连接设置中将**本机 HTTP 访问**设为**启用**并应用。应用其他权限时，可选**保留当前授权**。运行已安装的 Launcher，传入 `--profile local --http-port 32731`，按需替换连接名称和可用端口。命名安装环境可追加 `--environment`。客户端地址填 `http://127.0.0.1:32731/mcp`，在私有凭据设置中使用本机环境目录的 `connection/authorization.json` 里该连接对应的 `externalHttpToken`。
+
+游戏正常退出时，同一端点最多保留 15 秒供客户端显式查历史。下次启动若确认端口由本连接的旧实例正在收尾，会按其原期限等，同一端口释放后再接入。关闭或变更原 HTTP 授权会释放空闲监听。
+
+退出码 5 表示端口已占用，7 表示 Windows 拒绝监听。遇到这两种情况，把启动器参数和客户端地址换成同一个可用端口。退出码 6 表示连接名称或 HTTP 授权不可用，在游戏中选择同一连接、启用本机 HTTP 访问并应用。退出码 8 表示已确认旧实例正在收尾，端口仍不可用。等旧实例结束后重试，或在两处同时换端口。退出码 3 表示其他 Host 启动失败，包括发现或认证失败。Launcher 链路已通过 Windows 隔离进程验证。
 
 中立Contracts程序集定义共享值与通信契约；Application负责用例、操作状态与领域规则；Infrastructure 实现持久化、环境租约和发行绑定。Mod 管理已认证的游戏管道，与游戏线程适配及生命周期一同装配。Host负责协议与客户端呈现，不另写游戏规则。契约生成保持两种语言一致。
 
-读取、规划/预览、写入分别走适用路径。信息涵盖身份、几何、关系、资格和运行证据，说明来源、范围、新鲜度与完整性。命令进入唯一操作权威，保稳定身份、持久意图与真实结果；提交未知可查且不自动重放。任务和界面投影来自同一份事实。
+读取、预览、写入各自使用适用路径。游戏事实附身份、来源、范围和时效。模组复用已有动作，并在游玩场景需要时补足领域能力。复杂任务组合可独立核验的动作，使用同一操作权威。每一步保留身份和结果，未知时按原键核对。任务和界面来自同一份事实。
+
+MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代次，并报告已经确认的存档来源。先前的实体引用和报价在加载边界失效。客户端可沿已记录任务 ID、提交键及存档证据接续，并在本次加载重新确认事实。聊天历史、通用记忆和规划决策归客户端。
 
 游戏界面计划提供“规划与记录”长页面入口及“快捷工具”入口，供玩家显式选择对象、区域和标注。公共AI指引按任务和版本取得，个人偏好来自当前任务。后台AI不能夺取玩家输入、活动工具、选择或相机。
 
 从玩家实际需要的结果出发，选满足原生规则、生命周期和失败处理的最小方案。已有实现与待做方案均按此复核。工作和结果有明确所有者、有限容量与真实清理寿命。背压覆盖实际处理和IO，不因调用方结束等待提前退额。性能验收合计游戏与全部自有进程。正常资金、解锁及原生校验始终由游戏规则约束。
 
-**当前实现：**骨架组件、十个声明工具、有界连接、持久操作/历史实验和桌面入口。其中三个Host本地工具检索/读取随包双语公共指南，并描述本连接公开能力的精确schema。指南是版本化产品说明，不是城市观测；描述是声明，不是运行资格。处理器组合核对能力/修订/效果/schema的精确绑定；本地读取与游戏读取共用请求和输出预算，失败不会回退到游戏调用。Task停止使用Control权限和有限传输通路，完整原决定读取使用Read与显式live/history来源；生产Task创建/执行仍未启用，停止元数据受理不证明原生工作已经结束。完整游戏操作、游戏机制/资产/模组知识、游戏界面、玩家安装及全面实机性能仍在开发；离线通过不代表游戏验收，目前尚无玩家发行版。
+当前已接入基础组件、有界连接、持久操作、历史和桌面入口。MCP 目录有界分页，三个 Host 本地工具读取随包双语公共指南及本连接公开能力的精确 schema。Task 支持记录目标、按原键查创建决定、分页读取指定目标修订，并通过 Control 通道请求停止。原生工作、已持久决定和当次调用各自保留实际结果。完整游戏操作、知识索引、玩家安装及全面实机验收仍在推进。
+
+`skylines_zoning_cells_get` 用当前 `scope` 读取 XZ 矩形内中心落在选区的分区格，每轴至多 256 米。回包包含格块和行列、格心、格块朝向、用途、占用及刷新状态。按本次观察的 `zoneTypes` 查用途，每类名称只返回一次。每次最多读回 64 格，超出覆盖时回报原因。这些事实用于核对当前格子，涂色后的变化和可生长地块另行验证。
+
+从分区格读取或分区预检取出 `block` 引用，交给 CLI 的 `zoning.lots.get` 或 MCP 的 `skylines_zoning_lots_get`。每次最多读取 8 个格块、64 个原版空置地块候选，附实际四角、尺寸、用途和已确认的道路边。`refreshPending` 表示需要等刷新后再观察。只有 `observed`、地块列表为空且无缺失原因时，才能确认当时没有候选。建筑成长与运营另行观察。
+
+要查一个空置地块能容纳哪些建筑，调用 CLI 的 `zoning.lot.assets.list` 或 MCP 的 `skylines_zoning_lot_assets_list`。传同一次读取的 `scope`、`block` 及地块的 `column`、`row`、`widthCells`、`depthCells`、`zoneType`。首读传 `page: null`，下一页把 `next` 传作 `page`。结果返回尺寸和高度允许的一级生长组成员，以及主题、锁状态和内容资格。角位影响原版偏好，需求和实际长楼另行观测。
+
+查全城建筑需求时，将当前 `scope` 传给 CLI 的 `city.demand.get` 或 MCP 的 `skylines_city_demand_get`。住宅按密度返回，住宅、商业、工业和办公各用 0 至 100 分。`storageBuildingIndex` 使用游戏自身的指数刻度。`null` 表示缺值或超出已核对范围。返回帧表示读取时刻，各来源的实际更新时间未知。具体地块是否成长还取决于当地条件。
+
+用 CLI 的 `zoning.lot.buildings.get` 或 MCP 的 `skylines_zoning_lot_buildings_get` 回查之前观察过的空置地块。传原 `scope`、`block`、`lot` 五个定位字段和顶层 `corners`，保持四角顺序。结果最多返回 16 栋原生静态索引里地块范围相交的建筑，包含建筑引用、基准高程、在建状态及已知道路引用。`SITE_CHANGED` 表示当前格块已无法复现原几何。比较前后观察可核对建筑何时出现，按确切引用用 `buildings.inspect` 继续读详情。入口实际可达、服务及入住分别核验。
+
+用当前 `scope` 和确切 `building` 引用调用 CLI 的 `buildings.infrastructure.get` 或 MCP 的 `skylines_building_infrastructure_get`。`LINKED` 表示建筑保存的道路仍有效，而且道路的反向登记包含该建筑。用返回的道路引用继续核车道和路径。电力、供水、排污分别比较同一项的 `wanted` 和 `fulfilled`。需求大于零且满足量低于需求时，当前记录显示有缺口。原生连接标志和零需求各自保留。采集帧表示读取时刻，服务最近更新时间未知。
+
+用当前 `scope` 调用 `utilities.overview.get` 读取全城汇总。发电可用容量、电力需求、满足量和外联实际流量以千瓦计，电池存量和容量以千瓦时计，水务流量以每模拟月立方米计。各来源按原版节奏更新。评估持续缺口时，在同一加载的模拟时间窗内多次读取；定位局部问题时，沿确切建筑引用和管网继续查验。
+
+用当前 `scope`、确切 `edge` 引用和 `service` 调用 `utilities.edge.get`，比较道路或独立管线两端的流量、容量和原版状态。正值沿物理边起点流向终点。边中间可能有建筑或管线接入，两端各自解读。两端均为 `null` 表示该边没有所选公用网的原生连接组件，已登记但无法读取的端点返回具体原因。
+
+用 `utilities.outside.list` 按 `scope`、`outsideNetwork` 和首屏 `afterNodeIndex: null` 查找电力或水务外联点。用 `nextAfterNodeIndex` 续页。每个物理接入点分别回报实际进口和出口，水务另报污水外排。用返回的节点调用 `network.node.get`，沿接入边比较物理容量与实际贸易量。
+
+用 `industry.resources.get` 带上 `scope` 和 `resourceName: null` 发现城市生产面板中的资源，再用结果中的原生名称回读单项。回包提供库存、平滑日产出和加工消耗、估算容量及外联库存日净结算。数量沿用原生资源单位。外联库存结算为正表示净出口，各项沿原版统计节奏分别更新。
+
+用 `workplaces.get` 找到该建筑的当前雇主，将返回的引用作为 `company`，沿同一 `scope` 和 `building` 调用 `industry.company.get`。回包包含两个原生配方输入槽、产出、对应库存，以及本期和上期的采购支出。公司迁出时重新获取该建筑的雇主列表。
+
+用同一组引用和 `offset: 0` 调用 `industry.supply.get`，可查看找货、待发取货和自有采购货车的当前目标、路径状态、车载货物及计划取货。后续用 `nextOffset` 续页。队列在游戏运行时会变化，比较时按各页的模拟帧核对。
+
+用同一加载范围及建筑引用作为 `scope` 和 `facility` 调用 `utilities.facility.get`。根据建筑实际设备读取发电能力与实际出力、电池存量和充放电流量、变电登记容量与低压侧净流、实际供水及污水处理和净化量。电池正流量表示充电，变电正净流表示向低压网输送。单项不可用时仍保留其他设备读数。
+
+用同一 `scope` 和 `building` 调用 `buildings.service-status.get`，查看已应用的停用与清空政策及相应的常规操作资格。将 `includeStorage` 设为 `true` 时读取垃圾或遗体的存量、容量及每模拟日处理速率，可比较各采集帧的存量变化。将 `includeOccupancy` 设为 `true` 时读取学校或医疗设施的原版名册人数及计入有效升级的容量。评估实际到达和地区服务时，另需对应的到达证据。各读数独立给出数值或缺失原因。
+
+用 `buildings.search` 按世界坐标框查建筑引用。原生静态对象索引按三维包围盒相交匹配，主体坐标在框外时仍可相交。`buildingType` 按已登记的设施功能筛选，例如 `education` 查找学校，`healthcare` 查找具备原版医疗设施组件的诊所和医院。将返回的 `building` 和 `scope` 传入 `buildings.service-status.get` 并指定 `includeOccupancy`，可读取名册和容量。单次最多返回同一采样帧的 16 项。因预算截断时缩小范围重查，在同一加载范围按确切引用去重。服务覆盖和实际到达需另取运营事实。
+
+用 `districts.list` 按原生名称和可用中心定位当前城市的地区。选 `district` 或 `overlay`，从偏移 0 开始，按 `nextOffset` 翻页。每页标记自己的采样帧。同名地区保留各自的确切引用。中心可用于识别地区，实际边界和资格需要相应证据。
+
+用 `buildings.service-districts.get` 按确切建筑读取服务地区分配，`districtType` 选择 `district`（普通地区）或 `overlay`（叠加地区）。从偏移 0 开始，按 `nextOffset` 每次读取至多 16 项。总槽位为 `null` 表示没有所选名册，为 0 表示名册存在且为空。单个地区为 `null` 时保留该无法核实的槽位。用 `objects.name.get` 可按确切地区引用查名称。垃圾转运、服务覆盖和实际到达各自用运营证据确认。
+
+具备 Control 时，可用 `buildings.service-district.set` 给一个确切设施增删一个确切地区，无需由玩家打开设施面板。提交本次加载范围、两者引用、地区类别、所见成员状态 `expected`、目标状态 `desired` 和提交键。游戏重新核对成员状态，玩家正编辑同一设施时返回冲突。其他分配保留当前值。用 `operations.get` 按原键回查，再根据名册和运营读数核对影响。
+
+用 `buildings.garbage-transfers.get` 按确切设施读取转运车，`fleet` 选择 `owned`（自有）或 `visiting`（来访登记）。每页检查至多 16 个原生槽位，分别回报当前目的设施、寻路状态、车载垃圾和计划取货量。到站卸载和实际到账结合两端跨帧存量及卸载证据核验。
+
+获得 Control 后，用 `buildings.service-policy.set` 设置 `inactive` 或 `emptying` 的其中一项。沿用同一加载范围和建筑引用，在 `expected` 填所见值，在 `desired` 填目标值，并提供提交键。用 `operations.get` 按原键查回执及政策生效证据。清空进度继续观察设施存量。
+
+`skylines_zoning_types_list` 读取已登记的玩家分区类型，尚未涂色也可查询。传当前 `scope` 和 `afterId: null` 读首页，按 `nextAfterId` 续读，每页最多 16 项。结果包含类型编号、确切预制件引用、用途类别和当前原生锁状态。同一加载中的编号可和格子的 `zoneType` 对照。每页从当前目录采集，加载换代后重新获取。选定已解锁类型后仍需核具体地块。
+
+`skylines_zoning_paint_preflight` 按当前格子预检 XZ 多边形，格心落在边界也计入。传轮廓顺序的 `points`，用目录里的 `id` 和 `prefab` 组成 `target`。预检去分区时传 `target: null`。结果逐格区分候选变化、保留用途、已匹配和受保护格。完整且有可改格时返回 `candidateVersion`，`partialReason` 说明选区未完整核对的原因。
+
+把原预检输入作为 `selection` 传给 CLI 的 `zoning.paint` 或 MCP 的 `skylines_zoning_paint`，附上预检返回的 `candidateVersion` 和当前写入上下文的 `submissionKey`。游戏在应用前复核当前格子和玩家预览。用同一提交键查询 `operations.get`，核对格子实际应用结果。可生长地块刷新另行观测。
 
 运行模组读取端口共享一次有界原生采样，按当前配置身份保留观察并返回独立小页。纯值中不保原生对象，完整集合、已观察前缀和缺失字段分开表达。消费者取消、实际采样结束、观察保留与输出持有分别管理寿命。普通模组连接已在原生新城夹具中经两种受测 MCP 协议完成有界模组读取。未配置运行时返回不可用。完整安装目录、Provider 适配、普通权限与全面性能继续待验收。
 

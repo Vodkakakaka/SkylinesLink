@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Colossal.Core;
 using Colossal.IO.AssetDatabase;
+using Colossal.Localization;
 using Game;
 using Game.Modding;
 using Game.SceneFlow;
+using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Modules;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Application.Buildings;
@@ -16,6 +18,7 @@ using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Infrastructure.Operations;
 using SkylinesLink.Mod.Runtime;
 using SkylinesLink.Mod.Settings;
+using SkylinesLink.Shared.Processes;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -27,24 +30,51 @@ namespace SkylinesLink.Mod.Native
         private readonly UpdateSystem updateSystem;
         private readonly Action<string>? report;
         private readonly string environment;
+        private volatile GameLaunchPresentationSession? presentation;
         private readonly bool readPreferences;
         private readonly Func<bool> updater;
+        private readonly LocalSaveExecutor saveExecutor;
+        private readonly SavedGameLoadExecutor loadExecutor;
+        private readonly SimulationSpeedExecutor simulationExecutor;
+        private readonly NativeSimulationAdvance simulationAdvance;
+        private readonly SimulationAdvanceExecutor simulationAdvanceExecutor;
+        private readonly MilestoneCloseExecutor milestoneCloseExecutor;
+        private readonly NativeDevelopmentUnlock developmentUnlock;
+        private readonly DevelopmentUnlockExecutor developmentUnlockExecutor;
+        private readonly NativeObjectNameChanges objectNameChanges;
+        private readonly ObjectNameChangeExecutor objectNameChangeExecutor;
+        private readonly NativeBuildingServicePolicy buildingServicePolicy;
+        private readonly BuildingServicePolicyExecutor buildingServicePolicyExecutor;
+        private readonly BuildingServiceDistrictExecutor buildingServiceDistrictExecutor;
+        private readonly LandPurchaseExecutor landPurchaseExecutor;
+        private readonly ZonePaintExecutor zonePaintExecutor;
+        private readonly RoadBuildExecutor roadBuildExecutor;
+        private readonly RoadZoningExecutor roadZoningExecutor;
+        private readonly BuildingBuildExecutor buildingBuildExecutor;
+        private readonly Func<WorldContextSnapshot, SimulationProgressPoint?> sampleSimulation;
+        private static readonly AutosaveSettingsExecutor AutosaveExecutor = NativeAutosaveSettings.ApplyAsync;
         private readonly LoadedManagedComponent[] components;
         private readonly NativeModuleRuntimeCollector collector = new NativeModuleRuntimeCollector();
+        private readonly NativeSaveList saveListCollector = new NativeSaveList();
+        private readonly NativeNewGameMaps newGameMapsCollector = new NativeNewGameMaps();
+        private readonly NativeBuildingDefinition definitionCollector;
+        private readonly NativeRoadDefinition roadDefinitionCollector;
         private NativeCityOverviewCollector? cityOverviewCollector;
         private NativeBuildingInspectionCollector? buildingCollector;
         private readonly List<ConnectionLocaleSource> sources = new List<ConnectionLocaleSource>();
         private InstalledGameConnection? connection;
         private NativeWorldContextObserver? observer;
+        private LocalizationManager? localization;
         private ConnectionSettings? settings;
         private Task? action;
         private Task<bool>? drain;
-        private ApplyRequest? pending, replacement;
-        private bool stopping, busy = true, updaterMayBeHeld, settingsMayBeHeld, configuring, cleanupFailed;
+        private ApplyRequest? pending, replacement, configuring;
+        private bool stopping, busy = true, updaterMayBeHeld, settingsMayBeHeld, cleanupFailed;
         private bool preferencesUnavailable;
         private ConnectionNotice status = ConnectionNotice.Starting;
         private string localeId = "en-US";
         private ModBundleOrigin? bundledOrigin;
+        private LoadedModSource loadedModSource;
 #if SKYLINESLINK_INTEGRATION_PROBE
         private int acceptedConfigurationRequests;
 #endif
@@ -56,10 +86,45 @@ namespace SkylinesLink.Mod.Native
         {
             this.mod = mod ?? throw new ArgumentNullException(nameof(mod));
             this.updateSystem = updateSystem ?? throw new ArgumentNullException(nameof(updateSystem));
+            definitionCollector = new NativeBuildingDefinition(updateSystem);
+            roadDefinitionCollector = new NativeRoadDefinition(updateSystem);
             this.report = report;
             this.environment = AuthorizationState.NormalizeEnvironment(environment);
             this.readPreferences = readPreferences;
             updater = Tick;
+            saveExecutor = (id, target, enter) => NativeCitySave.QueueAsync(updateSystem, id, target, enter, report);
+            loadExecutor = (target, requirePreparationCurrent, enter) =>
+                NativeCityLoad.LoadAsync(updateSystem, target, requirePreparationCurrent, enter, RefreshWorldContext, report);
+            simulationExecutor = (id, source, target, enter) => NativeSimulationSpeed.ApplyAsync(updateSystem, id, source, target, enter);
+            simulationAdvance = new NativeSimulationAdvance(updateSystem);
+            simulationAdvanceExecutor = simulationAdvance.RunAsync;
+            milestoneCloseExecutor = (id, scope, target, applyIfCurrent) => NativeMilestones.Apply(updateSystem, id, scope, target, applyIfCurrent);
+            developmentUnlock = new NativeDevelopmentUnlock(updateSystem);
+            developmentUnlockExecutor = developmentUnlock.RunAsync;
+            objectNameChanges = new NativeObjectNameChanges(updateSystem);
+            objectNameChangeExecutor = objectNameChanges.RunAsync;
+            buildingServicePolicy = new NativeBuildingServicePolicy(updateSystem);
+            buildingServiceDistrictExecutor = (id, scope, change, apply) => NativeServiceDistrictChange.Run(updateSystem, id, scope, change, apply);
+            buildingServicePolicyExecutor = buildingServicePolicy.RunAsync;
+            landPurchaseExecutor = (id, scope, target, applyIfCurrent) =>
+                NativeLand.Purchase(updateSystem, connection?.Context, id, scope, target, applyIfCurrent);
+            zonePaintExecutor = (id, scope, target, applyIfCurrent) =>
+                ScopedZoneApplyJob.Apply(updateSystem, id, scope, target, applyIfCurrent);
+            roadBuildExecutor = (id, scope, target, applyIfCurrent) =>
+                connection?.Context is { } context
+                    ? roadDefinitionCollector.SubmitRoad(id, context, scope, target, applyIfCurrent)
+                    : new RoadBuildFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_BUILD_CONTEXT_UNAVAILABLE");
+            roadZoningExecutor = (id, scope, target, applyIfCurrent) =>
+                connection?.Context is { } context
+                    ? roadDefinitionCollector.SubmitZoning(id, context, scope, target, applyIfCurrent)
+                    : Task.FromResult(new RoadZoningFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_ZONING_CONTEXT_UNAVAILABLE"));
+            buildingBuildExecutor = (id, scope, target, applyIfCurrent) =>
+                connection?.Context is { } context
+                    ? definitionCollector.Submit(id, context, scope, target, applyIfCurrent)
+                    : Task.FromResult(target.IsFixedUpgrade
+                        ? BuildingBuildFinished.FixedUpgrade(id, SubmissionKnowledge.NotSubmitted, "BUILDING_BUILD_CONTEXT_UNAVAILABLE")
+                        : new BuildingBuildFinished(id, SubmissionKnowledge.NotSubmitted, "BUILDING_BUILD_CONTEXT_UNAVAILABLE"));
+            sampleSimulation = scope => NativeSimulationSpeed.Observe(updateSystem, scope);
             // These four actual type anchors describe the loaded cohort, regardless
             // of its market/cache path. No AppDomain-first or path fallback.
             components = new[] {
@@ -78,11 +143,22 @@ namespace SkylinesLink.Mod.Native
             try
             {
                 ThrowIfStopping();
+                var sourceChannel = LoadedModSource.Unknown;
+                bool duplicate = false;
+                try { bundledOrigin = NativeOwnBundleLocator.Capture(mod, out sourceChannel, out duplicate); }
+                catch (Exception) { bundledOrigin = null; }
+                lock (sync) loadedModSource = sourceChannel;
+                if (duplicate) SetStatus(ConnectionNotice.DuplicateModCopy, true);
+                localization = GameManager.instance?.localizationManager ??
+                    throw new InvalidOperationException("The native localization manager is unavailable.");
+                localization.onActiveDictionaryChanged += RefreshLocale;
                 RefreshLocale();
-                updaterMayBeHeld = true;
-                if (MainThreadDispatcher.RegisterUpdater(updater) == Guid.Empty)
-                    throw new InvalidOperationException("The connection updater was not registered.");
-                updaterMayBeHeld = true;
+                if (!duplicate)
+                {
+                    updaterMayBeHeld = true;
+                    if (MainThreadDispatcher.RegisterUpdater(updater) == Guid.Empty)
+                        throw new InvalidOperationException("The connection updater was not registered.");
+                }
                 string information = Array.Find(components, item => item.Name == "SkylinesLink.Mod")!.InformationalVersion;
                 int sourceSuffix = information.IndexOf('+');
                 var page = new ConnectionSettings(mod, RequestApply, ReadStatus, IsBusy, ReadLocale,
@@ -108,19 +184,13 @@ namespace SkylinesLink.Mod.Native
                         if (stopping) { source.Deactivate(); throw new OperationCanceledException(); }
                         sources.Add(source); // Own partial SDK registration before the call.
                     }
-                    GameManager.instance.localizationManager.AddSource(source.LocaleId, source);
+                    localization.AddSource(source.LocaleId, source);
                 }
                 ThrowIfStopping();
                 settingsMayBeHeld = true;
                 page.RegisterInOptionsUI();
-                settingsMayBeHeld = true;
                 ThrowIfStopping();
-                // SDK identity is captured on the main thread only. An existing
-                // healthy installation remains usable if bundle capture fails.
-                try { bundledOrigin = NativeOwnBundleLocator.Capture(mod); }
-                catch (Exception) { bundledOrigin = null; }
-                ThrowIfStopping();
-                StartLifetime(null);
+                if (!duplicate) StartLifetime(null);
             }
             finally
             {
@@ -140,15 +210,15 @@ namespace SkylinesLink.Mod.Native
             lock (sync)
             {
                 ConnectionNotice current = status;
-                var preparation = connection?.ReadPreparation();
-                if (!stopping && action != null && preparation != null && preparation.Phase != "Completed")
+                var preparation = !stopping && action != null ? connection?.ReadPreparation() : null;
+                if (preparation != null && preparation.Phase != "Completed")
                     current = preparation.CleanupPending ? ConnectionNotice.StoppingPreparation :
                         preparation.Phase == "InspectingSource" ? ConnectionNotice.CheckingFiles :
                         preparation.Phase == "VerifyingInstallation" ? ConnectionNotice.CheckingConnectionFiles :
                         preparation.Phase == "Closing" ? ConnectionNotice.FinishingPreparation : ConnectionNotice.Preparing;
-                string text = ConnectionSettingsText.Format(current, localeId);
-                return preferencesUnavailable ?
-                    text + "\n" + ConnectionSettingsText.Format(ConnectionNotice.PreferencesUnavailable, localeId) : text;
+                string? gameState = current is ConnectionNotice.ProfileApplied or ConnectionNotice.ServiceRunning
+                    ? connection?.Context.Read().State : null;
+                return ConnectionSettingsText.FormatStatus(current, localeId, gameState, preferencesUnavailable, loadedModSource);
             }
         }
         private string ReadLocale() { lock (sync) return localeId; }
@@ -156,9 +226,9 @@ namespace SkylinesLink.Mod.Native
         {
             RequireMainThread();
             string? current;
-            try { current = GameManager.instance?.localizationManager?.activeLocaleId; }
+            try { current = localization?.activeLocaleId; }
             catch (Exception) { return; }
-            if (!string.IsNullOrWhiteSpace(current)) lock (sync) localeId = current!;
+            if (!string.IsNullOrWhiteSpace(current)) lock (sync) if (!stopping) localeId = current!;
         }
         public bool IsBusy() { lock (sync) return stopping || busy; }
         private void SetStatus(ConnectionNotice value, bool isBusy = false)
@@ -172,7 +242,7 @@ namespace SkylinesLink.Mod.Native
             }
         }
 
-        private void RequestApply(string profile, bool cityChanges)
+        private void RequestApply(string profile, bool cityChanges, bool? localHttp)
         {
             // Settings callbacks may run off-thread. Only a bounded ordinary-value
             // request crosses here; loading preferences never invokes this action.
@@ -185,7 +255,7 @@ namespace SkylinesLink.Mod.Native
                     status = ConnectionNotice.InvalidProfile;
                     return;
                 }
-                pending = new ApplyRequest(profile, cityChanges);
+                pending = new ApplyRequest(profile, cityChanges, localHttp);
 #if SKYLINESLINK_INTEGRATION_PROBE
                 acceptedConfigurationRequests++;
 #endif
@@ -198,8 +268,13 @@ namespace SkylinesLink.Mod.Native
         {
             RequireMainThread();
             lock (sync) if (stopping) return;
+            Guid launch = request == null ? GameLaunchReceipt.ReadRequestArgument(Environment.GetCommandLineArgs()) : Guid.Empty;
             var created = new InstalledGameConnection(environment, components, request?.Profile,
-                request?.CityChanges ?? false, bundledOrigin);
+                request?.CityChanges ?? false, bundledOrigin, NativeCitySave.RecoverInterruptedAsync, request?.LocalHttp, launch,
+                launch == Guid.Empty && presentation == null ? null :
+                    (id, commit) => presentation?.RequestRelease(id, commit) ?? "unavailable",
+                launch == Guid.Empty && presentation == null ? null : id => presentation?.RequestRead(id),
+                requireBundledMatch: loadedModSource == LoadedModSource.ParadoxMods);
             connection = created;
             cityOverviewCollector = new NativeCityOverviewCollector(updateSystem, created.Context);
             buildingCollector = new NativeBuildingInspectionCollector(updateSystem, created.Context);
@@ -208,9 +283,15 @@ namespace SkylinesLink.Mod.Native
             observer = new NativeWorldContextObserver(updateSystem, created.Context, report, buildingCollector.ObserveSelectionScope);
             try { observer.Start(); }
             catch { created.RequestStop(); throw; }
-            configuring = false;
+            configuring = request;
             action = created.StartAsync();
             SetStatus(request == null ? ConnectionNotice.CheckingInstalled : ConnectionNotice.Applying, true);
+        }
+
+        private WorldContextTracker? RefreshWorldContext()
+        {
+            observer?.Advance();
+            return connection?.Context;
         }
 
         private bool Tick()
@@ -231,18 +312,47 @@ namespace SkylinesLink.Mod.Native
                     return false;
                 }
                 observer?.Advance();
-                RefreshLocale();
+                simulationAdvance.ObserveScope(connection?.Context);
+                developmentUnlock.Observe(connection?.Context);
+                objectNameChanges.Observe(connection?.Context);
+                buildingServicePolicy.Observe(connection?.Context);
+                definitionCollector.ObserveUpgradeRegistration(connection?.Context);
+                roadDefinitionCollector.ObserveZoningReadback(connection?.Context);
                 FinishAction();
                 FinishReplacement();
                 ApplyRequest? request;
                 lock (sync) { request = pending; pending = null; }
                 if (request != null) ApplyOnMainThread(request);
+                connection?.AdvanceScheduledOperation(saveExecutor, loadExecutor, AutosaveExecutor, simulationExecutor, simulationAdvanceExecutor,
+                    milestoneCloseExecutor, developmentUnlockExecutor, landPurchaseExecutor, GameExit, objectNameChangeExecutor,
+                    zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor);
+                connection?.SimulationProgress.Observe(sampleSimulation);
                 CaptureModules();
                 CaptureCityOverview();
+                CaptureMilestones();
+                CaptureProgression();
+                CaptureLand();
+                CaptureEntityRead();
+                CaptureZones();
+                CaptureObjectName();
+                CaptureDevelopmentNodes();
                 CaptureBuilding();
+                CapturePlacementAssets();
+                CaptureBuildingPlacement();
+                CapturePlacementDefinition();
+                CaptureSaveList();
+                CaptureContinueGame();
+                CaptureNewGameMaps();
+                CaptureSaveFingerprint();
+                CaptureAutosaveSettings();
             }
             catch (Exception error)
             {
+                developmentUnlock.Stop();
+                objectNameChanges.Stop();
+                buildingServicePolicy.Stop();
+                definitionCollector.StopUpgradeRegistration();
+                roadDefinitionCollector.StopZoningReadback();
                 // Preserve the diagnostic category in the existing private log,
                 // while the settings page uses a localized player-facing message.
                 try { report?.Invoke("SkylinesLink connection update unavailable: " + error.GetType().Name); }
@@ -261,20 +371,23 @@ namespace SkylinesLink.Mod.Native
             bool failed = action.IsFaulted || action.IsCanceled;
             if (action.IsFaulted) _ = action.Exception;
             action = null;
+            var applied = configuring;
+            configuring = null;
+            var observed = connection?.Read();
             if (failed)
             {
                 connection?.RequestStop();
                 SetStatus(ConnectionNotice.ConfigurationFailed);
             }
-            else if (connection?.Read().Phase == GameConnectionPhase.Active)
-                SetStatus(configuring ? ConnectionNotice.ProfileApplied : ConnectionNotice.ServiceRunning);
-            else if (connection?.Read().FailureCode == "ENVIRONMENT_BUSY")
-                SetStatus(ConnectionNotice.EnvironmentBusy);
-            else if (connection?.PreparationResult is SetupInitializationResult prepared && !prepared.Ready)
-                SetStatus(ConnectionSettingsText.PreparationFailure(prepared));
-            else if (connection?.ProductVersion == null)
-                SetStatus(ConnectionNotice.InstallationUnavailable);
-            else SetStatus(ConnectionNotice.NotConfigured);
+            else if (observed?.Phase == GameConnectionPhase.Active && connection != null)
+            {
+                if (applied == null && presentation == null) presentation = GameLaunchPresentationSession.Start(connection.Launch, report);
+                if (applied != null) settings?.ConfirmHttpChange(applied.Profile, applied.LocalHttp);
+                SetStatus(applied != null ? ConnectionNotice.ProfileApplied : ConnectionNotice.ServiceRunning);
+            }
+            else
+                SetStatus(ConnectionSettingsText.StartupFailure(observed?.FailureCode, connection?.ProductVersion != null,
+                    connection?.PreparationResult));
         }
 
         private void ApplyOnMainThread(ApplyRequest request)
@@ -283,8 +396,8 @@ namespace SkylinesLink.Mod.Native
             if (action != null || drain != null) { SetStatus(ConnectionNotice.WorkFinishing, true); return; }
             if (connection?.Read().Phase == GameConnectionPhase.Active)
             {
-                configuring = true;
-                action = connection.ConfigureAsync(request.Profile, request.CityChanges);
+                configuring = request;
+                action = connection.ConfigureAsync(request.Profile, request.CityChanges, request.LocalHttp);
                 return;
             }
             // A terminal context is never reused. Native callbacks leave first;
@@ -318,10 +431,7 @@ namespace SkylinesLink.Mod.Native
         private void CaptureModules()
         {
             var source = connection;
-            if (source == null || source.Context.IsStopped) return;
-            string state = source.Context.Read().State;
-            if (state != "menu" && state != "ready") return;
-            if (!source.Modules.TryClaim(out var work)) return;
+            if (source == null || !source.Modules.TryClaim(out var work, source.Context)) return;
             ModuleRegistryCapture capture;
             try { capture = collector.Capture(); }
             catch (ModuleRegistryReadFailure error) { source.Modules.Fail(work!, error.Code); return; }
@@ -332,8 +442,7 @@ namespace SkylinesLink.Mod.Native
         private void CaptureCityOverview()
         {
             var source = connection;
-            if (source == null || source.Context.IsStopped) return;
-            if (!source.CityOverview.TryClaim(out var work)) return;
+            if (source == null || !source.CityOverview.TryClaim(out var work)) return;
             CityOverviewCapture capture;
             try { capture = cityOverviewCollector!.Capture(work!.Scope); }
             catch (CityOverviewReadFailure error) { source.CityOverview.Fail(work!, error.Code); return; }
@@ -344,7 +453,7 @@ namespace SkylinesLink.Mod.Native
         private void CaptureBuilding()
         {
             var source = connection;
-            if (source == null || source.Context.IsStopped || !source.Buildings.TryClaim(out var work)) return;
+            if (source == null || !source.Buildings.TryClaim(out var work)) return;
             BuildingInspectionCapture capture;
             try { capture = buildingCollector!.Capture(work!.Scope, work.Query); }
             catch (BuildingInspectionReadFailure error) { source.Buildings.Fail(work!, error.Code); return; }
@@ -352,25 +461,270 @@ namespace SkylinesLink.Mod.Native
             source.Buildings.Complete(work!, capture);
         }
 
+        private void CapturePlacementAssets()
+        {
+            var source = connection?.PlacementAssets;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!PlacementAssetReadBroker.MatchesScope(work!.Query, work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            PlacementAssetsPageV2 page;
+            try { page = NativePlacementAssets.Capture(updateSystem, work.Scope, work.Query); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, new PlacementAssetReadBroker.Sample(work.Scope, page));
+        }
+
+        private void CaptureBuildingPlacement()
+        {
+            var source = connection?.BuildingPlacement;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!BuildingPlacementReadBroker.MatchesScope(work!.Query, work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            BuildingPlacementPreflightV2 result;
+            try { result = NativeBuildingPlacement.Capture(updateSystem, work.Scope, work.Query); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, new BuildingPlacementReadBroker.Sample(work.Scope, result));
+        }
+
+        private void CapturePlacementDefinition()
+        {
+            var owner = connection;
+            if (owner == null || !owner.BuildingDefinition.TryClaim(out var work)) return;
+            var source = owner.BuildingDefinition;
+            if (!work!.Query.MatchesScope(work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            PlacementDefinitionReadBroker.Sample sample;
+            try
+            {
+                sample = work.Query switch
+                {
+                    { Road: { } road } => new PlacementDefinitionReadBroker.Sample(work.Scope, roadDefinitionCollector.Capture(owner.Context, work.Scope, road)),
+                    { Relocation: { } relocation } => new PlacementDefinitionReadBroker.Sample(work.Scope, definitionCollector.CaptureRelocation(owner.Context, work.Scope, relocation)),
+                    { Upgrade: { } upgrade } => new PlacementDefinitionReadBroker.Sample(work.Scope, definitionCollector.CaptureUpgrade(owner.Context, work.Scope, upgrade)),
+                    _ => new PlacementDefinitionReadBroker.Sample(work.Scope, definitionCollector.Capture(owner.Context, work.Scope, work.Query.Building!))
+                };
+            }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, sample);
+        }
+
+        private void CaptureSaveList()
+        {
+            var saves = connection?.SaveList;
+            if (saves == null || !saves.TryClaim(out var work)) return;
+            SaveListCapture? capture;
+            string failure;
+            try { capture = saveListCollector.Capture(work!.Scope, work.Query, out failure); }
+            catch (Exception) { saves.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) saves.Fail(work!, failure);
+            else saves.Complete(work!, capture);
+        }
+
+        private void CaptureContinueGame()
+        {
+            var source = connection?.ContinueGame;
+            if (source == null || !source.TryClaim(out var work)) return;
+            ContinueGameResultV6? result;
+            try { result = NativeContinueGame.Capture(updateSystem, work!.Scope); }
+            catch (Exception) { source.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (result == null) source.Fail(work!, "SOURCE_UNAVAILABLE");
+            else source.Complete(work!, new ContinueGameCapture(work!.Scope, result));
+        }
+
+        private void CaptureNewGameMaps()
+        {
+            var source = connection?.NewGameMaps;
+            if (source == null || !source.TryClaim(out var work)) return;
+            NewGameMapCapture? capture;
+            string failure;
+            try { capture = newGameMapsCollector.Capture(updateSystem, work!.Scope, work.Query, out failure); }
+            catch (Exception) { source.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) source.Fail(work!, failure);
+            else source.Complete(work!, capture);
+        }
+
+        private void CaptureMilestones()
+        {
+            var milestones = connection?.Milestones;
+            if (milestones == null || !milestones.TryClaim(out var work)) return;
+            MilestoneCapture? capture;
+            try { capture = NativeMilestones.Capture(updateSystem, work!.Scope); }
+            catch (Exception) { milestones.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) milestones.Fail(work!, "SOURCE_UNAVAILABLE");
+            else milestones.Complete(work!, capture);
+        }
+
+        private void CaptureProgression()
+        {
+            var progression = connection?.Progression;
+            if (progression == null || !progression.TryClaim(out var work)) return;
+            ProgressionCapture? capture;
+            try { capture = NativeProgression.Capture(updateSystem, work!.Scope); }
+            catch (Exception) { progression.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) progression.Fail(work!, "SOURCE_UNAVAILABLE");
+            else progression.Complete(work!, capture);
+        }
+
+        private void CaptureLand()
+        {
+            var source = connection?.Land;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!LandReadBroker.MatchesScope(work!.Query, work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            LandStateV2 result;
+            try { result = NativeLand.Capture(updateSystem, work.Scope, work.Query); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, new LandCapture(work.Scope, result));
+        }
+
+        private void CaptureEntityRead()
+        {
+            var source = connection?.EntityReads;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!work!.Query.MatchesScope(work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            EntityReadCapture capture;
+            try { capture = NativeEntityRead.Capture(updateSystem, work.Scope, work.Query, roadDefinitionCollector); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, capture);
+        }
+
+        private void CaptureZones()
+        {
+            var source = connection?.ZoneReads;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!work!.Query.MatchesScope(work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            ZoneReadBroker.Sample capture;
+            try
+            {
+                capture = work.Query switch
+                {
+                    { Cells: { } cells } => new ZoneReadBroker.Sample(work.Scope, NativeZoneCells.Capture(updateSystem, work.Scope, cells)),
+                    { Lots: { } lots } => new ZoneReadBroker.Sample(work.Scope, NativeZoneLots.Capture(updateSystem, work.Scope, lots)),
+                    { Assets: { } assets } => new ZoneReadBroker.Sample(work.Scope, NativeZoneLotAssets.Capture(updateSystem, work.Scope, assets)),
+                    { Site: { } site } => new ZoneReadBroker.Sample(work.Scope, NativeZoneLotBuildings.Capture(updateSystem, work.Scope, site)),
+                    { Demand: { } demand } => new ZoneReadBroker.Sample(work.Scope, NativeCityDemand.Capture(updateSystem, work.Scope, demand)),
+                    { Paint: { } paint } => new ZoneReadBroker.Sample(work.Scope, paint, NativeZoneCells.Assess(updateSystem, work.Scope, paint)),
+                    _ => new ZoneReadBroker.Sample(work.Scope, NativeZoneTypes.Capture(updateSystem, work.Scope, work.Query.Types!))
+                };
+            }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, capture);
+        }
+
+        private void CaptureObjectName()
+        {
+            var source = connection?.ObjectNames;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!ObjectNameReadBroker.MatchesScope(work!.Query, work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            ObjectNameResultV2 result;
+            try { result = NativeObjectNames.Capture(updateSystem, work.Scope, work.Query); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            source.Complete(work, new ObjectNameReadBroker.Sample(work.Scope, result));
+        }
+
+        private void CaptureDevelopmentNodes()
+        {
+            var source = connection?.DevelopmentNodes;
+            if (source == null || !source.TryClaim(out var work)) return;
+            if (!DevelopmentNodeReadBroker.MatchesScope(work!.Query, work.Scope)) { source.Fail(work, "SCOPE_CHANGED"); return; }
+            DevelopmentNodeCapture? capture;
+            try { capture = NativeDevelopmentNodes.Capture(updateSystem, work.Scope, work.Query); }
+            catch (Exception) { source.Fail(work, "CAPTURE_FAILED"); return; }
+            if (capture == null) source.Fail(work, "SOURCE_UNAVAILABLE");
+            else source.Complete(work, capture);
+        }
+
+        private void CaptureAutosaveSettings()
+        {
+            var settings = connection?.AutosaveSettings;
+            if (settings == null || !settings.TryClaim(out var work)) return;
+            AutosaveSettingsCapture? capture;
+            try { capture = NativeAutosaveSettings.Capture(work!.Scope); }
+            catch (Exception) { settings.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) settings.Fail(work!, "SOURCE_UNAVAILABLE");
+            else settings.Complete(work!, capture);
+        }
+
+        private void CaptureSaveFingerprint()
+        {
+            var fingerprints = connection?.SaveFingerprints;
+            if (fingerprints == null || !fingerprints.TryClaim(out var work)) return;
+            LocalSaveFingerprintCapture? capture;
+            try { capture = NativeSaveSource.CaptureFingerprint(work!.Scope, work.Query); }
+            catch (Exception) { fingerprints.Fail(work!, "CAPTURE_FAILED"); return; }
+            if (capture == null) fingerprints.Fail(work!, "SOURCE_UNAVAILABLE");
+            else fingerprints.Complete(work!, capture);
+        }
+
+        private static readonly GameExitExecutor GameExit = (operationId, source, requestIfCurrent) =>
+        {
+            if (NativeMenuBindings.ReadyManager(source) == null)
+                return new GameExitFinished(operationId, SubmissionKnowledge.NotSubmitted, "GAME_EXIT_UNAVAILABLE");
+            return requestIfCurrent(GameManager.QuitGame)
+                ? new GameExitFinished(operationId, SubmissionKnowledge.Submitted, "GAME_EXIT_REQUESTED")
+                : new GameExitFinished(operationId, SubmissionKnowledge.NotSubmitted, "GAME_EXIT_GUARD_REJECTED");
+        };
+
         public void RequestStop()
         {
+            bool firstStop;
             lock (sync)
             {
+                firstStop = !stopping;
                 stopping = true; pending = null; replacement = null; busy = true; status = ConnectionNotice.Stopping;
                 settings?.Detach();
                 foreach (var source in sources) source.Deactivate();
             }
-            connection?.RequestStop();
+            bool gameQuitting = MainThreadDispatcher.isMainThread && GameManager.instance?.state == GameManager.State.Quitting;
+            var closingConnection = connection;
+            Task<bool>? close = closingConnection?.CloseAsync(gameQuitting);
             buildingCollector?.StopSelectionSource();
-            // Off-thread disposal only invalidates ordinary state. The owned
-            // updater performs SDK cleanup on its next main-thread invocation.
-            if (MainThreadDispatcher.isMainThread) { cleanupFailed = false; ReleaseNative(); }
+            if (!MainThreadDispatcher.isMainThread)
+            {
+                // Without an updater (for example, a startup conflict), use
+                // the same native main-thread dispatcher for the one cleanup.
+                if (firstStop && !updaterMayBeHeld) MainThreadDispatcher.RunOnMainThread(() => Tick());
+                return;
+            }
+            cleanupFailed = false;
+            try { ReleaseNative(); }
+            finally
+            {
+                if (close != null && gameQuitting)
+                    JoinNativeQuitDrain(closingConnection!, close);
+            }
+        }
+
+        private void JoinNativeQuitDrain(InstalledGameConnection closingConnection, Task<bool> close)
+        {
+            if (close.Status == TaskStatus.RanToCompletion && close.Result) return;
+            // The game awaits its task registry within the native quit deadline.
+            // Only the existing connection close belongs here; no world work or extra delay.
+            try { _ = Colossal.TaskManager.instance.SharedTask("SkylinesLink.ConnectionClose", ObserveClose); }
+            catch (Exception) { ReportDrainIssue("QUIT_DRAIN_REGISTRATION_UNAVAILABLE"); }
+
+            async Task ObserveClose()
+            {
+                try { if (await close.ConfigureAwait(false)) return; }
+                catch (Exception) { /* The existing close task retains its error. */ }
+                ReportDrainIssue(close.Status == TaskStatus.RanToCompletion && closingConnection.OnlyNativeLeaseRetained
+                    ? "QUIT_NATIVE_LEASE_RETAINED"
+                    : "QUIT_DRAIN_INCOMPLETE");
+            }
+
+            void ReportDrainIssue(string reason)
+            {
+                try { report?.Invoke(reason); }
+                catch (Exception) { /* Diagnostics cannot fault the native quit wait. */ }
+            }
         }
 
         private void ReleaseNative()
         {
             RequireMainThread();
             var failures = new List<Exception>();
+            bool advanceReleased = simulationAdvance.Stop();
+            bool definitionsReleased = definitionCollector.Release() & roadDefinitionCollector.Release();
+            developmentUnlock.Stop();
+            objectNameChanges.Stop();
+            buildingServicePolicy.Stop();
+            definitionCollector.StopUpgradeRegistration();
+            roadDefinitionCollector.StopZoningReadback();
             // Always continue releasing the root's other native resources. A
             // failed optional detach stays visible as its own retained owner.
             bool selectionReleased = ReleaseBuildingSelection();
@@ -378,17 +732,22 @@ namespace SkylinesLink.Mod.Native
             settings?.Detach();
             if (settingsMayBeHeld)
                 try { settings!.UnregisterInOptionsUI(); settingsMayBeHeld = false; } catch (Exception error) { failures.Add(error); }
+            bool localeEventReleased = localization == null;
+            if (localization != null)
+                try { localization.onActiveDictionaryChanged -= RefreshLocale; localeEventReleased = true; }
+                catch (Exception error) { failures.Add(error); }
             for (int i = sources.Count - 1; i >= 0; i--)
             {
                 var source = sources[i]; source.Deactivate();
                 try
                 {
-                    GameManager.instance.localizationManager.RemoveSource(source.LocaleId, source);
+                    localization!.RemoveSource(source.LocaleId, source);
                     lock (sync) sources.RemoveAt(i);
                 }
                 catch (Exception error) { failures.Add(error); }
             }
-            if (updaterMayBeHeld && failures.Count == 0 && selectionReleased)
+            if (localeEventReleased && sources.Count == 0) localization = null;
+            if (updaterMayBeHeld && failures.Count == 0 && selectionReleased && advanceReleased && definitionsReleased)
                 try
                 {
                     Guid owned = MainThreadDispatcher.GetUpdaterGuid(updater);
@@ -419,7 +778,7 @@ namespace SkylinesLink.Mod.Native
             get
             {
                 lock (sync) if (!stopping) return false;
-                if (updaterMayBeHeld || settingsMayBeHeld || observer != null || sources.Count != 0 ||
+                if (updaterMayBeHeld || settingsMayBeHeld || observer != null || localization != null ||
                     buildingCollector != null && !buildingCollector.IsSelectionSourceReleased) return false;
                 if (connection == null) return true;
                 var closed = connection.CloseAsync();
@@ -431,9 +790,11 @@ namespace SkylinesLink.Mod.Native
         { if (!MainThreadDispatcher.isMainThread) throw new InvalidOperationException("The connection root requires the main thread."); }
         private sealed class ApplyRequest
         {
-            internal ApplyRequest(string profile, bool cityChanges) { Profile = profile; CityChanges = cityChanges; }
+            internal ApplyRequest(string profile, bool cityChanges, bool? localHttp)
+            { Profile = profile; CityChanges = cityChanges; LocalHttp = localHttp; }
             internal string Profile { get; }
             internal bool CityChanges { get; }
+            internal bool? LocalHttp { get; }
         }
     }
 }

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:task-write-context-query:1",
+  "description": "按刚取得的游戏实例和加载代次申请任务元数据写入上下文。",
+  "type": "object",
+  "properties": {
+    "instanceId": {
+      "$ref": "#/$defs/Identity"
+    },
+    "generation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 19
+    }
+  },
+  "required": [
+    "instanceId",
+    "generation"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

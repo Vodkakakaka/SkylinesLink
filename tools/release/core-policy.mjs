@@ -2,8 +2,8 @@ import { isAbsolute } from 'node:path';
 
 export function meetsMinimumVersion(actual, minimum) {
   const current = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(actual);
-  const baseline = /^>=(\d+)\.(\d+)\.(\d+)$/.exec(minimum);
-  if (!current || !baseline) return false;
+  const baseline = /^>=(\d+)\.(\d+)\.(\d+)(?: <(\d+))?$/.exec(minimum);
+  if (!current || !baseline || (baseline[4] !== undefined && Number(current[1]) >= Number(baseline[4]))) return false;
   for (let i = 1; i <= 3; i++) {
     const difference = Number(current[i]) - Number(baseline[i]);
     if (difference !== 0) return difference > 0;
@@ -25,7 +25,12 @@ const internalEdges = {
   'SkylinesLink.Mod': ['SkylinesLink.Contracts', 'SkylinesLink.Application', 'SkylinesLink.Infrastructure'],
 };
 const framework = new Set(['mscorlib', 'netstandard', 'System', 'System.Core', 'Newtonsoft.Json']);
-const game = new Set(['Game', 'Colossal.Core', 'Colossal.IO.AssetDatabase', 'Colossal.Logging', 'Colossal.Localization', 'Colossal.PSI.Common', 'Unity.Burst', 'Unity.Collections', 'Unity.Entities', 'Unity.Mathematics', 'UnityEngine.CoreModule']);
+const game = new Set([
+  'Game', 'Colossal.Collections', 'Colossal.Core', 'Colossal.IO.AssetDatabase', 'Colossal.Logging', 'Colossal.Localization',
+  'Colossal.Mathematics', 'Colossal.PSI.Common', 'Colossal.UI', 'Colossal.UI.Binding', 'ICSharpCode.SharpZipLib',
+  'Unity.Burst', 'Unity.Collections', 'Unity.Entities', 'Unity.Mathematics', 'UnityEngine.CoreModule',
+  'UnityEngine.AudioModule', 'Unity.RenderPipelines.Core.Runtime', 'Unity.RenderPipelines.HighDefinition.Runtime',
+]);
 export function validateManagedClosure(records, assemblyVersion, informationalVersion) {
   if (records.length !== managedNames.length || new Set(records.map(x => x.name)).size !== managedNames.length) throw new Error('CORE_MANAGED_SET');
   for (const record of records) {
@@ -66,7 +71,7 @@ export function validateOutputInventory(kind, names) {
     ...managedNames.flatMap(name => [`${name}.dll`, `${name}.pdb`]),
     'SkylinesLink.Mod_win_x86_64.dll', 'SkylinesLink.Mod_win_x86_64.pdb',
     'SkylinesLink.Mod_mac_x86_64.bundle', 'SkylinesLink.Mod_linux_x86_64.so',
-  ]) : kind === 'host' ? new Set(['host.mjs', 'host.mjs.LEGAL.txt', 'host.THIRD_PARTY_NOTICES.txt'])
+  ]) : kind === 'host' ? new Set(['host.cjs', 'host.cjs.LEGAL.txt', 'host.THIRD_PARTY_NOTICES.txt'])
     // A fresh native publish also emits symbols for the statically linked, owned
     // Deployment project. Build symbols are recognized here but never copied to Core.
     : new Set([`SkylinesLink.${kind}.exe`, `SkylinesLink.${kind}.pdb`, 'SkylinesLink.Deployment.pdb', 'DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt']);
@@ -76,9 +81,12 @@ export function validateOutputInventory(kind, names) {
 export function validateSourcePath(path, mode) {
   if (!['100644', '100755'].includes(mode) || isAbsolute(path) || path.includes('\\') || path.split('/').some(x => x === '..' || x === '')) throw new Error('CORE_SOURCE_PATH');
   if (/(^|\/)(?:\.local|\.git|node_modules|artifacts|bin|obj|game-libs|decompiled|research-inputs)(\/|$)/i.test(path)) throw new Error('CORE_PRIVATE_SOURCE');
+  if (/^(?:openspec|docs\/(?:research|requirements)|\.agents|\.dsh)(?:\/|$)/i.test(path)
+    || /^(?:AGENTS\.md|docs\/development\/foundation-validation\.md)$/i.test(path)) throw new Error('CORE_PRIVATE_SOURCE');
   const name = path.split('/').at(-1);
-  const special = new Set(['LICENSE', '.editorconfig', '.gitattributes', '.gitignore', '.gitkeep', '.node-version', '.nvmrc', '.npmrc']);
-  if (!special.has(name) && !brandingSources.has(path) && !/\.(?:cs|csproj|json|md|mjs|cjs|ts|ps1|slnx|props|targets|template|yaml|yml|config)$/i.test(name)
+  const special = new Set(['LICENSE', '.editorconfig', '.gitattributes', '.gitignore', '.gitkeep', '.node-version', '.nvmrc']);
+  if (!special.has(name) && path !== 'src/desktop/SkylinesLink.Setup/app.manifest' && !brandingSources.has(path)
+    && !/\.(?:cs|csproj|json|md|mjs|cjs|ts|ps1|psm1|slnx|props|targets|template|yaml|yml|config)$/i.test(name)
     && !/^(?:src\/host|tools\/release)\/licenses\/[^/]+\.txt$/.test(path)) throw new Error('CORE_SOURCE_EXTENSION');
 }
 

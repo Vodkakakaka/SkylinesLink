@@ -31,7 +31,7 @@ for (const mode of ['eof', 'backpressure']) test(`真实 OS 私有stdio管道 ${
           if (mode === 'backpressure') { initialized(); continue; }
         } else {
           assert.equal(mode, 'backpressure'); assert.equal(value.id, 2);
-          assert.ok(Array.isArray(value.result?.tools) && value.result.tools.length > 0);
+          assert.equal(value.result?.structuredContent?.sourceKind, 'productGuide');
         }
         // Requests are sent sequentially through calibration. No later response
         // has been requested yet, so do not discard an unexpected tail.
@@ -57,20 +57,23 @@ for (const mode of ['eof', 'backpressure']) test(`真实 OS 私有stdio管道 ${
     input.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     if (mode === 'eof') input.end();
     else {
-      input.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
-      const listed = await Promise.race([calibration, readFailure,
-        exited.then(() => { throw new Error('Owned child exited before catalogue calibration'); })]);
+      const request = (id: string | number) => ({ jsonrpc: '2.0', id, method: 'tools/call',
+        params: { name: 'skylines_guidance_get', arguments: { guideId: 'operation-status' } } });
+      const requestId = (index: number) => String(index).padEnd(probeLimits.messageBytes / 2, 'x');
+      input.write(JSON.stringify(request(2)) + '\n');
+      const observed = await Promise.race([calibration, readFailure,
+        exited.then(() => { throw new Error('Owned child exited before reply calibration'); })]);
       assert.equal(output.isPaused(), true);
-      // Real catalogue size changes with capabilities. Stay inside ordinary
-      // output credits so an aggregate-budget rejection cannot masquerade as
-      // OS backpressure. Leave one slot/reservation for calibration's tail.
-      const reservation = measureJson({ ...listed, id: Number.MAX_SAFE_INTEGER }, probeLimits) * 3;
+      // Echo a legal ordinary request ID to fill the real pipe even when
+      // product catalogue pages are small. Retain the normal output credits.
+      measureJson(request(requestId(0)), probeLimits);
+      const reservation = measureJson({ ...observed, id: requestId(0) }, probeLimits) * 3;
       const reserved = (controlTransportProfile.maximumControlRequests * controlTransportProfile.maximumResponseBytes
         + controlTransportProfile.maximumSetupRequests * controlTransportProfile.maximumSetupResponseBytes) * 3;
       const batch = Math.min(probeLimits.activeRequests - 1, probeLimits.sendCount - 1,
         Math.floor((probeLimits.sendBytes - reserved) / reservation) - 1);
-      assert.ok(batch >= 2, 'The actual catalogue must leave enough bounded output credits for a real blocked-writer test');
-      input.write(Array.from({ length: batch }, (_, i) => JSON.stringify({ jsonrpc: '2.0', id: i + 3, method: 'tools/list', params: {} })).join('\n') + '\n');
+      assert.ok(batch >= 2, 'Normal output credits must allow a real blocked-writer test');
+      input.write(Array.from({ length: batch }, (_, i) => JSON.stringify(request(requestId(i + 3)))).join('\n') + '\n');
     }
     assert.deepEqual(await exited, { code: 0, signal: null }); assert.equal(forced, false);
     const report = messages.find(value => value.kind === 'closed'); assert.ok(report);

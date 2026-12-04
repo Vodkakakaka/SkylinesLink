@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:progression-state:1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "state"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 19
+            }
+          },
+          "required": [
+            "instanceId",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "achievedMilestone": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "currentXp": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "unlockAll": {
+          "type": "boolean"
+        },
+        "developmentPoints": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "land": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LandProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "milestoneRewards": {
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/MilestoneReward"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "achievedMilestone",
+        "currentXp",
+        "unlockAll",
+        "developmentPoints",
+        "land",
+        "milestoneRewards"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MENU",
+            "LOADING",
+            "SOURCE_UNAVAILABLE",
+            "SCOPE_CHANGED",
+            "BUSY",
+            "CAPTURE_FAILED",
+            "STOPPED"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "LandProgress": {
+      "type": "object",
+      "properties": {
+        "registeredTiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "ownedTiles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "startTiles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "remainingPermits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "unlockMapTiles": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "registeredTiles",
+        "ownedTiles",
+        "startTiles",
+        "remainingPermits",
+        "unlockMapTiles"
+      ],
+      "additionalProperties": false
+    },
+    "MilestoneReward": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "requiredXp": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "money": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "developmentPoints": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "mapTilePermits": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "increaseInLoanLimit": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "unlocked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "requiredXp",
+        "money",
+        "developmentPoints",
+        "mapTilePermits",
+        "increaseInLoanLimit",
+        "unlocked"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "description": "Read current normal progression values and milestone reward definitions without spending or unlocking."
+}

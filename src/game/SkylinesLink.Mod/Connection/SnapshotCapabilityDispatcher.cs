@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
-using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Operations;
 using SkylinesLink.Application.Modules;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Application.Buildings;
+using SkylinesLink.Application.Simulation;
 using SkylinesLink.Contracts;
+using SkylinesLink.Infrastructure.Runtime;
 using BuildingInspectionQuery = SkylinesLink.Application.Buildings.BuildingInspectionQuery;
+using static SkylinesLink.Mod.Connection.DeferredCapabilityRead;
 
 namespace SkylinesLink.Mod.Connection
 {
@@ -20,29 +23,290 @@ namespace SkylinesLink.Mod.Connection
         JToken RefreshTaskStop(TaskStopSelector selector, SubmissionKey key, GrantSnapshot subject);
     }
 
-    /// <summary>同Authority的普通值读取与精确Stop端口；不接触 Game/Unity。</summary>
-    public sealed class SnapshotCapabilityDispatcher : IReadOnlyCapabilityDispatcher, ITaskStopCapabilityDispatcher, IDeferredReadCapabilityDispatcher
+    public interface IWriteAdmissionCapabilityDispatcher
+    {
+        JToken ExecuteWriteAdmission(string capabilityId, JToken arguments, GrantSnapshot subject);
+    }
+
+    /// <summary>同Authority的普通值读取与任务控制；不接触 Game/Unity。</summary>
+    public sealed class SnapshotCapabilityDispatcher : IReadOnlyCapabilityDispatcher, ITaskStopCapabilityDispatcher,
+        IWriteAdmissionCapabilityDispatcher, IDeferredReadCapabilityDispatcher
     {
         private readonly WorldContextTracker context;
         private readonly string productVersion;
         private readonly OperationAuthority? operations;
         private readonly ModuleRuntimeObservationBroker? modules;
         private readonly CityOverviewReadBroker? cityOverview;
+        private readonly SimulationProgressReadBroker? simulationProgress;
+        private readonly MilestoneReadBroker? milestones;
+        private readonly ProgressionReadBroker? progression;
+        private readonly DevelopmentNodeReadBroker? developmentNodes;
+        private readonly LandReadBroker? land;
         private readonly BuildingInspectionReadBroker? buildings;
+        private readonly PlacementAssetReadBroker? placementAssets;
+        private readonly BuildingPlacementReadBroker? buildingPlacement;
+        private readonly PlacementDefinitionReadBroker? buildingDefinition;
+        private readonly EntityReadBroker? entityReads;
+        private readonly ZoneReadBroker? zoneReads;
+        private readonly ObjectNameReadBroker? objectNames;
+        private readonly SaveListReadBroker? saveList;
+        private readonly LocalSaveFingerprintReadBroker? saveFingerprints;
+        private readonly ContinueGameReadBroker? continueGame;
+        private readonly NewGameMapReadBroker? newGameMaps;
+        private readonly AutosaveSettingsReadBroker? autosaveSettings;
+        private readonly bool enableSaves;
+        private readonly Func<Guid, GrantSnapshot, string>? releasePresentation;
+        private readonly Func<Guid, DeferredCapabilityRead?>? readPresentation;
         public SnapshotCapabilityDispatcher(WorldContextTracker context, string productVersion, OperationAuthority? operations = null,
-            ModuleRuntimeObservationBroker? modules = null, CityOverviewReadBroker? cityOverview = null, BuildingInspectionReadBroker? buildings = null)
+            ModuleRuntimeObservationBroker? modules = null, CityOverviewReadBroker? cityOverview = null, BuildingInspectionReadBroker? buildings = null,
+            bool enableSaves = false, SaveListReadBroker? saveList = null, AutosaveSettingsReadBroker? autosaveSettings = null,
+            LocalSaveFingerprintReadBroker? saveFingerprints = null, SimulationProgressReadBroker? simulationProgress = null,
+            MilestoneReadBroker? milestones = null, ProgressionReadBroker? progression = null, DevelopmentNodeReadBroker? developmentNodes = null,
+            LandReadBroker? land = null, ContinueGameReadBroker? continueGame = null, NewGameMapReadBroker? newGameMaps = null,
+            EntityReadBroker? entityReads = null, Func<Guid, GrantSnapshot, string>? releasePresentation = null,
+            Func<Guid, DeferredCapabilityRead?>? readPresentation = null, ObjectNameReadBroker? objectNames = null,
+            PlacementAssetReadBroker? placementAssets = null, BuildingPlacementReadBroker? buildingPlacement = null,
+            PlacementDefinitionReadBroker? buildingDefinition = null, ZoneReadBroker? zoneReads = null)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context)); this.operations = operations;
+            this.releasePresentation = releasePresentation;
+            this.readPresentation = readPresentation;
             AuthorizationState.ValidateIdentifier(productVersion);
             this.productVersion = productVersion;
             if (modules != null && modules.InstanceId != context.Read().InstanceId) throw new ArgumentException("Module source instance mismatch.");
             this.modules = modules;
             this.cityOverview = cityOverview;
+            this.simulationProgress = simulationProgress;
+            this.milestones = milestones;
+            this.progression = progression;
+            this.developmentNodes = developmentNodes;
+            this.land = land;
             this.buildings = buildings;
+            this.placementAssets = placementAssets;
+            this.buildingPlacement = buildingPlacement;
+            this.buildingDefinition = buildingDefinition;
+            this.entityReads = entityReads;
+            this.zoneReads = zoneReads;
+            this.objectNames = objectNames;
+            this.saveList = saveList;
+            this.saveFingerprints = saveFingerprints;
+            this.continueGame = continueGame;
+            this.newGameMaps = newGameMaps;
+            this.autosaveSettings = autosaveSettings;
+            this.enableSaves = enableSaves;
         }
         public DeferredCapabilityRead BeginRead(string capabilityId, string revision, JToken arguments, GrantSnapshot subject)
         {
-            if (capabilityId == "buildings.inspect" && revision == "1")
+            if (capabilityId == "game.launch.presentation.get" && revision == "1")
+            {
+                Guid id = ReadLaunchRequestId(arguments);
+                return readPresentation?.Invoke(id) ?? Immediate(ContractCodec.EncodeGameLaunchPresentationResult(
+                    new GameLaunchPresentationResult { RequestId = id.ToString("N"), Stage = "unavailable" }));
+            }
+            if (capabilityId == "buildings.placement.definition.get" && revision == "5")
+            {
+                var query = ContractCodec.DecodeBuildingDefinitionQueryV4(arguments);
+                if (!PlacementDefinitionReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "原生定义需要当前加载的确切资产引用。");
+                if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = buildingDefinition.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+            }
+            if (capabilityId == "buildings.relocation.definition.get" && revision == "2")
+            {
+                var query = ContractCodec.DecodeBuildingRelocationQueryV2(arguments);
+                if (!PlacementDefinitionReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "建筑迁移定义需要当前加载代次和确切建筑引用。");
+                if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = buildingDefinition.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+            }
+            if (capabilityId == "buildings.upgrades.definition.get" && revision == "13")
+            {
+                var query = ContractCodec.DecodeBuildingUpgradeDefinitionQueryV5(arguments);
+                if (!PlacementDefinitionReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "建筑升级定义需要当前加载代次和确切升级引用。");
+                if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = buildingDefinition.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+            }
+            if (capabilityId == "network.road.definition.get" && revision == "17")
+            {
+                var query = ContractCodec.DecodeRoadDefinitionQueryV14(arguments);
+                if (!PlacementDefinitionReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "道路需要当前加载的确切资产、两个不同端点及有效边中参数。");
+                if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.RoadUnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = buildingDefinition.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+            }
+            if (capabilityId == "buildings.placement.preflight" && revision == "2")
+            {
+                var query = ContractCodec.DecodeBuildingPlacementQuery(arguments);
+                if (!BuildingPlacementReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "前置检查需要当前加载的确切资产引用。");
+                if (buildingPlacement == null) return Immediate(BuildingPlacementReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = buildingPlacement.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, buildingPlacement.GetCurrentResult);
+            }
+            if (capabilityId == "assets.placement.list" && revision == "2")
+            {
+                var query = ContractCodec.DecodePlacementAssetsQuery(arguments);
+                if (!PlacementAssetReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "资产目录需要有效的加载代次与组引用。");
+                if (placementAssets == null) return Immediate(PlacementAssetReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = placementAssets.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, placementAssets.GetCurrentResult);
+            }
+            if ((capabilityId, revision) is ("network.edges.search", "1") or ("buildings.search", "2"))
+            {
+                var query = capabilityId == "buildings.search"
+                    ? new EntityReadQuery(ContractCodec.DecodeBuildingSearchQueryV2(arguments))
+                    : new EntityReadQuery(ContractCodec.DecodeNetworkEdgeSearchQuery(arguments));
+                if (query.Bounds is not { IsValid: true })
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "世界范围需要有效的三维边界，X/Z 各最多 1024 米。");
+                if (entityReads == null) return Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = entityReads.CaptureSearch(query);
+                return new DeferredCapabilityRead(read.Completion, read, entityReads.GetCurrentResult);
+            }
+            if ((capabilityId, revision) is ("network.node.get", "3") or ("network.edge.get", "4") or ("network.road.zoning.preflight", "4") or
+                ("network.lane.get", "1") or ("buildings.infrastructure.get", "1") or ("buildings.service-status.get", "3") or ("buildings.upgrades.list", "1") or
+                ("buildings.upgrades.preflight", "1") or ("buildings.service-districts.get", "1") or
+                ("buildings.garbage-transfers.get", "1") or ("districts.list", "1") or ("workplaces.get", "1") or ("network.asset.get", "1") or
+                ("utilities.overview.get", "1") or ("utilities.edge.get", "1") or ("utilities.facility.get", "1") or
+                ("utilities.outside.list", "1") or ("industry.resources.get", "1") or ("industry.company.get", "1") or ("industry.supply.get", "1"))
+            {
+                if (entityReads == null) return Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = capabilityId switch
+                {
+                    "network.edge.get" => entityReads.Capture(ContractCodec.DecodeNetworkEdgeQueryV2(arguments)),
+                    "network.road.zoning.preflight" => entityReads.Capture(ContractCodec.DecodeRoadZoningPreflightQuery(arguments)),
+                    "network.node.get" => entityReads.Capture(ContractCodec.DecodeNetworkNodeQuery(arguments)),
+                    "buildings.infrastructure.get" => entityReads.Capture(ContractCodec.DecodeBuildingInfrastructureQuery(arguments)),
+                    "buildings.service-status.get" => entityReads.Capture(ContractCodec.DecodeBuildingServiceStatusQueryV2(arguments)),
+                    "buildings.service-districts.get" => entityReads.Capture(ContractCodec.DecodeBuildingServiceDistrictsQuery(arguments)),
+                    "districts.list" => entityReads.Capture(ContractCodec.DecodeDistrictListQuery(arguments)),
+                    "buildings.garbage-transfers.get" => entityReads.Capture(ContractCodec.DecodeBuildingGarbageTransfersQuery(arguments)),
+                    "buildings.upgrades.list" => entityReads.Capture(ContractCodec.DecodeBuildingUpgradesQuery(arguments)),
+                    "buildings.upgrades.preflight" => entityReads.Capture(ContractCodec.DecodeBuildingUpgradePreflightQuery(arguments)),
+                    "workplaces.get" => entityReads.Capture(ContractCodec.DecodeWorkplaceQuery(arguments)),
+                    "network.asset.get" => entityReads.Capture(ContractCodec.DecodeNetworkAssetQuery(arguments)),
+                    "utilities.overview.get" => entityReads.Capture(ContractCodec.DecodeUtilityOverviewQuery(arguments)),
+                    "utilities.edge.get" => entityReads.Capture(ContractCodec.DecodeUtilityEdgeQuery(arguments)),
+                    "utilities.facility.get" => entityReads.Capture(ContractCodec.DecodeUtilityFacilityQuery(arguments)),
+                    "utilities.outside.list" => entityReads.Capture(ContractCodec.DecodeUtilityOutsideQuery(arguments)),
+                    "industry.resources.get" => entityReads.Capture(ContractCodec.DecodeIndustryResourceQuery(arguments)),
+                    "industry.company.get" => entityReads.Capture(ContractCodec.DecodeIndustryCompanyQuery(arguments)),
+                    "industry.supply.get" => entityReads.Capture(ContractCodec.DecodeIndustrySupplyQuery(arguments)),
+                    _ => entityReads.Capture(ContractCodec.DecodeNetworkLaneQuery(arguments))
+                };
+                return new DeferredCapabilityRead(read.Completion, read, entityReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.cells.get" && revision == "1")
+            {
+                var query = ContractCodec.DecodeZoneCellsQuery(arguments);
+                if (!ZoneReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "分区格查询需要有效加载代次和每轴不超过 256 米的正范围。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.types.list" && revision == "1")
+            {
+                var query = ContractCodec.DecodeZoneTypesQuery(arguments);
+                if (!ZoneReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "分区类型查询需要有效加载代次。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.lots.get" && revision == "1")
+            {
+                var query = ContractCodec.DecodeZoneLotsQuery(arguments);
+                if (!ZoneReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "空置地块查询需要有效加载代次和互不重复的格块引用。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.paint.preflight" && revision == "2")
+            {
+                var query = ContractCodec.DecodeZonePaintQuery(arguments);
+                if (!ZoneReadBroker.ValidGeneration(query.Scope.Generation) || ZonePaintSelection.Create(query) is not { } selection)
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "分区预检需要有效加载代次，以及每轴不超过 256 米的非自交多边形。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(selection);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.lot.assets.list" && revision == "1")
+            {
+                var query = ContractCodec.DecodeZoneLotAssetsQuery(arguments);
+                if (!ZoneReadBroker.ValidQuery(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "可生长资产查询需要有效加载代次和原页游标。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "zoning.lot.buildings.get" && revision == "1")
+            {
+                var query = ContractCodec.DecodeZoneLotBuildingsQuery(arguments);
+                if (!ZoneReadBroker.ValidGeneration(query.Scope.Generation))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "地块建筑查询需要有效加载代次。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "city.demand.get" && revision == "1")
+            {
+                var query = ContractCodec.DecodeCityDemandQuery(arguments);
+                if (!ZoneReadBroker.ValidGeneration(query.Scope.Generation))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "需求查询需要有效加载代次。");
+                if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = zoneReads.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+            }
+            if (capabilityId == "objects.name.get" && revision == "2")
+            {
+                var query = ContractCodec.DecodeObjectNameQuery(arguments);
+                if (!ObjectNameReadBroker.ValidReference(query))
+                    throw new CapabilityFailure("INVALID_ARGUMENT", "命名读取需要有效的实体引用与加载代次。");
+                if (objectNames == null) return Immediate(ObjectNameReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = objectNames.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, objectNames.GetCurrentResult);
+            }
+            if (capabilityId == "game.maps.list" && revision == "4")
+            {
+                var query = ContractCodec.DecodeNewGameMapListQuery(arguments);
+                if (newGameMaps == null) return Immediate(NewGameMapReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = newGameMaps.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, newGameMaps.GetCurrentResult);
+            }
+            if (capabilityId == "saves.continue.get" && revision == "6")
+            {
+                if (continueGame == null) return Immediate(ContinueGameReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = continueGame.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, continueGame.GetCurrentResult);
+            }
+            if (capabilityId == "saves.autosave.get" && revision == "1")
+            {
+                if (autosaveSettings == null) return Immediate(AutosaveSettingsReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = autosaveSettings.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, autosaveSettings.GetCurrentResult);
+            }
+            if (capabilityId == "saves.list" && revision == "4")
+            {
+                var query = ContractCodec.DecodeSaveListQuery(arguments);
+                if (saveList == null) return Immediate(SaveListReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = saveList.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, saveList.GetCurrentResult);
+            }
+            if (capabilityId == "saves.local.fingerprint" && revision == "1")
+            {
+                var query = ContractCodec.DecodeLocalSaveFingerprintQuery(arguments);
+                if (saveFingerprints == null) return Immediate(LocalSaveFingerprintReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = saveFingerprints.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, saveFingerprints.GetCurrentResult);
+            }
+            if (capabilityId == "buildings.inspect" && revision == "2")
             {
                 BuildingInspectionQuery query;
                 try { query = BuildingInspectionQuery.Parse(arguments); }
@@ -59,6 +323,38 @@ namespace SkylinesLink.Mod.Connection
                 var read = cityOverview.Capture();
                 return new DeferredCapabilityRead(read.Completion, read, cityOverview.GetCurrentResult);
             }
+            if (capabilityId == "simulation.progress.get" && revision == "3")
+            {
+                if (simulationProgress == null) return Immediate(SimulationProgressReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = simulationProgress.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, simulationProgress.GetCurrentResult);
+            }
+            if (capabilityId == "milestones.get" && revision == "1")
+            {
+                if (milestones == null) return Immediate(CityOverviewQueryService.Unavailable("SOURCE_UNAVAILABLE"));
+                var read = milestones.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, milestones.GetCurrentResult);
+            }
+            if (capabilityId == "progression.get" && revision == "2")
+            {
+                if (progression == null) return Immediate(CityOverviewQueryService.Unavailable("SOURCE_UNAVAILABLE"));
+                var read = progression.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, progression.GetCurrentResult);
+            }
+            if (capabilityId == "progression.land.get" && revision == "2")
+            {
+                var query = ContractCodec.DecodeLandQuery(arguments);
+                if (land == null) return Immediate(LandReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = land.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, land.GetCurrentResult);
+            }
+            if (capabilityId == "progression.development.list" && revision == "1")
+            {
+                var query = ContractCodec.DecodeDevelopmentNodeQuery(arguments);
+                if (developmentNodes == null) return Immediate(DevelopmentNodeReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = developmentNodes.Capture(query);
+                return new DeferredCapabilityRead(read.Completion, read, developmentNodes.GetCurrentResult);
+            }
             if (capabilityId == "system.modules.get" && revision == "1")
             {
                 var checkedInput = ContractCatalog.Validate("urn:skylineslink:contract:module-runtime-query:1", arguments);
@@ -70,27 +366,85 @@ namespace SkylinesLink.Mod.Connection
             }
             return Immediate(Execute(capabilityId, revision, arguments, subject));
         }
-        private static DeferredCapabilityRead Immediate(JToken value) => new DeferredCapabilityRead(Task.FromResult(value), EmptyRead.Instance);
-        private sealed class EmptyRead : IDisposable
-        { internal static readonly EmptyRead Instance = new EmptyRead(); public void Dispose() { } }
+        private static Guid ReadLaunchRequestId(JToken arguments)
+        {
+            var query = ContractCodec.DecodeGameLaunchReceiptQuery(arguments);
+            if (!Guid.TryParseExact(query.RequestId, "N", out Guid id) || id == Guid.Empty)
+                throw new CapabilityFailure("INVALID_ARGUMENT", "启动请求 ID 无效。");
+            return id;
+        }
         public JToken Execute(string capabilityId, string revision, JToken arguments, GrantSnapshot subject)
         {
+            if (capabilityId == "system.resources.get" && revision == "1")
+                return ContractCodec.EncodeSystemResourcesResult(ProcessResources.Read(context.Read().InstanceId));
+            if (capabilityId == "tasks.list" && revision == "2")
+            {
+                try
+                {
+                    if (operations == null) throw new OperationRejectedException("TASKS_UNAVAILABLE");
+                    var tasks = operations.LookupTasks(subject);
+                    var result = new TaskListV2 { InstanceId = context.Read().InstanceId, Tasks = new List<TaskListV2TasksItem>(tasks.Count) };
+                    foreach (var task in tasks)
+                    {
+                        var origin = task.Origin!;
+                        result.Tasks.Add(new TaskListV2TasksItem
+                        {
+                            TaskId = task.TaskId,
+                            Origin = new TaskListV2TasksItemOrigin { InstanceId = origin.InstanceId,
+                                Generation = origin.Generation.ToString(CultureInfo.InvariantCulture), CityId = origin.CityId },
+                            OwnerProfileId = task.Owner!.ProfileId,
+                            OwnerProfileInstanceId = task.Owner.ProfileInstanceId,
+                            Title = task.Title,
+                            GoalRevision = task.GoalRevision,
+                            ControlVersion = task.ControlVersion,
+                            Durability = task.Durability,
+                            StopRequested = task.StopRequested,
+                            IsStopped = task.IsStopped
+                        });
+                    }
+                    return ContractCodec.EncodeTaskListV2(result);
+                }
+                catch (OperationRejectedException error) { throw Failure(error); }
+            }
             if (capabilityId == "tasks.stop.get" && revision == "1")
             {
                 try { return TaskStopQueryService.Execute(operations, arguments, subject, context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get")
+            if (capabilityId == "tasks.create.get" && revision == "2")
+                return TaskSubmissionQueryService.ReadCreation(operations, arguments, subject, context.Read().InstanceId,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (capabilityId == "tasks.goal.revise.get" && revision == "1")
+                return TaskSubmissionQueryService.ReadRevision(operations, arguments, subject, context.Read().InstanceId,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (capabilityId == "tasks.goal.get" && revision == "1")
+                return TaskGoalQueryService.Execute(operations, arguments, subject, context.Read().InstanceId,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (capabilityId == "tasks.resume.get" && revision == "6")
+            {
+                var query = ContractCodec.DecodeTaskResumeQuery(arguments);
+                try
+                {
+                    if (operations == null) throw new OperationRejectedException("TASKS_UNAVAILABLE");
+                    return ContractCodec.EncodeTaskResumeEvidenceV6(operations.ReadTaskResume(query.TaskId,
+                        query.SaveOperationId.HasValue ? query.SaveOperationId.Value : null, subject,
+                        query.CheckpointPage.HasValue ? query.CheckpointPage.Value : null));
+                }
+                catch (OperationRejectedException error) { throw Failure(error); }
+            }
+            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29")
             {
                 try
                 {
-                    if (revision == "5") return OperationQueryService.ExecuteV4(operations, arguments, subject,
-                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    if (revision == "4") return OperationQueryService.ExecuteV3(operations, arguments, subject,
-                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    if (revision == "3") return operations == null
-                        ? OperationQueryService.Encode(new OperationLookupSnapshot("unavailable", reason: "JOURNAL_UNAVAILABLE"))
-                        : OperationQueryService.Execute(operations, arguments, subject);
+                    int lookupVersion = int.Parse(revision, System.Globalization.CultureInfo.InvariantCulture);
+                    return OperationQueryService.Execute(operations, arguments, subject,
+                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), includeLoadReason: lookupVersion >= 14,
+                        includeHistoryLoadReason: lookupVersion >= 15, includeGameExit: lookupVersion >= 16, includeGameExitHistory: lookupVersion >= 17,
+                        includeObjectName: lookupVersion >= 19, includeZonePaint: lookupVersion >= 20, includeRoadBuild: lookupVersion >= 21,
+                        includeBuildingBuild: lookupVersion >= 22, includeRoadReplacements: lookupVersion >= 23, includeFixedUpgrade: lookupVersion >= 24,
+                        includeRoadZoning: lookupVersion >= 25, includeRoadZoningSettlement: lookupVersion >= 26,
+                        includeSignedUpgrade: lookupVersion >= 27, includeBuildingServicePolicy: lookupVersion >= 28,
+                        includeBuildingServiceDistrict: lookupVersion >= 29);
                 }
                 catch (OperationRejectedException error)
                 {
@@ -98,15 +452,347 @@ namespace SkylinesLink.Mod.Connection
                     if (error.Code == "UNAUTHORIZED") throw new CapabilityFailure(error.Code, "当前读取授权已失效。");
                     if (error.Code == "HISTORY_UNAVAILABLE") throw new CapabilityFailure(error.Code, "尚无可核验的历史检查点。");
                     if (error.Code == "COMMAND_KIND_MISMATCH") throw new CapabilityFailure(error.Code, "此请求标识不属于操作查询。");
+                    if (error.Code == "LOOKUP_REVISION_UNAVAILABLE") throw new CapabilityFailure(error.Code, "请使用支持该操作查询的契约修订。");
                     throw;
                 }
             }
-            if (capabilityId != "system.context" || revision != "2") throw new CapabilityFailure("CAPABILITY_UNAVAILABLE", "能力尚未实现。");
+            if (capabilityId != "system.context" || revision != "6") throw new CapabilityFailure("CAPABILITY_UNAVAILABLE", "能力尚未实现。");
             var snapshot = context.Read();
-            return ContractCodec.EncodeContextV2(new ContextV2 { ProductVersion = productVersion, ContractVersion = "2",
+            return ContractCodec.EncodeContextV6(new ContextV6 { ProductVersion = productVersion, ContractVersion = "6",
                 InstanceId = snapshot.InstanceId, GameState = snapshot.State, CatalogRevision = "1",
-                World = snapshot.State != "ready" ? null : new ContextV2World { CityId = snapshot.CityId, Generation = snapshot.Generation.ToString(CultureInfo.InvariantCulture) } });
+                MenuGeneration = snapshot.State == "menu" ? snapshot.Generation.ToString(CultureInfo.InvariantCulture) : null,
+                World = snapshot.State != "ready" ? null : new ContextV6World { CityId = snapshot.CityId,
+                    Generation = snapshot.Generation.ToString(CultureInfo.InvariantCulture), SourceSaveAssetId = snapshot.SourceSaveAssetId,
+                    SourceSaveProviderId = snapshot.SourceSaveProviderId,
+                    SourceSaveFingerprint = snapshot.SourceSaveVersion is { } version
+                        ? new ContextV6WorldSourceSaveFingerprint { Bytes = version.Bytes, Sha256 = version.Sha256 } : null } });
         }
+
+        public JToken ExecuteWriteAdmission(string capabilityId, JToken arguments, GrantSnapshot subject)
+        {
+            if (capabilityId == "game.launch.release")
+            {
+                Guid id = ReadLaunchRequestId(arguments);
+                return ContractCodec.EncodeGameLaunchReleaseResult(new GameLaunchReleaseResult
+                {
+                    RequestId = id.ToString("N"), Status = releasePresentation?.Invoke(id, subject) ?? "unavailable"
+                });
+            }
+            if (capabilityId == "progression.land.purchase")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("LAND_PURCHASE_UNAVAILABLE");
+                var query = ContractCodec.DecodeLandPurchaseQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                LandPurchaseTarget target;
+                try
+                {
+                    target = new LandPurchaseTarget(query.SelectionFingerprint, checked((int)query.TileCount),
+                        checked((int)query.ExpectedCost), checked((int)query.ExpectedUpkeepChange));
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = query.SubmissionKey;
+                var receipt = operations.BeginLandPurchase(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject,
+                    query.Scope.InstanceId, generation);
+                return WriteAcceptance(key, receipt);
+            }
+            if (capabilityId == "zoning.paint")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("ZONE_PAINT_UNAVAILABLE");
+                var query = ContractCodec.DecodeZonePaintCommitQuery(arguments);
+                RequireLoadedGeneration(query.Selection.Scope.Generation);
+                if (ZonePaintSelection.Create(query.Selection) is not { } selection)
+                    throw new OperationRejectedException("INVALID_ARGUMENT");
+                var key = query.SubmissionKey;
+                ZonePaintTarget target;
+                try { target = new ZonePaintTarget(selection, query.CandidateVersion); }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                return WriteAcceptance(key, operations.BeginZonePaint(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            if (capabilityId == "network.road.build")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("ROAD_BUILD_UNAVAILABLE");
+                var query = ContractCodec.DecodeRoadBuildQuery(arguments);
+                RoadBuildTarget target;
+                try
+                {
+                    query.Candidate.IncludeCandidateVersion = new Optional<bool>(true);
+                    target = new RoadBuildTarget(query.Candidate, query.CandidateVersion);
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginRoadBuild(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            if (capabilityId == "network.road.zoning.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("ROAD_ZONING_UNAVAILABLE");
+                var query = ContractCodec.DecodeRoadZoningCommitQueryV2(arguments);
+                RoadZoningTarget target;
+                try { target = new RoadZoningTarget(query.Candidate, query.CandidateVersion, checked((int)query.ExpectedNetAmount)); }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginRoadZoning(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            if (capabilityId is "buildings.build" or "buildings.relocate" or "buildings.upgrades.install")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("BUILDING_BUILD_UNAVAILABLE");
+                BuildingBuildTarget target;
+                OperationSubmissionKey key;
+                try
+                {
+                    if (capabilityId == "buildings.build")
+                    {
+                        var query = ContractCodec.DecodeBuildingBuildQuery(arguments);
+                        (target, key) = (new BuildingBuildTarget(query.Command), query.SubmissionKey);
+                    }
+                    else if (capabilityId == "buildings.relocate")
+                    {
+                        var query = ContractCodec.DecodeBuildingRelocationWriteQuery(arguments);
+                        (target, key) = (new BuildingBuildTarget(query.Command), query.SubmissionKey);
+                    }
+                    else
+                    {
+                        var query = ContractCodec.DecodeFixedUpgradeInstallQueryV2(arguments);
+                        (target, key) = (new BuildingBuildTarget(query.Command), query.SubmissionKey);
+                    }
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                return WriteAcceptance(key, operations.BeginBuildingBuild(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            if (capabilityId == "progression.development.unlock")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("DEVELOPMENT_UNLOCK_UNAVAILABLE");
+                var query = ContractCodec.DecodeDevelopmentUnlockQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var key = query.SubmissionKey;
+                var target = new DevelopmentUnlockTarget(checked((int)query.EntityIndex), checked((int)query.EntityVersion), checked((int)query.ExpectedPointCost));
+                var receipt = operations.BeginDevelopmentUnlock(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject,
+                    query.Scope.InstanceId, generation);
+                return WriteAcceptance(key, receipt);
+            }
+            if (capabilityId == "buildings.service-policy.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_POLICY_UNAVAILABLE");
+                var query = ContractCodec.DecodeBuildingServicePolicySetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new BuildingServicePolicyTarget((int)query.Target.Building.Index, (int)query.Target.Building.Version,
+                    query.Target.Policy, query.Target.Expected, query.Target.Desired);
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginBuildingServicePolicy(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "buildings.service-district.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_DISTRICT_UNAVAILABLE");
+                var query = ContractCodec.DecodeBuildingServiceDistrictSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new BuildingServiceDistrictTarget((int)query.Target.Building.Index, (int)query.Target.Building.Version,
+                    (int)query.Target.District.Index, (int)query.Target.District.Version, query.Target.DistrictType, query.Target.Expected, query.Target.Desired);
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginBuildingServiceDistrict(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "objects.name.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("OBJECT_NAME_UNAVAILABLE");
+                var query = ContractCodec.DecodeObjectNameChangeQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                ObjectNameChangeTarget change;
+                try
+                {
+                    change = new ObjectNameChangeTarget(checked((int)query.Object.Index), checked((int)query.Object.Version),
+                        checked((int)query.ExpectedTarget.Index), checked((int)query.ExpectedTarget.Version), query.Name);
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginObjectNameChange(new SubmissionKey(key.WriteContextId, key.RequestId), change, subject,
+                    query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "milestones.close")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("MILESTONE_CLOSE_UNAVAILABLE");
+                var query = ContractCodec.DecodeMilestoneCloseQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var key = query.SubmissionKey;
+                var target = new MilestoneCloseTarget(checked((int)query.Index), checked((int)query.EntityIndex), checked((int)query.EntityVersion));
+                var receipt = operations.BeginMilestoneClose(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject,
+                    query.Scope.InstanceId, generation);
+                return WriteAcceptance(key, receipt);
+            }
+            if (capabilityId == "simulation.advance.cancel")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SIMULATION_UNAVAILABLE");
+                var query = ContractCodec.DecodeSimulationAdvanceCancelQuery(arguments);
+                bool requested = operations.RequestSimulationAdvanceStop(query.OperationId, subject);
+                return ContractCodec.EncodeSimulationAdvanceCancelResult(new SimulationAdvanceCancelResult {
+                    OperationId = query.OperationId, Status = requested ? "requested" : "finished" });
+            }
+            if (capabilityId == "saves.overwrite.recover")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SAVE_UNAVAILABLE");
+                var query = ContractCodec.DecodeSaveOverwriteRecoveryQuery(arguments);
+                return ContractCodec.EncodeSaveOverwriteRecoveryResult(new SaveOverwriteRecoveryResult {
+                    OperationId = query.OperationId,
+                    Status = operations.BeginOverwriteRecovery(query.OperationId, query.WriteContextId, subject) });
+            }
+            if (capabilityId == "game.exit")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("GAME_EXIT_UNAVAILABLE");
+                var query = ContractCodec.DecodeGameExitQuery(arguments);
+                GameExitTarget target;
+                try { target = new GameExitTarget(query.SaveOperationId); }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginGameExit(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            if (capabilityId is "saves.continue" or "game.new")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("LOAD_UNAVAILABLE");
+                OperationSubmissionKey key;
+                LoadTarget target;
+                try
+                {
+                    if (capabilityId == "game.new")
+                    {
+                        var query = ContractCodec.DecodeNewGameQuery(arguments);
+                        key = query.SubmissionKey;
+                        var config = query.Configuration;
+                        target = LoadTarget.NativeNewGame(query.MetadataAssetId, query.DataAssetId,
+                            new NewGameConfiguration(config.CityName, config.ThemeId, config.ModeId, config.LeftHandTraffic, config.NaturalDisasters));
+                    }
+                    else
+                    {
+                        var query = ContractCodec.DecodeSaveContinueQuery(arguments);
+                        key = query.SubmissionKey;
+                        target = LoadTarget.NativeContinue(query.MetadataAssetId, query.CandidateVersion);
+                    }
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                return WriteAcceptance(key, operations.BeginScheduledOperation(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject));
+            }
+            bool isSimulation = capabilityId == "simulation.speed.set" || capabilityId == "simulation.advance";
+            if (capabilityId == "saves.create" || capabilityId == "saves.reopen" || capabilityId == "saves.autosave.set" ||
+                capabilityId == "saves.overwrite" || isSimulation)
+            {
+                if (operations == null || !enableSaves)
+                    throw new OperationRejectedException(isSimulation ? "SIMULATION_UNAVAILABLE" : "SAVE_UNAVAILABLE");
+                OperationSubmissionKey key;
+                OperationTarget target;
+                TaskSaveBinding? taskSave = null;
+                bool allowPruning = false;
+                try
+                {
+                    if (capabilityId == "simulation.speed.set")
+                    {
+                        var query = ContractCodec.DecodeSimulationSpeedQuery(arguments);
+                        key = query.SubmissionKey;
+                        target = new SimulationSpeedTarget(checked((int)query.Speed));
+                    }
+                    else if (capabilityId == "simulation.advance")
+                    {
+                        var query = ContractCodec.DecodeSimulationAdvanceQuery(arguments);
+                        key = query.SubmissionKey;
+                        target = new SimulationAdvanceTarget(checked((int)query.Speed), checked((int)query.MaximumFrames),
+                            checked((int)query.MaximumMilliseconds));
+                    }
+                    else if (capabilityId == "saves.create")
+                    {
+                        var query = ContractCodec.DecodeSaveCreateQueryV3(arguments);
+                        key = query.SubmissionKey;
+                        target = new LocalSaveTarget(query.Name, query.MaximumBytes, query.CapturePreview.HasValue && query.CapturePreview.Value);
+                        if (query.Task.HasValue)
+                            taskSave = new TaskSaveBinding(query.Task.Value.TaskId, query.Task.Value.GoalRevision, query.Task.Value.ControlVersion);
+                    }
+                    else if (capabilityId == "saves.overwrite")
+                    {
+                        var query = ContractCodec.DecodeSaveOverwriteQueryV2(arguments);
+                        key = query.SubmissionKey;
+                        target = new LocalSaveTarget(query.Name, query.MaximumBytes, query.CapturePreview.HasValue && query.CapturePreview.Value,
+                            new LocalSaveVersion(query.MetadataAssetId, query.Fingerprint.Bytes, query.Fingerprint.Sha256));
+                        if (query.Task.HasValue)
+                            taskSave = new TaskSaveBinding(query.Task.Value.TaskId, query.Task.Value.GoalRevision, query.Task.Value.ControlVersion);
+                    }
+                    else if (capabilityId == "saves.reopen")
+                    {
+                        var query = ContractCodec.DecodeSaveReopenQueryV5(arguments);
+                        key = query.SubmissionKey;
+                        if (query.ReferenceCandidateVersion.HasValue)
+                        {
+                            if (query.Fingerprint != null || query.CloudStorage.HasValue || query.CloudCandidateVersion.HasValue)
+                                throw new ArgumentException("Reference selection takes only its native candidate version.");
+                            target = LoadTarget.SelectedReferenceSave(query.MetadataAssetId, query.ReferenceCandidateVersion.Value);
+                        }
+                        else if (query.CloudStorage.HasValue)
+                        {
+                            if (query.Fingerprint != null) throw new ArgumentException("Cloud selection takes the native storage provider.");
+                            target = LoadTarget.SelectedCloudSave(query.MetadataAssetId, query.CloudStorage.Value,
+                                query.CloudCandidateVersion.HasValue ? query.CloudCandidateVersion.Value : null);
+                        }
+                        else
+                        {
+                            if (query.CloudCandidateVersion.HasValue) throw new ArgumentException("A cloud version needs the native storage provider.");
+                            target = query.Fingerprint == null ? LoadTarget.SelectedLocalSave(query.MetadataAssetId) :
+                                LoadTarget.ExactLocalSave(query.MetadataAssetId, query.Fingerprint.Sha256, query.Fingerprint.Bytes);
+                        }
+                    }
+                    else
+                    {
+                        var query = ContractCodec.DecodeAutosaveSettingsQuery(arguments);
+                        key = query.SubmissionKey;
+                        target = AutosaveHistoryRecordSnapshot.ReadTarget(query.Expected, query.Desired);
+                        allowPruning = query.AllowPruning.HasValue && query.AllowPruning.Value;
+                    }
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var submission = new SubmissionKey(key.WriteContextId, key.RequestId);
+                var receipt = target is LocalSaveTarget save ? operations.BeginScheduledSave(submission, save, taskSave, subject) :
+                    operations.BeginScheduledOperation(submission, target, subject, allowPruning: allowPruning);
+                return WriteAcceptance(key, receipt);
+            }
+            if (operations == null) throw new OperationRejectedException("TASKS_UNAVAILABLE");
+            if (capabilityId == "tasks.context.issue")
+            {
+                var query = ContractCodec.DecodeTaskWriteContextQuery(arguments);
+                if (!long.TryParse(query.Generation, NumberStyles.None, CultureInfo.InvariantCulture, out long generation) ||
+                    generation.ToString(CultureInfo.InvariantCulture) != query.Generation)
+                    throw new OperationRejectedException("INVALID_ARGUMENT");
+                string id = operations.IssueTaskWriteContext(subject, query.InstanceId, generation);
+                return ContractCodec.EncodeTaskWriteContext(new TaskWriteContext { WriteContextId = id,
+                    InstanceId = query.InstanceId, Generation = query.Generation });
+            }
+            if (capabilityId == "tasks.create")
+            {
+                var create = ContractCodec.DecodeTaskCreateQuery(arguments);
+                var key = new SubmissionKey(create.SubmissionKey.WriteContextId, create.SubmissionKey.RequestId);
+                return TaskSubmissionQueryService.CreationResult(operations.BeginCreateTask(key, ReadStatedGoal(create.Goal), subject));
+            }
+            if (capabilityId == "tasks.goal.revise")
+            {
+                var revise = ContractCodec.DecodeTaskGoalReviseQuery(arguments);
+                var key = new SubmissionKey(revise.SubmissionKey.WriteContextId, revise.SubmissionKey.RequestId);
+                var accepted = operations.BeginReviseTaskGoal(key, revise.TaskId, revise.ExpectedGoalRevision,
+                    revise.ExpectedControlVersion, ReadStatedGoal(revise.Goal), subject);
+                return TaskSubmissionQueryService.RevisionResult(accepted, context.Read().InstanceId);
+            }
+            throw new OperationRejectedException("UNSUPPORTED_CAPABILITY");
+        }
+
+        private static TaskStatedGoal ReadStatedGoal(TaskStatedIntent value)
+        {
+            try { return new TaskStatedGoal(value.Title, value.RequestText, value.ConstraintsText, value.AcceptanceText); }
+            catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+        }
+
+        private static long RequireLoadedGeneration(string value)
+        {
+            if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long generation) ||
+                generation <= 0 || generation.ToString(CultureInfo.InvariantCulture) != value)
+                throw new OperationRejectedException("INVALID_ARGUMENT");
+            return generation;
+        }
+
+        private static JToken WriteAcceptance(OperationSubmissionKey key, OperationLookupSnapshot receipt) =>
+            ContractCodec.EncodeSaveCreateResult(new SaveCreateResult { SubmissionKey = key, OperationId = receipt.OperationId!,
+                Acceptance = receipt.Durability == "unavailable" ? "unavailable" : receipt.Kind == "pending" ? "pending" : "confirmed" });
 
         public void ValidateTaskStop(TaskStopSelector selector, GrantSnapshot subject)
         {

@@ -120,8 +120,15 @@ export function compileSchema(document, { boundaries = [], decimalFields = [] } 
         node.items=compile(s.items,path+'/items',stack);break;
       case 'string':
         only(['type','minLength','maxLength','enum','const','pattern']);
+        if(own(s,'enum')) {
+          if(!Array.isArray(s.enum)||s.enum.length<1||new Set(s.enum).size!==s.enum.length||s.enum.some(v=>typeof v!=='string')) fail(path,'enum只接受唯一字符串');
+          node.enum=[...s.enum];
+        }
+        if(own(s,'const')) {if(typeof s.const!=='string') fail(path,'const只接受字符串');node.const=s.const;}
+        const finite=[...(node.enum??[]),...(own(node,'const')?[node.const]:[])];
         node.minLength=own(s,'minLength')?integer(s.minLength,path+'/minLength'):0;
-        node.maxLength=integer(s.maxLength,path+'/maxLength');
+        const maximum=own(s,'maxLength')?s.maxLength:finite.length?finite.reduce((limit,value)=>Math.max(limit,[...value].length),0):undefined;
+        node.maxLength=integer(maximum,path+'/maxLength');
         if(node.maxLength<node.minLength) fail(path,'字符串范围颠倒');
         if(own(s,'pattern')) {
           const rule=stringPatterns.get(s.pattern);
@@ -129,12 +136,7 @@ export function compileSchema(document, { boundaries = [], decimalFields = [] } 
             fail(path,'不支持关键词 pattern 的值或边界');
           node.stringRule=rule;
         }
-        if(own(s,'enum')) {
-          if(!Array.isArray(s.enum)||s.enum.length<1||new Set(s.enum).size!==s.enum.length||s.enum.some(v=>typeof v!=='string')) fail(path,'enum只接受唯一字符串');
-          node.enum=[...s.enum];
-        }
-        if(own(s,'const')) {if(typeof s.const!=='string') fail(path,'const只接受字符串');node.const=s.const;}
-        for(const v of [...(node.enum??[]),...(own(node,'const')?[node.const]:[])]) {
+        for(const v of finite) {
           if([...v].length<node.minLength||[...v].length>node.maxLength||!validUnicode(v)) fail(path,'字符串常量不符合范围');
           if(node.stringRule&&!validStringRule(v,node.stringRule))fail(path,'字符串常量不符合有限pattern');
         }

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,36 +31,12 @@ public static partial class HistoryReader
     public static async Task<NativeHistoryCapture> CaptureAsync(NativeHistoryRequest request, CancellationToken cancellation)
     {
         ValidateRequest(request);
-        byte[]? authorizationBytes = null, historyBytes = null;
-        try
-        {
-            cancellation.ThrowIfCancellationRequested();
-            using var files = new HistoryFiles(request.EnvironmentId);
-            _ = files.OpenAuthorityLock();
-            cancellation.ThrowIfCancellationRequested();
-            authorizationBytes = await ReadLimited(files.OpenAuthorization(), 65536, cancellation).ConfigureAwait(false);
-            var subject = ReadSubject(authorizationBytes, request.EnvironmentId, request.ProfileId, request.ExpectedAuthorityEpoch, request.ExpectedGrantEpoch);
-            Array.Clear(authorizationBytes); authorizationBytes = null;
-            historyBytes = await ReadHistoryBytes(files.OpenHistory(), 1, cancellation).ConfigureAwait(false);
-            var selected = HistoryCheckpoint.Select(historyBytes, request.EnvironmentId, request.Selector);
-            Array.Clear(historyBytes); historyBytes = null;
-            cancellation.ThrowIfCancellationRequested();
-            files.Recheck();
-            cancellation.ThrowIfCancellationRequested();
-            return new NativeHistoryCapture { FormatVersion = 1, EnvironmentId = request.EnvironmentId, ProfileId = request.ProfileId,
-                AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
-                Source = selected.Source, Record = selected.Record };
-        }
-        catch (HistoryReadException) { throw; }
-        catch (OperationCanceledException) { throw new HistoryReadException(HistoryReadCode.IoFailed); }
-        catch (Exception error) when (error is ArgumentException or FormatException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
-        { throw new HistoryReadException(HistoryReadCode.CorruptStore); }
-        catch (IOException) { throw new HistoryReadException(HistoryReadCode.IoFailed); }
-        finally
-        {
-            if (authorizationBytes is not null) { Array.Clear(authorizationBytes); authorizationBytes = null; }
-            if (historyBytes is not null) { Array.Clear(historyBytes); historyBytes = null; }
-        }
+        string environment = request.EnvironmentId, profile = request.ProfileId;
+        var captured = await CaptureProtectedAsync(environment, profile, request.ExpectedAuthorityEpoch, request.ExpectedGrantEpoch,
+            null, 1, (_, bytes) => HistoryCheckpoint.Select(bytes, environment, request.Selector), cancellation).ConfigureAwait(false);
+        return new NativeHistoryCapture { FormatVersion = 1, EnvironmentId = environment, ProfileId = profile,
+            AuthorizationRecordRevision = captured.Subject.Revision, AuthorityEpoch = captured.Subject.AuthorityEpoch, GrantEpoch = captured.Subject.GrantEpoch,
+            Source = captured.Selection.Source, Record = captured.Selection.Record };
     }
 
     private static void ValidateRequest(NativeHistoryRequest request)
@@ -76,8 +54,8 @@ public static partial class HistoryReader
         { throw new HistoryReadException(HistoryReadCode.InvalidRequest); }
     }
 
-    private static Subject ReadSubject(byte[] bytes, string environment, string profileId, long? expectedAuthorityEpoch,
-        long? expectedGrantEpoch, string? expectedProfileInstanceId = null)
+    internal static Subject ReadSubject(byte[] bytes, string environment, string profileId, long? expectedAuthorityEpoch,
+        long? expectedGrantEpoch, string? expectedProfileInstanceId = null, int requiredScope = 1, string? expectedInternalToken = null)
     {
         var json = new UTF8Encoding(false, true).GetString(bytes);
         AuthorizationSnapshotV2 authorization;
@@ -102,7 +80,10 @@ public static partial class HistoryReader
                 profile.ExternalHttpToken is not null && (!IsLowerHex(profile.ExternalHttpToken) || profile.ExternalHttpToken == profile.InternalToken)) throw Corrupt();
             if (profile.ProfileId == profileId) selected = profile;
         }
-        if (selected is null || (selected.ScopeMask & 1) == 0) throw new HistoryReadException(HistoryReadCode.Unauthorized);
+        if (selected is null || (selected.ScopeMask & requiredScope) != requiredScope ||
+            expectedInternalToken is not null && !CryptographicOperations.FixedTimeEquals(
+                MemoryMarshal.AsBytes(selected.InternalToken.AsSpan()), MemoryMarshal.AsBytes(expectedInternalToken.AsSpan())))
+            throw new HistoryReadException(HistoryReadCode.Unauthorized);
         if (expectedAuthorityEpoch is { } authority && (authorization.AuthorityEpoch != authority || selected.GrantEpoch != expectedGrantEpoch ||
             expectedProfileInstanceId is not null && selected.ProfileInstanceId != expectedProfileInstanceId))
             throw new HistoryReadException(HistoryReadCode.SubjectChanged);
@@ -122,6 +103,6 @@ public static partial class HistoryReader
         foreach (char c in value) if (!(c is >= '0' and <= '9' or >= 'a' and <= 'f')) return false;
         return true;
     }
-    private sealed record Subject(long Revision, long AuthorityEpoch, long GrantEpoch, string ProfileInstanceId);
+    internal sealed record Subject(long Revision, long AuthorityEpoch, long GrantEpoch, string ProfileInstanceId);
     private static HistoryReadException Corrupt() => new(HistoryReadCode.CorruptStore);
 }

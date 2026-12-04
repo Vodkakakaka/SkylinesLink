@@ -31,7 +31,7 @@ namespace SkylinesLink.Application.Operations
             }
         }
 
-        private bool RetentionQuiescent() => active == 0 && TaskDecisionsQuiescent() && (recoverySealing == null || recoverySealing.IsCompleted) &&
+        private bool RetentionQuiescent() => active == 0 && !ExplicitSaveRecoveryActive && TaskDecisionsQuiescent() && (recoverySealing == null || recoverySealing.IsCompleted) &&
             entries.Values.All(entry => entry.Reservation == null && entry.AcceptedWork.IsCompleted &&
                 (entry.CommitWork == null || entry.CommitWork.IsCompleted) &&
                 (entry.NativeWork == null || entry.NativeWork.IsCompleted) &&
@@ -69,7 +69,7 @@ namespace SkylinesLink.Application.Operations
                     var prefix = journal.CaptureConfirmedPrefix();
                     var position = journal.CaptureRotationPosition();
                     if (prefix == null || position == null || !position.SupportsRotation) return OperationRetentionOutcome.Busy;
-                    var folded = FoldJournal(prefix.Records);
+                    var folded = FoldJournal(prefix.Records, prefix.CompactedSeedFrames);
                     if (!folded.AllRecordsValid || folded.StoreId != position.StoreId || folded.ThroughSequence != position.ThroughSequence ||
                         folded.Operations.Count != entries.Count || folded.Operations.Any(facts => !entries.ContainsKey(facts.Intent.OperationId)) ||
                         folded.Tasks.Count != tasks.Count || folded.Tasks.Any(facts => !tasks.ContainsKey(facts.TaskId)))
@@ -80,19 +80,35 @@ namespace SkylinesLink.Application.Operations
                     foreach (var closed in contexts.Values.Where(write => write.Requests >= OperationLimits.MaximumRequestsPerContext ||
                         !IsCurrentContext(write, now, source)).ToArray())
                         contexts.Remove(closed.Id); // 额度耗尽本已不可受理；issued/其他有效context/Requests均不重建。
-                    var candidates = new List<Entry>(OperationLimits.MaximumRetained);
+                    var unresolvedNames = new HashSet<string>(folded.Operations.Where(facts => facts.Commit?.OverwriteRecovery != null &&
+                        facts.SaveFinal?.NeedsOverwriteRecovery == true).Select(facts => ((LocalSaveTarget)facts.Intent.Target).Name),
+                        StringComparer.OrdinalIgnoreCase);
+                    var latestSaveCommits = unresolvedNames.Count == 0 ? null : LatestLocalSaveCommits(prefix.Records);
+                    var candidates = new HashSet<Entry>();
                     foreach (var facts in folded.Operations)
                     {
                         var entry = entries[facts.Intent.OperationId];
-                        if (facts.Final != null && facts.FinalSequence <= prefix.ThroughSequence && entry.Finished && entry.Accepted &&
+                        if (facts.FinalSequence is long final && final <= prefix.ThroughSequence && entry.Finished && entry.Accepted &&
                             !entry.PersistenceFailed && entry.Durability == "durable" && !Fenced(entry) &&
+                            !(facts.Intent.Target is LocalSaveTarget save &&
+                                (save.Previous != null && facts.SaveFinal?.NeedsOverwriteRecovery == true ||
+                                 unresolvedNames.Contains(save.Name) && latestSaveCommits!.TryGetValue(save.Name, out var latest) && latest == entry.Intent.OperationId)) &&
                             !contexts.ContainsKey(entry.Intent.Key.WriteContextId)) candidates.Add(entry);
                     }
-                    retiringTasks = tasks.Values.Where(CanRetireTask).ToArray();
-                    if (candidates.Count == 0 && retiringTasks.Length == 0) return OperationRetentionOutcome.NoEligible;
+                    var taskCandidates = new HashSet<TaskEntry>(tasks.Values.Where(CanRetireTask));
+                    foreach (var entry in entries.Values)
+                        if (entry.Intent.TaskSave is { } binding && !candidates.Contains(entry)) taskCandidates.Remove(tasks[binding.TaskId]);
+                    foreach (var task in tasks.Values)
+                    {
+                        if (taskCandidates.Contains(task)) continue;
+                        if (task.Facts?.LatestSaveOperationId is { } saveId) candidates.Remove(entries[saveId]);
+                        if (CurrentTaskCheckpoint(task, source) is { } loadedId) candidates.Remove(entries[loadedId]);
+                    }
+                    if (candidates.Count == 0 && taskCandidates.Count == 0) return OperationRetentionOutcome.NoEligible;
                     retiring = candidates.ToArray();
-                    retentionRisk = new HashSet<Entry>(retiring);
-                    taskRetentionRisk = new HashSet<TaskEntry>(retiringTasks);
+                    retiringTasks = taskCandidates.ToArray();
+                    retentionRisk = candidates;
+                    taskRetentionRisk = taskCandidates;
                     plan = new JournalRotationPlan(position.StoreId, position.ThroughSequence,
                         folded.Operations.Where(facts => !retentionRisk.Contains(entries[facts.Intent.OperationId]))
                             .Select(facts => facts.Intent.OperationId).ToArray(),
@@ -108,7 +124,7 @@ namespace SkylinesLink.Application.Operations
                 {
                     if (result.Outcome == JournalRotationOutcome.Installed)
                     {
-                        var installed = FoldJournal(result.Prefix.Records);
+                        var installed = FoldJournal(result.Prefix.Records, result.Prefix.CompactedSeedFrames);
                         if (!installed.AllRecordsValid || installed.StoreId == plan.ExpectedStoreId || !result.RetentionApplied ||
                             !new HashSet<string>(installed.Operations.Select(facts => facts.Intent.OperationId), StringComparer.Ordinal)
                                 .SetEquals(plan.RetainedOperationIds) ||

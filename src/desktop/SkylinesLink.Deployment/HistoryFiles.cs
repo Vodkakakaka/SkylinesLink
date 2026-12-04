@@ -6,6 +6,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
+using SkylinesLink.Shared.Processes;
 
 namespace SkylinesLink.Deployment;
 
@@ -31,7 +32,10 @@ internal sealed class HistoryFiles : IDisposable
 
     internal FileStream OpenAuthorityLock() => OpenFile("authority.lock", 0, HistoryReadCode.StoreMissing, true);
     internal FileStream OpenAuthorization() => OpenFile("authorization.json", 1, HistoryReadCode.StoreMissing, false);
+    internal FileStream OpenAuthorizationSnapshot() => OpenFile("authorization.json", 5, HistoryReadCode.StoreMissing, false);
     internal FileStream OpenHistory() => OpenFile("operations.history", 1, HistoryReadCode.HistoryMissing, false);
+    internal FileStream OpenLaunchReceipt(Guid requestId) => OpenFile(GameLaunchReceipt.FileName(requestId), (uint)FileShare.ReadWrite,
+        HistoryReadCode.HistoryMissing, false);
 
     private void HoldDirectory(string path, int depth = 0)
     {
@@ -90,6 +94,18 @@ internal sealed class HistoryFiles : IDisposable
         }
     }
 
+    internal void RecheckAuthorizationSnapshot(FileStream snapshot)
+    {
+        // Let the live owner atomically replace its authorization file. Do not return results
+        // against a replaced snapshot, even if the replacement kept the same bytes.
+        using var current = CreateFileW(Path.Combine(connection, "authorization.json"),
+            0x80000000, 5, IntPtr.Zero, 3, 0x40200000, IntPtr.Zero);
+        CheckOpen(current, HistoryReadCode.StoreMissing, false);
+        if (!SameFile(Inspect(snapshot.SafeFileHandle), Inspect(current)))
+            throw new HistoryReadException(HistoryReadCode.SubjectChanged);
+        Recheck();
+    }
+
     private static void CheckOpen(SafeFileHandle handle, HistoryReadCode missing, bool authorityLock)
     {
         if (!handle.IsInvalid) return;
@@ -103,8 +119,7 @@ internal sealed class HistoryFiles : IDisposable
     {
         var actual = Inspect(pin.Handle);
         if ((actual.Attributes & 0x400) != 0 || ((actual.Attributes & 0x10) != 0) != directory ||
-            (!directory && actual.Links != 1) || actual.Volume != pin.Info.Volume || actual.IndexHigh != pin.Info.IndexHigh ||
-            actual.IndexLow != pin.Info.IndexLow || actual.CreationHigh != pin.Info.CreationHigh || actual.CreationLow != pin.Info.CreationLow ||
+            (!directory && actual.Links != 1) || !SameFile(actual, pin.Info) ||
             (!directory && (actual.SizeHigh != pin.Info.SizeHigh || actual.SizeLow != pin.Info.SizeLow))) throw Unsafe();
         uint length = GetFinalPathNameByHandleW(pin.Handle, finalPath, (uint)finalPath.Length, 0);
         if (length == 0 || length >= finalPath.Length) throw Unsafe();
@@ -113,6 +128,10 @@ internal sealed class HistoryFiles : IDisposable
         else if (resolved.StartsWith("\\\\?\\", StringComparison.Ordinal)) resolved = resolved[4..];
         if (!Normalize(resolved).Equals(pin.Path, StringComparison.OrdinalIgnoreCase)) throw Unsafe();
     }
+
+    private static bool SameFile(FileInformation left, FileInformation right) =>
+        left.Volume == right.Volume && left.IndexHigh == right.IndexHigh && left.IndexLow == right.IndexLow &&
+        left.CreationHigh == right.CreationHigh && left.CreationLow == right.CreationLow;
 
     private static FileInformation Inspect(SafeFileHandle handle)
     {

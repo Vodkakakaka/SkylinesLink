@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "scope": "Host production stdio bundle only; conservatively includes complete licenses of six upstream SDK-embedded modules. Not a whole-Core compliance declaration.",
+  "scope": "Host production stdio and Streamable HTTP bundle. Includes the complete licenses of six upstream SDK-embedded modules. Other Core components carry their own notices.",
   "packages": [
     {
       "name": "@modelcontextprotocol/server",
@@ -22,6 +22,39 @@
       "sourceLicensePath": "package/LICENSE",
       "licenseFile": "modelcontextprotocol-core-2.4.0.LICENSE.txt",
       "licenseSha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+      "role": "direct-input"
+    },
+    {
+      "name": "@modelcontextprotocol/node",
+      "version": "2.1.2",
+      "license": "Apache-2.0",
+      "sourceTarball": "https://registry.npmjs.org/@modelcontextprotocol/node/-/node-2.1.2.tgz",
+      "sourceIntegrity": "sha512-IIcIqBpr6NCQQs5DgJTgvbSOAw+3iaR/uquqg+e0nXCdudfjPg/80x0TseUnQx14AUAtE4fsJCEpJKPyb6WPVA==",
+      "sourceLicensePath": "package/LICENSE",
+      "licenseFile": "modelcontextprotocol-node-2.1.2.LICENSE.txt",
+      "licenseSha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+      "role": "direct-input"
+    },
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.5",
+      "license": "MIT",
+      "sourceTarball": "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.5.tgz",
+      "sourceIntegrity": "sha512-MgP/I06GdvsilDspMk/qmRzpk8LOUStP6jFAbSRi40W09DhoyUn+Mj7eyKICPqeYKybOjVFLVIAQzvu1bfIa7Q==",
+      "sourceLicensePath": "package/LICENSE",
+      "licenseFile": "hono-node-server-2.1.5.LICENSE.txt",
+      "licenseSha256": "6895190430d809c4c57a7582ecc2f99acbc2ea39a5dfad20262a41d5b3e91733",
+      "role": "direct-input"
+    },
+    {
+      "name": "hono",
+      "version": "4.13.14",
+      "license": "MIT",
+      "sourceTarball": "https://registry.npmjs.org/hono/-/hono-4.13.14.tgz",
+      "sourceIntegrity": "sha512-yhRLQ21U6qa9Hsu2N7Qcbh8tE+WKEcoErjIo56LeSGiGXGp9sA7UpE86Ui9uexb61KakiGwuHMn2QdV7w6i6kQ==",
+      "sourceLicensePath": "package/LICENSE",
+      "licenseFile": "hono-4.13.14.LICENSE.txt",
+      "licenseSha256": "a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115",
       "role": "direct-input"
     },
     {

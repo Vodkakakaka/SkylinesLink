@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:utility-edge-result:1",
+  "description": "分别读取路网边起点与终点侧的原生公用流量边。边内可能另有接入点，两个读数各有含义。正流量沿物理边起点向终点，负值为反向。采样帧为读取时刻，原生求解更新时间未随回包提供。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "utilityEdge" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "edge": { "$ref": "#/$defs/Entity" },
+        "service": { "type": "string", "enum": ["electricity", "freshWater", "sewage"] },
+        "unit": { "type": "string", "enum": ["kW", "m3PerGameMonth"] },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "startNode": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+        "endNode": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+        "atStart": { "description": "起点到中间流量节点。两端均为 null 表示该边没有该公用网的原生连接组件。", "anyOf": [{ "$ref": "#/$defs/Port" }, { "type": "null" }] },
+        "atEnd": { "description": "中间流量节点到终点。两端均为 null 表示该边没有该公用网的原生连接组件。", "anyOf": [{ "$ref": "#/$defs/Port" }, { "type": "null" }] }
+      },
+      "required": ["kind", "scope", "edge", "service", "unit", "simulationFrame", "startNode", "endNode", "atStart", "atEnd"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Port": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "observed" },
+            "flow": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
+            "capacity": { "type": "number", "minimum": 0, "maximum": 2147483647 },
+            "flags": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["disconnected", "bottleneck", "beyondBottleneck", "waterShortage", "sewageBackup"] },
+              "minItems": 0,
+              "maxItems": 3
+            }
+          },
+          "required": ["kind", "flow", "capacity", "flags"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "reason": { "type": "string", "enum": ["GRAPH_UNAVAILABLE", "LINK_NOT_REGISTERED", "LINK_AMBIGUOUS", "WORK_LIMIT", "INVALID_CAPACITY"] }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

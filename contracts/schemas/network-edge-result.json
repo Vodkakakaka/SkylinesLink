@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:network-edge-result:1",
+  "description": "已发布的路网边与当前原生登记的车道窗口。几何和车道登记分别可用。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "edge"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "edge": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "startNode": {
+          "$ref": "#/$defs/NullableEntity"
+        },
+        "endNode": {
+          "$ref": "#/$defs/NullableEntity"
+        },
+        "curve": {
+          "$ref": "#/$defs/Curve"
+        },
+        "laneWindow": {
+          "$ref": "#/$defs/LaneWindow"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "edge",
+        "simulationFrame",
+        "startNode",
+        "endNode",
+        "curve",
+        "laneWindow"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Curve": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "controlPoints": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -3.4028234663852886e+38,
+              "maximum": 3.4028234663852886e+38
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3.4028234663852886e+38
+        }
+      },
+      "required": [
+        "controlPoints",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "LaneWindow": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "totalSlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Lane"
+          },
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "Lane": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "lane": {
+          "$ref": "#/$defs/Entity"
+        },
+        "pathMethods": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pedestrian",
+              "road",
+              "parking",
+              "publicTransportDay",
+              "track",
+              "taxi",
+              "cargoTransport",
+              "cargoLoading",
+              "flying",
+              "publicTransportNight",
+              "boarding",
+              "offroad",
+              "specialParking",
+              "mediumRoad",
+              "bicycle",
+              "bicycleParking"
+            ]
+          },
+          "maxItems": 16
+        },
+        "carUnsafe": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "slot",
+        "lane",
+        "pathMethods",
+        "carUnsafe"
+      ],
+      "additionalProperties": false
+    },
+    "NullableEntity": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

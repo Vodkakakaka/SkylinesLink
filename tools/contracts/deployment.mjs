@@ -2,7 +2,15 @@ import { canonical } from './profile.mjs';
 
 // Emit only models consumed by desktop code; no game or reflection dependency.
 export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
-  const names=['core-manifest','activation-record','authorization-snapshot','authorization-snapshot-v2','operation-history-checkpoint','operation-history-checkpoint-v2','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3'];
+  const names=['core-manifest','activation-record','authorization-snapshot','authorization-snapshot-v2','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','operation-history-checkpoint-v4','operation-history-checkpoint-v5','operation-history-checkpoint-v6','operation-history-checkpoint-v7','operation-history-checkpoint-v8','operation-history-checkpoint-v9','operation-history-checkpoint-v10','operation-history-checkpoint-v11','operation-history-checkpoint-v12','operation-history-checkpoint-v13','operation-history-checkpoint-v14','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3','native-operation-history-capture-v2','native-operation-history-capture-v3','native-operation-history-capture-v4','native-operation-history-capture-v5','native-operation-history-capture-v6','native-operation-history-capture-v7','native-operation-history-capture-v8','native-operation-history-capture-v9','native-operation-history-capture-v10','native-operation-history-capture-v11','native-operation-history-capture-v12','native-operation-history-capture-v13'];
+  names.push('operation-history-checkpoint-v15','native-operation-history-capture-v14');
+  names.push('operation-history-checkpoint-v16','native-operation-history-capture-v15');
+  names.push('operation-history-checkpoint-v17','native-operation-history-capture-v16','operation-history-checkpoint-v18','native-operation-history-capture-v17');
+  names.push('operation-history-checkpoint-v19','native-operation-history-capture-v18');
+  names.push('operation-history-checkpoint-v20','native-operation-history-capture-v19');
+  names.push('operation-history-checkpoint-v21','native-operation-history-capture-v20');
+  names.push('operation-history-checkpoint-v22','native-operation-history-capture-v21');
+  names.push('operation-history-checkpoint-v23','native-operation-history-capture-v22');
   const selected=entries.filter(e=>names.includes(e.name));
   if(selected.length!==names.length)throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
@@ -53,13 +61,28 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
       registered.add(name);
     }
     if(s.type==='object') {
-      if(s.required.length!==Object.keys(s.properties).length)throw new Error('桌面子集可选字段须先实现presence表示');
-      for(const [k,v] of Object.entries(s.properties))register(v,name+pascal(k));
-      classes.push('public sealed class '+name+' { '+Object.entries(s.properties).map(([k,v])=>'public '+type(v)+' '+pascal(k)+' { get; set; } = default!;').join(' ')+' }');
-      methods.push('private static void Validate'+name+'(JsonElement t) { Object(t, new string[] { '+Object.keys(s.properties).map(quote).join(', ')+' }, '+s.maxProperties+'); '+Object.entries(s.properties).map(([k,v],i)=>'var p'+i+'=t.GetProperty('+quote(k)+'); '+check(v,'p'+i)).join(' ')+' }');
-      methods.push('private static '+name+' Read'+name+'(JsonElement t) => new '+name+' { '+Object.entries(s.properties).map(([k,v])=>pascal(k)+' = '+read(v,'t.GetProperty('+quote(k)+')')).join(', ')+' };');
-      methods.push('private static void CheckValue'+name+'('+name+' v) { if(v == null) throw Invalid(); '+Object.entries(s.properties).map(([k,v])=>checkValue(v,'v.'+pascal(k))).join(' ')+' }');
-      methods.push('private static void Write'+name+'(Utf8JsonWriter w, '+name+' v) { w.WriteStartObject(); '+Object.entries(s.properties).map(([k,v])=>'w.WritePropertyName('+quote(k)+'); '+write(v,'v.'+pascal(k))).join(' ')+' w.WriteEndObject(); }');
+      const properties=Object.entries(s.properties);
+      const optional=properties.filter(([k])=>!s.required.includes(k));
+      if(optional.some(([,v])=>v.nullable))throw new Error('桌面子集可空的可选字段需要独立的 presence 表示');
+      for(const [k,v] of properties)register(v,name+pascal(k));
+      const isOptional=k=>!s.required.includes(k);
+      const valueModel=(k,v)=>isOptional(k)?{...v,nullable:true}:v;
+      const property='v.';
+      const extraKeys=optional.length?', new string[] { '+optional.map(([k])=>quote(k)).join(', ')+' }':'';
+      classes.push('public sealed class '+name+' { '+properties.map(([k,v])=>'public '+type(valueModel(k,v))+' '+pascal(k)+' { get; set; } = default!;').join(' ')+' }');
+      methods.push('private static void Validate'+name+'(JsonElement t) { Object(t, new string[] { '+properties.filter(([k])=>!isOptional(k)).map(([k])=>quote(k)).join(', ')+' }, '+s.maxProperties+extraKeys+'); '+properties.map(([k,v],i)=>isOptional(k)
+        ? 'if(t.TryGetProperty('+quote(k)+', out var p'+i+')) { '+check(v,'p'+i)+' }'
+        : 'var p'+i+'=t.GetProperty('+quote(k)+'); '+check(v,'p'+i)).join(' ')+' }');
+      methods.push('private static '+name+' Read'+name+'(JsonElement t) => new '+name+' { '+properties.map(([k,v],i)=>pascal(k)+' = '+(isOptional(k)
+        ? '(t.TryGetProperty('+quote(k)+', out var p'+i+') ? '+read(v,'p'+i)+' : ('+type(valueModel(k,v))+')null)'
+        : read(v,'t.GetProperty('+quote(k)+')'))).join(', ')+' };');
+      methods.push('private static void CheckValue'+name+'('+name+' v) { if(v == null) throw Invalid(); '+properties.map(([k,v])=>checkValue(valueModel(k,v),property+pascal(k))).join(' ')+' }');
+      methods.push('private static void Write'+name+'(Utf8JsonWriter w, '+name+' v) { w.WriteStartObject(); '+properties.map(([k,v])=>{
+        const member=property+pascal(k);
+        const value=isOptional(k)&&['integer','number','boolean'].includes(v.type)?member+'.Value':member;
+        const body='w.WritePropertyName('+quote(k)+'); '+write(v,value);
+        return isOptional(k)?'if('+member+' != null) { '+body+' }':body;
+      }).join(' ')+' w.WriteEndObject(); }');
     } else if(s.type==='array')register(s.items,name+'Item');
     else if(s.type==='union') {
       classes.push('public abstract class '+name+' { internal '+name+'() {} }');
@@ -77,30 +100,47 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   selected.forEach(e=>register(e.model,title(e.name)));
   // Validate the whole document without materializing its records list.
   const checkpoint=selected.find(e=>e.name==='operation-history-checkpoint');
-  const checkpoint2=selected.find(e=>e.name==='operation-history-checkpoint-v2');
-  const publicMethods=selected.filter(e=>e!==checkpoint&&e!==checkpoint2).map(e=>'public static '+title(e.name)+' Parse'+title(e.name)+'(string json) { using var doc=ParseDocument(json); Validate'+title(e.name)+'(doc.RootElement); return Read'+title(e.name)+'(doc.RootElement); }');
+  const publicMethods=selected.filter(e=>!e.name.startsWith('operation-history-checkpoint')).map(e=>'public static '+title(e.name)+' Parse'+title(e.name)+'(string json) { using var doc=ParseDocument(json); Validate'+title(e.name)+'(doc.RootElement); return Read'+title(e.name)+'(doc.RootElement); }');
   publicMethods.push('public static JsonDocument ParseHistoryCheckpoint(string json) { var doc=ParseDocument(json); try { ValidateOperationHistoryCheckpoint(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   const rootValidate=methods.findIndex(s=>s.startsWith('private static void ValidateOperationHistoryCheckpoint('));
   methods[rootValidate]=methods[rootValidate].replace('private static','public static');
-  publicMethods.push('public static JsonDocument ParseHistoryCheckpointV2(string json) { StrictJsonSyntax.ValidateHistoryCheckpointV2(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { ValidateOperationHistoryCheckpointV2(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
+  for(const revision of selected.map(e=>e.name.match(/^operation-history-checkpoint-v(\d+)$/)?.[1]).filter(Boolean))
+    publicMethods.push('public static JsonDocument ParseHistoryCheckpointV'+revision+'(string json) => ParseMixedHistoryCheckpoint(json, ValidateOperationHistoryCheckpointV'+revision+');');
+  publicMethods.push('private static JsonDocument ParseMixedHistoryCheckpoint(string json, Action<JsonElement> validate) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { validate(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   const rootValidate2=methods.findIndex(s=>s.startsWith('private static void ValidateOperationHistoryCheckpointV2('));
   methods[rootValidate2]=methods[rootValidate2].replace('private static','public static');
   publicMethods.push('public static HistorySourceV2 DecodeHistorySourceV2(JsonElement value) { ValidateHistorySourceV2(value); return ReadHistorySourceV2(value); }');
+  publicMethods.push('public static SaveHistoryRecord DecodeSaveHistoryRecord(JsonElement value) { ValidateSaveHistoryRecord(value); return ReadSaveHistoryRecord(value); }');
+  publicMethods.push('public static AutosaveHistoryRecord DecodeAutosaveHistoryRecord(JsonElement value) { ValidateAutosaveHistoryRecord(value); return ReadAutosaveHistoryRecord(value); }');
+  publicMethods.push('public static SimulationSpeedRecord DecodeSimulationSpeedRecord(JsonElement value) { ValidateSimulationSpeedRecord(value); return ReadSimulationSpeedRecord(value); }');
+  publicMethods.push('public static SimulationAdvanceRecord DecodeSimulationAdvanceRecord(JsonElement value) { ValidateSimulationAdvanceRecord(value); return ReadSimulationAdvanceRecord(value); }');
+  publicMethods.push('public static MilestoneCloseRecord DecodeMilestoneCloseRecord(JsonElement value) { ValidateMilestoneCloseRecord(value); return ReadMilestoneCloseRecord(value); }');
+  publicMethods.push('public static DevelopmentUnlockRecord DecodeDevelopmentUnlockRecord(JsonElement value) { ValidateDevelopmentUnlockRecord(value); return ReadDevelopmentUnlockRecord(value); }');
+  publicMethods.push('public static LandPurchaseRecord DecodeLandPurchaseRecord(JsonElement value) { ValidateLandPurchaseRecord(value); return ReadLandPurchaseRecord(value); }');
+  publicMethods.push('public static GameExitRecord DecodeGameExitRecord(JsonElement value) { ValidateGameExitRecord(value); return ReadGameExitRecord(value); }');
+  publicMethods.push('public static ObjectNameChangeRecord DecodeObjectNameChangeRecord(JsonElement value) { ValidateObjectNameChangeRecord(value); return ReadObjectNameChangeRecord(value); }');
+  publicMethods.push('public static ZonePaintRecord DecodeZonePaintRecord(JsonElement value) { ValidateZonePaintRecord(value); return ReadZonePaintRecord(value); }');
+  publicMethods.push('public static RoadBuildRecord DecodeRoadBuildRecord(JsonElement value) { ValidateRoadBuildRecord(value); return ReadRoadBuildRecord(value); }');
+  publicMethods.push('public static RoadBuildRecordV2 DecodeRoadBuildRecordV2(JsonElement value) { ValidateRoadBuildRecordV2(value); return ReadRoadBuildRecordV2(value); }');
+  publicMethods.push('public static BuildingBuildRecord DecodeBuildingBuildRecord(JsonElement value) { ValidateBuildingBuildRecord(value); return ReadBuildingBuildRecord(value); }');
+  publicMethods.push('public static FixedUpgradeRecord DecodeFixedUpgradeRecord(JsonElement value) { ValidateFixedUpgradeRecord(value); return ReadFixedUpgradeRecord(value); }');
+  publicMethods.push('public static FixedUpgradeRecordV2 DecodeFixedUpgradeRecordV2(JsonElement value) { ValidateFixedUpgradeRecordV2(value); return ReadFixedUpgradeRecordV2(value); }');
+  publicMethods.push('public static RoadZoningRecord DecodeRoadZoningRecord(JsonElement value) { ValidateRoadZoningRecord(value); return ReadRoadZoningRecord(value); }');
+  publicMethods.push('public static RoadZoningRecordV2 DecodeRoadZoningRecordV2(JsonElement value) { ValidateRoadZoningRecordV2(value); return ReadRoadZoningRecordV2(value); }');
+  publicMethods.push('public static BuildingServicePolicyRecord DecodeBuildingServicePolicyRecord(JsonElement value) { ValidateBuildingServicePolicyRecord(value); return ReadBuildingServicePolicyRecord(value); }');
+  publicMethods.push('public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(JsonElement value) { ValidateBuildingServiceDistrictRecord(value); return ReadBuildingServiceDistrictRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
-  publicMethods.push('public static void WriteActivationRecord(Utf8JsonWriter writer, ActivationRecord value) { CheckValueActivationRecord(value); WriteActivationRecordCore(writer,value); }');
-  for(let i=0;i<methods.length;i++)methods[i]=methods[i].replaceAll('WriteActivationRecord(', 'WriteActivationRecordCore(');
   for(const part of ['Source','Record']) publicMethods.push('public static History'+part+' DecodeHistory'+part+'(JsonElement value) { ValidateHistory'+part+'(value); return ReadHistory'+part+'(value); }');
-  publicMethods.push('public static void WriteNativeHistoryCapture(Utf8JsonWriter writer, NativeHistoryCapture value) { CheckValueNativeHistoryCapture(value); WriteNativeHistoryCaptureCore(writer,value); }');
-  publicMethods.push('public static void WriteNativeHistoryCaptureV2(Utf8JsonWriter writer, NativeHistoryCaptureV2 value) { CheckValueNativeHistoryCaptureV2(value); WriteNativeHistoryCaptureV2Core(writer,value); }');
-  publicMethods.push('public static void WriteNativeHistoryCaptureV3(Utf8JsonWriter writer, NativeHistoryCaptureV3 value) { CheckValueNativeHistoryCaptureV3(value); WriteNativeHistoryCaptureV3Core(writer,value); }');
-  for(let i=0;i<methods.length;i++)methods[i]=methods[i].replaceAll('WriteNativeHistoryCapture(', 'WriteNativeHistoryCaptureCore(');
-  for(let i=0;i<methods.length;i++)methods[i]=methods[i].replaceAll('WriteNativeHistoryCaptureV2(', 'WriteNativeHistoryCaptureV2Core(');
-  for(let i=0;i<methods.length;i++)methods[i]=methods[i].replaceAll('WriteNativeHistoryCaptureV3(', 'WriteNativeHistoryCaptureV3Core(');
+  const writable = selected.filter(e=>e.name==='activation-record'||e.name==='authorization-snapshot-v2'||e.name.startsWith('native-')&&e.name.includes('-capture'));
+  for (const name of writable.map(e=>title(e.name))) {
+    publicMethods.push('public static void Write'+name+'(Utf8JsonWriter writer, '+name+' value) { CheckValue'+name+'(value); Write'+name+'Core(writer,value); }');
+    for (let i=0;i<methods.length;i++) methods[i]=methods[i].replaceAll('Write'+name+'(', 'Write'+name+'Core(');
+  }
   return ['// <auto-generated/>','#nullable enable','using System;','using System.Collections.Generic;','using System.Linq;','using System.Text.Json;',
     'namespace SkylinesLink.Deployment.Generated {',historyLimitsCs,...classes,'public static class DeploymentContract {',
     'private static FormatException Invalid() => new FormatException("桌面契约校验失败");',
     'private static JsonDocument ParseDocument(string json) { StrictJsonSyntax.Validate(json); return JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); }',
-    'private static void Object(JsonElement t, string[] keys, int maximum) { if(t.ValueKind != JsonValueKind.Object) throw Invalid(); var actual=new HashSet<string>(StringComparer.Ordinal); foreach(var p in t.EnumerateObject()) { if(!keys.Contains(p.Name,StringComparer.Ordinal)) throw Invalid(); actual.Add(p.Name); } if(actual.Count>maximum || keys.Any(k=>!actual.Contains(k))) throw Invalid(); }',
+    'private static void Object(JsonElement t, string[] keys, int maximum, string[]? optional = null) { if(t.ValueKind != JsonValueKind.Object) throw Invalid(); var actual=new HashSet<string>(StringComparer.Ordinal); foreach(var p in t.EnumerateObject()) { if(!keys.Contains(p.Name,StringComparer.Ordinal) && optional?.Contains(p.Name,StringComparer.Ordinal) != true) throw Invalid(); actual.Add(p.Name); } if(actual.Count>maximum || keys.Any(k=>!actual.Contains(k))) throw Invalid(); }',
     'private static void Array(JsonElement t,int minimum,int maximum) { if(t.ValueKind != JsonValueKind.Array || t.GetArrayLength()<minimum || t.GetArrayLength()>maximum) throw Invalid(); }',
     'private static void String(JsonElement t,int minimum,int maximum,string? constant,string[]? choices) { if(t.ValueKind != JsonValueKind.String) throw Invalid(); StringValue(t.GetString(),minimum,maximum,constant,choices); }',
     'private static void StringValue(string? value,int minimum,int maximum,string? constant,string[]? choices) { if(value==null) throw Invalid(); var length=0; for(var i=0;i<value.Length;i++,length++) { if(char.IsHighSurrogate(value[i])) { if(++i>=value.Length || !char.IsLowSurrogate(value[i])) throw Invalid(); } else if(char.IsLowSurrogate(value[i])) throw Invalid(); } if(length<minimum || length>maximum || constant!=null && value!=constant || choices!=null && !choices.Contains(value,StringComparer.Ordinal)) throw Invalid(); }',

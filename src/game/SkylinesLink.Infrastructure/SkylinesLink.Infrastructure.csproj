@@ -7,5 +7,6 @@
     <ProjectReference Include="../SkylinesLink.Application/SkylinesLink.Application.csproj" />
     <Compile Include="../../shared/Installation/CoreInstallationPaths.cs" Link="Shared/Installation/CoreInstallationPaths.cs" />
     <Compile Include="../../shared/Installation/CorePayloadFiles.cs" Link="Shared/Installation/CorePayloadFiles.cs" />
+    <Compile Include="../../shared/Installation/SetupInitializationExitCode.cs" Link="Shared/Installation/SetupInitializationExitCode.cs" />
   </ItemGroup>
 </Project>

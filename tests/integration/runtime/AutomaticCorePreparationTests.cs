@@ -28,6 +28,7 @@ namespace SkylinesLink.RuntimeProbe
             MissingRecordBoundary();
             DanglingActivationLink();
             await ExistingInstallationDoesNotPrepare();
+            await MarketplaceManifestMatchesActiveCore();
             await MissingActivationExecutesOnce();
             await StopDuringPreparation();
             await PublishedInstallation(explicitProfile: false, stopBeforeRelease: false);
@@ -139,6 +140,62 @@ namespace SkylinesLink.RuntimeProbe
                 finally { Check(await root.CloseAsync(), "bad-record connection closes without a helper"); }
                 fixture.CheckReleased();
             }
+        }
+
+        private static async Task MarketplaceManifestMatchesActiveCore()
+        {
+            Program.Stage = "marketplace connection requires the same active Core manifest";
+            using var installed = new InstalledCoreBindingTests.Fixture(complete: true);
+            using var marketplace = new InstalledCoreBindingTests.Fixture(complete: true);
+            File.Copy(installed.IndexPath, marketplace.IndexPath, overwrite: true);
+            string marketplaceHost = Path.Combine(marketplace.CoreRoot, "host", "host.mjs");
+            File.AppendAllText(marketplaceHost, " different Host bytes under the same managed identity");
+            marketplace.Publish();
+            var origin = new ModBundleOrigin(marketplace.ModPath, false,
+                installed.Components.Single(item => item.Name == "SkylinesLink.Mod").ModuleId);
+            string active = File.ReadAllText(installed.ActivationPath);
+
+            try
+            {
+                var root = new InstalledGameConnection(installed.EnvironmentId, installed.Components, "probe",
+                    bundledOrigin: origin, requireBundledMatch: true);
+                try
+                {
+                    Check(!await root.StartAsync() && root.Read().FailureCode == "CORE_CHANNEL_CONFLICT",
+                        "same version and same managed identity do not allow different marketplace Core contents");
+                    Check(root.ReadPreparation() == null && !Directory.Exists(Connection(installed)) &&
+                        File.ReadAllText(installed.ActivationPath) == active,
+                        "a different marketplace manifest does not prepare, activate or create authorization");
+                }
+                finally { Check(await root.CloseAsync(), "the rejected connection releases its lifetime"); }
+                installed.CheckReleased();
+                marketplace.CheckReleased();
+
+                File.Copy(Path.Combine(installed.CoreRoot, "host", "host.mjs"), marketplaceHost, overwrite: true);
+                marketplace.Publish();
+                Check(marketplace.ManifestHash == installed.ManifestHash, "both artifact trees now have the same manifest");
+                root = new InstalledGameConnection(installed.EnvironmentId, installed.Components, "probe",
+                    bundledOrigin: origin, requireBundledMatch: true);
+                try
+                {
+                    Check(await root.StartAsync() && root.ReadPreparation() == null &&
+                        root.ProductVersion == InstalledCoreBindingTests.Fixture.Release,
+                        "matching manifests reuse the current installed Core and allow explicit configuration");
+                    marketplace.CheckReleased();
+                }
+                finally { Check(await root.CloseAsync(), "the matching marketplace connection releases its lifetime"); }
+
+                root = new InstalledGameConnection(installed.EnvironmentId, installed.Components, requireBundledMatch: true);
+                try
+                {
+                    Check(!await root.StartAsync() && root.ProductVersion == null && root.ReadPreparation() == null,
+                        "an identified marketplace copy with no usable source cannot borrow the installed Core");
+                }
+                finally { Check(await root.CloseAsync(), "the missing source leaves no retained lifetime"); }
+                Check(File.ReadAllText(installed.ActivationPath) == active, "source checks leave the installed activation unchanged");
+            }
+            finally { InstalledGameConnectionTests.RemoveConnection(installed); }
+            installed.CheckReleased();
         }
 
         private static async Task MissingActivationExecutesOnce()
