@@ -12,7 +12,7 @@
 
 候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host、精确官方 Node 及其许可、两个 NativeAOT 入口、一份经两端核对的 .NET 许可与通知、项目 LICENSE 和 `SOURCE.txt`。`SOURCE.txt` 链接 GitHub 和 Gitee 的准确源码提交。准备发行时先确认两边的源码可以公开获取。`git archive` 的源码文件集合及各文件实际解压内容的 Git blob hash 均与准确提交树逐项核对，源码总量与 ZIP 在读取和展开前均有限额。构建报告保留归档哈希。构建还检查私有路径、文件类型和 PE 调试路径，发布前沿原流程核对实际公开内容。
 
-复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 完整安装资产，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
+复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 与 Gitee 发行页共用的同一精简安装包，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
 
 两处交付输入均通过后才在 Core 之外写 `validation.json`，记录准确 commit、Git tree、Core 清单和安装 ZIP 的 SHA-256、实际程序集闭包与验收范围。构建与组装前后复核 HEAD 和工作树。失败材料留供诊断。本步骤只生成本机制品，后续按 OpenSpec 验证实际安装、平台接受与订阅回读。干净 NativeAOT 发布会在构建根生成自有 Deployment 共享库的 PDB，Core 仍排除全部 PDB。
 

@@ -294,7 +294,7 @@ export async function buildCore() {
   const report = { kind: 'core-candidate', sourceCommit, sourceTree: git('rev-parse', 'HEAD^{tree}'), version: pkg.version,
     platform: 'win-x64', coreManifestSha256: manifestFact.sha256, payloadFiles: files.length, sourceFiles: tracked.length, evaluatedCompileInputs: compileInputs,
     totalBytes: files.reduce((total, file) => total + file.size, 0), images, setupVerified: true, sourceArchiveSha256,
-    marketplaceContent: 'core', githubInstaller: { path: installerName, ...installerFact },
+    marketplaceContent: 'core', installer: { path: installerName, ...installerFact },
     privacyCheck: 'tracked file policy, PE debug-path boundary and local workspace/user-prefix scan only; complete publication review still required',
     gameValidated: false, cleanMachineValidated: false, ordinaryUserValidated: false, marketplaceValidated: false, published: false };
   await writeFile(join(output, 'validation.json'), `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx' });
@@ -315,7 +315,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else if (process.argv[2] === 'build') {
       const result = await buildCore();
       console.log(JSON.stringify({ kind: result.kind, sourceCommit: result.sourceCommit, coreManifestSha256: result.coreManifestSha256,
-        payloadFiles: result.payloadFiles, marketplaceContent: result.marketplaceContent, githubInstaller: result.githubInstaller, published: false }));
+        payloadFiles: result.payloadFiles, marketplaceContent: result.marketplaceContent, installer: result.installer, published: false }));
     } else throw new Error('CORE_COMMAND_REQUIRED');
   } catch (error) {
     console.error(JSON.stringify({ kind: 'core-failed', code: /^CORE_[A-Z_]+$/.test(error.message) ? error.message : 'CORE_BUILD_FAILED' }));
