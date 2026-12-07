@@ -97,17 +97,10 @@ historyNames.add('road-zoning-preflight-query');
 historyNames.add('road-zoning-commit-query');
 historyNames.add('road-zoning-commit-query-v2');
 historyNames.add('operation-history-checkpoint-v21');
-historyNames.add('operation-history-checkpoint-v22');
-historyNames.add('operation-history-checkpoint-v23');
-historyNames.add('operation-history-checkpoint-v24');
-for (const name of ['operation-history-checkpoint-v25',
-  'transport-line-vehicle-selection-set-query',
-  'operation-history-checkpoint-v26',
+for (const name of ['transport-line-vehicle-selection-set-query',
   'transport-line-service-set-query', 'operation-journal-record-v34',
-  'operation-history-checkpoint-v27',
   'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
-  'operation-history-checkpoint-v28', 'transport-line-delete-query', 'operation-journal-record-v36',
-  'operation-history-checkpoint-v29', 'transport-line-color-set-query',
+  'transport-line-delete-query', 'operation-journal-record-v36', 'transport-line-color-set-query',
   'operation-history-checkpoint-v30']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
@@ -578,19 +571,19 @@ const revisionLiveLookup=revisionDecisionModel.properties.result.branches.find(b
 const modulePageModel=entries.find(e=>e.name==='module-runtime-page').model;
 const modulePage=modulePageModel.branches.find(branch=>branch.properties.kind.const==='page');
 const mixedControlModel=entries.find(e=>e.name==='journal-control-v2').model;
-const servicePolicyCheckpoint=entries.find(e=>e.name==='operation-history-checkpoint-v22');
-const servicePolicyRecord=servicePolicyCheckpoint.model.properties.buildingServicePolicyRecords.items;
-const serviceDistrictRecord=entries.find(e=>e.name==='operation-history-checkpoint-v23').model.properties.buildingServiceDistrictRecords.items;
+const currentCheckpoint = entries.find(entry => entry.name === currentCheckpointName);
+const operationCheckpoint = currentCheckpoint.model;
+const servicePolicyRecord=operationCheckpoint.properties.buildingServicePolicyRecords.items;
+const serviceDistrictRecord=operationCheckpoint.properties.buildingServiceDistrictRecords.items;
 for (const name of ['ServiceBuilding','BuildingServicePolicyCommand'])
-  sameShape(schemaNamed('building-service-policy-set-query').$defs[name], servicePolicyCheckpoint.schema.$defs[name], 'ServicePolicy/'+name);
-const lineFareRecord=entries.find(e=>e.name==='operation-history-checkpoint-v24').model.properties.transportLineFareRecords.items;
-const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpoint-v25').model.properties.transportVehicleSelectionRecords.items;
-const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
-const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpoint-v27').model.properties.transportLineVehicleCountRecords.items;
-const lineDeleteRecord=entries.find(e=>e.name==='operation-history-checkpoint-v28').model.properties.transportLineDeleteRecords.items;
-const lineColorRecord=entries.find(e=>e.name==='operation-history-checkpoint-v29').model.properties.transportLineColorRecords.items;
+  sameShape(schemaNamed('building-service-policy-set-query').$defs[name], currentCheckpoint.schema.$defs[name], 'ServicePolicy/'+name);
+const lineFareRecord=operationCheckpoint.properties.transportLineFareRecords.items;
+const vehicleSelectionRecord=operationCheckpoint.properties.transportVehicleSelectionRecords.items;
+const lineServiceRecord=operationCheckpoint.properties.transportLineServiceRecords.items;
+const lineVehicleCountRecord=operationCheckpoint.properties.transportLineVehicleCountRecords.items;
+const lineDeleteRecord=operationCheckpoint.properties.transportLineDeleteRecords.items;
+const lineColorRecord=operationCheckpoint.properties.transportLineColorRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
-const operationCheckpoint = entries.find(entry => entry.name === currentCheckpointName).model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
 const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));

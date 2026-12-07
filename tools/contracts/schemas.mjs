@@ -34,7 +34,7 @@ function shareReceiptFields(schema, receipts, name, fields, template) {
 }
 
 // The checkpoint and public lookup share the durable mutation definitions.
-function mutationHistory(schemas, journal, stem, previous, label, previousRecords, definitionsFromCommand = ['ServiceBuilding']) {
+function addMutationHistory(checkpoint, lookup, journal, stem, definitionsFromCommand = ['ServiceBuilding']) {
   const type = stem[0].toUpperCase() + stem.slice(1);
   const commandType = type + 'Command', receiptType = type + 'Receipt', recordType = type + 'Record';
   const records = stem + 'Records';
@@ -55,42 +55,31 @@ function mutationHistory(schemas, journal, stem, previous, label, previousRecord
   };
   const record = ref(recordType);
   const recordKind = { type: 'string', const: stem + 'Found' };
-  function revision(family, previous, description) {
-    const schema = structuredClone(schemas.get(family + '-v' + previous));
-    schema.$id = 'urn:skylineslink:contract:' + family + ':' + (previous + 1);
-    schema.description = description;
-    Object.assign(schema.$defs, definitions);
-    return { name: family + '-v' + (previous + 1), schema };
-  }
+  Object.assign(checkpoint.$defs, definitions);
+  checkpoint.properties[records] = { type: 'array', items: record, minItems: 1, maxItems: 32 };
 
-  const checkpoint = revision('operation-history-checkpoint', previous.checkpoint, '保留原生' + label + '终态与既有已发布操作。');
-  checkpoint.schema.properties[previousRecords].minItems = 0;
-  checkpoint.schema.properties[records] = { type: 'array', items: record, minItems: 1, maxItems: 32 };
-  checkpoint.schema.required.push(records);
-
-  const lookup = revision('operation-lookup', previous.lookup, '按提交键或操作 ID 查询' + label + '及既有操作。');
-  const history = lookup.schema.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
+  Object.assign(lookup.$defs, definitions);
+  const history = lookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   history.properties.lookup.oneOf.push(closedObject({ kind: recordKind, record }));
-  lookup.schema.$defs.LiveLookup.oneOf.push(closedObject({
+  lookup.$defs.LiveLookup.oneOf.push(closedObject({
     kind: recordKind, operationId: ref('Id'), originInstanceId: ref('Id'),
     state: ref('MutationState'), mayHaveApplied: { type: 'boolean' }, durability: ref('Durability'),
     target: ref(commandType), receipt: nullable(ref(receiptType)),
     sourceContext: ref('HistoryContext'),
   }));
-  return [checkpoint, lookup];
 }
 
 export function readContractSchemas(directory) {
   const schemas = new Map(readdirSync(directory).filter(file => file.endsWith('.json')).map(file =>
     [file.slice(0, -5), JSON.parse(readFileSync(path.join(directory, file), 'utf8'))]));
+  const currentCheckpoint = structuredClone(schemas.get('operation-history-checkpoint-v21'));
+  const operationLookup = structuredClone(schemas.get('operation-lookup-v26'));
   const policyJournal = schemas.get('operation-journal-record-v29');
-  const policyHistory = mutationHistory(schemas, policyJournal, 'buildingServicePolicy',
-    { checkpoint: 21, lookup: 26 }, '设施政策', 'fixedUpgradeRecords');
   function register({ name, schema }) {
     if (schemas.has(name)) throw new Error('Duplicate contract source: ' + name);
     schemas.set(name, schema);
   }
-  policyHistory.forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, policyJournal, 'buildingServicePolicy');
 
   const district = schemas.get('building-service-district-set-query');
   const districtJournal = structuredClone(policyJournal);
@@ -104,8 +93,7 @@ export function readContractSchemas(directory) {
     else entry.properties.kind.const = 'buildingServiceDistrictTerminal';
   }
   register({ name: 'operation-journal-record-v30', schema: districtJournal });
-  mutationHistory(schemas, districtJournal, 'buildingServiceDistrict',
-    { checkpoint: 22, lookup: 27 }, '设施地区改配', 'buildingServicePolicyRecords').forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, districtJournal, 'buildingServiceDistrict');
   function lineNumberJournal(input, revision, stem, command, line, value, description) {
     const query = schemas.get(input);
     const journal = structuredClone(policyJournal);
@@ -126,9 +114,7 @@ export function readContractSchemas(directory) {
   }
   const fareJournal = lineNumberJournal('transport-line-fare-set-query', 31, 'transportLineFare',
     'TransportLineFareCommand', 'FareLine', 'FareAmount', '记录同一客运线路票价配置的受理、提交意图与终态。');
-  mutationHistory(schemas, fareJournal, 'transportLineFare',
-    { checkpoint: 23, lookup: 28 }, '线路票价', 'buildingServiceDistrictRecords',
-    ['FareLine', 'FareAmount']).forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, fareJournal, 'transportLineFare', ['FareLine', 'FareAmount']);
   const selection = schemas.get('transport-line-vehicle-selection-set-query');
   const selectionJournal = structuredClone(fareJournal);
   selectionJournal.$id = 'urn:skylineslink:contract:operation-journal-record:32';
@@ -144,8 +130,7 @@ export function readContractSchemas(directory) {
     }
   }
   register({ name: 'operation-journal-record-v32', schema: selectionJournal });
-  mutationHistory(schemas, selectionJournal, 'transportVehicleSelection',
-    { checkpoint: 24, lookup: 29 }, '线路车型选择', 'transportLineFareRecords', modelDefinitions).forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, selectionJournal, 'transportVehicleSelection', modelDefinitions);
 
   const service = schemas.get('transport-line-service-set-query');
   const serviceJournal = structuredClone(policyJournal);
@@ -163,14 +148,11 @@ export function readContractSchemas(directory) {
     }
   }
   register({ name: 'operation-journal-record-v33', schema: serviceJournal });
-  mutationHistory(schemas, serviceJournal, 'transportLineService',
-    { checkpoint: 25, lookup: 30 }, '线路启停及时段', 'transportVehicleSelectionRecords', serviceDefinitions).forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, serviceJournal, 'transportLineService', serviceDefinitions);
 
   const vehicleCountJournal = lineNumberJournal('transport-line-vehicle-count-set-query', 34, 'transportLineVehicleCount',
     'TransportLineVehicleCountCommand', 'VehicleCountLine', 'VehicleCount', '记录线路配置车辆数的受理、提交意图与终态。');
-  mutationHistory(schemas, vehicleCountJournal, 'transportLineVehicleCount',
-    { checkpoint: 26, lookup: 31 }, '线路配车', 'transportLineServiceRecords',
-    ['VehicleCountLine', 'VehicleCount']).forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, vehicleCountJournal, 'transportLineVehicleCount', ['VehicleCountLine', 'VehicleCount']);
 
   const deleteQuery = schemas.get('transport-line-delete-query');
   const deleteJournal = structuredClone(policyJournal);
@@ -199,9 +181,7 @@ export function readContractSchemas(directory) {
     }
   }
   register({ name: 'operation-journal-record-v35', schema: deleteJournal });
-  mutationHistory(schemas, deleteJournal, 'transportLineDelete',
-    { checkpoint: 27, lookup: 32 }, '删线', 'transportLineVehicleCountRecords',
-    ['LineToDelete', 'LineDeleteObservation']).forEach(register);
+  addMutationHistory(currentCheckpoint, operationLookup, deleteJournal, 'transportLineDelete', ['LineToDelete', 'LineDeleteObservation']);
 
   const colorQuery = structuredClone(deleteQuery);
   colorQuery.$id = 'urn:skylineslink:contract:transport-line-color-set-query:1';
@@ -240,10 +220,7 @@ export function readContractSchemas(directory) {
     }
   }
   register({ name: 'operation-journal-record-v36', schema: colorJournal });
-  mutationHistory(schemas, colorJournal, 'transportLineColor', { checkpoint: 28, lookup: 33 }, '线路颜色',
-    'transportLineDeleteRecords', colorDefinitions).forEach(register);
-
-  const currentCheckpoint = structuredClone(schemas.get('operation-history-checkpoint-v29'));
+  addMutationHistory(currentCheckpoint, operationLookup, colorJournal, 'transportLineColor', colorDefinitions);
   currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:30';
   currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
   currentCheckpoint.required = ['base'];
@@ -254,14 +231,13 @@ export function readContractSchemas(directory) {
   }
   register({ name: 'operation-history-checkpoint-v30', schema: currentCheckpoint });
 
-  const previousLookup = schemas.get('operation-lookup-v34');
-  const colorLookup = previousLookup.$defs.LiveLookup.oneOf.at(-1);
-  shareReceiptFields(previousLookup, previousLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
+  const colorLookup = operationLookup.$defs.LiveLookup.oneOf.at(-1);
+  shareReceiptFields(operationLookup, operationLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
     ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'], colorLookup);
-  shareReceiptFields(previousLookup, previousLookup.$defs, 'HistoryReceiptIdentity',
-    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], previousLookup.$defs.TransportLineColorRecord);
-  const operationLookup = structuredClone(previousLookup);
+  shareReceiptFields(operationLookup, operationLookup.$defs, 'HistoryReceiptIdentity',
+    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], operationLookup.$defs.TransportLineColorRecord);
   operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:35';
+  operationLookup.description = '按提交键或操作 ID 查询线路颜色及既有操作。';
   operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
     .find(branch => branch.properties.kind.const === 'mixed');
   delete operationLookup.$defs.Legacy;

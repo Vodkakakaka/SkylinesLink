@@ -105,16 +105,19 @@ namespace SkylinesLink.Infrastructure.Operations
                     {
                         file.Position = 0;
                         var header = new byte[5]; int count = file.Read(header, 0, header.Length); file.Position = 0;
-                        if (count >= 4 && header[0] == 'S' && header[1] == 'L' && header[2] == 'J' && header[3] == 'C')
+                        bool hasJournalMagic = count >= 4 && header[0] == 'S' && header[1] == 'L' && header[2] == 'J';
+                        if (hasJournalMagic && header[3] == 'C')
                         {
-                            if (!enableBankedStorage) throw new UnsupportedJournalVersionException();
                             if (count != header.Length) throw new InvalidDataException("Journal control header is incomplete.");
-                            if (header[4] != layout.ControlVersion) throw new UnsupportedJournalVersionException();
+                            if (!enableBankedStorage || header[4] != layout.ControlVersion) throw new UnsupportedJournalVersionException();
                             bankFile = JournalBankFile.Open(file, lease, this.environment, this.durability, layout);
                             durableConfirmed = bankFile.ConfirmRecovery();
                         }
                         else if (fixedLayout == null)
-                            throw new UnsupportedJournalVersionException();
+                        {
+                            if (hasJournalMagic && header[3] == 'O' && count == header.Length) throw new UnsupportedJournalVersionException();
+                            throw new InvalidDataException("Journal control header is invalid.");
+                        }
                     }
                     if (bankFile != null)
                     {
