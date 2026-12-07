@@ -23,7 +23,7 @@ import { cloneBuildingPlacementQuery, readBuildingPlacementQuery, requireBuildin
 import { cloneBuildingDefinitionQuery, readBuildingDefinitionQuery, requireBuildingDefinitionResult,
   readBuildingRelocationQuery, requireBuildingRelocationResult, readBuildingUpgradeQuery, requireBuildingUpgradeDefinition } from './building-definition-result.ts';
 import { readRoadDefinitionQuery, requireRoadDefinitionResult } from './road-definition-result.ts';
-import { cloneEntityQuery, entityReadKind, readEntityQuery, requireEntityReadResult } from './entity-read-result.ts';
+import { cloneEntityQuery, entityReadBinding, readEntityQuery, requireEntityReadResult } from './entity-read-result.ts';
 import { requireTaskList } from './task-list-result.ts';
 import { copyTaskSubmissionQuery, offlineTaskCreationLookup, offlineTaskRevisionDecision, requireTaskCreationLookup,
   requireTaskRevisionDecision } from './task-submission-result.ts';
@@ -123,13 +123,13 @@ export class DiscoveredGameClient implements GameClient {
         throw new GameClientError('INVALID_RESPONSE', '回包与本次启动请求不符。', release);
       return result;
     }
-    const entityKind = entityReadKind(id, revision);
-    if (entityKind) {
-      const query = readEntityQuery(entityKind, args);
+    const entityBinding = entityReadBinding(id, revision);
+    if (entityBinding) {
+      const query = readEntityQuery(entityBinding, args);
       const game = await this.#live(combined); this.#checkOpen(combined);
       const result = await game.call(id, revision, cloneEntityQuery(query), combined);
       this.#checkOpen(combined);
-      return requireEntityReadResult(query, result, game.connection.instanceId);
+      return requireEntityReadResult(entityBinding, query, result, game.connection.instanceId);
     }
     if (id === 'progression.development.list' && revision === '1') {
       const query = copyDevelopmentNodeQuery(args);

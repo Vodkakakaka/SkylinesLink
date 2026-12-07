@@ -34,8 +34,7 @@ import { cloneBuildingPlacementQuery, readBuildingPlacementQuery, requireBuildin
 import { cloneBuildingDefinitionQuery, readBuildingDefinitionQuery, requireBuildingDefinitionResult,
   readBuildingRelocationQuery, requireBuildingRelocationResult, readBuildingUpgradeQuery, requireBuildingUpgradeDefinition } from '../game-client/building-definition-result.ts';
 import { readRoadDefinitionQuery, requireRoadDefinitionResult } from '../game-client/road-definition-result.ts';
-import { cloneEntityQuery, entityReadKind, readEntityQuery, requireEntityReadResult,
-  type EntityQuery } from '../game-client/entity-read-result.ts';
+import { entityReadBinding, readEntityQuery, requireEntityReadResult } from '../game-client/entity-read-result.ts';
 import { toolAnnotations, toolPage } from './tool-pages.ts';
 import type { BuildingDefinitionQueryV4, BuildingInspectionQuery, BuildingPlacementQuery, CityDemandQuery, CityDemandResult, ObjectNameQuery, PlacementAssetsQuery, ZoneLotBuildingsQuery, ZoneLotBuildingsResult } from '@skylineslink/contracts';
 import { validReadScope } from '../game-client/read-scope.ts';
@@ -103,6 +102,7 @@ export function createToolHandlers(options: HostOptions) {
   const localReads = new LocalReads(catalog, productVersion);
   return (capability: Capability) => {
     const localRead = localReads.resolve(capability);
+    const entityBinding = entityReadBinding(capability.id, capability.schemaRevision);
     return async (args: Record<string, unknown>, context: ToolInvocation): Promise<CallToolResult> => {
       options.lifecycle?.handlerStarted(context.mcpReq.id, context.mcpReq.signal);
       let release: (() => void) | undefined;
@@ -214,7 +214,6 @@ export function createToolHandlers(options: HostOptions) {
       let buildingRelocationQuery: ReturnType<typeof readBuildingRelocationQuery> | undefined;
       let buildingUpgradeQuery: ReturnType<typeof readBuildingUpgradeQuery> | undefined;
       let roadDefinitionQuery: ReturnType<typeof readRoadDefinitionQuery> | undefined;
-      let entityQuery: EntityQuery | undefined;
       let landQuery: LandQuery | undefined;
       let developmentQuery: DevelopmentNodeQuery | undefined;
       const lotQuery = capability.id === 'zoning.lots.get' && capability.schemaRevision === '1'
@@ -275,11 +274,7 @@ export function createToolHandlers(options: HostOptions) {
           objectNameQuery = readObjectNameQuery(args);
           args = { scope: { ...objectNameQuery.scope }, object: { ...objectNameQuery.object } };
         }
-        const entityKind = entityReadKind(capability.id, capability.schemaRevision);
-        if (entityKind) {
-          entityQuery = readEntityQuery(entityKind, args);
-          args = cloneEntityQuery(entityQuery) as Record<string, unknown>;
-        }
+        const entityQuery = entityBinding && readEntityQuery(entityBinding, args);
         if (isLandRead) {
           landQuery = copyLandQuery(args as LandQuery);
           args = { ...landQuery, scope: { ...landQuery.scope } };
@@ -303,6 +298,7 @@ export function createToolHandlers(options: HostOptions) {
           else requireTaskRevisionDecision(submissionQuery, result);
         }
         else if (revisionTarget && taskKey) requireTaskRevisionDecision({ submissionKey: taskKey }, result, { target: revisionTarget });
+        else if (entityBinding && entityQuery) requireEntityReadResult(entityBinding, entityQuery, result);
         else if (!capability.validateOutput(result).valid) {
           return localRead ? failure('INVALID_LOCAL_RESULT', 'Bundled product data did not satisfy its declared contract.', undefined)
             : failure('INVALID_GAME_RESULT', '游戏返回结果未满足契约，请按原身份查询操作状态。', writeUncertainty, operationId, errorSelector, source, taskSelector);
@@ -413,7 +409,6 @@ export function createToolHandlers(options: HostOptions) {
         if (buildingRelocationQuery) requireBuildingRelocationResult(buildingRelocationQuery, result);
         if (buildingUpgradeQuery) requireBuildingUpgradeDefinition(buildingUpgradeQuery, result);
         if (roadDefinitionQuery) requireRoadDefinitionResult(roadDefinitionQuery, result);
-        if (entityQuery) requireEntityReadResult(entityQuery, result);
         if (lotQuery) {
           const lots = result as ZoneLotsResult;
           if (lots.kind === 'lots' && (lots.scope.instanceId !== lotQuery.scope.instanceId ||

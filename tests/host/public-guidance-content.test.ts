@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { capabilities } from '../../contracts/ts/index.ts';
+import { capabilities, requireContract, schemaIds } from '../../contracts/ts/index.ts';
 import { guideTranslations } from '../../src/host/src/guidance/content.ts';
+import { productVersion } from '../../src/host/src/shared/product-version.generated.ts';
 
 const scalarLength = (value: string) => [...value].length;
 const bounded = (value: string, maximum: number) => {
@@ -77,6 +78,7 @@ test('随包公共内容字段与标量长度有限，所有引用绑定当前�
     ['saves.autosave.set', '1'],
   ]);
   for (const guide of guideTranslations) {
+    requireContract(schemaIds.GuidanceDocument, { sourceKind: 'productGuide', productVersion, ...guide });
     assert.deepEqual(Object.keys(guide).sort(), ['guideId', 'revision', 'language', 'title', 'summary', 'bodyMarkdown', 'capabilityRefs'].sort());
     bounded(guide.guideId, 64); bounded(guide.revision, 32); bounded(guide.title, 128);
     bounded(guide.summary, 512); bounded(guide.bodyMarkdown, 12000);

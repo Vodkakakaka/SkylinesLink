@@ -25,7 +25,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   BuildingUpgradesQuery, BuildingUpgradesResult, BuildingServiceStatusQueryV2, BuildingServiceStatusResultV3,
   NetworkEdgeQueryV2, NetworkEdgeResultV4, NetworkEdgeSearchQuery, NetworkEdgeSearchResult, NetworkLaneQuery, NetworkLaneResult,
   NetworkNodeQuery, NetworkNodeResultV3, RoadZoningPreflightQuery, RoadZoningPreflightResultV4, WorkplaceQuery, WorkplaceResult } from '../../contracts/ts/index.ts';
-import { readEntityQuery, requireEntityReadResult } from '../../src/host/src/game-client/entity-read-result.ts';
+import { entityReadBinding, readEntityQuery, requireEntityReadResult } from '../../src/host/src/game-client/entity-read-result.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { probeLimits } from '../../src/host/src/shared/limits.ts';
@@ -87,8 +87,9 @@ const laneSample = {
 } satisfies NetworkLaneResult;
 
 test('运输线路目录保留当前代次、实际页位置和客货配置', () => {
+  const binding = entityReadBinding('transport.lines.list')!;
   const request: TransportLineListQuery = { scope: query.scope, lineOffset: 16 };
-  const accepted = readEntityQuery('transportLineList', request);
+  const accepted = readEntityQuery(binding, request);
   const page = {
     kind: 'transportLines', scope: request.scope, simulationFrame: 123, offset: 16, totalSlots: 18, nextOffset: null,
     entries: [
@@ -100,7 +101,7 @@ test('运输线路目录保留当前代次、实际页位置和客货配置', ()
         waypointSlots: 2, segmentSlots: null, registeredVehicleSlots: null },
     ],
   } satisfies TransportLineListResultV2;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, entries: [{ ...page.entries[0], color: { red: 256, green: 128, blue: 32, alpha: 255 } }, page.entries[1]] },
     { ...page, scope: { ...page.scope, generation: '8' } },
@@ -108,14 +109,15 @@ test('运输线路目录保留当前代次、实际页位置和客货配置', ()
     { ...page, nextOffset: 18 },
     { ...page, entries: [page.entries[0], { ...page.entries[1], line: page.entries[0]!.line }] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('线路途经点保留重复停靠和无法确认的原生槽位', () => {
+  const binding = entityReadBinding('transport.line.waypoints.get')!;
   const request: TransportLineWaypointsQuery = { scope: query.scope, line: { index: 52, version: 3 }, waypointOffset: 0 };
-  const accepted = readEntityQuery('transportLineWaypoints', request);
+  const accepted = readEntityQuery(binding, request);
   const stop = { index: 80, version: 2 };
   const arrival = { lane: { index: 75, version: 3 }, curvePosition: 0 };
   const departure = { lane: { index: 76, version: 1 }, curvePosition: 1 };
@@ -130,7 +132,7 @@ test('线路途经点保留重复停靠和无法确认的原生槽位', () => {
         connectedEntity: stop, incomingLane: null, outgoingLane: arrival },
     ],
   } satisfies TransportLineWaypointsResultV2;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, line: { ...request.line, version: 4 } },
     { ...page, entries: [page.entries[0], page.entries[2], page.entries[1]] },
@@ -139,33 +141,35 @@ test('线路途经点保留重复停靠和无法确认的原生槽位', () => {
     { ...page, entries: [page.entries[0], { ...page.entries[1], incomingLane: arrival }, page.entries[2]] },
     { ...page, entries: [{ ...page.entries[0], outgoingLane: { ...departure, curvePosition: 1.5 } }, ...page.entries.slice(1)] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('线路路段保留闭环方向与原生寻路状态', () => {
+  const binding = entityReadBinding('transport.line.segments.get')!;
   const request: TransportLineSegmentsQuery = { scope: query.scope, line: { index: 52, version: 3 }, segmentOffset: 1 };
-  const accepted = readEntityQuery('transportLineSegments', request);
+  const accepted = readEntityQuery(binding, request);
   const row = { slot: 1, segment: { index: 94, version: 2 }, startWaypoint: { index: 104, version: 2 },
     endWaypoint: { index: 101, version: 1 }, pathState: 'pending', pathFlags: 1, pathSlots: 5 } as const;
   const page = { kind: 'transportLineSegments', scope: request.scope, line: request.line, simulationFrame: 123,
     offset: 1, totalSlots: 2, nextOffset: null, entries: [row] } satisfies TransportLineSegmentsResult;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, line: { ...page.line, version: 4 } },
     { ...page, entries: [{ ...row, segment: null }] },
     { ...page, entries: [{ ...row, pathState: 'available', pathSlots: 0 }] },
     { ...page, entries: [{ ...row, pathFlags: null }] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
+  const binding = entityReadBinding('transport.segment.path.get')!;
   const request: TransportSegmentPathQuery = { scope: query.scope, segment: { index: 94, version: 2 }, pathOffset: 0 };
-  const accepted = readEntityQuery('transportSegmentPath', request);
+  const accepted = readEntityQuery(binding, request);
   const lane = { index: 50, version: 4 };
   const page = {
     kind: 'transportSegmentPath', scope: request.scope, segment: request.segment, line: { index: 52, version: 3 },
@@ -176,21 +180,22 @@ test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
       { slot: 2, target: lane, targetKind: 'lane', targetDelta: [0.25, 0.75], flags: 0 },
     ],
   } satisfies TransportSegmentPathResult;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, segment: { ...page.segment, version: 3 } },
     { ...page, pathFlags: null },
     { ...page, entries: [{ ...page.entries[0], target: null }, ...page.entries.slice(1)] },
     { ...page, entries: [page.entries[0], page.entries[2]] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('站点关联保留同线多次停靠和未确认的反向登记', () => {
+  const binding = entityReadBinding('transport.stop.lines.get')!;
   const request: TransportStopLinesQuery = { scope: query.scope, stop: { index: 76, version: 5 }, routeOffset: 0 };
-  const accepted = readEntityQuery('transportStopLines', request);
+  const accepted = readEntityQuery(binding, request);
   const line = { index: 52, version: 3 };
   const page = {
     kind: 'transportStopLines', scope: request.scope, stop: request.stop, simulationFrame: 123,
@@ -200,20 +205,21 @@ test('站点关联保留同线多次停靠和未确认的反向登记', () => {
       { slot: 2, line, waypoint: { index: 95, version: 8 }, waypointSlot: 6, reason: null },
     ],
   } satisfies TransportStopLinesResult;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, stop: { ...page.stop, version: 6 } },
     { ...page, entries: [page.entries[0], { ...page.entries[1], line }, page.entries[2]] },
     { ...page, entries: [{ ...page.entries[0], waypointSlot: null }, ...page.entries.slice(1)] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('原生客货线路模式保留配置、登记和解锁的独立事实', () => {
+  const binding = entityReadBinding('transport.line.modes.list')!;
   const request: TransportLineModesQueryV2 = { scope: query.scope, modeOffset: 16 };
-  const accepted = readEntityQuery('transportLineModes', request);
+  const accepted = readEntityQuery(binding, request);
   const page = {
     kind: 'transportLineModes', scope: request.scope, simulationFrame: 123,
     offset: 16, totalSlots: 21, nextOffset: null, lineAssetOffset: 0, entries: [
@@ -227,13 +233,13 @@ test('原生客货线路模式保留配置、登记和解锁的独立事实', ()
       { slot: 20, mode: null, service: 'cargo', registeredLinePrefab: null, locked: null, lineAssetCount: null, lineAssets: [] },
     ],
   } satisfies TransportLineModesResultV2;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
-  const next = readEntityQuery('transportLineModes', { ...request, lineAssetOffset: 4 });
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
+  const next = readEntityQuery(binding, { ...request, lineAssetOffset: 4 });
   const nextPage = { ...page, lineAssetOffset: 4, entries: page.entries.map(row => ({ ...row,
     lineAssets: row.slot === 17 ? [{ index: 45, version: 1, nativeId: null, locked: true, snapDistance: 25 }] : [],
   })) };
-  assert.deepEqual(requireEntityReadResult(next, nextPage, request.scope.instanceId), nextPage);
-  assert.throws(() => requireEntityReadResult(accepted, nextPage, request.scope.instanceId),
+  assert.deepEqual(requireEntityReadResult(binding, next, nextPage, request.scope.instanceId), nextPage);
+  assert.throws(() => requireEntityReadResult(binding, accepted, nextPage, request.scope.instanceId),
     (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
     { ...page, scope: { ...page.scope, generation: '8' } },
@@ -243,16 +249,17 @@ test('原生客货线路模式保留配置、登记和解锁的独立事实', ()
     { ...page, entries: [page.entries[0], { ...page.entries[1], lineAssets: Array(4).fill(page.entries[1]!.lineAssets[0]) },
       ...page.entries.slice(2)] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('线路车型和实际车辆分别回读，登记过期的车辆不携带活动状态', () => {
+  const binding = entityReadBinding('transport.line.vehicles.get')!;
   const request: TransportLineVehiclesQuery = {
     scope: query.scope, line: { index: 52, version: 3 }, view: 'selection', vehicleOffset: 0,
   };
-  const accepted = readEntityQuery('transportLineVehicles', request);
+  const accepted = readEntityQuery(binding, request);
   const base = { scope: request.scope, line: request.line, simulationFrame: 123, offset: 0, totalSlots: 2, nextOffset: null };
   const primary = { state: 'resolved', prefab: { index: 31, version: 2 }, nativeId: 'TrainPrefab/Freight Engine' } as const;
   const unset = { state: 'unset', prefab: null, nativeId: null } as const;
@@ -262,7 +269,7 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
       { slot: 1, primary: unset, secondary: { state: 'unresolved', prefab: null, nativeId: null } },
     ],
   } satisfies TransportLineVehiclesResult;
-  assert.deepEqual(requireEntityReadResult(accepted, selection, request.scope.instanceId), selection);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, selection, request.scope.instanceId), selection);
   const fleet = {
     ...base, kind: 'transportVehicles', entries: [
       { slot: 0, vehicle: { index: 115, version: 4 }, model: primary, passengerActivity: null,
@@ -273,20 +280,20 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
         reason: 'VEHICLE_ROUTE_CHANGED' },
     ],
   } satisfies TransportLineVehiclesResult;
-  const registered = readEntityQuery('transportLineVehicles', { ...request, view: 'registered' });
-  assert.deepEqual(requireEntityReadResult(registered, fleet, request.scope.instanceId), fleet);
-  const loadRequest = readEntityQuery('transportLineVehicles', { ...request, view: 'load' });
+  const registered = readEntityQuery(binding, { ...request, view: 'registered' });
+  assert.deepEqual(requireEntityReadResult(binding, registered, fleet, request.scope.instanceId), fleet);
+  const loadRequest = readEntityQuery(binding, { ...request, view: 'load' });
   const load = { ...fleet, entries: [
     { ...fleet.entries[0]!, load: { kind: 'observed', unit: 'resourceUnits', onboard: 0, capacity: 240 } },
     fleet.entries[1]!,
   ] } satisfies TransportLineVehiclesResult;
-  assert.deepEqual(requireEntityReadResult(loadRequest, load, request.scope.instanceId), load);
+  assert.deepEqual(requireEntityReadResult(binding, loadRequest, load, request.scope.instanceId), load);
   const busy = { ...fleet, entries: [
     { ...fleet.entries[0]!, load: { kind: 'unavailable', reason: 'SOURCE_BUSY' } },
     fleet.entries[1]!,
   ] } satisfies TransportLineVehiclesResult;
-  assert.deepEqual(requireEntityReadResult(loadRequest, busy, request.scope.instanceId), busy);
-  assert.throws(() => requireEntityReadResult(loadRequest, fleet, request.scope.instanceId),
+  assert.deepEqual(requireEntityReadResult(binding, loadRequest, busy, request.scope.instanceId), busy);
+  assert.throws(() => requireEntityReadResult(binding, loadRequest, fleet, request.scope.instanceId),
     (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
     load,
@@ -299,16 +306,17 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
     ] },
     { ...fleet, entries: [fleet.entries[0], { ...fleet.entries[1], cargoActivity: fleet.entries[0]!.cargoActivity }] },
   ]) {
-    assert.throws(() => requireEntityReadResult(registered, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, registered, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留零值', () => {
+  const binding = entityReadBinding('transport.line.vehicle-options.get')!;
   const request: TransportLineVehicleOptionsQuery = {
     scope: query.scope, line: { index: 52, version: 3 }, column: 'secondary', optionOffset: 16,
   };
-  const accepted = readEntityQuery('transportLineVehicleOptions', request);
+  const accepted = readEntityQuery(binding, request);
   const page = {
     kind: 'transportVehicleOptions', scope: request.scope, line: request.line, column: request.column,
     mode: 'Train', service: 'cargo', simulationFrame: 123, matchingDepots: 2, depotFuel: true,
@@ -318,9 +326,9 @@ test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留�
       { slot: 17, state: 'unresolved', prefab: null, nativeId: null, passengerCapacity: null, cargoCapacity: null },
     ],
   } satisfies TransportLineVehicleOptionsResultV3;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   const empty = { ...page, matchingDepots: 0, depotFuel: false, offset: 0, totalSlots: 0, entries: [] };
-  assert.deepEqual(requireEntityReadResult({ ...request, optionOffset: 0 }, empty, request.scope.instanceId), empty);
+  assert.deepEqual(requireEntityReadResult(binding, { ...request, optionOffset: 0 }, empty, request.scope.instanceId), empty);
   for (const invalid of [
     { ...page, column: 'primary' },
     { ...page, line: { ...page.line, version: 4 } },
@@ -331,14 +339,15 @@ test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留�
     { ...page, entries: [page.entries[0], { ...page.entries[1], passengerCapacity: 0 }] },
     { ...page, entries: [{ ...page.entries[0], cargoCapacity: -1 }, page.entries[1]] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('线路设置保留当前免票、待生效的政策与独立配车调节', () => {
+  const binding = entityReadBinding('transport.line.settings.get')!;
   const request: TransportLineSettingsQueryV2 = { scope: query.scope, line: { index: 52, version: 3 } };
-  const accepted = readEntityQuery('transportLineSettings', request);
+  const accepted = readEntityQuery(binding, request);
   const result = {
     kind: 'transportLineSettings', scope: request.scope, line: request.line, simulationFrame: 123,
     active: true, schedule: 'day',
@@ -348,16 +357,16 @@ test('线路设置保留当前免票、待生效的政策与独立配车调节',
     vehiclePolicy: { active: false, adjustment: null, unit: 'percentage', minimum: -50, maximum: 50, step: 1, defaultAdjustment: 0 },
     allocation: null,
   } satisfies TransportLineSettingsResultV2;
-  assert.deepEqual(requireEntityReadResult(accepted, result, request.scope.instanceId), result);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, result, request.scope.instanceId), result);
   const cargo = { ...result, ticket: { availability: 'cargoLine', effectiveAmount: null, policy: null } };
-  assert.deepEqual(requireEntityReadResult(accepted, cargo, request.scope.instanceId), cargo);
-  const allocationQuery = readEntityQuery('transportLineSettings', { ...request, includeAllocation: true });
+  assert.deepEqual(requireEntityReadResult(binding, accepted, cargo, request.scope.instanceId), cargo);
+  const allocationQuery = readEntityQuery(binding, { ...request, includeAllocation: true });
   const allocation = { ...result, allocation: { kind: 'observed', configured: 4, minimum: 2, maximum: 9 } };
   const missing = { ...result, allocation: { kind: 'unavailable', reason: 'ROUTE_PATH_UNCONFIRMED' } };
-  assert.deepEqual(requireEntityReadResult(allocationQuery, allocation, request.scope.instanceId), allocation);
-  assert.deepEqual(requireEntityReadResult(allocationQuery, missing, request.scope.instanceId), missing);
+  assert.deepEqual(requireEntityReadResult(binding, allocationQuery, allocation, request.scope.instanceId), allocation);
+  assert.deepEqual(requireEntityReadResult(binding, allocationQuery, missing, request.scope.instanceId), missing);
   for (const invalid of [result, { ...allocation, allocation: { ...allocation.allocation, minimum: 10 } }])
-    assert.throws(() => requireEntityReadResult(allocationQuery, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, allocationQuery, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
     allocation,
@@ -367,26 +376,28 @@ test('线路设置保留当前免票、待生效的政策与独立配车调节',
     { ...result, vehiclePolicy: { ...result.vehiclePolicy, minimum: 51 } },
     { ...result, vehiclePolicy: { ...result.vehiclePolicy, active: true } },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 
 test('线路站点目录保存城市范围、原生用途和零候客数', () => {
-  const request = readEntityQuery('transportStops', { scope: query.scope, stopOffset: 16 });
+  const binding = entityReadBinding('transport.stops.list')!;
+  const request = readEntityQuery(binding, { scope: query.scope, stopOffset: 16 });
   const row = { slot: 16, stop: { index: 55, version: 4 }, owner: { index: 66, version: 2 },
     position: [12, 2, -14], mode: 'Train', passenger: true, cargo: false, waitingPassengers: 0, registeredWaypointSlots: 0 };
   const result = { kind: 'transportStops', scope: query.scope, simulationFrame: 12, offset: 16, totalSlots: 17,
     nextOffset: null, entries: [row] };
-  assert.deepEqual(requireEntityReadResult(request, result), result);
-  assert.throws(() => requireEntityReadResult(request, { ...result, scope: { ...query.scope, generation: '8' } }), GameClientError);
-  assert.throws(() => requireEntityReadResult(request, { ...result, entries: [{ ...row, passenger: null }] }), GameClientError);
+  assert.deepEqual(requireEntityReadResult(binding, request, result), result);
+  assert.throws(() => requireEntityReadResult(binding, request, { ...result, scope: { ...query.scope, generation: '8' } }), GameClientError);
+  assert.throws(() => requireEntityReadResult(binding, request, { ...result, entries: [{ ...row, passenger: null }] }), GameClientError);
 });
 
 test('出租车候客点保留零候车数、起步费和待确认车辆请求', () => {
+  const binding = entityReadBinding('transport.taxi.stands.list')!;
   const request: TransportTaxiStandsQuery = { scope: query.scope, standOffset: 0 };
-  const accepted = readEntityQuery('transportTaxiStands', request);
+  const accepted = readEntityQuery(binding, request);
   const page = {
     kind: 'taxiStands', scope: request.scope, simulationFrame: 123,
     offset: 0, totalSlots: 2, nextOffset: null, entries: [
@@ -398,32 +409,33 @@ test('出租车候客点保留零候车数、起步费和待确认车辆请求',
         requestState: 'unresolved', request: null },
     ],
   } satisfies TransportTaxiStandsResult;
-  assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
   for (const invalid of [
     { ...page, scope: { ...page.scope, generation: '8' } },
     { ...page, entries: [{ ...page.entries[0], request: null }, page.entries[1]] },
     { ...page, entries: [page.entries[0], { ...page.entries[1], stand: { ...page.entries[1]?.stand, index: 39 } }] },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
 
 test('原生资产重新解析保留当前引用并拒绝同名内容的错误标识', () => {
+  const binding = entityReadBinding('assets.placement.resolve')!;
   const request: PlacementAssetResolveQuery = {
     scope: query.scope, nativeId: 'BuildingPrefab/%E6%B8%AF%E5%8C%BA%2B%25/1234567890abcdef1234567890abcdef',
   };
-  const accepted = readEntityQuery('placementAssetResolve', request);
+  const accepted = readEntityQuery(binding, request);
   const asset = {
     kind: 'resolvedPlacementAsset', scope: request.scope, itemKind: 'building', locked: true,
     asset: { index: 79, version: 2, nativeId: request.nativeId },
   } satisfies PlacementAssetResolveResult;
-  assert.deepEqual(requireEntityReadResult(accepted, asset, request.scope.instanceId), asset);
+  assert.deepEqual(requireEntityReadResult(binding, accepted, asset, request.scope.instanceId), asset);
   for (const invalid of [
     { ...asset, scope: { ...asset.scope, generation: '8' } },
     { ...asset, asset: { ...asset.asset, nativeId: request.nativeId.slice(0, -33) } },
   ]) {
-    assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
+    assert.throws(() => requireEntityReadResult(binding, accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   }
 });
@@ -812,9 +824,10 @@ test('建筑搜索在认证 MCP 保留设施筛选、空间边界与部分结果
 });
 
 test('路网窗口按原生位置推进，保留稀疏槽并拒绝错绑和错误游标', () => {
-  assert.equal(requireEntityReadResult(query, sample, 'edge-fixture'), sample);
+  const binding = entityReadBinding('network.edge.get')!;
+  assert.equal(requireEntityReadResult(binding, query, sample, 'edge-fixture'), sample);
   const invalid = (value: unknown, scope = 'edge-fixture') =>
-    assert.throws(() => requireEntityReadResult(query, value, scope),
+    assert.throws(() => requireEntityReadResult(binding, query, value, scope),
       error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   invalid(sample, 'other-game');
   invalid({ ...sample, scope: { ...sample.scope, generation: '10' } });
@@ -831,15 +844,16 @@ test('路网窗口按原生位置推进，保留稀疏槽并拒绝错绑和错�
   invalid({ ...sample, zoneBlockWindow: { ...sample.zoneBlockWindow, zoningToggle: undefined } });
   const pending = { ...sample, zoneBlockWindow: { offset: 0, totalSlots: null, nextOffset: null,
     entries: [], reason: 'REFRESH_PENDING', zoningToggle: null } };
-  assert.equal(requireEntityReadResult(query, pending), pending);
+  assert.equal(requireEntityReadResult(binding, query, pending), pending);
   invalid({ ...pending, zoneBlockWindow: { ...pending.zoneBlockWindow, zoningToggle: sample.zoneBlockWindow.zoningToggle } });
-  assert.throws(() => readEntityQuery('edge', { ...query, scope: { ...query.scope, generation: '01' } }),
+  assert.throws(() => readEntityQuery(binding, { ...query, scope: { ...query.scope, generation: '01' } }),
     error => error instanceof GameClientError && error.code === 'INVALID_ARGUMENT');
 });
 
 test('路口的边与车道窗口独立核对，原生端点保留来源与丢失字段', () => {
-  assert.equal(requireEntityReadResult(nodeQuery, nodeSample, 'edge-fixture'), nodeSample);
-  const invalid = (value: unknown) => assert.throws(() => requireEntityReadResult(nodeQuery, value),
+  const binding = entityReadBinding('network.node.get')!;
+  assert.equal(requireEntityReadResult(binding, nodeQuery, nodeSample, 'edge-fixture'), nodeSample);
+  const invalid = (value: unknown) => assert.throws(() => requireEntityReadResult(binding, nodeQuery, value),
     error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   invalid(sample);
   invalid({ ...nodeSample, node: { ...nodeSample.node, version: 3 } });
@@ -852,27 +866,28 @@ test('路口的边与车道窗口独立核对，原生端点保留来源与丢�
     [{ ...attachment, lane: row.lane }]])
     invalid({ ...nodeSample, laneWindow: { ...nodeSample.laneWindow, entries: [{ ...row, edgeAttachments }] } });
   const noEdgePage = { ...nodeSample, edgeWindow: null };
-  assert.equal(requireEntityReadResult(nodeQuery, noEdgePage), noEdgePage);
+  assert.equal(requireEntityReadResult(binding, nodeQuery, noEdgePage), noEdgePage);
   const unmapped = { ...nodeSample, laneWindow: { ...nodeSample.laneWindow, entries: [{ ...row, edgeAttachments: [] }] } };
-  assert.equal(requireEntityReadResult(nodeQuery, unmapped), unmapped);
+  assert.equal(requireEntityReadResult(binding, nodeQuery, unmapped), unmapped);
 });
 
 test('道路分区预检按确切道路和计划侧核对现有占用与入口', () => {
-  assert.deepEqual(readEntityQuery('roadZoning', zoningQuery), zoningQuery);
-  assert.equal(requireEntityReadResult(zoningQuery, zoningSample, query.scope.instanceId), zoningSample);
+  const binding = entityReadBinding('network.road.zoning.preflight')!;
+  assert.deepEqual(readEntityQuery(binding, zoningQuery), zoningQuery);
+  assert.equal(requireEntityReadResult(binding, zoningQuery, zoningSample, query.scope.instanceId), zoningSample);
   const unchanged = { ...zoningSample, currentEnabledSides: 'left', right: noAffectedBlocks, entrances: null, candidateVersion: null,
     nativeDefinition: { state: 'unchanged', reason: null } };
-  assert.equal(requireEntityReadResult(zoningQuery, unchanged), unchanged);
+  assert.equal(requireEntityReadResult(binding, zoningQuery, unchanged), unchanged);
   const parallel = { ...zoningSample, candidateVersion: null, netAmount: null,
     nativeDefinition: { state: 'unavailable', reason: 'ROAD_ENDPOINTS_UNCONFIRMED' } };
-  assert.equal(requireEntityReadResult(zoningQuery, parallel), parallel);
+  assert.equal(requireEntityReadResult(binding, zoningQuery, parallel), parallel);
   const priced = { ...parallel, netAmount: 50, nativeDefinition: { state: 'unavailable', reason: 'ZONING_COST_NOT_ZERO' } };
-  assert.equal(requireEntityReadResult(zoningQuery, priced), priced);
+  assert.equal(requireEntityReadResult(binding, zoningQuery, priced), priced);
   const refund = { ...priced, netAmount: -24 };
-  assert.equal(requireEntityReadResult(zoningQuery, refund), refund);
+  assert.equal(requireEntityReadResult(binding, zoningQuery, refund), refund);
   for (const netAmount of [23, -24]) {
     const prepared = { ...zoningSample, netAmount };
-    assert.equal(requireEntityReadResult(zoningQuery, prepared), prepared);
+    assert.equal(requireEntityReadResult(binding, zoningQuery, prepared), prepared);
   }
   for (const invalid of [
     { ...zoningSample, requestedEnabledSides: 'right' },
@@ -891,7 +906,7 @@ test('道路分区预检按确切道路和计划侧核对现有占用与入口',
     { ...priced, netAmount: 0 },
     { ...parallel, candidateVersion: zoningSample.candidateVersion },
     { ...unchanged, nativeDefinition: zoningSample.nativeDefinition },
-  ]) assert.throws(() => requireEntityReadResult(zoningQuery, invalid), error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+  ]) assert.throws(() => requireEntityReadResult(binding, zoningQuery, invalid), error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
 });
 
 test('普通 MCP 工具共享路网读取并拒绝其他实体的回包', { timeout: 8000 }, async () => {

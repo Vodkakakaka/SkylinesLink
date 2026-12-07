@@ -1,9 +1,9 @@
 import {
-  requireContract, schemaIds,
+  schemaIds,
   type CapabilityQuery, type GuidanceDocument, type GuidanceQuery,
   type GuidanceSearchQuery, type GuidanceSearchResult, type GuidanceSummary,
 } from '@skylineslink/contracts';
-import { productCapabilities, type Capability } from '../catalog/catalog.ts';
+import type { Capability } from '../catalog/catalog.ts';
 import { GameClientError } from '../game-client/game-client.ts';
 import { guideTranslations } from './content.ts';
 
@@ -37,21 +37,6 @@ export class LocalReads {
       byId.set(capability.id, capability);
     }
     this.#catalog = byId;
-
-    // References describe this product build; a connection may expose only a subset.
-    // Describing an unexposed capability still fails rather than revealing another route.
-    const declared = new Map(productCapabilities.map(capability => [capability.id, capability]));
-    const identities = new Set<string>();
-    for (const guide of guideTranslations) {
-      const identity = `${guide.language}/${guide.guideId}`;
-      if (identities.has(identity)) throw new Error('公共指引中存在重复身份。');
-      identities.add(identity);
-      requireContract(schemaIds.GuidanceDocument, this.#document(guide));
-      for (const reference of guide.capabilityRefs) {
-        if (declared.get(reference.capabilityId)?.schemaRevision !== reference.schemaRevision)
-          throw new Error('公共指引引用了未声明的能力修订。');
-      }
-    }
   }
 
   resolve(capability: Capability): LocalRead | undefined {

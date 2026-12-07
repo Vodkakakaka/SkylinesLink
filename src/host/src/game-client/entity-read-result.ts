@@ -1,4 +1,4 @@
-import { requireContract, schemaIds, type BuildingInfrastructureQuery, type BuildingInfrastructureResult,
+import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrastructureResult,
   type BuildingSearchQueryV2, type BuildingSearchResultV2,
   type BuildingServiceStatusQueryV2, type BuildingServiceStatusResultV3,
   type BuildingServiceDistrictsQuery, type BuildingServiceDistrictsResult,
@@ -25,47 +25,50 @@ import { requireContract, schemaIds, type BuildingInfrastructureQuery, type Buil
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
   type WorkplaceQuery, type WorkplaceResult } from '@skylineslink/contracts';
+import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError } from './game-client.ts';
 import { validReadScope } from './read-scope.ts';
 import { matchesBuildingUpgradeTarget } from './building-definition-result.ts';
 
-const querySchemas = {
-  asset: schemaIds.NetworkAssetQuery,
-  edgeSearch: schemaIds.NetworkEdgeSearchQuery,
-  buildingSearch: schemaIds.BuildingSearchQueryV2,
-  edge: schemaIds.NetworkEdgeQueryV2,
-  roadZoning: schemaIds.RoadZoningPreflightQuery,
-  node: schemaIds.NetworkNodeQuery,
-  lane: schemaIds.NetworkLaneQuery,
-  infrastructure: schemaIds.BuildingInfrastructureQuery,
-  serviceStatus: schemaIds.BuildingServiceStatusQueryV2,
-  serviceDistricts: schemaIds.BuildingServiceDistrictsQuery,
-  districtList: schemaIds.DistrictListQuery,
-  transportLineList: schemaIds.TransportLineListQuery,
-  transportLineWaypoints: schemaIds.TransportLineWaypointsQuery,
-  transportLineSegments: schemaIds.TransportLineSegmentsQuery,
-  transportSegmentPath: schemaIds.TransportSegmentPathQuery,
-  transportStopLines: schemaIds.TransportStopLinesQuery,
-  transportLineModes: schemaIds.TransportLineModesQueryV2,
-  transportLineVehicles: schemaIds.TransportLineVehiclesQuery,
-  transportLineVehicleOptions: schemaIds.TransportLineVehicleOptionsQuery,
-  transportLineSettings: schemaIds.TransportLineSettingsQueryV2,
-  transportStops: schemaIds.TransportStopsQuery,
-  transportTaxiStands: schemaIds.TransportTaxiStandsQuery,
-  placementAssetResolve: schemaIds.PlacementAssetResolveQuery,
-  garbageTransfers: schemaIds.BuildingGarbageTransfersQuery,
-  upgrades: schemaIds.BuildingUpgradesQuery,
-  upgradePreflight: schemaIds.BuildingUpgradePreflightQuery,
-  workplace: schemaIds.WorkplaceQuery,
-  utilityOverview: schemaIds.UtilityOverviewQuery,
-  utilityEdge: schemaIds.UtilityEdgeQuery,
-  utilityFacility: schemaIds.UtilityFacilityQuery,
-  utilityOutside: schemaIds.UtilityOutsideQuery,
-  industryResources: schemaIds.IndustryResourceQuery,
-  industryCompany: schemaIds.IndustryCompanyQuery,
-  industrySupply: schemaIds.IndustrySupplyQuery,
-} as const;
-type EntityReadKind = keyof typeof querySchemas;
+const entityReadIds = new Set([
+  'network.asset.get',
+  'network.edges.search',
+  'buildings.search',
+  'network.edge.get',
+  'network.road.zoning.preflight',
+  'network.node.get',
+  'network.lane.get',
+  'buildings.infrastructure.get',
+  'buildings.service-status.get',
+  'buildings.service-districts.get',
+  'districts.list',
+  'transport.lines.list',
+  'transport.line.waypoints.get',
+  'transport.line.segments.get',
+  'transport.segment.path.get',
+  'transport.stop.lines.get',
+  'transport.line.modes.list',
+  'transport.line.vehicles.get',
+  'transport.line.vehicle-options.get',
+  'transport.line.settings.get',
+  'transport.stops.list',
+  'transport.taxi.stands.list',
+  'assets.placement.resolve',
+  'buildings.garbage-transfers.get',
+  'buildings.upgrades.list',
+  'buildings.upgrades.preflight',
+  'workplaces.get',
+  'utilities.overview.get',
+  'utilities.edge.get',
+  'utilities.facility.get',
+  'utilities.outside.list',
+  'industry.resources.get',
+  'industry.company.get',
+  'industry.supply.get',
+]);
+const entityReadBindings = new Map(productCapabilities.filter(capability => entityReadIds.has(capability.id) && capability.effect === 'read')
+  .map(capability => [capability.id, capability]));
+
 type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSearchQueryV2 | NetworkEdgeQueryV2 | NetworkNodeQuery | NetworkLaneQuery |
   BuildingInfrastructureQuery | BuildingServiceStatusQueryV2 | BuildingServiceDistrictsQuery | DistrictListQuery | TransportLineListQuery |
   BuildingGarbageTransfersQuery | BuildingUpgradesQuery | BuildingUpgradePreflightQuery |
@@ -82,46 +85,13 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
-export function entityReadKind(capability: string, revision: string): EntityReadKind | undefined {
-  if (capability === 'network.asset.get' && revision === '1') return 'asset';
-  if (capability === 'network.edges.search' && revision === '1') return 'edgeSearch';
-  if (capability === 'buildings.search' && revision === '2') return 'buildingSearch';
-  if (capability === 'network.edge.get' && revision === '4') return 'edge';
-  if (capability === 'network.road.zoning.preflight' && revision === '4') return 'roadZoning';
-  if (capability === 'network.node.get' && revision === '3') return 'node';
-  if (capability === 'network.lane.get' && revision === '1') return 'lane';
-  if (capability === 'buildings.infrastructure.get' && revision === '1') return 'infrastructure';
-  if (capability === 'buildings.service-status.get' && revision === '3') return 'serviceStatus';
-  if (capability === 'buildings.service-districts.get' && revision === '1') return 'serviceDistricts';
-  if (capability === 'districts.list' && revision === '1') return 'districtList';
-  if (capability === 'transport.lines.list' && revision === '2') return 'transportLineList';
-  if (capability === 'transport.line.waypoints.get' && revision === '2') return 'transportLineWaypoints';
-  if (capability === 'transport.line.segments.get' && revision === '1') return 'transportLineSegments';
-  if (capability === 'transport.segment.path.get' && revision === '1') return 'transportSegmentPath';
-  if (capability === 'transport.stop.lines.get' && revision === '1') return 'transportStopLines';
-  if (capability === 'transport.line.modes.list' && revision === '2') return 'transportLineModes';
-  if (capability === 'transport.line.vehicles.get' && revision === '3') return 'transportLineVehicles';
-  if (capability === 'transport.line.vehicle-options.get' && revision === '3') return 'transportLineVehicleOptions';
-  if (capability === 'transport.line.settings.get' && revision === '2') return 'transportLineSettings';
-  if (capability === 'transport.stops.list' && revision === '1') return 'transportStops';
-  if (capability === 'transport.taxi.stands.list' && revision === '1') return 'transportTaxiStands';
-  if (capability === 'assets.placement.resolve' && revision === '1') return 'placementAssetResolve';
-  if (capability === 'buildings.garbage-transfers.get' && revision === '1') return 'garbageTransfers';
-  if (capability === 'buildings.upgrades.list' && revision === '1') return 'upgrades';
-  if (capability === 'buildings.upgrades.preflight' && revision === '1') return 'upgradePreflight';
-  if (capability === 'workplaces.get' && revision === '1') return 'workplace';
-  if (capability === 'utilities.overview.get' && revision === '1') return 'utilityOverview';
-  if (capability === 'utilities.edge.get' && revision === '1') return 'utilityEdge';
-  if (capability === 'utilities.facility.get' && revision === '1') return 'utilityFacility';
-  if (capability === 'utilities.outside.list' && revision === '1') return 'utilityOutside';
-  if (capability === 'industry.resources.get' && revision === '1') return 'industryResources';
-  if (capability === 'industry.company.get' && revision === '1') return 'industryCompany';
-  if (capability === 'industry.supply.get' && revision === '1') return 'industrySupply';
-  return undefined;
+export function entityReadBinding(id: string, revision?: string): Capability | undefined {
+  const binding = entityReadBindings.get(id);
+  return revision === undefined || binding?.schemaRevision === revision ? binding : undefined;
 }
 
-export function readEntityQuery(kind: EntityReadKind, value: unknown): EntityQuery {
-  requireContract(querySchemas[kind], value);
+export function readEntityQuery(binding: Capability, value: unknown): EntityQuery {
+  requireContract(binding.inputId, value);
   const query = value as EntityQuery;
   if (!validReadScope(query.scope) || 'asset' in query && query.asset.index === 0 && query.asset.version === 0)
     throw new GameClientError('INVALID_ARGUMENT', '需要有效加载代次及确切实体引用。');
@@ -148,47 +118,17 @@ export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   return { ...query, scope };
 }
 
-export function requireEntityReadResult(input: EntityQuery, value: unknown, instanceId?: string): EntityReadResult {
-  // The scope-only utility query matches none of the targeted branches below.
+export function requireEntityReadResult(binding: Capability, input: EntityQuery, value: unknown, instanceId?: string): EntityReadResult {
+  if (!binding.validateOutput(value).valid) throw invalidResult();
   const query = input as EntityTargetQuery;
   const isDistrictList = 'districtType' in query && !('building' in query);
   const isUpgrade = 'offset' in query && !('employer' in query) && !('fleet' in query) && !('districtType' in query);
-  const schema = 'asset' in query ? schemaIds.NetworkAssetResult :
-    'buildingType' in query ? schemaIds.BuildingSearchResultV2 : 'bounds' in query ? schemaIds.NetworkEdgeSearchResult :
-    'node' in query ? schemaIds.NetworkNodeResultV3 : 'upgrade' in query ? schemaIds.BuildingUpgradePreflightResult :
-    'includeStorage' in query ? schemaIds.BuildingServiceStatusResultV3 :
-    'districtType' in query ? isDistrictList ? schemaIds.DistrictListResult : schemaIds.BuildingServiceDistrictsResult :
-    'lineOffset' in query ? schemaIds.TransportLineListResultV2 :
-    'waypointOffset' in query ? schemaIds.TransportLineWaypointsResultV2 :
-    'segmentOffset' in query ? schemaIds.TransportLineSegmentsResult :
-    'pathOffset' in query ? schemaIds.TransportSegmentPathResult :
-    'routeOffset' in query ? schemaIds.TransportStopLinesResult :
-    'modeOffset' in query ? schemaIds.TransportLineModesResultV2 :
-    'vehicleOffset' in query ? schemaIds.TransportLineVehiclesResult :
-    'optionOffset' in query ? schemaIds.TransportLineVehicleOptionsResultV3 :
-    'stopOffset' in query ? schemaIds.TransportStopsResult :
-    'standOffset' in query ? schemaIds.TransportTaxiStandsResult :
-    'nativeId' in query ? schemaIds.PlacementAssetResolveResult :
-    'line' in query ? schemaIds.TransportLineSettingsResultV2 :
-    'fleet' in query ? schemaIds.BuildingGarbageTransfersResult :
-    'enabledSides' in query ? schemaIds.RoadZoningPreflightResultV4 :
-    'service' in query ? schemaIds.UtilityEdgeResult :
-    'facility' in query ? schemaIds.UtilityFacilityResult :
-    'outsideNetwork' in query ? schemaIds.UtilityOutsideResult :
-    'resourceName' in query ? schemaIds.IndustryResourceResult :
-    'company' in query ? 'offset' in query ? schemaIds.IndustrySupplyResult : schemaIds.IndustryCompanyResult :
-    isUpgrade ? schemaIds.BuildingUpgradesResult :
-    'edge' in query || 'lane' in query || 'building' in query ? undefined : schemaIds.UtilityOverviewResult;
-  if (schema) {
-    try { requireContract(schema, value); }
-    catch { throw invalidResult(); }
-  }
   const result = value as EntityReadResult;
   if (result.kind === 'unavailable') return result;
   if (!validReadScope(result.scope, instanceId) ||
       result.scope.instanceId !== input.scope.instanceId || result.scope.generation !== input.scope.generation)
     throw invalidResult();
-  if (schema === schemaIds.UtilityOverviewResult) {
+  if (binding.id === 'utilities.overview.get') {
     if (result.kind !== 'utilities' || !(result.electricity || result.electricityTrade || result.water || result.waterTrade))
       throw invalidResult();
     return result;

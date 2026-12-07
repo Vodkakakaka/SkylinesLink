@@ -3,6 +3,6 @@ namespace SkylinesLink.RuntimeProbe
 {
     internal static class RuntimeProductVersion
     {
-        internal const string Value = @"0.1.0-dev.94";
+        internal const string Value = @"0.1.0-dev.95";
     }
 }
