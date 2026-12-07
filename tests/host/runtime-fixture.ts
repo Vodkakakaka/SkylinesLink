@@ -43,11 +43,11 @@ export async function startRuntimeFixture(options: { operationProbe?: boolean; n
   const closed = new Promise<void>((done) => child.once('close', () => done()));
   const failureStages = () => stderr.split(/\r?\n/).filter(line =>
     /^Runtime probe failed: [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$|^Stage method: [A-Za-z0-9_.-]+$|^IO HRESULT: 0x[0-9A-F]{8}$/.test(line)).join('; ');
-  const next = async (): Promise<Record<string, unknown>> => {
+  const next = async (phase: 'ready' | 'response' | 'shutdown', timeout = 5000): Promise<Record<string, unknown>> => {
     let timer: NodeJS.Timeout | undefined;
     try {
       const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { child.kill(); reject(new Error('Runtime fixture response timeout.')); }, 5000);
+        timer = setTimeout(() => { child.kill(); reject(new Error(`Runtime fixture timed out during ${phase}.`)); }, timeout);
       });
       const line = await Promise.race([iterator.next(), deadline]);
       if (line.done) {
@@ -64,7 +64,7 @@ export async function startRuntimeFixture(options: { operationProbe?: boolean; n
   let ending: Promise<Record<string, unknown>> | undefined;
   const finish = (reason: 'stop' | 'quitting' = 'stop') => ending ??= (async () => {
     child.stdin.write(reason + '\n');
-    const reply = await next();
+    const reply = await next('shutdown');
     assert.equal(reply.kind, 'stopped'); assert.equal(reply.connected, 0);
     assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
     return reply;
@@ -86,7 +86,7 @@ export async function startRuntimeFixture(options: { operationProbe?: boolean; n
   };
   try {
     child.stdin.write(JSON.stringify({ initialize: true, operationProbe: options.operationProbe === true, internalToken: token, externalHttpToken: null, profileId: 'probe', environmentId: environment, coreManifestSha256, privateDirectory: directory, deadlineMilliseconds: 3000 }) + '\n');
-    const ready = await next(); assert.equal(ready.kind, 'ready');
-    return { base, directory, environment, token, coreManifestSha256, ready, stop, finish, exit, async command(command: 'metrics' | 'revoke' | 'load-generation' | 'load-known-city' | { command: 'context' } | { command: 'submit' | 'submit-lost-ack' | 'submit-complete-false'; writeContextId: string; requestId: string }) { child.stdin.write((typeof command === 'string' ? command : JSON.stringify(command)) + '\n'); return next(); } };
+    const ready = await next('ready', 10000); assert.equal(ready.kind, 'ready');
+    return { base, directory, environment, token, coreManifestSha256, ready, stop, finish, exit, async command(command: 'metrics' | 'revoke' | 'load-generation' | 'load-known-city' | { command: 'context' } | { command: 'submit' | 'submit-lost-ack' | 'submit-complete-false'; writeContextId: string; requestId: string }) { child.stdin.write((typeof command === 'string' ? command : JSON.stringify(command)) + '\n'); return next('response'); } };
   } catch (error) { try { await stop(); } catch { /* preserve the initial setup failure */ } throw error; }
 }

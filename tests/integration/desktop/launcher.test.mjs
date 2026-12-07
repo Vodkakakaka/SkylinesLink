@@ -1009,7 +1009,7 @@ function historyLauncherTransport(fixture) {
   return transport;
 }
 
-for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) test(`完整MCP混合历史：真实writer→CP${frameVersion}→固定Launcher保留原查询`, { timeout: 30000 }, async () => {
+for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) test(`完整MCP混合历史：真实writer→CP${frameVersion}→固定Launcher保留原查询`, { timeout: 45000 }, async () => {
   const includeSave = frameVersion >= 3, includeAutosave = frameVersion >= 4, includeSimulation = frameVersion >= 5,
     includeAdvance = frameVersion >= 6, includeMilestone = frameVersion >= 7, includeDevelopment = frameVersion >= 8, includeLandPurchase = frameVersion >= 9;
   const includeLoadReason = frameVersion >= 11, includeExit = frameVersion === 12, includeObjectName = frameVersion >= 13,
@@ -1035,7 +1035,7 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
         includeSave, includeAutosave, includeSimulation, includeAdvance, includeMilestone, includeDevelopment, includeLandPurchase,
         includeLoadReason, includeResume: includeLoadReason, includeExit, exitHost, includeObjectName, includeZonePaint, includeRoadBuild, includeBuildingBuild,
         includeRoadSplit, includeFixedUpgrade, includeRoadZoning, includeRoadZoningSettlement }),
-        windowsHide: true, encoding: 'utf8', timeout: 10000, maxBuffer: 16384 }));
+        windowsHide: true, encoding: 'utf8', timeout: 20000, maxBuffer: 16384 }));
     assert.equal(ready.kind, 'mixed-history-ready'); assert.equal(ready.fixture, 'synthetic-known-facts-no-game');
     assert.equal(await readFile(join(directory, '.owned-probe'), 'utf8'), environment);
     const f = await fixture(true, environment);

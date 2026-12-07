@@ -440,7 +440,7 @@ internal static class QuietGameWindowProbe
         bool showsDuringAttach = args[3] == "attachment-auxiliary" || showsMainDuringAttach;
         bool queuesDuringAttach = args[3] == "attachment-backlog";
         bool resizesDuringAttach = args[3] == "attachment-resize";
-        int attachedWidth = resizesDuringAttach ? Width + 64 : Width;
+        int attachedWidth = Width, attachedHeight = Height;
         bool isolatedDesktop = OnVisibilityDesktop();
         int left = isolatedDesktop ? -80 : -32000;
         bool showHiddenControl = args[3] == "hidden-control";
@@ -498,10 +498,13 @@ internal static class QuietGameWindowProbe
         {
             if (IsWindowVisible(window) || GetParent(window) != IntPtr.Zero ||
                 !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi)) return 14;
-            // Establish the rectangle after Windows applies its creation-time placement rules.
+            // Compare the held window with the actual startup rectangle after Windows applies its sizing constraints.
             if (!SetWindowPos(window, IntPtr.Zero, left, Top, Width, Height, 0x0004 | 0x0010) ||
-                !GetWindowRect(window, out var rect) || rect.Left != left || rect.Top != Top ||
-                rect.Right - rect.Left != Width || rect.Bottom - rect.Top != Height) return 27;
+                !GetWindowRect(window, out var rect)) return 27;
+            int initialWidth = rect.Right - rect.Left;
+            attachedHeight = rect.Bottom - rect.Top;
+            if (initialWidth <= 64 || attachedHeight <= 0) return 27;
+            attachedWidth = resizesDuringAttach ? initialWidth - 64 : initialWidth;
             IntPtr style = GetWindowLongPtrW(window, -16);
             if (exposesStartup)
             {
@@ -556,8 +559,8 @@ internal static class QuietGameWindowProbe
             if (quiet == null || !IsWindowVisible(window) || GetParent(window) != IntPtr.Zero ||
                 !ChildIsCloaked(window) || !quiet.IsStillHidden() ||
                 (GetWindowLongPtrW(window, -20).ToInt64() & 0x08040080) != toolWindowNoActivate ||
-                !GetWindowRect(window, out var heldRect) || heldRect.Left != left || heldRect.Top != Top ||
-                heldRect.Right - heldRect.Left != attachedWidth || heldRect.Bottom - heldRect.Top != Height ||
+                !GetWindowRect(window, out var heldRect) || heldRect.Left != rect.Left || heldRect.Top != rect.Top ||
+                heldRect.Right - heldRect.Left != attachedWidth || heldRect.Bottom - heldRect.Top != attachedHeight ||
                 !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi)) return 15;
             if ((showsDuringAttach || queuesDuringAttach || resizesDuringAttach) && !transitionObserved) return 15;
             if (!PumpChildUntil(() => QuietGameWindow.ReadStartupOutcome(parent) != GameLaunchAttachment.Unconfirmed)) return 16;
@@ -613,7 +616,7 @@ internal static class QuietGameWindowProbe
             {
                 transitionRan = true;
                 if (resizesDuringAttach)
-                    transitionObserved = SetWindowPos(target, IntPtr.Zero, 0, 0, attachedWidth, Height, 0x0002 | 0x0004 | 0x0010);
+                    transitionObserved = SetWindowPos(target, IntPtr.Zero, 0, 0, attachedWidth, attachedHeight, 0x0002 | 0x0004 | 0x0010);
                 else if (queuesDuringAttach) transitionObserved = QueueMessages(parentThread);
                 else
                 {
