@@ -51,6 +51,17 @@ try {
     }
     $env:SKYLINESLINK_TEST_LAUNCHER_KIND = 'nativeaot'
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    # Core packaging produces the installed executables. Reuse the test outputs when CI has built them.
+    foreach ($probe in @('SkylinesLink.ProcessProbe', 'SkylinesLink.RuntimeProbe')) {
+        if (Test-Path -LiteralPath "artifacts/dotnet/bin/$probe/debug/$probe.exe" -PathType Leaf) { continue }
+        & pnpm build:probes
+        if ($LASTEXITCODE -ne 0) { throw 'Desktop integration probes failed to build.' }
+        break
+    }
+    if (!(Test-Path -LiteralPath 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.deps.json' -PathType Leaf)) {
+        & dotnet build src/desktop/SkylinesLink.Launcher/SkylinesLink.Launcher.csproj --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Managed Launcher dependency manifest failed to build.' }
+    }
     $slTestOutput = @(& node --test --test-reporter=tap tests/integration/desktop/launcher.test.mjs tests/integration/desktop/history.test.mjs tests/integration/desktop/history-runtime.test.mjs tests/integration/desktop/mixed-history.test.mjs)
     $slTestExit = $LASTEXITCODE
     $slTestOutput | Where-Object { $_ -match '^(ok |not ok |# (tests|pass|fail|cancelled|skipped|todo|duration))' } | Write-Output
