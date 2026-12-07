@@ -23,7 +23,9 @@ namespace SkylinesLink.Shared.Installation
             SafeFileHandle handle;
             using (var descriptor = new Descriptor(security))
             {
-                handle = CreateFileW(path, (uint)FileSystemRights.FullControl, 0, ref descriptor.Attributes, 1, 0x80000080, IntPtr.Zero);
+                // Durable callers flush at their commit boundary. Use the same
+                // buffered writes before confirmation as reopened private files.
+                handle = CreateFileW(path, (uint)FileSystemRights.FullControl, 0, ref descriptor.Attributes, 1, 0x80, IntPtr.Zero);
                 if (handle.IsInvalid) { var error = Failure("Private file creation failed."); handle.Dispose(); throw error; }
             }
             try { return new OwnedFileStream(handle); }

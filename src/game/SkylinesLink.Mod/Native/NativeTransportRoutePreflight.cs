@@ -83,4 +83,3 @@ namespace SkylinesLink.Mod.Native
         internal static TransportRoutePreflightResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }
-

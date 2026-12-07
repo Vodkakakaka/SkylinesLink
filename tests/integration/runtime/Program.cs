@@ -9,8 +9,10 @@ using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Operations;
 using SkylinesLink.Application.Simulation;
 using SkylinesLink.Contracts;
+using SkylinesLink.Infrastructure.Operations;
 using SkylinesLink.Mod.Connection;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -136,7 +138,8 @@ namespace SkylinesLink.RuntimeProbe
             var context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
             Trace("serve-owner");
             var owner = await ConnectionAuthorityOwner.CreateAsync(directory, environment, coreHash, ProductVersion, Limits((int?)config["deadlineMilliseconds"] ?? 1500),
-                context, (operations, tracker, version) => new SnapshotCapabilityDispatcher(tracker, version, operations, enableSaves: exitProbe), initialize);
+                context, (operations, tracker, version) => new SnapshotCapabilityDispatcher(tracker, version, operations, enableSaves: exitProbe), initialize,
+                journalDurability: traceStartup ? new StartupJournalTrace(Trace) : null);
             if (owner == null) { Emit(new JObject { ["kind"] = "busy" }); return 0; }
             try
             {
@@ -258,6 +261,21 @@ namespace SkylinesLink.RuntimeProbe
             }
             Emit(stopped);
             return exitRequested ? 23 : 0;
+        }
+
+        private sealed class StartupJournalTrace : IJournalDurability
+        {
+            private Action<string>? trace;
+            internal StartupJournalTrace(Action<string> trace) { this.trace = trace; }
+
+            public void Flush(FileStream file)
+            {
+                var first = trace;
+                trace = null;
+                first?.Invoke("serve-journal-flush");
+                WindowsPrivateCreation.FlushToDisk(file);
+                first?.Invoke("serve-journal-flushed");
+            }
         }
         internal static async Task MustComplete(Task work, int timeout = 5000)
         { if (await Task.WhenAny(work, Task.Delay(timeout)) != work) throw new InvalidOperationException("Probe deadline exceeded."); await work; }
