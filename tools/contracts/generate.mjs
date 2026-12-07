@@ -786,8 +786,9 @@ function tsDataTable(name, type, adapterImport, entries) {
   const root = reference(Object.fromEntries(entries));
   return [tsHeader, adapterImport, ...constants, 'export const ' + name + ': ' + type + ' = deepFreeze(' + root + ');', ''].join('\n');
 }
+const publicSchemaIds = new Set(declarations.flatMap(capability => [capability.inputId, capability.outputId]));
 const tsSchemaDocuments = tsDataTable('schemaById', 'Readonly<Record<string, Readonly<Record<string, unknown>>>>',
-  "import { deepFreeze } from './runtime.js';", hostEntries.map(e => [e.schema.$id, e.schema]));
+  "import { deepFreeze } from './runtime.js';", hostEntries.filter(e => publicSchemaIds.has(e.schema.$id)).map(e => [e.schema.$id, e.schema]));
 const tsValidationModels = tsDataTable('models', 'Readonly<Record<string, SchemaNode>>',
   "import { deepFreeze, type SchemaNode } from './runtime.js';", hostEntries.map(e => [e.schema.$id, e.model]));
 const ts = [

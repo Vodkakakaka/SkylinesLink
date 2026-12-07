@@ -78,9 +78,12 @@ export async function readAuthorizationProfile(selection: DiscoverySelection) {
     let stored: unknown;
     try { stored = await readConnectionDocument(join(directory, authorizationFile), 65536); }
     catch (error) { if (isMissing(error)) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '尚未建立此连接的授权配置。'); throw error; }
-    if (validateContract(schemaIds.AuthorizationSnapshot, stored).valid)
-      throw new GameClientError('INCOMPATIBLE_AUTHORIZATION', '授权存储缺少本构建要求的稳定身份；未修改原配置，请使用匹配发行。');
-    requireContract(schemaIds.AuthorizationSnapshotV2, stored);
+    try { requireContract(schemaIds.AuthorizationSnapshotV2, stored); }
+    catch (error) {
+      if (validateContract(schemaIds.AuthorizationSnapshot, stored).valid)
+        throw new GameClientError('INCOMPATIBLE_AUTHORIZATION', '授权存储缺少本构建要求的稳定身份；未修改原配置，请使用匹配发行。');
+      throw error;
+    }
     const snapshot = stored as AuthorizationSnapshotV2;
     if (snapshot.environmentId !== selection.environment || snapshot.authorityEpoch > snapshot.recordRevision) throw unsafe();
     const ids = new Set<string>(), instances = new Set<string>();

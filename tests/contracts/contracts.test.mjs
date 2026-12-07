@@ -43,8 +43,8 @@ test('Schema 原文比较允许对象键重排并拒绝数组重排及未知文�
   }
 });
 test('授权2只增加明确格式与profile incarnation，原授权1结构保留',()=>{
-  const previous=contracts.schemaById[contracts.schemaIds.AuthorizationSnapshot];
-  const next=contracts.schemaById[contracts.schemaIds.AuthorizationSnapshotV2];
+  const previous=JSON.parse(fs.readFileSync(path.join(root,'contracts/schemas/authorization-snapshot.json'),'utf8'));
+  const next=JSON.parse(fs.readFileSync(path.join(root,'contracts/schemas/authorization-snapshot-v2.json'),'utf8'));
   const restored=structuredClone(next);
   restored.$id=previous.$id;
   delete restored.properties.formatVersion;
@@ -57,12 +57,14 @@ test('授权2只增加明确格式与profile incarnation，原授权1结构保�
   assert.equal(contracts.validateContract(contracts.schemaIds.AuthorizationSnapshot,JSON.parse(cases.find(sample=>sample.name==='authorization2/null-http-credential').json)).valid,false);
   assert.equal(contracts.capabilities.some(cap=>cap.inputId===next.$id||cap.outputId===next.$id),false);
 });
-test('Host 契约目录省略原始私有存储，继续提供选中的历史回执',()=>{
+test('Host 只发布公开能力的原文，继续校验选中的历史回执',()=>{
   const privateIds=new Set(cases.filter(sample=>isPrivateStorageSchema(sample.schemaId)).map(sample=>sample.schemaId));
+  const publishedIds=new Set(contracts.capabilities.flatMap(capability=>[capability.inputId,capability.outputId]));
+  assert.deepEqual(new Set(Object.keys(contracts.schemaById)),publishedIds);
   assert(privateIds.size>0);
-  for(const id of privateIds) assert.equal(contracts.schemaById[id],undefined);
-  assert.ok(contracts.schemaById[contracts.schemaIds.NativeOperationCapture]);
-  assert.ok(contracts.schemaById[contracts.schemaIds.NativeTaskCapture]);
+  for(const id of privateIds) assert.equal(contracts.validateContract(id,{}).issues[0]?.code,'UNKNOWN_SCHEMA');
+  for(const id of [contracts.schemaIds.NativeOperationCapture,contracts.schemaIds.NativeTaskCapture])
+    assert.equal(contracts.validateContract(id,{}).issues[0]?.code,'REQUIRED');
 });
 const simple={ $schema:'https://json-schema.org/draft/2020-12/schema',$id:'urn:skylineslink:contract:invalid-fixture:1',type:'string',minLength:0,maxLength:10 };
 test('未知关键字和无界类型在构建时拒绝',()=>{

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { capabilities, schemaById, schemaIds, validateContract, type OperationLookupV35, type OperationQueryV3, type OperationSelector, type OperationStatus } from '../../contracts/ts/index.ts';
 import { GameClientError, type GameClient } from '../../src/host/src/game-client/game-client.ts';
 import type { Capability } from '../../src/host/src/catalog/catalog.ts';
@@ -30,7 +31,8 @@ export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV35>> 
 export const fixtureCapabilities: readonly Capability[] = [...capabilities, {
   id: 'probe.submit', toolName: 'probe_submit', schemaRevision: '1', description: '仅离线夹具：建立一个合成操作。', effect: 'write',
   inputId: schemaIds.Empty, outputId: schemaIds.OperationStatus,
-  inputSchema: schemaById[schemaIds.Empty]!, outputSchema: schemaById[schemaIds.OperationStatus]!,
+  inputSchema: schemaById[schemaIds.Empty]!,
+  outputSchema: JSON.parse(readFileSync(new URL('../../contracts/schemas/operation-status.json', import.meta.url), 'utf8')),
   validateInput: value => validateContract(schemaIds.Empty, value),
   validateOutput: value => validateContract(schemaIds.OperationStatus, value),
 }];
