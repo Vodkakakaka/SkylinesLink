@@ -158,7 +158,7 @@ namespace SkylinesLink.RuntimeProbe
                     // File-set inputs only: none of these executable bytes is loaded or launched.
                     foreach (string relative in new[] {
                         "LICENSE", "SOURCE.txt", "runtime/node.exe", "runtime/Node.LICENSE.txt",
-                        "host/host.mjs", "host/host.mjs.LEGAL.txt", "host/host.THIRD_PARTY_NOTICES.txt",
+                        "host/host.cjs", "host/host.cjs.LEGAL.txt", "host/host.THIRD_PARTY_NOTICES.txt",
                         "desktop/launcher/SkylinesLink.Launcher.exe", "desktop/setup/SkylinesLink.Setup.exe",
                         "desktop/DOTNET.LICENSE.txt", "desktop/DOTNET.THIRD-PARTY-NOTICES.txt" })
                     {

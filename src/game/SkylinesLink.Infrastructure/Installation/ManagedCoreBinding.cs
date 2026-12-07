@@ -114,9 +114,11 @@ namespace SkylinesLink.Infrastructure.Installation
 
         internal void RequireCompletePayload()
         {
-            foreach (string path in CorePayloadFiles.RequiredPaths(files.ContainsKey))
+            foreach (string path in CorePayloadFiles.RequiredPaths())
                 if (!files.TryGetValue(path, out var file) || file.Length == 0)
                     throw new InvalidDataException("Core is missing a required nonempty payload.");
+            if (!CorePayloadFiles.HasExpectedFileCount(files.Count, files.ContainsKey))
+                throw new InvalidDataException("Core declares files outside the player payload.");
         }
 
         internal void RequireStableLauncher(string environment, CancellationToken cancellation)

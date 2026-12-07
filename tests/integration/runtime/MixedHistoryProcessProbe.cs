@@ -16,6 +16,7 @@ using SkylinesLink.Infrastructure.Connection;
 using SkylinesLink.Infrastructure.Operations;
 using SkylinesLink.Mod.Connection;
 using SkylinesLink.Mod.Runtime;
+using SkylinesLink.Shared.Installation;
 using Contracts = SkylinesLink.Contracts;
 
 namespace SkylinesLink.RuntimeProbe
@@ -75,9 +76,9 @@ namespace SkylinesLink.RuntimeProbe
                 throw new InvalidDataException("Discovery fixture requires zero or eight tasks without separate history options.");
             if (!Regex.IsMatch(environment, "^probe-[a-f0-9]{24}$")) throw new InvalidDataException("Unowned fixture environment.");
             AuthorizationState.ValidateIdentifier(profile); AuthorizationState.ValidateHex(token);
-            string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".skylineslink", "environments");
-            string root = Path.Combine(parent, environment);
-            if (!Directory.Exists(parent) || Directory.Exists(root)) throw new InvalidOperationException("Fixture requires a fresh environment under the existing user root.");
+            string root = CoreInstallationPaths.EnvironmentRoot(environment);
+            CoreInstallationPaths.RejectReparseAncestors(root);
+            if (Directory.Exists(root) || File.Exists(root)) throw new InvalidOperationException("Mixed history fixture requires its own new directory.");
             Directory.CreateDirectory(root); File.WriteAllText(Path.Combine(root, ".owned-probe"), environment, Utf8);
             File.WriteAllText(Path.Combine(root, "activation.json"), new JObject { ["productId"] = "skylineslink", ["version"] = "0.0.0-fixture",
                 ["coreManifestSha256"] = new string('c', 64) }.ToString(Formatting.None), Utf8);

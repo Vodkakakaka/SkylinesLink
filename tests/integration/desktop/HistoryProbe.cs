@@ -55,7 +55,8 @@ internal static class HistoryProbe
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         if ((args[0] == "history-fixture" || args[0] == "history-root") && args.Length == 2)
         {
-            if (Directory.Exists(root) || !Directory.Exists(Path.GetDirectoryName(root))) throw new InvalidOperationException();
+            CorePackage.RejectReparseAncestors(root);
+            if (Directory.Exists(root) || File.Exists(root)) throw new InvalidOperationException("History fixture requires its own new directory.");
             Directory.CreateDirectory(root);
             File.WriteAllText(Path.Combine(root, ".owned-probe"), args[1], new UTF8Encoding(false));
             if (args[0] == "history-root")

@@ -45,11 +45,11 @@ async function fixture(productionHost = false, environment = `probe-${randomByte
   await copyFile(runtimeNodePath, join(core, 'runtime/node.exe'));
   const runtime = await verifyNodeRuntime(join(core, 'runtime/node.exe'));
   await copyFile(runtime.license.sourcePath, join(core, runtime.license.relativePath));
-  const hostPath = productionHost ? 'host/host.cjs' : 'host/host.mjs';
+  const hostPath = 'host/host.cjs';
   const paths = ['runtime/node.exe', runtime.license.relativePath, hostPath];
   await mkdir(join(core, 'desktop/launcher'), { recursive: true });
   const launcherFiles = launcherKind === 'nativeaot'
-    ? ['SkylinesLink.Launcher.exe', 'DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt']
+    ? ['SkylinesLink.Launcher.exe']
     : ['SkylinesLink.Launcher.exe', 'SkylinesLink.Launcher.dll', 'SkylinesLink.Deployment.dll', 'SkylinesLink.Launcher.deps.json', 'SkylinesLink.Launcher.runtimeconfig.json'];
   for (const file of launcherFiles) {
     const path = `desktop/launcher/${file}`;
@@ -61,7 +61,7 @@ async function fixture(productionHost = false, environment = `probe-${randomByte
     await copyFile(join(root, 'artifacts', hostPath + '.LEGAL.txt'), join(core, hostPath + '.LEGAL.txt'));
     await copyFile(join(root, 'artifacts/host/host.THIRD_PARTY_NOTICES.txt'), join(core, 'host/host.THIRD_PARTY_NOTICES.txt'));
     paths.push(hostPath + '.LEGAL.txt', 'host/host.THIRD_PARTY_NOTICES.txt');
-  } else await copyFile(join(import.meta.dirname, 'fixture-host.mjs'), join(core, hostPath));
+  } else await copyFile(join(import.meta.dirname, 'fixture-host.cjs'), join(core, hostPath));
   const files = [];
   for (const path of paths) {
     const bytes = await readFile(join(core, path));
@@ -357,10 +357,10 @@ test('静默启动授权：核对现有 Control 授权，持久消耗请求并�
     const payload = Buffer.from('fixture');
     const manifest = Buffer.from(JSON.stringify({
       productId, version, sourceCommit: 'synthetic-probe', contractVersion: '2',
-      files: [{ path: 'host/host.mjs', size: payload.length, sha256: hash(payload) }],
+      files: [{ path: 'host/host.cjs', size: payload.length, sha256: hash(payload) }],
     }));
     await mkdir(join(core, 'host'), { recursive: true });
-    await writeFile(join(core, 'host', 'host.mjs'), payload);
+    await writeFile(join(core, 'host', 'host.cjs'), payload);
     await writeFile(join(core, 'core-manifest.json'), manifest);
     await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ productId, version, coreManifestSha256: hash(manifest) }));
     const result = JSON.parse(execFileSync(processProbe, ['game-launch-authority-fixture', environment], options));
@@ -1650,16 +1650,18 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
   probe.on('error', () => fail(new Error('Runtime history fixture failed to start.')));
   probe.stdout.on('data', chunk => { stdoutBytes += chunk.length; if (stdoutBytes > 65536) fail(new Error('Runtime history output bound exceeded.')); });
   probe.stderr.on('data', chunk => { stderrBytes += chunk.length; if (stderrBytes > 4096) fail(new Error('Runtime history diagnostic bound exceeded.')); });
-  const read = async () => {
-    const line = await within(iterator.next(), 5000);
+  const read = async (starting = false) => {
+    const line = await within(iterator.next(), starting ? 10000 : 5000).catch(error => {
+      throw new Error(starting ? 'Runtime history fixture startup timed out.' : 'Runtime history fixture response timed out.', { cause: error });
+    });
     if (runtimeFailure) throw runtimeFailure;
     if (line.done || line.value.includes(token)) throw new Error('Runtime history response unavailable or exposed a synthetic credential.');
     return JSON.parse(line.value);
   };
-  const command = async value => {
+  const command = async (value, starting = false) => {
     const line = typeof value === 'string' ? value : JSON.stringify(value);
     await new Promise((resolveWrite, reject) => probe.stdin.write(`${line}\n`, error => error ? reject(error) : resolveWrite()));
-    return read();
+    return read(starting);
   };
   const clients = [], transports = [];
   const connect = async () => {
@@ -1675,7 +1677,7 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
   try {
     const ready = await command({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
       coreManifestSha256: f.manifestSha256, profileId: 'History.FullChain', internalToken: token, externalHttpToken: null,
-      initialize: true, operationProbe: true, exitProbe: true, deadlineMilliseconds: 5000 });
+      initialize: true, operationProbe: true, exitProbe: true, deadlineMilliseconds: 5000 }, true);
     assert.equal(ready.kind, 'ready');
     const client = await connect();
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), productToolNames);
@@ -2130,17 +2132,15 @@ const removePreparedCore = f => execFileSync(setup, ['remove-prepared-core', f.s
   windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
 
-async function activationFixture({ nativeLauncher, legacyLayout = false } = {}) {
+async function activationFixture({ nativeLauncher } = {}) {
   const f = await preparationFixture();
-  const hostPath = nativeLauncher ? 'host/host.mjs' : 'host/host.cjs';
+  const hostPath = 'host/host.cjs';
   const paths = [
     'LICENSE', 'SOURCE.txt', 'runtime/node.exe', 'runtime/Node.LICENSE.txt',
     hostPath, hostPath + '.LEGAL.txt', 'host/host.THIRD_PARTY_NOTICES.txt', 'mod/managed-components.json',
     ...['Contracts', 'Application', 'Infrastructure', 'Mod'].map(name => `mod/SkylinesLink.${name}.dll`),
     'desktop/launcher/SkylinesLink.Launcher.exe', 'desktop/setup/SkylinesLink.Setup.exe',
-    ...(legacyLayout ? ['source/SkylinesLink-source.zip', ...['launcher', 'setup'].flatMap(name =>
-      ['DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt'].map(file => `desktop/${name}/${file}`))]
-      : ['desktop/DOTNET.LICENSE.txt', 'desktop/DOTNET.THIRD-PARTY-NOTICES.txt']),
+    'desktop/DOTNET.LICENSE.txt', 'desktop/DOTNET.THIRD-PARTY-NOTICES.txt',
   ];
   const files = [];
   const runtime = nativeLauncher ? runtimeNode : undefined;
@@ -2151,7 +2151,7 @@ async function activationFixture({ nativeLauncher, legacyLayout = false } = {}) 
     if (nativeLauncher) {
       if (path === 'runtime/node.exe') source = runtimeNodePath;
       else if (path === 'runtime/Node.LICENSE.txt') source = runtime.license.sourcePath;
-      else if (path === hostPath) source = join(import.meta.dirname, 'fixture-host.mjs');
+      else if (path === hostPath) source = join(import.meta.dirname, 'fixture-host.cjs');
       else if (path === 'desktop/launcher/SkylinesLink.Launcher.exe') source = nativeLauncher;
       else if (path.startsWith('desktop/DOTNET.') || path.startsWith('desktop/launcher/'))
         source = join(dirname(nativeLauncher), path.split('/').at(-1));
@@ -2393,7 +2393,7 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
 });
 
 test('本地更新：占用只暂存，按同一包续接并清理已替换组件', { timeout: 40000 }, async () => {
-  const old = await activationFixture({ legacyLayout: true });
+  const old = await activationFixture();
   const source = await activationFixture();
   const game = join(old.directory, '游戏 程序');
   const gameData = join(game, 'Cities2_Data');
@@ -2802,15 +2802,15 @@ test('显式激活：未准备、损坏和冲突不发布，也不把遗留槽�
     await writeFile(join(f.source, 'core-manifest.json'), JSON.stringify(incomplete));
     assert.throws(() => activate(f), error => error.status === 1 && /verify-source/.test(error.stderr));
     assert.equal(await readFile(join(f.directory, 'activation.next'), 'utf8'), slot);
-    const legacyEntry = 'host/host.mjs';
-    const legacyBytes = Buffer.from('another Host entry');
-    await writeFile(join(f.source, legacyEntry), legacyBytes);
-    const ambiguous = JSON.parse(f.manifest.toString());
-    ambiguous.files.push({ path: legacyEntry, size: legacyBytes.length, sha256: hash(legacyBytes) });
-    await writeFile(join(f.source, 'core-manifest.json'), JSON.stringify(ambiguous));
+    const extraPath = 'diagnostics.json';
+    const extraBytes = Buffer.from('{"purpose":"test"}');
+    await writeFile(join(f.source, extraPath), extraBytes);
+    const extra = JSON.parse(f.manifest.toString());
+    extra.files.push({ path: extraPath, size: extraBytes.length, sha256: hash(extraBytes) });
+    await writeFile(join(f.source, 'core-manifest.json'), JSON.stringify(extra));
     assert.throws(() => activate(f), error => error.status === 1 && /verify-source/.test(error.stderr));
     assert.equal(await readFile(join(f.directory, 'activation.json'), 'utf8'), f.activation);
-    await unlink(join(f.source, legacyEntry));
+    await unlink(join(f.source, extraPath));
     await writeFile(join(f.source, 'core-manifest.json'), f.manifest);
 
     for (const changed of [{ ...activationRecord(f), coreManifestSha256: '2'.repeat(64) },

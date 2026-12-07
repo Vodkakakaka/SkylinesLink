@@ -72,7 +72,7 @@ public sealed class CorePackage : IDisposable
 
     public string RequireFile(string relativePath) => RequireRuntimePin(relativePath).Name;
 
-    public string RequireHostEntry() => RequireFile(CorePayloadFiles.ResolveHostEntry(filePins.ContainsKey));
+    public string RequireHostEntry() => RequireFile(CorePayloadFiles.HostEntry);
 
     public IReadOnlyList<CoreManifestFilesItem> GetWindowsGameAssets() =>
         Manifest.Files.FindAll(item => CorePayloadFiles.IsWindowsGameAsset(item.Path));
@@ -89,8 +89,10 @@ public sealed class CorePackage : IDisposable
     public void RequireCompletePayload()
     {
         RequireSupportedContract();
-        foreach (var path in CorePayloadFiles.RequiredPaths(filePins.ContainsKey))
+        foreach (var path in CorePayloadFiles.RequiredPaths())
             if (RequireRuntimePin(path).Length == 0) throw new InvalidDataException("核心必要文件为空");
+        if (!CorePayloadFiles.HasExpectedFileCount(filePins.Count, filePins.ContainsKey))
+            throw new InvalidDataException("核心清单包含玩家无需的文件");
     }
 
     /// <summary>稳定入口的基础ABI守卫；不代替准确发行组合的兼容性验收。</summary>
