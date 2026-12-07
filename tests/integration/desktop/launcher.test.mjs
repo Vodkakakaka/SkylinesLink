@@ -2130,15 +2130,17 @@ const removePreparedCore = f => execFileSync(setup, ['remove-prepared-core', f.s
   windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
 
-async function activationFixture({ nativeLauncher } = {}) {
+async function activationFixture({ nativeLauncher, legacyLayout = false } = {}) {
   const f = await preparationFixture();
   const hostPath = nativeLauncher ? 'host/host.mjs' : 'host/host.cjs';
   const paths = [
-    'LICENSE', 'SOURCE.txt', 'source/SkylinesLink-source.zip', 'runtime/node.exe', 'runtime/Node.LICENSE.txt',
+    'LICENSE', 'SOURCE.txt', 'runtime/node.exe', 'runtime/Node.LICENSE.txt',
     hostPath, hostPath + '.LEGAL.txt', 'host/host.THIRD_PARTY_NOTICES.txt', 'mod/managed-components.json',
     ...['Contracts', 'Application', 'Infrastructure', 'Mod'].map(name => `mod/SkylinesLink.${name}.dll`),
-    ...['launcher', 'setup'].flatMap(name => [`desktop/${name}/SkylinesLink.${name === 'launcher' ? 'Launcher' : 'Setup'}.exe`,
-      ...['DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt'].map(file => `desktop/${name}/${file}`)]),
+    'desktop/launcher/SkylinesLink.Launcher.exe', 'desktop/setup/SkylinesLink.Setup.exe',
+    ...(legacyLayout ? ['source/SkylinesLink-source.zip', ...['launcher', 'setup'].flatMap(name =>
+      ['DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt'].map(file => `desktop/${name}/${file}`))]
+      : ['desktop/DOTNET.LICENSE.txt', 'desktop/DOTNET.THIRD-PARTY-NOTICES.txt']),
   ];
   const files = [];
   const runtime = nativeLauncher ? runtimeNode : undefined;
@@ -2151,7 +2153,8 @@ async function activationFixture({ nativeLauncher } = {}) {
       else if (path === 'runtime/Node.LICENSE.txt') source = runtime.license.sourcePath;
       else if (path === hostPath) source = join(import.meta.dirname, 'fixture-host.mjs');
       else if (path === 'desktop/launcher/SkylinesLink.Launcher.exe') source = nativeLauncher;
-      else if (path.startsWith('desktop/launcher/')) source = join(dirname(nativeLauncher), path.slice('desktop/launcher/'.length));
+      else if (path.startsWith('desktop/DOTNET.') || path.startsWith('desktop/launcher/'))
+        source = join(dirname(nativeLauncher), path.split('/').at(-1));
     }
     const bytes = source ? await readFile(source) : Buffer.from(`Synthetic activation payload: ${path}\n`);
     await mkdir(dirname(join(f.source, path)), { recursive: true });
@@ -2318,7 +2321,8 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
     for (const file of gameFiles) {
       assert.equal(hash(await readFile(join(destination, file.path.split('/')[1]))), file.sha256);
     }
-    assert.deepEqual(await readFile(join(f.destination, 'source/SkylinesLink-source.zip')), await readFile(join(f.source, 'source/SkylinesLink-source.zip')));
+    assert.deepEqual(await readFile(join(f.destination, 'SOURCE.txt')), await readFile(join(f.source, 'SOURCE.txt')));
+    await assert.rejects(readdir(join(f.destination, 'source')), { code: 'ENOENT' });
     assert.deepEqual(activeCore(f), activationRecord(f));
     await assert.rejects(readdir(stage), { code: 'ENOENT' });
     await assert.rejects(readdir(join(f.directory, 'connection')), { code: 'ENOENT' });
@@ -2389,7 +2393,7 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
 });
 
 test('本地更新：占用只暂存，按同一包续接并清理已替换组件', { timeout: 40000 }, async () => {
-  const old = await activationFixture();
+  const old = await activationFixture({ legacyLayout: true });
   const source = await activationFixture();
   const game = join(old.directory, '游戏 程序');
   const gameData = join(game, 'Cities2_Data');
@@ -2794,7 +2798,7 @@ test('显式激活：未准备、损坏和冲突不发布，也不把遗留槽�
     await copyFile(join(f.source, f.hostPath), payload);
 
     const incomplete = JSON.parse(f.manifest.toString());
-    incomplete.files = incomplete.files.filter(file => file.path !== 'desktop/setup/DOTNET.SOURCES.txt');
+    incomplete.files = incomplete.files.filter(file => file.path !== 'desktop/DOTNET.THIRD-PARTY-NOTICES.txt');
     await writeFile(join(f.source, 'core-manifest.json'), JSON.stringify(incomplete));
     assert.throws(() => activate(f), error => error.status === 1 && /verify-source/.test(error.stderr));
     assert.equal(await readFile(join(f.directory, 'activation.next'), 'utf8'), slot);

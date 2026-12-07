@@ -62,7 +62,7 @@ The reviewed Node executable distributed to players is a separate input with an 
 
 ## Releases and licensing
 
-Player downloads will be published through this repository's [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) after the initial functionality and acceptance work is complete. Paradox Mods subscription delivery is also planned. Both channels are intended to share the same Core, version, source commit, and release notes, coordinated through a recoverable release process. Complete packaged delivery is the baseline; see the [architecture](docs/architecture.md).
+GitHub and Gitee mirror the complete project source. After player acceptance, both release pages will offer the same installer with the runtime, required licenses and links to the matching source commit. Paradox Mods subscriptions use the same Core and version. [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) · [Gitee Releases](https://gitee.com/mercurialmemory/skylineslink/releases) · [Architecture](docs/architecture.md)
 
 The project's own content is licensed under the [Mozilla Public License 2.0](LICENSE). Third-party materials retain their respective licenses.
 

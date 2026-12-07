@@ -236,14 +236,21 @@ export async function buildCore() {
     ...['host.cjs', 'host.cjs.LEGAL.txt', 'host.THIRD_PARTY_NOTICES.txt'].map(name => [join(host, name), `host/${name}`]),
     [nodeExe, 'runtime/node.exe'], [node.license.sourcePath, node.license.relativePath],
     [join(root, 'LICENSE'), 'LICENSE'],
+    [join(launcher, 'SkylinesLink.Launcher.exe'), 'desktop/launcher/SkylinesLink.Launcher.exe'],
+    [join(setup, 'SkylinesLink.Setup.exe'), 'desktop/setup/SkylinesLink.Setup.exe'],
   ];
   if (images.windowsBurstPresent) sources.push([join(mod, 'SkylinesLink.Mod_win_x86_64.dll'), 'mod/SkylinesLink.Mod_win_x86_64.dll']);
-  for (const [name, directory] of [['Launcher', launcher], ['Setup', setup]])
-    for (const file of [`SkylinesLink.${name}.exe`, 'DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt', 'DOTNET.SOURCES.txt']) sources.push([join(directory, file), `desktop/${name.toLowerCase()}/${file}`]);
+  for (const file of ['DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt']) {
+    const launcherNotice = join(launcher, file);
+    const setupNotice = join(setup, file);
+    const checkedBytes = await fingerprint(launcherNotice, privatePrefixes);
+    requireInspectedBytes(checkedBytes, await fingerprint(setupNotice, privatePrefixes));
+    sources.push([launcherNotice, `desktop/${file}`, checkedBytes]);
+  }
   const files = [];
-  for (const [source, path] of sources) {
+  for (const [source, path, inspectedNotice] of sources) {
     const before = await fingerprint(source, privatePrefixes), destination = join(core, path);
-    const metadataBytes = inspected.get(path.split('/').at(-1));
+    const metadataBytes = inspectedNotice ?? inspected.get(path.split('/').at(-1));
     if (metadataBytes) requireInspectedBytes(metadataBytes, before);
     await mkdir(dirname(destination), { recursive: true }); await ordinary(dirname(destination), true);
     await copyFile(source, destination, constants.COPYFILE_EXCL);
@@ -257,12 +264,8 @@ export async function buildCore() {
   const moduleIndexPath = 'mod/managed-components.json';
   await writeFile(join(core, moduleIndexPath), JSON.stringify(moduleIndex) + '\n', { flag: 'wx' });
   files.push({ path: moduleIndexPath, ...await fingerprint(join(core, moduleIndexPath), privatePrefixes) });
-  await mkdir(join(core, 'source'));
-  const archive = join(core, 'source/SkylinesLink-source.zip');
-  const source = verifiedArchive(sourceCommit, blobs, privatePrefixes);
-  await writeFile(archive, source.bytes, { flag: 'wx' });
-  files.push({ path: 'source/SkylinesLink-source.zip', size: source.bytes.length, sha256: source.sha256 });
-  const sourceNotice = `SkylinesLink / 天际互联\nCore build record. The adjacent validation report states the checks performed for this assembly.\n\nProduct version: ${pkg.version}\nSource commit: ${sourceCommit}\nMatching source is included in source/SkylinesLink-source.zip. Original project source is under MPL-2.0. See LICENSE and the third-party notices.\nRepository: https://github.com/Vodkakakaka/SkylinesLink\nThe included archive provides the exact source for this Core.\n`;
+  const { sha256: sourceArchiveSha256 } = verifiedArchive(sourceCommit, blobs, privatePrefixes);
+  const sourceNotice = `SkylinesLink / 天际互联\n\nProduct version: ${pkg.version}\nSource commit: ${sourceCommit}\nMatching source code is available under MPL-2.0 at either repository. See LICENSE and the third-party notices.\nGitHub: https://github.com/Vodkakakaka/SkylinesLink/tree/${sourceCommit}\nGitee: https://gitee.com/mercurialmemory/skylineslink/tree/${sourceCommit}\n`;
   await writeFile(join(core, 'SOURCE.txt'), sourceNotice, { flag: 'wx' });
   files.push({ path: 'SOURCE.txt', ...await fingerprint(join(core, 'SOURCE.txt'), privatePrefixes) });
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -290,7 +293,7 @@ export async function buildCore() {
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
   const report = { kind: 'core-candidate', sourceCommit, sourceTree: git('rev-parse', 'HEAD^{tree}'), version: pkg.version,
     platform: 'win-x64', coreManifestSha256: manifestFact.sha256, payloadFiles: files.length, sourceFiles: tracked.length, evaluatedCompileInputs: compileInputs,
-    totalBytes: files.reduce((total, file) => total + file.size, 0), images, setupVerified: true, sourceArchiveIncluded: true,
+    totalBytes: files.reduce((total, file) => total + file.size, 0), images, setupVerified: true, sourceArchiveSha256,
     marketplaceContent: 'core', githubInstaller: { path: installerName, ...installerFact },
     privacyCheck: 'tracked file policy, PE debug-path boundary and local workspace/user-prefix scan only; complete publication review still required',
     gameValidated: false, cleanMachineValidated: false, ordinaryUserValidated: false, marketplaceValidated: false, published: false };

@@ -57,7 +57,7 @@ To verify a download on Windows:
 Get-FileHash -LiteralPath ./SkylinesLink-0.1.0-dev.2-source.zip -Algorithm SHA256
 ```
 
-Compare the downloaded historical snapshot with its `SHA256SUMS.txt`. Current builds use the Core pipeline, which includes its matching source archive and records verification for the exact build.
+Compare the downloaded historical snapshot with its `SHA256SUMS.txt`. Current Core builds verify the matching source archive and include links to the exact source commit on GitHub and Gitee.
 
 ### Open work
 
@@ -118,7 +118,7 @@ Windows 下载后可运行：
 Get-FileHash -LiteralPath ./SkylinesLink-0.1.0-dev.2-source.zip -Algorithm SHA256
 ```
 
-将下载的历史快照与该次的 `SHA256SUMS.txt` 对照。当前构建沿统一 Core 流程生成对应的源码归档，并记录准确构建的验证结果。
+将下载的历史快照与该次的 `SHA256SUMS.txt` 对照。当前 Core 构建核对准确源码归档，在包内保留 GitHub 与 Gitee 的准确提交链接。
 
 ### 尚未完成
 

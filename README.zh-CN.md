@@ -59,7 +59,7 @@ pnpm test
 
 ## 发布与权益
 
-初版功能与验收完成后，玩家下载将通过本仓库的 [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) 发布，并计划提供 Paradox Mods 订阅。两个渠道共用同一 Core、版本号、源码提交和发行说明，由可恢复的发布流程协调。完整随包交付是基线；安装器与游戏设置页条件方案见[架构说明](docs/architecture.md)。
+GitHub 和 Gitee 同步完整项目源码。玩家验收通过后，两边的发行页提供同一个安装包，随包提供运行组件、所需许可证和准确源码链接。Paradox Mods 订阅使用同一 Core 和版本。 [GitHub 发行页](https://github.com/Vodkakakaka/SkylinesLink/releases) · [Gitee 发行页](https://gitee.com/mercurialmemory/skylineslink/releases) · [架构说明](docs/architecture.md)
 
 项目自身内容采用 [Mozilla Public License 2.0](LICENSE)，第三方材料依各自许可。
 

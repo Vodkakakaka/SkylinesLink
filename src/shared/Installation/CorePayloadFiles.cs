@@ -9,18 +9,23 @@ namespace SkylinesLink.Shared.Installation
     {
         private const string HostEntry = "host/host.cjs";
         private const string LegacyHostEntry = "host/host.mjs";
+        private const string LegacySourceArchive = "source/SkylinesLink-source.zip";
         private static readonly string[] NativeModules = {
             "mod/SkylinesLink.Contracts.dll", "mod/SkylinesLink.Application.dll",
             "mod/SkylinesLink.Infrastructure.dll", "mod/SkylinesLink.Mod.dll"
         };
         private static readonly string[] Required = {
-            "LICENSE", "SOURCE.txt", "source/SkylinesLink-source.zip",
+            "LICENSE", "SOURCE.txt",
             "runtime/node.exe", "runtime/Node.LICENSE.txt",
             "host/host.THIRD_PARTY_NOTICES.txt",
             "mod/managed-components.json",
-            "desktop/launcher/SkylinesLink.Launcher.exe", "desktop/launcher/DOTNET.LICENSE.txt",
+            "desktop/launcher/SkylinesLink.Launcher.exe", "desktop/setup/SkylinesLink.Setup.exe"
+        };
+        private static readonly string[] DesktopNotices = { "desktop/DOTNET.LICENSE.txt", "desktop/DOTNET.THIRD-PARTY-NOTICES.txt" };
+        private static readonly string[] LegacyDesktopNotices = {
+            "desktop/launcher/DOTNET.LICENSE.txt",
             "desktop/launcher/DOTNET.THIRD-PARTY-NOTICES.txt", "desktop/launcher/DOTNET.SOURCES.txt",
-            "desktop/setup/SkylinesLink.Setup.exe", "desktop/setup/DOTNET.LICENSE.txt",
+            "desktop/setup/DOTNET.LICENSE.txt",
             "desktop/setup/DOTNET.THIRD-PARTY-NOTICES.txt", "desktop/setup/DOTNET.SOURCES.txt"
         };
 
@@ -39,6 +44,11 @@ namespace SkylinesLink.Shared.Installation
             yield return entry + ".LEGAL.txt";
             foreach (string path in Required) yield return path;
             foreach (string path in NativeModules) yield return path;
+            bool shared = Array.Exists(DesktopNotices, path => contains(path));
+            if (shared && (contains(LegacySourceArchive) || Array.Exists(LegacyDesktopNotices, path => contains(path))))
+                throw new InvalidDataException("Core mixes different desktop notice layouts.");
+            foreach (string path in shared ? DesktopNotices : LegacyDesktopNotices) yield return path;
+            if (!shared) yield return LegacySourceArchive;
         }
 
         internal static bool IsWindowsGameAsset(string path) =>

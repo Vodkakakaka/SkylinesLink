@@ -10,13 +10,13 @@
 
 `inspect-core-inputs.ps1` 使用 BCL PEReader/MetadataReader 检查程序集身份、AssemblyRef、正式 BuildMode 属性与 CodeView，不反射加载或执行游戏 DLL。完整 informational version 必须对应本次产品版本及准确 commit；它不会仅凭数值 AssemblyVersion 把不同 prerelease 混为一版。元数据与 SHA-256/大小在同一个只读句柄下取得，后续复制字节必须一致。四个自有托管程序集的实际依赖必须符合当前有限关系；游戏、Unity 和 Newtonsoft.Json 仍由游戏提供，不复制进候选。IntegrationProbe、未知 DLL 或文件、错版程序集、实际本机 PDB 路径均拒绝。普通 Mod 构建可能产生三平台 Burst 文件，当前 win-x64 候选只纳入实际存在且通过核验的 Windows DLL；没有该文件时明确记录缺省，不制造占位文件。PDB、macOS/Linux 输出和 SDK 工具不随包。nvm 的受管 Node 入口仅在最开始解析为真实版本 exe，再按固定官方 SHA/许可核验与复制；其他路径的重解析限制不放宽。
 
-候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host 三个产物、精确官方 Node 及原许可、两个 NativeAOT 入口及各自原许可/通知、项目 LICENSE、SOURCE.txt，以及 `git archive` 从本次准确 HEAD 导出的对应源码 ZIP。源码文件集合及各文件实际解压内容的 Git blob hash 均与准确树逐项核对，不能让本机导出属性改写正文后仅靠同名通过；源码总量与 ZIP 在读取/展开前各有限额。受跟踪的私有目录、二进制、链接或源归档替换规则被拒绝。仅包含受跟踪文件本身不能证明内容脱敏，因此另做当前仓库/用户根前缀与 PE 调试路径检查；完整实际材料及私有值的发布前审查仍须单独完成。
+候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host、精确官方 Node 及其许可、两个 NativeAOT 入口、一份经两端核对的 .NET 许可与通知、项目 LICENSE 和 `SOURCE.txt`。`SOURCE.txt` 链接 GitHub 和 Gitee 的准确源码提交。准备发行时先确认两边的源码可以公开获取。`git archive` 的源码文件集合及各文件实际解压内容的 Git blob hash 均与准确提交树逐项核对，源码总量与 ZIP 在读取和展开前均有限额。构建报告保留归档哈希。构建还检查私有路径、文件类型和 PE 调试路径，发布前沿原流程核对实际公开内容。
 
 复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 完整安装资产，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
 
 两处交付输入均通过后才在 Core 之外写 `validation.json`，记录准确 commit、Git tree、Core 清单和安装 ZIP 的 SHA-256、实际程序集闭包与验收范围。构建与组装前后复核 HEAD 和工作树。失败材料留供诊断。本步骤只生成本机制品，后续按 OpenSpec 验证实际安装、平台接受与订阅回读。干净 NativeAOT 发布会在构建根生成自有 Deployment 共享库的 PDB，Core 仍排除全部 PDB。
 
-`pnpm verify:release-source` 供 CI 和发行准备复用 Core 的源码检查。它对准确干净的待发行提交核文件集合、归档内 Git blob 和既有脱敏规则，并报告源码归档哈希。Core 构建时使用同一校验生成随包源码。临时检出需要完整普通索引，忽略工作区变化的索引标记会被拒绝。CI 留存验证证据，源码归档随 Core 交付。
+`pnpm verify:release-source` 供 CI 和发行准备复用 Core 的源码检查。它对准确干净的待发行提交核文件集合、归档内 Git blob 和脱敏规则，并报告源码归档哈希。临时检出需要完整普通索引，忽略工作区变化的索引标记会被拒绝。开发测试、调试符号、构建报告和源码归档留在开发与发行验证流程，玩家从发行页下载精简安装包。
 
 `pnpm test:core` 验证有限闭包、禁止材料规则、真实 Git 源归档成员及两处交付输入的文件集合与字节校验。
 
