@@ -90,7 +90,11 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
     };
     const invoke = (exitCode, ...args) => invokeWithInput(exitCode, undefined, ...args);
 
+    const nodeNotice = join(f.core, 'runtime/Node.LICENSE.txt');
+    await rename(nodeNotice, `${nodeNotice}.held`);
     const help = invoke(0, 'help');
+    assert.throws(() => execFileSync(setup, ['verify-core', f.core], { windowsHide: true, stdio: 'pipe' }));
+    await rename(`${nodeNotice}.held`, nodeNotice);
     assert.deepEqual(help.defaults, { profile: 'local', environment: 'default' });
     assert.ok(help.commands['call TOOL [--json OBJECT | --json-file PATH | --json-stdin]']);
     assert.deepEqual(invoke(0, 'tools').tools.map(tool => tool.name).sort(), productToolNames);

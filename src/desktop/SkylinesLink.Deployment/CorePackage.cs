@@ -28,7 +28,8 @@ public sealed class CorePackage : IDisposable
     public static CorePackage OpenPreparing(string directory, FileStream preparationManifest, string expectedManifestHash)
         => OpenVerified(directory, expectedManifestHash, preparationManifest);
 
-    private static CorePackage OpenVerified(string directory, string? expectedManifestHash, FileStream? preparationManifest)
+    private static CorePackage OpenVerified(string directory, string? expectedManifestHash, FileStream? preparationManifest,
+        bool hostRuntimeOnly = false)
     {
         var package = new CorePackage(directory);
         try
@@ -48,6 +49,7 @@ public sealed class CorePackage : IDisposable
             ValidateIdentifier(package.Manifest.Version);
             if (IsReservedDeviceName(package.Manifest.Version)) throw new InvalidDataException("发行号包含保留名称");
             long total = 0;
+            var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in package.Manifest.Files)
             {
                 total = checked(total + item.Size);
@@ -55,8 +57,10 @@ public sealed class CorePackage : IDisposable
                 var firstSegment = item.Path.Split('/')[0];
                 if (firstSegment.Equals("core-manifest.json", StringComparison.OrdinalIgnoreCase)
                     || firstSegment.Equals("preparation-manifest.json", StringComparison.OrdinalIgnoreCase)
-                    || package.filePins.ContainsKey(item.Path)) throw new InvalidDataException("清单存在重复或自引用文件");
-                var file = OpenReadPin(ResolveCorePath(package.Root, item.Path));
+                    || !declared.Add(item.Path)) throw new InvalidDataException("清单存在重复或自引用文件");
+                string path = ResolveCorePath(package.Root, item.Path);
+                if (hostRuntimeOnly && !IsHostRuntimeFile(item.Path)) continue;
+                var file = OpenReadPin(path);
                 package.filePins.Add(item.Path, file);
                 if (file.Length != item.Size) throw new InvalidDataException("核心文件大小不符");
                 VerifyHash(file, item.Sha256);
@@ -140,7 +144,11 @@ public sealed class CorePackage : IDisposable
         stream.CopyTo(destination, 64 * 1024);
     }
 
-    public static CorePackage OpenActive(string environment)
+    public static CorePackage OpenActive(string environment) => OpenActive(environment, hostRuntimeOnly: false);
+
+    internal static CorePackage OpenActiveHostRuntime(string environment) => OpenActive(environment, hostRuntimeOnly: true);
+
+    private static CorePackage OpenActive(string environment, bool hostRuntimeOnly)
     {
         ValidateIdentifier(environment);
         var root = EnvironmentRoot(environment);
@@ -148,7 +156,7 @@ public sealed class CorePackage : IDisposable
         RejectReparseAncestors(activationPath);
         using var file = new FileStream(activationPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var activation = ReadActivationRecord(file);
-        var package = Open(Path.Combine(root, "releases", activation.Version), activation.CoreManifestSha256);
+        var package = OpenVerified(Path.Combine(root, "releases", activation.Version), activation.CoreManifestSha256, null, hostRuntimeOnly);
         if (!package.Manifest.Version.Equals(activation.Version, StringComparison.Ordinal))
         {
             package.Dispose();
@@ -156,6 +164,11 @@ public sealed class CorePackage : IDisposable
         }
         return package;
     }
+
+    private static bool IsHostRuntimeFile(string path) =>
+        path.Equals(CorePayloadFiles.HostEntry, StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("runtime/node.exe", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("desktop/launcher/", StringComparison.OrdinalIgnoreCase);
 
     internal FileStream HoldActivation(string root)
     {

@@ -36,9 +36,10 @@ try
     if (profile is null) throw new ArgumentException();
     CorePackage.ValidateIdentifier(profile);
     environment = CorePackage.NormalizeEnvironment(environment);
-    using var package = CorePackage.OpenActive(environment);
+    bool firstUse = cli && i < args.Length && args[i] == "authorize-local-control";
+    using var package = firstUse ? CorePackage.OpenActive(environment) : CorePackage.OpenActiveHostRuntime(environment);
     package.RequireSupportedContract();
-    if (cli && i < args.Length && args[i] == "authorize-local-control")
+    if (firstUse)
     {
         if (i + 1 != args.Length)
         {
