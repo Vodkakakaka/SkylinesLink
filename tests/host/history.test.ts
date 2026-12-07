@@ -757,12 +757,12 @@ test('查询使用统一Native历史读取、固定主体和唯一definite-busy�
 });
 
 test('活动查询使用生成绑定，旧修订不静默映射', () => {
-  assert.equal(retainedCapability.schemaRevision, '33');
+  assert.equal(retainedCapability.schemaRevision, '34');
   assert.equal(retainedCapability.inputId, schemaIds.OperationQueryV3);
   assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV33);
   assert.equal(validateContract(schemaIds.WireRequest, { kind: 'request', requestId: 'current-operation',
     capabilityId: 'operations.get', schemaRevision: '34', arguments: historyQuery }).valid, true);
-  for (const schemaRevision of ['32', '31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
+  for (const schemaRevision of ['33', '32', '31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
     { kind: 'request', requestId: 'inactive-operation-revision', capabilityId: 'operations.get', schemaRevision, arguments: historyQuery }).valid, false);
 });
 
