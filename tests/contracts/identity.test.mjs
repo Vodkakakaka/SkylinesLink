@@ -115,7 +115,7 @@ test('历史共享形状不能在新文档中漂移，真实入口写出前拒�
   const name = 'contracts/schemas/native-task-capture.json';
   const original = await json(root, name);
   for (const change of [
-    document => { document.$defs.NativeHistoryQuery.oneOf[1].properties.taskId.maxLength = 127; },
+    document => { document.$defs.NativeHistoryQuery.oneOf[1].properties.taskId = { type: 'string', minLength: 1, maxLength: 127 }; },
     document => { document.$defs.HistorySource.properties.producerVersion.maxLength = 63; },
     document => { document.$defs.TaskHistoryGoalPage.oneOf[0].properties.text.maxLength = 511; },
   ]) {
