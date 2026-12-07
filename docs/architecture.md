@@ -111,6 +111,8 @@ Use `transport.line.vehicles.get` with an exact line, the current scope and `veh
 
 With Control, use `transport.line.service.set` to change the line's active state or its schedule. Pass the current `scope`, exact `target.line`, and a submission key containing the `writeContextId` from `tasks.context.issue` and a unique `requestId`. For `target.kind: "activation"`, map the current active flag to `active` or `inactive` in `expected` and set `desired`. For `target.kind: "schedule"`, use `day`, `night`, or `dayAndNight` for both fields. Use `operations.get` with the original submission key to check the applied setting. Check dispatched vehicles and arrivals through the line and stop reads.
 
+With Control, set the configured vehicle count with `transport.line.vehicle-count.set`. Use `transport.line.settings.get` with `includeAllocation: true`, then pass the same scope and line with `expectedCount`, `desiredCount`, and a submission key. Look up the original key to confirm the applied policy and its effective interval for the route used at submission. Read current settings again after a route change. Vehicle registration and dispatch have separate observations.
+
 With Control, set one passenger line's fare through `transport.line.fare.set`. Pass the current `scope` and exact `target.line`. Use the ticket policy's active adjustment as `expectedAmount`, or 0 when the policy is inactive. Set `desiredAmount` in whole currency units within the current range, with 0 for free service. Get a submission key and check `operations.get` with that same key. The receipt confirms the configured fare. Read the line settings again as the simulation advances to check the effective fare. If the player's line panel is selecting that same line, the write reports a selection conflict.
 
 Use `transport.stops.list` with the current scope and `stopOffset: 0` to find line-based transport stops. Each page provides exact stop references, installed mode and service, positions, and available waiting counts. Follow `nextOffset`. Use a returned stop reference with `transport.stop.lines.get` to verify registered routes and waypoint slots.
@@ -249,6 +251,8 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 `transport.lines.list` 随线路返回原生红、绿、蓝及透明度。用同一线路和加载范围调用 `transport.line.settings.get`，查看启用和运营时段、最近计算的客运票价，以及当前票价和配车滑块的调整、单位与范围。配置变更后，实际票价会随模拟更新。原版货运线路没有客运票价控件。将 `includeAllocation` 设为 `true` 可以按需核对完整线路并读取原生配车面板的配置车辆数及可调范围。登记车辆通过 `transport.line.vehicles.get` 查询，实际发车和到站单独观察。
 
 具备 Control 时，用 `transport.line.service.set` 修改一条线路的启停或时段。提交当前 `scope`、确切的 `target.line` 及 `submissionKey`。用 `tasks.context.issue` 返回的 `writeContextId` 和本次唯一的 `requestId` 组成提交键。启停用 `target.kind: "activation"`，把读取到的布尔启用状态换成 `active` 或 `inactive` 填入 `expected`，目标值填入 `desired`。时段用 `target.kind: "schedule"`，两个字段从 `day`、`night` 和 `dayAndNight` 中取值。按原提交键查 `operations.get` 确认生效，实际派车和候车可继续查询线路和站点。
+
+具备 Control 时，可用 `transport.line.vehicle-count.set` 修改线路配置车辆数。先按需读取配车信息，提交同一加载范围、线路引用、所见 `expectedCount`、目标 `desiredCount` 和提交键。用原键核对按提交时线路时长确认的政策和实际发车间隔。路径改变后可重新读取配置，车辆登记及实际发车各自查询。
 
 具备 Control 时，可用 `transport.line.fare.set` 设置一条客运线路的票价。传当前 `scope` 和确切的 `target.line`。用当前启用政策的调整值填写 `expectedAmount`，未启用时填 0。`desiredAmount` 按当前范围填整数金额，0 表示免票。用原提交键调用 `operations.get` 核对配置回执。模拟推进后再查线路设置，核实际票价。玩家的线路面板选中同一条线路时，提交会明确返回选择冲突。
 

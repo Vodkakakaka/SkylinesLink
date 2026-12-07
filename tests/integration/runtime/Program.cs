@@ -156,11 +156,13 @@ namespace SkylinesLink.RuntimeProbe
                     }
                     else if (line == "revoke" || line == "rotate" || line == "disable-http")
                     {
+                        Stage = "serve-authorization-update";
                         var grant = owner.Authority.State.Find(profile) ?? throw new InvalidOperationException();
                         await owner.Authority.UpdateAsync(profile, line == "revoke" ? GrantScope.None : grant.Scope,
                             line == "rotate" ? HandshakeProof.RandomHex() : grant.InternalToken, line == "disable-http" ? null : grant.ExternalHttpToken);
                         Emit(new JObject { ["kind"] = line == "revoke" ? "revoked" : line == "rotate" ? "rotated" : "http-disabled",
                             ["grantEpoch"] = owner.Authority.State.Find(profile)!.GrantEpoch });
+                        Stage = "serve-command";
                     }
                     else if (line == "unrelated-grant")
                     {

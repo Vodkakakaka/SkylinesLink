@@ -138,6 +138,51 @@ namespace SkylinesLink.Mod.Native
             return null;
         }
 
+        internal static string? ReadAllocationForChange(World world, Entity line, int expected, int desired,
+            out (Entity Policy, NativeTransportLineAllocation.Snapshot Snapshot, float Adjustment) change)
+        {
+            change = default;
+            var entities = world.EntityManager;
+            if (!NativeTransportLines.IsTransportLine(entities, line)) return "NOT_TRANSPORT_LINE";
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<TransportLineData>(),
+                ComponentType.ReadOnly<Policy>(), ComponentType.ReadOnly<PolicySliderData>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return "SOURCE_BUSY";
+            writers.Complete();
+            if (!entities.TryGetComponent<PrefabRef>(line, out var prefab) || !NativeEntityRead.Published(entities, prefab.m_Prefab) ||
+                !entities.TryGetComponent<TransportLineData>(prefab.m_Prefab, out var asset))
+                return "LINE_PREFAB_UNAVAILABLE";
+            if (world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs ||
+                !entities.TryGetBuffer<Policy>(line, true, out var policies) || policies.Length > MaximumPolicies ||
+                ReadSlider(entities, prefabs, NativeTransportLines.ReadConfiguration(entities, prefabs)?.m_VehicleCountPolicy, policies)
+                    is not { } slider)
+                return "POLICY_UNAVAILABLE";
+            if (NativeTransportLineAllocation.Read(entities, prefabs, line, asset, slider.Entity, slider.Limits, out var snapshot) is { } reason)
+                return reason;
+            if (snapshot.Configured != expected) return "STATE_CHANGED";
+            if (snapshot.Configured == desired) return "UNCHANGED";
+            if (desired < snapshot.Minimum || desired > snapshot.Maximum) return "COUNT_OUT_OF_RANGE";
+            float? previous = slider.Active && slider.Adjustment is double value ? (float)value : (float?)null;
+            if (snapshot.Adjustment(desired, slider.Entity, slider.Limits, previous, prefabs.GetComponentLookup<PolicySliderData>(true))
+                is not float adjustment)
+                return "COUNT_UNREPRESENTABLE";
+            change = (slider.Entity, snapshot, adjustment);
+            return null;
+        }
+
+        internal static bool VerifyAllocation(EntityManager entities, Entity line, Entity policy, float adjustment,
+            NativeTransportLineAllocation.Snapshot snapshot, int desired)
+        {
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>(), ComponentType.ReadOnly<RouteModifier>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return false;
+            writers.Complete();
+            return NativeTransportLines.IsTransportLine(entities, line) &&
+                entities.TryGetBuffer<Policy>(line, true, out var policies) && policies.Length <= MaximumPolicies &&
+                ReadSetting(policies, policy) is { Active: true, Adjustment: double observed } && observed == adjustment &&
+                entities.TryGetBuffer<RouteModifier>(line, true, out var modifiers) && snapshot.Matches(modifiers, desired);
+        }
+
         internal static int? ObserveFare(EntityManager entities, Entity line, Entity policy)
         {
             if (!NativeTransportLines.IsTransportLine(entities, line)) return null;

@@ -61,6 +61,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckTransportLineFarePort();
             await CheckVehicleSelectionPort();
             await CheckTransportLineServicePort();
+            await CheckTransportLineVehicleCountPort();
             await CheckRoadZoningPreflightPort();
             await CheckZonePaintPort();
             await CheckZonePaintPort(bufferMismatch: true);
@@ -113,6 +114,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckTransportLineFarePort();
             await CheckVehicleSelectionPort();
             await CheckTransportLineServicePort();
+            await CheckTransportLineVehicleCountPort();
             await CheckRoadZoningPreflightPort();
             await CheckNetworkAssetPort();
             await CheckNetworkEdgeSearchPort();
@@ -3059,6 +3061,75 @@ namespace SkylinesLink.RuntimeProbe
                     new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = args["submissionKey"]!.DeepClone() } });
                 var result = ContractCodec.DecodeOperationLookupV31((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
                 return (OperationLookupV31ResultLiveLookupTransportLineServiceFound)((OperationLookupV31ResultLive)result.Result).Lookup;
+            }
+        }
+
+        private static async Task CheckTransportLineVehicleCountPort()
+        {
+            Program.Stage = "line vehicle allocation and durable receipt";
+            const string tool = "transport.line.vehicle-count.set";
+            using var fixture = new Fixture(withSaves: true);
+            using var writer = await fixture.Connect();
+            var scope = fixture.Context.Read();
+            var key = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
+                ["requestId"] = "increase-count" };
+            var args = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["submissionKey"] = key,
+                ["target"] = new JObject { ["line"] = new JObject { ["index"] = 44, ["version"] = 3 },
+                    ["expectedCount"] = 1, ["desiredCount"] = 2 }
+            };
+            using (var denied = await fixture.Connect("observer", fixture.ObserverToken))
+            {
+                await Send(denied, fixture.Limits, "allocation-read-only", tool, args);
+                Check((string?)(await ReadAny(denied, fixture.Limits))["code"] == "UNAUTHORIZED", "Read grant cannot set allocation");
+            }
+
+            int writes = 0;
+            LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Allocation does not save the city.");
+            var accepted = await Apply(args, (id, source, target, apply) => {
+                Check(source.Generation == scope.Generation && target is { Index: 44, Version: 3, ExpectedCount: 1, DesiredCount: 2 },
+                    "allocations use the exact loaded scope, route and original count");
+                apply(() => writes++);
+                return Task.FromResult(new TransportLineVehicleCountFinished(id, SubmissionKnowledge.Submitted,
+                    "TRANSPORT_LINE_VEHICLE_COUNT_APPLIED", 2));
+            });
+            await Send(writer, fixture.Limits, "allocation-replay", tool, args);
+            Check((string?)(await Read(writer, fixture.Limits, tool))["result"]?["operationId"] == accepted && writes == 1,
+                "replay returns the same allocation operation");
+
+            var stale = (JObject)args.DeepClone();
+            stale["submissionKey"]!["requestId"] = "stale-count";
+            const string reason = "TRANSPORT_LINE_VEHICLE_COUNT_STATE_CHANGED";
+            var rejected = await Apply(stale, (id, _, _, _) => Task.FromResult(
+                new TransportLineVehicleCountFinished(id, SubmissionKnowledge.NotSubmitted, reason)));
+            var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
+                Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
+            var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
+            var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame))
+                .ToContractV27().TransportLineVehicleCountRecords;
+            Check(frame[4] == 27 && records.Single(row => row.OperationId == accepted).Receipt.Observed == 2 &&
+                records.Single(row => row.OperationId == rejected).Receipt is { ReasonCode: reason, Observed: null },
+                "recovery retains applied count and the unsubmitted stale value");
+
+            var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() };
+            using var reader = await fixture.Connect("observer", fixture.ObserverToken);
+            await Send(reader, fixture.Limits, "allocation-original-key", "operations.get", new JObject { ["selector"] = selector });
+            var live = ContractCodec.DecodeOperationLookupV32((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(live is OperationLookupV32ResultLive { Lookup: OperationLookupV32ResultLiveLookupTransportLineVehicleCountFound {
+                State: "succeeded", Receipt: { Observed: 2 } } }, "current pipe returns the applied count under the original key");
+
+            async Task<string> Apply(JObject request, TransportLineVehicleCountExecutor executor)
+            {
+                await Send(writer, fixture.Limits, "allocation-submit", tool, request);
+                var result = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+                for (int step = 0; step < 2; step++)
+                {
+                    await Program.MustComplete(fixture.Ops.DrainAsync(result.OperationId));
+                    fixture.Ops.AdvanceScheduledOperation(noSave, lineVehicleCount: executor);
+                }
+                await Program.MustComplete(fixture.Ops.DrainAsync(result.OperationId));
+                return result.OperationId;
             }
         }
 

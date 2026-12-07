@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "32",
-      "description": "按原键或操作 ID 查活动或已发布的回执。包含线路启停、时段、车型、票价，设施政策，以及固定升级和道路分区的实际结算。",
+      "schemaRevision": "33",
+      "description": "按原键或操作 ID 查活动或已发布的回执。包含线路启停、时段、车型、配车、票价，设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v31"
+      "output": "operation-lookup-v32"
     },
     {
       "id": "simulation.speed.set",
@@ -916,6 +916,15 @@
       "description": "需要 Control。设置确切线路的启停或时段，每次改一项。先读取线路设置，启停用 active 或 inactive，时段用 day、night 或 dayAndNight。按原键确认政策及生效标志。",
       "effect": "write",
       "input": "transport-line-service-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.vehicle-count.set",
+      "toolName": "skylines_transport_line_vehicle_count_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。先用 transport.line.settings.get 请求配车信息，再按当前配置和可调范围提交指定线路的目标车辆数。原键回执确认线路配置，登记车辆和实际派遣独立查询。",
+      "effect": "write",
+      "input": "transport-line-vehicle-count-set-query",
       "output": "save-create-result"
     },
     {

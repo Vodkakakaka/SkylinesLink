@@ -470,7 +470,7 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29" or "30" or "31" or "32")
+            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29" or "30" or "31" or "32" or "33")
             {
                 try
                 {
@@ -483,7 +483,7 @@ namespace SkylinesLink.Mod.Connection
                         includeRoadZoning: lookupVersion >= 25, includeRoadZoningSettlement: lookupVersion >= 26,
                         includeSignedUpgrade: lookupVersion >= 27, includeBuildingServicePolicy: lookupVersion >= 28,
                         includeBuildingServiceDistrict: lookupVersion >= 29, includeTransportLineFare: lookupVersion >= 30,
-                        includeVehicleSelection: lookupVersion >= 31, includeLineService: lookupVersion >= 32);
+                        includeVehicleSelection: lookupVersion >= 31, includeLineService: lookupVersion >= 32, includeLineVehicleCount: lookupVersion >= 33);
                 }
                 catch (OperationRejectedException error)
                 {
@@ -617,6 +617,17 @@ namespace SkylinesLink.Mod.Connection
                     (int)query.Target.ExpectedAmount, (int)query.Target.DesiredAmount);
                 var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
                 return WriteAcceptance(key, operations.BeginTransportLineFare(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "transport.line.vehicle-count.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineVehicleCountSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new TransportLineVehicleCountTarget((int)query.Target.Line.Index, (int)query.Target.Line.Version,
+                    (int)query.Target.ExpectedCount, (int)query.Target.DesiredCount);
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginTransportLineVehicleCount(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
             }
             if (capabilityId == "transport.line.service.set")

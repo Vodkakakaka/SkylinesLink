@@ -123,13 +123,14 @@ export function createToolHandlers(options: HostOptions) {
         ? copyObjectNameChangeQuery(args) : undefined;
       const settingChange = (capability.id === 'buildings.service-policy.set' || capability.id === 'buildings.service-district.set' ||
           capability.id === 'transport.line.fare.set' || capability.id === 'transport.line.vehicle-selection.set' ||
-          capability.id === 'transport.line.service.set') &&
+          capability.id === 'transport.line.service.set' || capability.id === 'transport.line.vehicle-count.set') &&
           capability.schemaRevision === '1'
         ? structuredClone(args as import('@skylineslink/contracts').BuildingServicePolicySetQuery |
             import('@skylineslink/contracts').BuildingServiceDistrictSetQuery |
             import('@skylineslink/contracts').TransportLineFareSetQuery |
             import('@skylineslink/contracts').TransportLineVehicleSelectionSetQuery |
-            import('@skylineslink/contracts').TransportLineServiceSetQuery) : undefined;
+            import('@skylineslink/contracts').TransportLineServiceSetQuery |
+            import('@skylineslink/contracts').TransportLineVehicleCountSetQuery) : undefined;
       const candidateWrite = (capability.schemaRevision === '1' &&
         (capability.id === 'zoning.paint' || capability.id === 'network.road.build' || capability.id === 'buildings.build' ||
           capability.id === 'buildings.relocate') ||

@@ -41,6 +41,11 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(fare.Submission), ["reasonCode"] = fare.ReasonCode,
                         ["observed"] = (JToken?)fare.Observed };
                     break;
+                case TransportLineVehicleCountFinished count:
+                    body = new JObject { ["kind"] = "transportLineVehicleCountTerminal", ["operationId"] = count.OperationId,
+                        ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
+                        ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
+                    break;
                 case TransportLineServiceFinished service:
                     body = new JObject { ["kind"] = "transportLineServiceTerminal", ["operationId"] = service.OperationId,
                         ["submissionKnowledge"] = Word(service.Submission), ["reasonCode"] = service.ReasonCode,
@@ -189,6 +194,10 @@ namespace SkylinesLink.Infrastructure.Operations
                     break;
                 case "transportLineFareTerminal":
                     entry = new TransportLineFareFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "transportLineVehicleCountTerminal":
+                    entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
                     break;
                 case "transportLineServiceTerminal":

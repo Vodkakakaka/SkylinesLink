@@ -16,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = 26;
+    internal const int MaximumRevision = 27;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -66,7 +66,8 @@ internal static partial class HistoryCheckpointV2
             23 => DeploymentContract.ParseHistoryCheckpointV23(json),
             24 => DeploymentContract.ParseHistoryCheckpointV24(json),
             25 => DeploymentContract.ParseHistoryCheckpointV25(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV26(json)
+            26 => DeploymentContract.ParseHistoryCheckpointV26(json),
+            _ => DeploymentContract.ParseHistoryCheckpointV27(json)
         };
         try
         {
@@ -250,9 +251,10 @@ internal static partial class HistoryCheckpointV2
             }
             if (revision >= 22) CheckSettingRows(document.RootElement.GetProperty("buildingServicePolicyRecords"));
             if (revision >= 23) CheckSettingRows(document.RootElement.GetProperty("buildingServiceDistrictRecords"));
-            if (revision >= 24) CheckSettingRows(document.RootElement.GetProperty("transportLineFareRecords"), fare: true);
+            if (revision >= 24) CheckSettingRows(document.RootElement.GetProperty("transportLineFareRecords"), ("expectedAmount", "desiredAmount"));
             if (revision >= 25) CheckVehicleSelectionRows(document.RootElement.GetProperty("transportVehicleSelectionRecords"));
             if (revision >= 26) CheckSettingRows(document.RootElement.GetProperty("transportLineServiceRecords"));
+            if (revision >= 27) CheckSettingRows(document.RootElement.GetProperty("transportLineVehicleCountRecords"), ("expectedCount", "desiredCount"));
             if (operationCount > 32) throw Corrupt();
 
             void CheckVehicleSelectionRows(JsonElement records)
@@ -284,7 +286,7 @@ internal static partial class HistoryCheckpointV2
                 }
             }
 
-            void CheckSettingRows(JsonElement records, bool fare = false)
+            void CheckSettingRows(JsonElement records, (string Expected, string Desired)? fields = null)
             {
                 operationCount += records.GetArrayLength();
                 foreach (var record in records.EnumerateArray())
@@ -299,11 +301,11 @@ internal static partial class HistoryCheckpointV2
                     string submission = Text(receipt, "submissionKnowledge");
                     if (submission == "unknown") throw Corrupt();
                     bool matches;
-                    if (fare)
+                    if (fields is { } numeric)
                     {
-                        long desired = Number(target, "desiredAmount");
+                        long desired = Number(target, numeric.Desired);
                         matches = Number(receipt, "observed") == desired &&
-                            (submission != "notSubmitted" || Number(target, "expectedAmount") == desired);
+                            (submission != "notSubmitted" || Number(target, numeric.Expected) == desired);
                     }
                     else if (observed.ValueKind == JsonValueKind.String)
                     {

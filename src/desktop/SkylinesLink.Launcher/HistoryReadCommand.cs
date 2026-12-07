@@ -18,7 +18,7 @@ internal static class HistoryReadCommand
     private const int MaximumRequestBytes = NativeHistoryLimits.MaximumRequestBytes;
     private const int DeadlineMilliseconds = 5000;
 
-    private const int MaximumOperationRevision = 25;
+    private const int MaximumOperationRevision = 26;
     private const int LastHistoryReadVersion = MaximumOperationRevision + 2;
     private const string OperationHistoryPrefix = "--read-operation-history-v";
 
@@ -92,6 +92,10 @@ internal static class HistoryReadCommand
                     // Each reader releases its history lease before the result is encoded.
                     switch (version)
                     {
+                        case 28:
+                            DeploymentContract.WriteNativeOperationHistoryCaptureV26(writer,
+                                await HistoryReader.CaptureOperationV26Async(requestV3!, deadline.Token).ConfigureAwait(false));
+                            break;
                         case 27:
                             DeploymentContract.WriteNativeOperationHistoryCaptureV25(writer,
                                 await HistoryReader.CaptureOperationV25Async(requestV3!, deadline.Token).ConfigureAwait(false));

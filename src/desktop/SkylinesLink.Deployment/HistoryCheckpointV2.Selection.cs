@@ -65,6 +65,7 @@ internal static partial class HistoryCheckpointV2
         internal TransportLineFareRecord? LineFare { get; init; }
         internal TransportVehicleSelectionRecord? VehicleSelection { get; init; }
         internal TransportLineServiceRecord? LineService { get; init; }
+        internal TransportLineVehicleCountRecord? LineVehicleCount { get; init; }
     }
 
     internal static OperationSelection SelectOperationHistory(
@@ -177,6 +178,12 @@ internal static partial class HistoryCheckpointV2
             var row = SelectOperationRow(fares, selector);
             if (row.HasValue)
                 return new OperationSelection(source) { LineFare = DeploymentContract.DecodeTransportLineFareRecord(row.Value) };
+        }
+        if (document.RootElement.TryGetProperty("transportLineVehicleCountRecords", out var counts))
+        {
+            var row = SelectOperationRow(counts, selector);
+            if (row.HasValue)
+                return new OperationSelection(source) { LineVehicleCount = DeploymentContract.DecodeTransportLineVehicleCountRecord(row.Value) };
         }
         if (document.RootElement.TryGetProperty("transportLineServiceRecords", out var services))
         {

@@ -160,7 +160,7 @@ namespace SkylinesLink.Application.Operations
         public string EnvironmentId { get; }
         public JournalEntry Entry { get; }
         public int SchemaRevision { get; }
-        public const int MaximumSchemaRevision = 33;
+        public const int MaximumSchemaRevision = 34;
         public static int RevisionFor(JournalEntry entry, int baseRevision)
         {
             if (entry is TaskGoalRevised { ResumeSource: not null }) return 17;
@@ -171,6 +171,7 @@ namespace SkylinesLink.Application.Operations
             var target = entry is OperationAccepted accepted ? accepted.Intent.Target : (entry as CommitIntended)?.Target;
             if (target is BuildingServicePolicyTarget || entry is BuildingServicePolicyFinished) return 29;
             if (target is BuildingServiceDistrictTarget || entry is BuildingServiceDistrictFinished) return 30;
+            if (target is TransportLineVehicleCountTarget || entry is TransportLineVehicleCountFinished) return 34;
             if (target is TransportLineServiceTarget || entry is TransportLineServiceFinished) return 33;
             if (target is TransportVehicleSelectionTarget || entry is TransportVehicleSelectionFinished) return 32;
             if (target is TransportLineFareTarget || entry is TransportLineFareFinished) return 31;
@@ -300,7 +301,8 @@ namespace SkylinesLink.Application.Operations
             (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? serviceDistrict = null,
             (WorldContextSnapshot Source, TransportLineFareTarget Target, TransportLineFareFinished? Receipt)? lineFare = null,
             (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? vehicleSelection = null,
-            (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? lineService = null)
+            (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? lineService = null,
+            (WorldContextSnapshot Source, TransportLineVehicleCountTarget Target, TransportLineVehicleCountFinished? Receipt)? lineVehicleCount = null)
         { Kind = kind; OperationId = operationId; OriginInstanceId = originInstanceId; State = state; MayHaveApplied = mayHaveApplied;
             Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; SaveTarget = saveTarget; Save = save;
             AutosaveTarget = autosaveTarget; Autosave = autosave; OverwriteRecovery = overwriteRecovery;
@@ -312,7 +314,8 @@ namespace SkylinesLink.Application.Operations
             RoadBuildTarget = roadBuildTarget; RoadBuild = roadBuild; RoadBuildSource = roadBuildSource;
             BuildingBuildTarget = buildingBuildTarget; BuildingBuild = buildingBuild; BuildingBuildSource = buildingBuildSource;
             RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; LineFare = lineFare;
-            VehicleSelection = vehicleSelection; LineService = lineService; }
+            VehicleSelection = vehicleSelection; LineService = lineService;
+            LineVehicleCount = lineVehicleCount; }
         public string Kind { get; }
         public string? OperationId { get; }
         public string? OriginInstanceId { get; }
@@ -357,5 +360,6 @@ namespace SkylinesLink.Application.Operations
         public (WorldContextSnapshot Source, TransportLineFareTarget Target, TransportLineFareFinished? Receipt)? LineFare { get; }
         public (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? VehicleSelection { get; }
         public (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? LineService { get; }
+        public (WorldContextSnapshot Source, TransportLineVehicleCountTarget Target, TransportLineVehicleCountFinished? Receipt)? LineVehicleCount { get; }
     }
 }

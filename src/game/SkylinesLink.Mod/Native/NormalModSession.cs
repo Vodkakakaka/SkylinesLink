@@ -48,6 +48,7 @@ namespace SkylinesLink.Mod.Native
         private readonly TransportLineFareExecutor transportLineFareExecutor;
         private readonly TransportVehicleSelectionExecutor transportVehicleSelectionExecutor;
         private readonly TransportLineServiceExecutor transportLineServiceExecutor;
+        private readonly TransportLineVehicleCountExecutor transportLineVehicleCountExecutor;
         private readonly BuildingServiceDistrictExecutor buildingServiceDistrictExecutor;
         private readonly LandPurchaseExecutor landPurchaseExecutor;
         private readonly ZonePaintExecutor zonePaintExecutor;
@@ -111,6 +112,7 @@ namespace SkylinesLink.Mod.Native
             buildingServicePolicyExecutor = policyChanges.SetBuildingAsync;
             transportLineFareExecutor = policyChanges.SetFareAsync;
             transportLineServiceExecutor = policyChanges.SetLineServiceAsync;
+            transportLineVehicleCountExecutor = policyChanges.SetVehicleCountAsync;
             transportVehicleSelectionExecutor = (id, scope, target, apply) =>
                 NativeTransportVehicleOptions.ReplaceSelection(this.updateSystem, id, scope, target, apply);
             landPurchaseExecutor = (id, scope, target, applyIfCurrent) =>
@@ -335,7 +337,7 @@ namespace SkylinesLink.Mod.Native
                 connection?.AdvanceScheduledOperation(saveExecutor, loadExecutor, AutosaveExecutor, simulationExecutor, simulationAdvanceExecutor,
                     milestoneCloseExecutor, developmentUnlockExecutor, landPurchaseExecutor, GameExit, objectNameChangeExecutor,
                     zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor, transportLineFareExecutor, transportVehicleSelectionExecutor,
-                    transportLineServiceExecutor);
+                    transportLineServiceExecutor, transportLineVehicleCountExecutor);
                 connection?.SimulationProgress.Observe(sampleSimulation);
                 CaptureModules();
                 CaptureCityOverview();

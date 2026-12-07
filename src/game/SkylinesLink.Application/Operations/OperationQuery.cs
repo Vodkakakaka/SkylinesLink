@@ -13,7 +13,7 @@ namespace SkylinesLink.Application.Operations
             bool includeRoadReplacements = false, bool includeFixedUpgrade = false, bool includeRoadZoning = false,
             bool includeRoadZoningSettlement = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
             bool includeBuildingServiceDistrict = false, bool includeTransportLineFare = false, bool includeVehicleSelection = false,
-            bool includeLineService = false)
+            bool includeLineService = false, bool includeLineVehicleCount = false)
         {
             var query = ContractCodec.DecodeOperationQueryV3(arguments);
             if (query.Source.HasValue && query.Source.Value == "history")
@@ -22,6 +22,15 @@ namespace SkylinesLink.Application.Operations
                 OperationHistorySource source = selected.Source.FormatVersion == 1
                     ? (OperationHistorySource)new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = selected.Source.ToContract() }
                     : new OperationHistorySourceMixed { Kind = "mixed", Checkpoint = selected.Source.ToContractV2() };
+                if (selected.LineVehicleCount is { } countHistory)
+                {
+                    if (!includeLineVehicleCount) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                    return ContractCodec.EncodeOperationLookupV32(new OperationLookupV32 { Selector = query.Selector,
+                        Result = new OperationLookupV32ResultHistory { Kind = "history", Access = "activeAuthority",
+                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
+                            Lookup = new OperationLookupV32ResultHistoryLookupTransportLineVehicleCountFound {
+                                Kind = "transportLineVehicleCountFound", Record = countHistory.ToContract() } } });
+                }
                 if (selected.LineService is { } serviceHistory)
                 {
                     if (!includeLineService) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
@@ -173,6 +182,17 @@ namespace SkylinesLink.Application.Operations
             else if (query.Selector is OperationSelectorSubmissionKey key)
                 result = authority.Lookup(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject);
             else throw new InvalidOperationException("Unsupported operation selector.");
+            if (result.LineVehicleCount is { } count)
+            {
+                if (!includeLineVehicleCount) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                return ContractCodec.EncodeOperationLookupV32(new OperationLookupV32 { Selector = query.Selector,
+                    Result = new OperationLookupV32ResultLive { Kind = "live", InstanceId = instanceId,
+                        Lookup = new OperationLookupV32ResultLiveLookupTransportLineVehicleCountFound {
+                            Kind = "transportLineVehicleCountFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
+                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
+                            SourceContext = HistoryRecordSnapshot.WriteContext(count.Source),
+                            Target = count.Target.ToContract(), Receipt = count.Receipt?.ToContract() } } });
+            }
             if (result.LineService is { } service)
             {
                 if (!includeLineService) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");

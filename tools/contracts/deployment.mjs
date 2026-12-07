@@ -14,6 +14,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   names.push('operation-history-checkpoint-v24','native-operation-history-capture-v23');
   names.push('operation-history-checkpoint-v25','native-operation-history-capture-v24');
   names.push('operation-history-checkpoint-v26','native-operation-history-capture-v25');
+  names.push('operation-history-checkpoint-v27','native-operation-history-capture-v26');
   const selected=entries.filter(e=>names.includes(e.name));
   if(selected.length!==names.length)throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
@@ -134,6 +135,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   publicMethods.push('public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(JsonElement value) { ValidateBuildingServiceDistrictRecord(value); return ReadBuildingServiceDistrictRecord(value); }');
   publicMethods.push('public static TransportLineFareRecord DecodeTransportLineFareRecord(JsonElement value) { ValidateTransportLineFareRecord(value); return ReadTransportLineFareRecord(value); }');
   publicMethods.push('public static TransportVehicleSelectionRecord DecodeTransportVehicleSelectionRecord(JsonElement value) { ValidateTransportVehicleSelectionRecord(value); return ReadTransportVehicleSelectionRecord(value); }');
+  publicMethods.push('public static TransportLineVehicleCountRecord DecodeTransportLineVehicleCountRecord(JsonElement value) { ValidateTransportLineVehicleCountRecord(value); return ReadTransportLineVehicleCountRecord(value); }');
   publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   for(const part of ['Source','Record']) publicMethods.push('public static History'+part+' DecodeHistory'+part+'(JsonElement value) { ValidateHistory'+part+'(value); return ReadHistory'+part+'(value); }');

@@ -33,7 +33,7 @@ namespace SkylinesLink.Infrastructure.Operations
             if (count < 12 || bytes.Length < count || bytes[0] != 83 || bytes[1] != 76 || bytes[2] != 72 || bytes[3] != 67 ||
                 bytes[5] != 0 || bytes[6] != 0 || bytes[7] != 0) throw new InvalidDataException("History frame header invalid.");
             if (bytes[4] == 1) return MaximumFileBytes;
-            if (bytes[4] >= 2 && bytes[4] <= 26) return MaximumMixedFileBytes;
+            if (bytes[4] >= 2 && bytes[4] <= 27) return MaximumMixedFileBytes;
             throw new InvalidDataException("History frame format unsupported.");
         }
         // 调用方先取得整块容量，再分配/提供唯一 frame；不先物化完整 JSON 字符串。
@@ -76,6 +76,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     24 => ContractCodec.EncodeOperationHistoryCheckpointV24(projection.ToContractV24()),
                     25 => ContractCodec.EncodeOperationHistoryCheckpointV25(projection.ToContractV25()),
                     26 => ContractCodec.EncodeOperationHistoryCheckpointV26(projection.ToContractV26()),
+                    27 => ContractCodec.EncodeOperationHistoryCheckpointV27(projection.ToContractV27()),
                     _ => throw new NotSupportedException("Unsupported history frame.")
                 };
                 document.WriteTo(writer);
@@ -127,6 +128,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 24 => SchemaIds.OperationHistoryCheckpointV24,
                 25 => SchemaIds.OperationHistoryCheckpointV25,
                 26 => SchemaIds.OperationHistoryCheckpointV26,
+                27 => SchemaIds.OperationHistoryCheckpointV27,
                 _ => throw new InvalidDataException("History frame format unsupported.")
             };
             var value = ContractCatalog.ParseAndValidate(schema, Utf8.GetString(frame, 12, checked((int)size)));
@@ -158,6 +160,7 @@ namespace SkylinesLink.Infrastructure.Operations
             if (frame[4] == 24) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV24(value));
             if (frame[4] == 25) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV25(value));
             if (frame[4] == 26) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV26(value));
+            if (frame[4] == 27) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV27(value));
             return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV2(value));
         }
     }

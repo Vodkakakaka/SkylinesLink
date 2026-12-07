@@ -2,8 +2,6 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { requireContract, schemaIds, type NativeHistoryCapture, type NativeHistoryRequest,
   type NativeHistoryCaptureV2, type NativeHistoryRequestV2, type NativeHistoryCaptureV3, type NativeHistoryRequestV3,
-  type NativeOperationHistoryCaptureV13, type NativeOperationHistoryCaptureV14, type NativeOperationHistoryCaptureV15, type NativeOperationHistoryCaptureV16,
-  type NativeOperationHistoryCaptureV17, type NativeOperationHistoryCaptureV18, type NativeOperationHistoryCaptureV19, type NativeOperationHistoryCaptureV20, type NativeOperationHistoryCaptureV21, type NativeOperationHistoryCaptureV22, type NativeOperationHistoryCaptureV23, type NativeOperationHistoryCaptureV24, type NativeOperationHistoryCaptureV25,
   nativeHistoryLimits } from '@skylineslink/contracts';
 import { parseRawContractJson } from '../shared/json-budget.ts';
 import { probeLimits } from '../shared/limits.ts';
@@ -50,7 +48,13 @@ const profiles = Object.freeze({
   14: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV23, argument: '--read-operation-history-v23', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
   15: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV24, argument: '--read-operation-history-v24', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
   16: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV25, argument: '--read-operation-history-v25', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
+  17: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV26, argument: '--read-operation-history-v26', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
 });
+
+const operationProfiles = {
+  '20': 4, '21': 5, '22': 6, '23': 7, '24': 8, '25': 9, '26': 10,
+  '27': 11, '28': 12, '29': 13, '30': 14, '31': 15, '32': 16, '33': 17,
+} as const satisfies Record<OperationLookupRevision, keyof typeof profiles>;
 const errors: Readonly<Record<number, readonly [string, string]>> = Object.freeze({
   80: ['HISTORY_READER_REJECTED', '历史读取入口拒绝了请求或管道。'],
   81: ['CONNECTION_STORE_UNAVAILABLE', '历史读取所需连接存储不存在。'],
@@ -82,37 +86,16 @@ export class NativeHistoryReader implements HistoryReaderV3, OperationHistoryRea
   async readV3(request: NativeHistoryRequestV3, signal: AbortSignal, deadline: number): Promise<NativeHistoryCaptureV3> {
     return this.#capture(request, signal, deadline, 3);
   }
-  async readOperation(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, revision: OperationLookupRevision = '20') {
-    if (revision === '32') return this.#capture(request, signal, deadline, 16);
-    if (revision === '31') return this.#capture(request, signal, deadline, 15);
-    if (revision === '30') return this.#capture(request, signal, deadline, 14);
-    if (revision === '29') return this.#capture(request, signal, deadline, 13);
-    if (revision === '28') return this.#capture(request, signal, deadline, 12);
-    if (revision === '27') return this.#capture(request, signal, deadline, 11);
-    if (revision === '26') return this.#capture(request, signal, deadline, 10);
-    if (revision === '25') return this.#capture(request, signal, deadline, 9);
-    if (revision === '24') return this.#capture(request, signal, deadline, 8);
-    if (revision === '23') return this.#capture(request, signal, deadline, 7);
-    if (revision === '22') return this.#capture(request, signal, deadline, 6);
-    return revision === '21' ? this.#capture(request, signal, deadline, 5) : this.#capture(request, signal, deadline, 4);
+  async readOperation(request: OperationHistoryRequest, signal: AbortSignal, deadline: number,
+    revision: OperationLookupRevision = '20'): Promise<OperationCapture> {
+    return this.#capture(request, signal, deadline, operationProfiles[revision]);
   }
 
   #capture(request: NativeHistoryRequest, signal: AbortSignal, deadline: number, version: 1): Promise<NativeHistoryCapture>;
   #capture(request: NativeHistoryRequestV2, signal: AbortSignal, deadline: number, version: 2): Promise<NativeHistoryCaptureV2>;
   #capture(request: NativeHistoryRequestV3, signal: AbortSignal, deadline: number, version: 3): Promise<NativeHistoryCaptureV3>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 4): Promise<NativeOperationHistoryCaptureV13>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 5): Promise<NativeOperationHistoryCaptureV14>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 6): Promise<NativeOperationHistoryCaptureV15>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 7): Promise<NativeOperationHistoryCaptureV16>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 8): Promise<NativeOperationHistoryCaptureV17>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 9): Promise<NativeOperationHistoryCaptureV18>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 10): Promise<NativeOperationHistoryCaptureV19>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 11): Promise<NativeOperationHistoryCaptureV20>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 12): Promise<NativeOperationHistoryCaptureV21>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 13): Promise<NativeOperationHistoryCaptureV22>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 14): Promise<NativeOperationHistoryCaptureV23>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 15): Promise<NativeOperationHistoryCaptureV24>;
-  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 16): Promise<NativeOperationHistoryCaptureV25>;
+  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number,
+    version: (typeof operationProfiles)[OperationLookupRevision]): Promise<OperationCapture>;
   async #capture(request: NativeHistoryRequest | NativeHistoryRequestV2 | NativeHistoryRequestV3, signal: AbortSignal,
     deadline: number, version: keyof typeof profiles):
     Promise<NativeHistoryCapture | NativeHistoryCaptureV2 | NativeHistoryCaptureV3 | OperationCapture> {

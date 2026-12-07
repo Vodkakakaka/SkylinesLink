@@ -1469,12 +1469,21 @@ test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交�
     const closed = once(probe, 'close');
     probes.push({ probe, closed });
     const lines = createInterface({ input: probe.stdout })[Symbol.asyncIterator]();
-    let errors = 0; probe.stderr.on('data', chunk => { errors += chunk.length; });
+    let errors = 0;
+    let diagnostics = '';
+    probe.stderr.setEncoding('utf8');
+    probe.stderr.on('data', chunk => { errors += Buffer.byteLength(chunk); diagnostics = (diagnostics + chunk).slice(0, 4096); });
     async function command(value, responseDeadline = 5000) {
       const line = typeof value === 'string' ? value : JSON.stringify(value);
       await new Promise((resolveWrite, reject) => probe.stdin.write(`${line}\n`, error => error ? reject(error) : resolveWrite()));
       const next = await within(lines.next(), responseDeadline);
-      assert.ok(!next.done && !next.value.includes(token) && !next.value.includes(bearer), 'runtime fixture closes cleanly without credentials');
+      if (next.done) {
+        const [code, signal] = await within(closed);
+        const facts = diagnostics.split(/\r?\n/).filter(message =>
+          /^(?:Runtime probe failed: [a-z-]+:[A-Za-z0-9]+Exception|IO HRESULT: 0x[A-F0-9]{8}|Native error code: [0-9]+|Stage method: [A-Za-z0-9_<>.]+)$/.test(message));
+        throw new Error(`Runtime probe exited during a command (${code ?? signal}). ${facts.join(' ')}`);
+      }
+      assert.ok(!next.value.includes(token) && !next.value.includes(bearer), 'runtime fixture output must omit credentials');
       return JSON.parse(next.value);
     }
     const ready = await command({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,

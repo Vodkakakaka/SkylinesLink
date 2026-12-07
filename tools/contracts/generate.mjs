@@ -147,7 +147,9 @@ historyNames.add('operation-lookup-v29');
 for (const name of ['operation-history-checkpoint-v25','native-operation-history-capture-v24',
   'operation-lookup-v30','transport-line-vehicle-selection-set-query',
   'operation-history-checkpoint-v26','native-operation-history-capture-v25',
-  'operation-lookup-v31','transport-line-service-set-query']) historyNames.add(name);
+  'operation-lookup-v31','transport-line-service-set-query', 'operation-journal-record-v34',
+  'operation-history-checkpoint-v27', 'native-operation-history-capture-v26',
+  'operation-lookup-v32', 'transport-line-vehicle-count-set-query']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -694,10 +696,14 @@ for (const name of ['ServiceBuilding','BuildingServicePolicyCommand'])
 const lineFareRecord=entries.find(e=>e.name==='operation-history-checkpoint-v24').model.properties.transportLineFareRecords.items;
 const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpoint-v25').model.properties.transportVehicleSelectionRecords.items;
 const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
+const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpoint-v27').model.properties.transportLineVehicleCountRecords.items;
 const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord:checkpointModel.properties.records.items,
   TransportLineServiceCommand:lineServiceRecord.properties.target,
   TransportLineServiceRecord:lineServiceRecord,
   TransportLineServiceReceipt:lineServiceRecord.properties.receipt,
+  TransportLineVehicleCountCommand:lineVehicleCountRecord.properties.target,
+  TransportLineVehicleCountRecord:lineVehicleCountRecord,
+  TransportLineVehicleCountReceipt:lineVehicleCountRecord.properties.receipt,
   TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
   TransportVehicleSelectionRecord:vehicleSelectionRecord,
   TransportVehicleSelectionReceipt:vehicleSelectionRecord.properties.receipt,

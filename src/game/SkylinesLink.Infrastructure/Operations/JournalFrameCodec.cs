@@ -122,6 +122,7 @@ namespace SkylinesLink.Infrastructure.Operations
             31 => SchemaIds.OperationJournalRecordV31,
             32 => SchemaIds.OperationJournalRecordV32,
             33 => SchemaIds.OperationJournalRecordV33,
+            34 => SchemaIds.OperationJournalRecordV34,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -220,6 +221,9 @@ namespace SkylinesLink.Infrastructure.Operations
             if (value is TransportLineFareTarget fare)
                 return new JObject { ["line"] = new JObject { ["index"] = fare.Index, ["version"] = fare.Version },
                     ["expectedAmount"] = fare.ExpectedAmount, ["desiredAmount"] = fare.DesiredAmount };
+            if (value is TransportLineVehicleCountTarget count)
+                return new JObject { ["line"] = new JObject { ["index"] = count.Index, ["version"] = count.Version },
+                    ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineServiceTarget service)
                 return new JObject { ["kind"] = service.Kind, ["line"] = new JObject { ["index"] = service.Index, ["version"] = service.Version },
                     ["expected"] = service.Expected, ["desired"] = service.Desired };
@@ -329,6 +333,8 @@ namespace SkylinesLink.Infrastructure.Operations
             32 => ReadVehicleSelection(value),
             33 => new TransportLineServiceTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (string)value["kind"]!, (string)value["expected"]!, (string)value["desired"]!),
+            34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
+                (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             26 or 27 => new RoadZoningTarget(ContractCodec.DecodeRoadZoningPreflightQuery(value["query"]!),
                 (string)value["candidateVersion"]!, (int?)value["expectedNetAmount"] ?? 0),
             _ => ReadLoadTarget(value)

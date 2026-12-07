@@ -451,7 +451,12 @@
     "urn:skylineslink:contract:transport-line-modes-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-line-modes-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-line-settings-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:transport-line-settings-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:transport-line-settings-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-history-capture:26": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:27": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:32": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-count-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -492,7 +497,8 @@
       "29": "91aa773a8e6c301c4ee085477bfcae36af5540eed86e2badf2752407556f2c82",
       "30": "a9fdf11f9e5dee2803ebde7ac07d725b9c1037b34e2f7aa6584dbebf7107f3c1",
       "31": "c266bcc40ef1f0f634095be17650b32c3c2830174830e7b2e2f0c281661d8ab1",
-      "32": "4edbd6f795b6fcbd745953f346582b06424e00190d054c64eba665aedb3bc669"
+      "32": "4edbd6f795b6fcbd745953f346582b06424e00190d054c64eba665aedb3bc669",
+      "33": "1ad2041b4b21b4518436cc4697e18465b3c50f6c6ee40de85cfa370e0d5247e9"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -901,6 +907,9 @@
     },
     "transport.line.service.set": {
       "1": "96fe5d08e6541c16ea088400a7101a1d3d8b020dda68ed9858d4cbef44daa0c2"
+    },
+    "transport.line.vehicle-count.set": {
+      "1": "37d3f28761a6345db9a0393e3164c9e2fdd281c10c48600298eac7cacae9413d"
     }
   }
 }

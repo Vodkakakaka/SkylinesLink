@@ -50,10 +50,11 @@ class FakeReader implements OperationHistoryReader {
   async readOperation(request: OperationHistoryRequest, waiting: AbortSignal, deadline: number, revision: OperationLookupRevision = '20'): Promise<OperationCapture> {
     this.requests.push(structuredClone(request)); this.deadlines.push(deadline);
     const capture = await this.next(request, waiting);
-    if (revision === '32' || revision === '31') {
+    if (revision === '33' || revision === '32' || revision === '31') {
       const published = { ...capture, roadBuildRecord: null, buildingBuildRecord: null,
         fixedUpgradeRecord: null, roadZoningRecord: null, buildingServicePolicyRecord: null,
         buildingServiceDistrictRecord: null, transportLineFareRecord: null, transportVehicleSelectionRecord: null };
+      if (revision === '33') return { ...published, formatVersion: 29, transportLineServiceRecord: null, transportLineVehicleCountRecord: null };
       return revision === '32'
         ? { ...published, formatVersion: 28, transportLineServiceRecord: null }
         : { ...published, formatVersion: 27 };
@@ -779,12 +780,12 @@ test('查询使用统一Native历史读取、固定主体和唯一definite-busy�
 });
 
 test('活动查询使用生成绑定，旧修订不静默映射', () => {
-  assert.equal(retainedCapability.schemaRevision, '32');
+  assert.equal(retainedCapability.schemaRevision, '33');
   assert.equal(retainedCapability.inputId, schemaIds.OperationQueryV3);
-  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV31);
+  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV32);
   assert.equal(validateContract(schemaIds.WireRequest, { kind: 'request', requestId: 'current-operation',
-    capabilityId: 'operations.get', schemaRevision: '32', arguments: historyQuery }).valid, true);
-  for (const schemaRevision of ['31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
+    capabilityId: 'operations.get', schemaRevision: '33', arguments: historyQuery }).valid, true);
+  for (const schemaRevision of ['32', '31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
     { kind: 'request', requestId: 'inactive-operation-revision', capabilityId: 'operations.get', schemaRevision, arguments: historyQuery }).valid, false);
 });
 
@@ -897,6 +898,28 @@ test('线路时段回执拒绝错配的生效状态和未经提交的变化', ()
   ]) assert.throws(() => requireOperationCapture({ ...capture, transportLineServiceRecord: { ...record, receipt } }, request, '32'),
     code('INVALID_HISTORY_RESULT'));
   assert.throws(() => requireOperationLookup(query, offline, {}, '31'), code('INVALID_GAME_RESULT'));
+});
+
+test('线路配车回执验证目标数量并拒绝同次选择的其他终态', () => {
+  const record = {
+    terminalSequence: 5, operationId: 'line-count', submissionKey: { writeContextId: 'scope-a', requestId: 'increase-count' },
+    sourceContext: { instanceId: 'instance-a', generation: '7', gameState: 'ready', cityId: 'city-a' },
+    target: { line: { index: 44, version: 3 }, expectedCount: 1, desiredCount: 2 },
+    receipt: { submissionKnowledge: 'submitted', reasonCode: 'TRANSPORT_LINE_VEHICLE_COUNT_APPLIED', observed: 2 },
+  } as const;
+  const selector = { kind: 'submissionKey', submissionKey: record.submissionKey } as const;
+  const request: OperationHistoryRequest = { ...historyRequestV3, query: { kind: 'operation', selector } };
+  const capture = { ...operationCapture, formatVersion: 29, selector, source: { kind: 'mixed', checkpoint: historyCaptureV2.source },
+    record: null, roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null, roadZoningRecord: null,
+    buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: null,
+    transportVehicleSelectionRecord: null, transportLineServiceRecord: null, transportLineVehicleCountRecord: record };
+  const offline = offlineLookup(requireOperationCapture(capture, request, '33'), 100);
+  assert.deepEqual(offline.result.lookup, { kind: 'transportLineVehicleCountFound', record });
+  assert.throws(() => requireOperationLookup({ selector, source: 'history' }, offline, {}, '32'), code('INVALID_GAME_RESULT'));
+  for (const receipt of [{ ...record.receipt, observed: 1 }, { ...record.receipt, submissionKnowledge: 'notSubmitted' }])
+    assert.throws(() => requireOperationCapture({ ...capture, transportLineVehicleCountRecord: { ...record, receipt } }, request, '33'),
+      code('INVALID_HISTORY_RESULT'));
+  assert.throws(() => requireOperationCapture({ ...capture, record: operationCapture.record }, request, '33'), code('INVALID_HISTORY_RESULT'));
 });
 
 test('线路零票价回执按原键回查并拒绝矛盾结果', () => {
@@ -1070,6 +1093,6 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
       assert.equal(error.operationId, query.selector.kind === 'operationId' ? query.selector.operationId : undefined);
       assert.equal(Object.hasOwn(error, 'mayHaveApplied'), false);
     }
-    assert(requests.every(revision => revision === '32'));
+    assert(requests.every(revision => revision === retainedCapability.schemaRevision));
   } finally { await client.close(); await host.close(); assert.equal(budget.active, 0); }
 });

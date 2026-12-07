@@ -87,22 +87,26 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-journal-record-v30', schema: districtJournal });
   mutationHistory(schemas, districtJournal, 'buildingServiceDistrict',
     { checkpoint: 22, capture: 21, lookup: 27 }, '设施地区改配', 'buildingServicePolicyRecords').forEach(register);
-  const fare = schemas.get('transport-line-fare-set-query');
-  const fareJournal = structuredClone(policyJournal);
-  fareJournal.$id = 'urn:skylineslink:contract:operation-journal-record:31';
-  fareJournal.description = '记录同一客运线路票价配置的受理、提交意图与终态。';
-  delete fareJournal.$defs.BuildingServicePolicyCommand;
-  delete fareJournal.$defs.ServiceBuilding;
-  for (const name of ['FareLine', 'FareAmount', 'TransportLineFareCommand'])
-    fareJournal.$defs[name] = fare.$defs[name];
-  for (const entry of fareJournal.properties.entry.oneOf) {
-    if (entry.properties.target) entry.properties.target = ref('TransportLineFareCommand');
-    else {
-      entry.properties.kind.const = 'transportLineFareTerminal';
-      entry.properties.observed = nullable(ref('FareAmount'));
+  function lineNumberJournal(input, revision, stem, command, line, value, description) {
+    const query = schemas.get(input);
+    const journal = structuredClone(policyJournal);
+    journal.$id = 'urn:skylineslink:contract:operation-journal-record:' + revision;
+    journal.description = description;
+    delete journal.$defs.BuildingServicePolicyCommand;
+    delete journal.$defs.ServiceBuilding;
+    for (const name of [line, value, command]) journal.$defs[name] = query.$defs[name];
+    for (const entry of journal.properties.entry.oneOf) {
+      if (entry.properties.target) entry.properties.target = ref(command);
+      else {
+        entry.properties.kind.const = stem + 'Terminal';
+        entry.properties.observed = nullable(ref(value));
+      }
     }
+    register({ name: 'operation-journal-record-v' + revision, schema: journal });
+    return journal;
   }
-  register({ name: 'operation-journal-record-v31', schema: fareJournal });
+  const fareJournal = lineNumberJournal('transport-line-fare-set-query', 31, 'transportLineFare',
+    'TransportLineFareCommand', 'FareLine', 'FareAmount', '记录同一客运线路票价配置的受理、提交意图与终态。');
   mutationHistory(schemas, fareJournal, 'transportLineFare',
     { checkpoint: 23, capture: 22, lookup: 28 }, '线路票价', 'buildingServiceDistrictRecords',
     ['FareLine', 'FareAmount']).forEach(register);
@@ -142,6 +146,12 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-journal-record-v33', schema: serviceJournal });
   mutationHistory(schemas, serviceJournal, 'transportLineService',
     { checkpoint: 25, capture: 24, lookup: 30 }, '线路启停及时段', 'transportVehicleSelectionRecords', serviceDefinitions).forEach(register);
+
+  const vehicleCountJournal = lineNumberJournal('transport-line-vehicle-count-set-query', 34, 'transportLineVehicleCount',
+    'TransportLineVehicleCountCommand', 'VehicleCountLine', 'VehicleCount', '记录线路配置车辆数的受理、提交意图与终态。');
+  mutationHistory(schemas, vehicleCountJournal, 'transportLineVehicleCount',
+    { checkpoint: 26, capture: 25, lookup: 31 }, '线路配车', 'transportLineServiceRecords',
+    ['VehicleCountLine', 'VehicleCount']).forEach(register);
 
   const options = structuredClone(schemas.get('transport-line-vehicle-options-result'));
   options.$id = 'urn:skylineslink:contract:transport-line-vehicle-options-result:2';

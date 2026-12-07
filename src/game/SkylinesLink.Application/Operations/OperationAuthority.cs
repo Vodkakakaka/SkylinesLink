@@ -180,7 +180,7 @@ namespace SkylinesLink.Application.Operations
                 source.InstanceId == expected.InstanceId && source.Generation == expected.Generation;
 
             Require(grants.Allows(subject, GrantScope.Control), "UNAUTHORIZED");
-            if (target is MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget)
+            if (target is MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget or TransportLineVehicleCountTarget)
                 Require(expectedScope.HasValue, "CONTEXT_UNAVAILABLE");
             if (byKey.TryGetValue(key, out var known))
             {
@@ -202,7 +202,7 @@ namespace SkylinesLink.Application.Operations
                 Require(allowPruning, "AUTOSAVE_PRUNING_NOT_ACKNOWLEDGED");
             Require(!write.Scoped || scheduled || target is LocalSaveTarget, "CONTEXT_UNAVAILABLE");
             if (target is not LoadTarget) Require(IsMixedJournal, "JOURNAL_UNAVAILABLE");
-            if (target is SimulationSpeedTarget or SimulationAdvanceTarget or MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget)
+            if (target is SimulationSpeedTarget or SimulationAdvanceTarget or MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget or TransportLineVehicleCountTarget)
                 Require(scheduled && write.Source.State == "ready", "CONTEXT_UNAVAILABLE");
             if (target is LoadTarget { IsNativeContinue: true })
                 Require(scheduled && write.Source.State == "menu", "CONTEXT_UNAVAILABLE");
@@ -488,6 +488,10 @@ namespace SkylinesLink.Application.Operations
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,
                     lineFare: (entry.Intent.Source, fare, entry.MutationFinal as TransportLineFareFinished));
+            if (entry.Intent.Target is TransportLineVehicleCountTarget count)
+                return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
+                    entry.State, entry.MayHaveApplied, durability,
+                    lineVehicleCount: (entry.Intent.Source, count, entry.MutationFinal as TransportLineVehicleCountFinished));
             if (entry.Intent.Target is TransportLineServiceTarget lineService)
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,

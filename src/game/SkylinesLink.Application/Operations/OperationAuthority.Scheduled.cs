@@ -81,6 +81,12 @@ namespace SkylinesLink.Application.Operations
             lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
         }
 
+        public OperationLookupSnapshot BeginTransportLineVehicleCount(SubmissionKey key, TransportLineVehicleCountTarget target, GrantSnapshot subject,
+            string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
         public OperationLookupSnapshot BeginTransportLineService(SubmissionKey key, TransportLineServiceTarget target, GrantSnapshot subject,
             string instanceId, long generation)
         {
@@ -119,7 +125,8 @@ namespace SkylinesLink.Application.Operations
             ZonePaintExecutor? zonePaint = null, RoadBuildExecutor? roadBuild = null, BuildingBuildExecutor? buildingBuild = null,
             RoadZoningExecutor? roadZoning = null, BuildingServicePolicyExecutor? servicePolicy = null,
             BuildingServiceDistrictExecutor? serviceDistrict = null, TransportLineFareExecutor? lineFare = null,
-            TransportVehicleSelectionExecutor? vehicleSelection = null, TransportLineServiceExecutor? lineService = null)
+            TransportVehicleSelectionExecutor? vehicleSelection = null, TransportLineServiceExecutor? lineService = null,
+            TransportLineVehicleCountExecutor? lineVehicleCount = null)
         {
             if (recover != null) AdvanceSaveRecovery(recover);
             var pending = scheduledOperation;
@@ -205,6 +212,11 @@ namespace SkylinesLink.Application.Operations
                     FinishUnstarted(pending, "TRANSPORT_FARE_UNAVAILABLE");
                     return;
                 }
+                if (pending.Intent.Target is TransportLineVehicleCountTarget && lineVehicleCount == null)
+                {
+                    FinishUnstarted(pending, "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE");
+                    return;
+                }
                 if (pending.Intent.Target is TransportLineServiceTarget && lineService == null)
                 {
                     FinishUnstarted(pending, "TRANSPORT_LINE_SERVICE_UNAVAILABLE");
@@ -247,6 +259,7 @@ namespace SkylinesLink.Application.Operations
             else if (pending.Intent.Target is BuildingServicePolicyTarget) TryCommitBuildingServicePolicyAtSafePoint(pending, servicePolicy!);
             else if (pending.Intent.Target is BuildingServiceDistrictTarget) TryCommitBuildingServiceDistrictAtSafePoint(pending, serviceDistrict!);
             else if (pending.Intent.Target is TransportLineFareTarget) TryCommitTransportLineFareAtSafePoint(pending, lineFare!);
+            else if (pending.Intent.Target is TransportLineVehicleCountTarget) TryCommitTransportLineVehicleCountAtSafePoint(pending, lineVehicleCount!);
             else if (pending.Intent.Target is TransportLineServiceTarget) TryCommitTransportLineServiceAtSafePoint(pending, lineService!);
             else if (pending.Intent.Target is TransportVehicleSelectionTarget) TryCommitTransportVehicleSelectionAtSafePoint(pending, vehicleSelection!);
             else if (pending.Intent.Target is ZonePaintTarget) TryCommitZonePaintAtSafePoint(pending, zonePaint!);

@@ -6,6 +6,8 @@ import { requireContract, schemaIds, type HistoryRecord, type HistorySource, typ
   type NativeOperationHistoryCaptureV22, type NativeOperationHistoryCaptureV23, type OperationLookupV28, type OperationLookupV29,
   type TransportLineFareCommand, type TransportLineFareRecord, type TransportLineFareReceipt,
   type NativeOperationHistoryCaptureV24, type OperationLookupV30, type NativeOperationHistoryCaptureV25, type OperationLookupV31,
+  type NativeOperationHistoryCaptureV26, type OperationLookupV32,
+  type TransportLineVehicleCountCommand, type TransportLineVehicleCountRecord, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceRecord, type TransportLineServiceReceipt,
   type TransportVehicleSelectionCommand, type TransportVehicleSelectionRecord, type TransportVehicleSelectionReceipt,
   type OperationLookupV24, type OperationLookupV25, type OperationLookupV26, type OperationLookupV27,
@@ -262,8 +264,9 @@ function validRoadZoningFacts(target: RoadZoningCommand | RoadZoningCommandV2, s
 }
 
 type SettingTarget = Pick<BuildingServicePolicyCommand, 'expected' | 'desired'> | TransportLineFareCommand |
-  TransportVehicleSelectionCommand | TransportLineServiceCommand;
-type SettingReceipt = BuildingServicePolicyReceipt | TransportLineFareReceipt | TransportVehicleSelectionReceipt | TransportLineServiceReceipt;
+  TransportVehicleSelectionCommand | TransportLineServiceCommand | TransportLineVehicleCountCommand;
+type SettingReceipt = BuildingServicePolicyReceipt | TransportLineFareReceipt | TransportVehicleSelectionReceipt |
+  TransportLineServiceReceipt | TransportLineVehicleCountReceipt;
 
 function validSetting(target: SettingTarget, source: HistoryContext, receipt: SettingReceipt | null): boolean {
   if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation)) return false;
@@ -279,8 +282,8 @@ function validSetting(target: SettingTarget, source: HistoryContext, receipt: Se
     }
     return observedSetting(receipt, target.expectedVersion, createHash('sha256').update(bytes).digest('hex'));
   }
-  const expected = 'expectedAmount' in target ? target.expectedAmount : target.expected;
-  const desired = 'desiredAmount' in target ? target.desiredAmount : target.desired;
+  const expected = 'expectedAmount' in target ? target.expectedAmount : 'expectedCount' in target ? target.expectedCount : target.expected;
+  const desired = 'desiredAmount' in target ? target.desiredAmount : 'desiredCount' in target ? target.desiredCount : target.desired;
   return observedSetting(receipt, expected, desired);
 }
 
@@ -296,74 +299,78 @@ function requireOperationHistorySelection(source: OperationHistorySource, record
   road: RoadBuildRecordV2 | null, building: BuildingBuildRecord | null, selector: OperationSelector, environment?: string,
   fixedUpgrade: FixedUpgradeRecord | FixedUpgradeRecordV2 | null = null, zoning: RoadZoningRecord | RoadZoningRecordV2 | null = null,
   setting: BuildingServicePolicyRecord | BuildingServiceDistrictRecord | TransportLineFareRecord |
-    TransportVehicleSelectionRecord | TransportLineServiceRecord | null = null): void {
+    TransportVehicleSelectionRecord | TransportLineServiceRecord | TransportLineVehicleCountRecord | null = null): void {
+  requireSingleRecord([record, save, autosave, simulation, advance, milestone, development, land, exit,
+    naming, paint, road, building, fixedUpgrade, zoning, setting]);
   if (source.kind === 'mixed') {
     requireMixedHistoryRange(source.checkpoint);
     if (record && record.terminalSequence <= 1) throw invalid();
   }
   requireHistorySelection(source.checkpoint, record, selector, environment);
-  if (save && (record || source.kind !== 'mixed' || save.terminalSequence <= 1 || save.terminalSequence > source.checkpoint.throughSequence
+  if (save && (source.kind !== 'mixed' || save.terminalSequence <= 1 || save.terminalSequence > source.checkpoint.throughSequence
     || save.sourceContext.gameState !== 'ready' || !generation(save.sourceContext.generation)
     || !matchesOperation(save, selector) || !validSaveFacts(save.target, save.receipt))) throw invalid();
-  if (autosave && (record || save || source.kind !== 'mixed' || autosave.terminalSequence <= 1
+  if (autosave && (source.kind !== 'mixed' || autosave.terminalSequence <= 1
     || autosave.terminalSequence > source.checkpoint.throughSequence || !generation(autosave.sourceContext.generation)
     || !(autosave.sourceContext.gameState === 'ready' || autosave.sourceContext.gameState === 'menu' && autosave.sourceContext.cityId === null)
     || !matchesOperation(autosave, selector) || !validAutosaveFacts(autosave.target, autosave.receipt))) throw invalid();
-  if (simulation && (record || save || autosave || source.kind !== 'mixed' || simulation.terminalSequence <= 1
+  if (simulation && (source.kind !== 'mixed' || simulation.terminalSequence <= 1
     || simulation.terminalSequence > source.checkpoint.throughSequence || simulation.sourceContext.gameState !== 'ready'
     || !generation(simulation.sourceContext.generation) || !matchesOperation(simulation, selector)
     || !validSimulationFacts(simulation.target, simulation.receipt))) throw invalid();
-  if (advance && (record || save || autosave || simulation || source.kind !== 'mixed' || advance.terminalSequence <= 1
+  if (advance && (source.kind !== 'mixed' || advance.terminalSequence <= 1
     || advance.terminalSequence > source.checkpoint.throughSequence || advance.sourceContext.gameState !== 'ready'
     || advance.sourceContext.generation === '0' || !generation(advance.sourceContext.generation)
     || !matchesOperation(advance, selector) || !validAdvanceFacts(advance.target, advance.receipt))) throw invalid();
-  if (milestone && (record || save || autosave || simulation || advance || source.kind !== 'mixed' || milestone.terminalSequence <= 1
+  if (milestone && (source.kind !== 'mixed' || milestone.terminalSequence <= 1
     || milestone.terminalSequence > source.checkpoint.throughSequence || milestone.sourceContext.gameState !== 'ready'
     || milestone.sourceContext.generation === '0' || !generation(milestone.sourceContext.generation)
     || !matchesOperation(milestone, selector) || !validMilestoneClose(milestone.receipt))) throw invalid();
-  if (development && (record || save || autosave || simulation || advance || milestone || source.kind !== 'mixed'
+  if (development && (source.kind !== 'mixed'
     || development.terminalSequence <= 1 || development.terminalSequence > source.checkpoint.throughSequence
     || development.sourceContext.gameState !== 'ready' || development.sourceContext.generation === '0'
     || !generation(development.sourceContext.generation) || !matchesOperation(development, selector)
     || !validDevelopmentUnlock(development.target, development.receipt))) throw invalid();
-  if (land && (record || save || autosave || simulation || advance || milestone || development || source.kind !== 'mixed'
+  if (land && (source.kind !== 'mixed'
     || land.terminalSequence <= 1 || land.terminalSequence > source.checkpoint.throughSequence || land.sourceContext.gameState !== 'ready'
     || land.sourceContext.generation === '0' || !generation(land.sourceContext.generation) || !matchesOperation(land, selector)
     || !validLandPurchase(land.target, land.receipt))) throw invalid();
   if (exit) {
     const scope = exit.sourceContext;
     const host = exit.nativeHost;
-    if (record || save || autosave || simulation || advance || milestone || development || land || source.kind !== 'mixed' ||
+    if (source.kind !== 'mixed' ||
         exit.terminalSequence <= 1 || exit.terminalSequence > source.checkpoint.throughSequence || !matchesOperation(exit, selector) ||
         !generation(scope.generation) || !(scope.gameState === 'ready' ||
           scope.gameState === 'menu' && scope.cityId === null && exit.target.saveOperationId === null) ||
         (host ? !/^[1-9][0-9]{0,18}$/.test(host.creationTime) || BigInt(host.creationTime) > 9223372036854775807n
           : exit.receipt.submissionKnowledge !== 'notSubmitted')) throw invalid();
   }
-  if (naming && (record || save || autosave || simulation || advance || milestone || development || land || exit ||
-      source.kind !== 'mixed' || naming.terminalSequence <= 1 || naming.terminalSequence > source.checkpoint.throughSequence ||
+  if (naming && (source.kind !== 'mixed' || naming.terminalSequence <= 1 || naming.terminalSequence > source.checkpoint.throughSequence ||
       naming.sourceContext.gameState !== 'ready' || naming.sourceContext.generation === '0' || !generation(naming.sourceContext.generation) ||
       !matchesOperation(naming, selector) || !validNamingFacts(naming.target, naming.receipt))) throw invalid();
-  if (paint && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming ||
-      source.kind !== 'mixed' || paint.terminalSequence <= 1 || paint.terminalSequence > source.checkpoint.throughSequence ||
+  if (paint && (source.kind !== 'mixed' || paint.terminalSequence <= 1 || paint.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(paint, selector) || !validZonePaintFacts(paint.target, paint.sourceContext, paint.receipt))) throw invalid();
-  if (road && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming || paint ||
-      source.kind !== 'mixed' || road.terminalSequence <= 1 || road.terminalSequence > source.checkpoint.throughSequence ||
+  if (road && (source.kind !== 'mixed' || road.terminalSequence <= 1 || road.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(road, selector) || !validRoadBuildFacts(road.target, road.sourceContext, road.receipt))) throw invalid();
-  if (building && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming || paint || road ||
-      source.kind !== 'mixed' || building.terminalSequence <= 1 || building.terminalSequence > source.checkpoint.throughSequence ||
+  if (building && (source.kind !== 'mixed' || building.terminalSequence <= 1 || building.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(building, selector) || !validBuildingBuildFacts(building.target, building.sourceContext, building.receipt))) throw invalid();
-  if (fixedUpgrade && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming || paint || road || building ||
-      source.kind !== 'mixed' || fixedUpgrade.terminalSequence <= 1 || fixedUpgrade.terminalSequence > source.checkpoint.throughSequence ||
+  if (fixedUpgrade && (source.kind !== 'mixed' || fixedUpgrade.terminalSequence <= 1 || fixedUpgrade.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(fixedUpgrade, selector) || !validFixedUpgradeFacts(fixedUpgrade.target, fixedUpgrade.sourceContext, fixedUpgrade.receipt)))
     throw invalid();
-  if (zoning && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming || paint || road || building || fixedUpgrade ||
-      source.kind !== 'mixed' || zoning.terminalSequence <= 1 || zoning.terminalSequence > source.checkpoint.throughSequence ||
+  if (zoning && (source.kind !== 'mixed' || zoning.terminalSequence <= 1 || zoning.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(zoning, selector) || !validRoadZoningFacts(zoning.target, zoning.sourceContext, zoning.receipt)))
     throw invalid();
-  if (setting && (record || save || autosave || simulation || advance || milestone || development || land || exit || naming || paint || road || building ||
-      fixedUpgrade || zoning || source.kind !== 'mixed' || setting.terminalSequence <= 1 || setting.terminalSequence > source.checkpoint.throughSequence ||
+  if (setting && (source.kind !== 'mixed' || setting.terminalSequence <= 1 || setting.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(setting, selector) || !validSetting(setting.target, setting.sourceContext, setting.receipt))) throw invalid();
+}
+
+function requireSingleRecord(records: readonly (object | null)[]): void {
+  let found = false;
+  for (const record of records) {
+    if (record === null) continue;
+    if (found) throw invalid();
+    found = true;
+  }
 }
 
 function requireExitObservation(record: GameExitRecord | null, observation: GameExitProcessObservation | null, offline: boolean): void {
@@ -386,6 +393,7 @@ const operationContracts = {
   '30': { capture: schemaIds.NativeOperationHistoryCaptureV23, lookup: schemaIds.OperationLookupV29 },
   '31': { capture: schemaIds.NativeOperationHistoryCaptureV24, lookup: schemaIds.OperationLookupV30 },
   '32': { capture: schemaIds.NativeOperationHistoryCaptureV25, lookup: schemaIds.OperationLookupV31 },
+  '33': { capture: schemaIds.NativeOperationHistoryCaptureV26, lookup: schemaIds.OperationLookupV32 },
 } as const;
 export type OperationLookupRevision = keyof typeof operationContracts;
 
@@ -395,7 +403,7 @@ export function isOperationLookupRevision(value: string): value is OperationLook
 export type OperationCapture = NativeOperationHistoryCaptureV13 | NativeOperationHistoryCaptureV14 | NativeOperationHistoryCaptureV15 |
   NativeOperationHistoryCaptureV16 | NativeOperationHistoryCaptureV17 | NativeOperationHistoryCaptureV18 |
   NativeOperationHistoryCaptureV19 | NativeOperationHistoryCaptureV20 | NativeOperationHistoryCaptureV21 |
-  NativeOperationHistoryCaptureV22 | NativeOperationHistoryCaptureV23 | NativeOperationHistoryCaptureV24 | NativeOperationHistoryCaptureV25;
+  NativeOperationHistoryCaptureV22 | NativeOperationHistoryCaptureV23 | NativeOperationHistoryCaptureV24 | NativeOperationHistoryCaptureV25 | NativeOperationHistoryCaptureV26;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest, revision: OperationLookupRevision = '20'): OperationCapture {
   try { requireContract(operationContracts[revision].capture, value); }
@@ -412,14 +420,15 @@ export function requireOperationCapture(value: unknown, request: OperationHistor
   const fare = 'transportLineFareRecord' in capture ? capture.transportLineFareRecord : null;
   const selection = 'transportVehicleSelectionRecord' in capture ? capture.transportVehicleSelectionRecord : null;
   const service = 'transportLineServiceRecord' in capture ? capture.transportLineServiceRecord : null;
-  if ([policy, district, fare, selection, service].filter(value => value !== null).length > 1) throw invalid();
+  const count = 'transportLineVehicleCountRecord' in capture ? capture.transportLineVehicleCountRecord : null;
+  requireSingleRecord([policy, district, fare, selection, service, count]);
   requireOperationHistorySelection(capture.source, capture.record, capture.saveRecord, capture.autosaveRecord,
     capture.simulationRecord, capture.advanceRecord, capture.milestoneRecord, capture.developmentRecord, capture.landPurchaseRecord,
     capture.gameExitRecord, capture.objectNameRecord, capture.zonePaintRecord,
     'roadBuildRecord' in capture ? capture.roadBuildRecord : null, 'buildingBuildRecord' in capture ? capture.buildingBuildRecord : null,
     request.query.selector, request.environmentId, 'fixedUpgradeRecord' in capture ? capture.fixedUpgradeRecord : null,
     'roadZoningRecord' in capture ? capture.roadZoningRecord : null,
-    policy ?? district ?? fare ?? selection ?? service);
+    policy ?? district ?? fare ?? selection ?? service ?? count);
   if (capture.loadReasonCode !== null && (capture.record === null || capture.source.kind !== 'mixed')) throw invalid();
   requireExitObservation(capture.gameExitRecord, capture.processObservation, true);
   return capture;
@@ -428,7 +437,9 @@ export function requireOperationCapture(value: unknown, request: OperationHistor
 export function offlineLookup(capture: OperationCapture, now: number) {
   return { selector: copySelector(capture.selector), result: { kind: 'history', access: 'offlineLease', source: capture.source,
     ageMs: historyAge(capture.source.checkpoint.publishedAtUnixMs, now), integrity: 'sha256Verified',
-    lookup: 'transportLineServiceRecord' in capture && capture.transportLineServiceRecord
+    lookup: 'transportLineVehicleCountRecord' in capture && capture.transportLineVehicleCountRecord
+      ? { kind: 'transportLineVehicleCountFound', record: capture.transportLineVehicleCountRecord } :
+      'transportLineServiceRecord' in capture && capture.transportLineServiceRecord
       ? { kind: 'transportLineServiceFound', record: capture.transportLineServiceRecord } :
       'transportVehicleSelectionRecord' in capture && capture.transportVehicleSelectionRecord
       ? { kind: 'transportVehicleSelectionFound', record: capture.transportVehicleSelectionRecord } :
@@ -464,11 +475,11 @@ interface LookupExpectation {
 }
 
 export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {},
-  revision: OperationLookupRevision = '20'): OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31 {
+  revision: OperationLookupRevision = '20'): OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31 | OperationLookupV32 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
   try { requireContract(operationContracts[revision].lookup, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31;
+  const result = value as OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31 | OperationLookupV32;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -488,7 +499,7 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
       lookup.kind === 'roadZoningFound' ? lookup.record : null,
       lookup.kind === 'buildingServicePolicyFound' || lookup.kind === 'buildingServiceDistrictFound' ||
       lookup.kind === 'transportLineFareFound' || lookup.kind === 'transportVehicleSelectionFound' ||
-      lookup.kind === 'transportLineServiceFound' ? lookup.record : null);
+      lookup.kind === 'transportLineServiceFound' || lookup.kind === 'transportLineVehicleCountFound' ? lookup.record : null);
     if (lookup.kind === 'gameExitFound')
       requireExitObservation(lookup.record, lookup.processObservation ?? null, result.result.access === 'offlineLease');
   } else {
@@ -498,7 +509,7 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
     if (lookup.kind === 'buildingServicePolicyFound' || lookup.kind === 'buildingServiceDistrictFound' ||
         lookup.kind === 'transportLineFareFound' || lookup.kind === 'transportVehicleSelectionFound' ||
-        lookup.kind === 'transportLineServiceFound') {
+        lookup.kind === 'transportLineServiceFound' || lookup.kind === 'transportLineVehicleCountFound') {
       const receipt = lookup.receipt;
       if (lookup.sourceContext.instanceId !== lookup.originInstanceId ||
           !validSetting(lookup.target, lookup.sourceContext, receipt)) throw invalidLookup();

@@ -1,4 +1,5 @@
 import { deepFreeze } from '../../../../contracts/ts/runtime.ts';
+import { productCapabilities } from '../catalog/catalog.ts';
 
 export interface PublicGuideTranslation {
   readonly guideId: string;
@@ -10,9 +11,13 @@ export interface PublicGuideTranslation {
   readonly capabilityRefs: readonly { readonly capabilityId: string; readonly schemaRevision: string }[];
 }
 
+const lookup = productCapabilities.find(capability => capability.id === 'operations.get');
+if (lookup === undefined) throw new Error('操作回查能力未登记。');
+const operationLookupRef = { capabilityId: lookup.id, schemaRevision: lookup.schemaRevision };
+
 const foundationRefs = [
   { capabilityId: 'system.context', schemaRevision: '6' },
-  { capabilityId: 'operations.get', schemaRevision: '32' },
+  operationLookupRef,
   { capabilityId: 'guidance.search', schemaRevision: '1' },
   { capabilityId: 'guidance.get', schemaRevision: '1' },
   { capabilityId: 'capabilities.describe', schemaRevision: '1' },
@@ -26,7 +31,7 @@ const taskAdmissionRefs = [
   { capabilityId: 'tasks.goal.revise.get', schemaRevision: '1' },
 ] as const;
 const operationRefs = [
-  { capabilityId: 'operations.get', schemaRevision: '32' },
+  operationLookupRef,
   { capabilityId: 'simulation.speed.set', schemaRevision: '1' },
   { capabilityId: 'simulation.advance', schemaRevision: '1' },
   { capabilityId: 'simulation.advance.cancel', schemaRevision: '1' },
@@ -72,7 +77,7 @@ const planningRefs = [{ capabilityId: 'system.context', schemaRevision: '6' },
   { capabilityId: 'saves.create', schemaRevision: '3' }, { capabilityId: 'saves.overwrite', schemaRevision: '2' }] as const;
 const constructionRefs = [
   { capabilityId: 'tasks.context.issue', schemaRevision: '1' },
-  { capabilityId: 'operations.get', schemaRevision: '32' },
+  operationLookupRef,
   { capabilityId: 'assets.placement.list', schemaRevision: '2' },
   { capabilityId: 'network.road.definition.get', schemaRevision: '17' },
   { capabilityId: 'network.road.build', schemaRevision: '1' },
@@ -188,7 +193,7 @@ SkylinesLink 仍在开发。当前可用动作以工具清单为准。读取城�
     capabilityRefs: operationRefs,
     bodyMarkdown: `# Query the same operation
 
-If the client does not already have the complete contract for \`operations.get\` revision \`32\`, use \`capabilities.describe\` (\`skylines_capability_describe\`) to read it. Select the known \`operationId\` or original \`submissionKey\` containing \`writeContextId\` and \`requestId\`. Preserve these identities across a timeout or reconnect.
+If the client does not already have the complete contract for \`operations.get\`, use \`capabilities.describe\` (\`skylines_capability_describe\`) to read it. Select the known \`operationId\` or original \`submissionKey\` containing \`writeContextId\` and \`requestId\`. Preserve these identities across a timeout or reconnect.
 
 Use \`skylines_simulation_speed_set\` with a ready city's current write context and submission key. A speed of 0 requests pause, and 1, 2, or 4 selects the native speed. Query that original operation for the selected speed or a native barrier. The receipt describes the selection at the time of the operation. City overview reports the current simulation values separately.
 
@@ -260,7 +265,7 @@ A stop receipt records a task control decision. \`pending\` does not mean every 
     capabilityRefs: operationRefs,
     bodyMarkdown: `# 查询同一个操作
 
-尚未掌握 \`operations.get\` 修订版 \`32\` 的完整契约时，先用 \`capabilities.describe\`（\`skylines_capability_describe\`）读取。使用已知的 \`operationId\` 或含 \`writeContextId\` 和 \`requestId\` 的原 \`submissionKey\`。超时或重连后仍保留这些身份。
+尚未掌握 \`operations.get\` 的完整契约时，先用 \`capabilities.describe\`（\`skylines_capability_describe\`）读取。使用已知的 \`operationId\` 或含 \`writeContextId\` 和 \`requestId\` 的原 \`submissionKey\`。超时或重连后仍保留这些身份。
 
 用 \`skylines_simulation_speed_set\` 提交当前就绪城市的写入上下文和提交键。0 请求暂停，1、2、4 选择原生倍速。按原操作查当时选定的档位或原生阻塞原因，当前模拟值通过城市概览另行查询。
 

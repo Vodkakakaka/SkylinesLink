@@ -19,6 +19,7 @@ namespace SkylinesLink.Mod.Native
         private const string BuildingReason = "SERVICE_POLICY_";
         private const string Fare = "TRANSPORT_FARE_";
         private const string LineService = "TRANSPORT_LINE_SERVICE_";
+        private const string VehicleCount = "TRANSPORT_LINE_VEHICLE_COUNT_";
         private readonly UpdateSystem update;
         private Attempt? active;
 
@@ -90,6 +91,26 @@ namespace SkylinesLink.Mod.Native
             return new(id, result.Submission, LineService + result.Reason, result.Verified ? change.Desired : null);
 
             TransportLineServiceFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, LineService + code);
+        }
+
+        internal async Task<TransportLineVehicleCountFinished> SetVehicleCountAsync(string id, WorldContextSnapshot scope,
+            TransportLineVehicleCountTarget change, Action<Action> applyIfCurrent)
+        {
+            if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(unavailable);
+            var target = new Entity { Index = change.Index, Version = change.Version };
+            var reason = NativeTransportLineSettings.ReadAllocationForChange(world, target, change.ExpectedCount, change.DesiredCount,
+                out var setting);
+            if (reason == "UNCHANGED") return new(id, SubmissionKnowledge.NotSubmitted, VehicleCount + reason, change.DesiredCount);
+            if (reason != null) return Reject(reason);
+            if (world.GetExistingSystemManaged<SelectedInfoUISystem>() is { Enabled: true } info && info.selectedEntity == target)
+                return Reject("PLAYER_SELECTION");
+
+            var result = await Submit(scope, world, manager, target, setting.Policy, true, setting.Adjustment, applyIfCurrent,
+                entities => NativeTransportLineSettings.VerifyAllocation(entities, target, setting.Policy, setting.Adjustment,
+                    setting.Snapshot, change.DesiredCount)).ConfigureAwait(false);
+            return new(id, result.Submission, VehicleCount + result.Reason, result.Verified ? change.DesiredCount : (int?)null);
+
+            TransportLineVehicleCountFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, VehicleCount + code);
         }
 
         private string? OpenContext(WorldContextSnapshot scope, out World world, out GameManager manager)
