@@ -42,39 +42,59 @@ namespace SkylinesLink.Mod.Native
             return startup;
         }
 
-        internal static QuietGameWindow? TryHold(IntPtr startup, uint process)
+        internal static QuietGameWindow? TryHold(IntPtr startup, uint process, out string? rejection)
         {
-            if (startup == IntPtr.Zero || !IsWindow(startup) || IsWindowVisible(startup) || ReadStartupOutcome(startup) != GameLaunchAttachment.Unconfirmed ||
+            var outcome = ReadStartupOutcome(startup);
+            rejection = outcome == GameLaunchAttachment.Unconfirmed ? "StartupWindowUnavailable" : outcome.ToString();
+            if (startup == IntPtr.Zero || !IsWindow(startup) || IsWindowVisible(startup) || outcome != GameLaunchAttachment.Unconfirmed ||
                 process == 0 || process != GetCurrentProcessId()) return null;
+
+            rejection = "CandidateUnavailable";
             var candidate = GetPropW(startup, GameLaunchReceipt.CloakedGameWindowProperty);
             if (candidate == IntPtr.Zero) return null;
             uint thread = GetWindowThreadProcessId(candidate, out uint owner);
+            if (owner != process) return null;
+            rejection = "CandidateThreadMismatch";
+            if (thread != GetCurrentThreadId()) return null;
+
             var name = new StringBuilder(64);
-            if (thread != GetCurrentThreadId() || owner != process) return null;
             long style = GetWindowLongPtrW(candidate, ExtendedStyle).ToInt64();
-            if (GetAncestor(candidate, RootAncestor) != candidate || IsWindowVisible(candidate) ||
-                GetClassNameW(candidate, name, name.Capacity) == 0 || name.ToString() != UnityClass ||
-                !TryReadCloak(candidate, out uint original) || original != 0 || (style & NoActivate) == 0)
+            rejection = GetAncestor(candidate, RootAncestor) != candidate || IsWindowVisible(candidate) ||
+                GetClassNameW(candidate, name, name.Capacity) == 0 || name.ToString() != UnityClass ? "CandidateStateChanged" :
+                !TryReadCloak(candidate, out uint original) || original != 0 ? "CandidateCloakUnavailable" :
+                (style & NoActivate) == 0 ? "CandidateActivationAllowed" : null;
+            if (rejection != null)
             {
                 MarkRejected(candidate);
                 return null;
             }
 
             var held = new QuietGameWindow(candidate, process, thread, style & ShellStyles);
-            bool cloaked = WriteCloak(candidate, true);
-            if (cloaked && held.MatchesWindow() && !IsWindowVisible(candidate))
+            rejection = "CloakWriteRejected";
+            if (WriteCloak(candidate, true))
             {
-                long expected = (style & ~ShellStyles) | ToolWindow;
-                if (WriteStyle(candidate, expected) && held.IsStillHidden() && !IsWindowVisible(candidate) &&
-                    SetPropW(candidate, GameLaunchReceipt.CloakShowsFromTickProperty, new IntPtr((long)GetTickCount() + 1)) &&
-                    ChangeVisibility(candidate, ShowWindow) && held.IsStillHidden() && IsWindowVisible(candidate) &&
-                    GetForegroundWindow() != candidate)
-                    return held;
-                held.RestoreHiddenStartup(expected, style);
+                rejection = "StateChangedDuringCloak";
+                if (held.MatchesWindow() && !IsWindowVisible(candidate))
+                {
+                    long expected = (style & ~ShellStyles) | ToolWindow;
+                    rejection = held.ShowCloaked(expected);
+                    if (rejection == null) return held;
+                    held.RestoreHiddenStartup(expected, style);
+                }
             }
             if (held.MatchesWindow())
                 MarkRejected(candidate);
             return null;
+        }
+
+        private string? ShowCloaked(long expectedStyle)
+        {
+            if (!WriteStyle(window, expectedStyle) || !IsStillHidden() || IsWindowVisible(window))
+                return "ShellStyleWriteRejected";
+            if (!SetPropW(window, GameLaunchReceipt.CloakShowsFromTickProperty, new IntPtr((long)GetTickCount() + 1)))
+                return "ShowMarkerWriteRejected";
+            return ChangeVisibility(window, ShowWindow) && IsStillHidden() && IsWindowVisible(window) &&
+                GetForegroundWindow() != window ? null : "CloakedShowUnconfirmed";
         }
 
         internal static GameLaunchAttachment ReadStartupOutcome(IntPtr startup) =>

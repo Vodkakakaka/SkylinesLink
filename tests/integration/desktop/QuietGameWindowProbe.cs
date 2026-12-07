@@ -367,7 +367,7 @@ internal static class QuietGameWindowProbe
             IntPtr window = launcher.AttachedWindow;
             if (window == IntPtr.Zero || launcher.TryReleaseAfterHandoff(window) ||
                 !IsWindowVisible(window) || !ChildIsCloaked(window) || GetParent(window) != IntPtr.Zero ||
-                QuietGameWindow.TryHold(launcher.Handle, checked((uint)Environment.ProcessId)) != null) return 3;
+                QuietGameWindow.TryHold(launcher.Handle, checked((uint)Environment.ProcessId), out _) != null) return 3;
             if (observeLifetime is not null && !observeLifetime(launcher, window)) return 5;
             if (!launcher.WaitForHandoffOrExit(detach, handoff) ||
                 launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0) ||
@@ -555,7 +555,7 @@ internal static class QuietGameWindowProbe
             SetWindowLongPtrW(window, -21, new IntPtr(1));
             graphicsReady.Set();
             if (!PumpChildUntil(() => decision.WaitOne(0))) return 16;
-            var quiet = QuietGameWindow.TryHold(parent, checked((uint)Environment.ProcessId));
+            var quiet = QuietGameWindow.TryHold(parent, checked((uint)Environment.ProcessId), out _);
             if (quiet == null || !IsWindowVisible(window) || GetParent(window) != IntPtr.Zero ||
                 !ChildIsCloaked(window) || !quiet.IsStillHidden() ||
                 (GetWindowLongPtrW(window, -20).ToInt64() & 0x08040080) != toolWindowNoActivate ||
