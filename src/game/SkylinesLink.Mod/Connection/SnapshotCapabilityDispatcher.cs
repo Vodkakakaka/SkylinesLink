@@ -470,7 +470,7 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision == "34")
+            if (capabilityId == "operations.get" && revision == "35")
             {
                 try
                 {
@@ -619,6 +619,17 @@ namespace SkylinesLink.Mod.Connection
                     (int)query.Target.ExpectedCount, (int)query.Target.DesiredCount);
                 var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
                 return WriteAcceptance(key, operations.BeginTransportLineVehicleCount(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "transport.line.color.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException(TransportLineColorFinished.ReasonPrefix + "UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineColorSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new TransportLineColorTarget((int)query.Target.Line.Index, (int)query.Target.Line.Version,
+                    TransportLineColorTarget.Pack(query.Target.Expected), TransportLineColorTarget.Pack(query.Target.Desired));
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginTransportLineColor(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
             }
             if (capabilityId == "transport.line.delete")

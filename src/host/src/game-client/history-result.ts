@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV33,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV34,
   type TransportLineFareCommand, type TransportLineFareReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceReceipt,
-  type TransportLineDeleteReceipt,
+  type TransportLineDeleteReceipt, type LineColor, type TransportLineColorCommand, type TransportLineColorReceipt,
   type TransportVehicleSelectionCommand, type TransportVehicleSelectionReceipt,
   type BuildingServicePolicyCommand, type BuildingServicePolicyReceipt,
   type RoadZoningCommandV2, type RoadZoningRecordReceiptV2,
@@ -288,6 +288,27 @@ function validDeletionReceipt(receipt: TransportLineDeleteReceipt): boolean {
     deletionVerified(receipt) === (receipt.reasonCode === 'TRANSPORT_LINE_DELETE_VERIFIED');
 }
 
+function colorReceiptState(target: TransportLineColorCommand, receipt: TransportLineColorReceipt): string | null {
+  const sameColor = (a: LineColor, b: LineColor) =>
+    a.red === b.red && a.green === b.green && a.blue === b.blue && a.alpha === b.alpha;
+  const { submissionKnowledge, observed, reasonCode } = receipt;
+  const desiredIsExpected = sameColor(target.desired, target.expected);
+  const submitted = submissionKnowledge === 'submitted';
+  const unchanged = reasonCode === 'TRANSPORT_LINE_COLOR_UNCHANGED';
+  const verified = reasonCode === 'TRANSPORT_LINE_COLOR_VERIFIED';
+  if (submitted && desiredIsExpected) return null;
+  if (observed === null) return verified || unchanged ? null : submissionKnowledge === 'notSubmitted' ? 'failed' : 'unknown';
+  const { registeredVehicles: total, matchingVehicles: matched, color } = observed;
+  if (submissionKnowledge === 'notSubmitted') {
+    return unchanged && total === null && matched === null && desiredIsExpected && sameColor(color, target.desired)
+      ? 'succeeded' : null;
+  }
+  if (!submitted || unchanged || total === null || matched === null || matched > total) return null;
+  const complete = sameColor(color, target.desired) && total === matched;
+  if (verified !== complete) return null;
+  return complete ? 'succeeded' : 'unknown';
+}
+
 function requireHistoricalLookup(source: OperationHistorySource, lookup: OperationCapture['lookup'],
   selector: OperationSelector, environment: string | undefined, offline: boolean): void {
   if (source.kind === 'mixed') requireMixedHistoryRange(source.checkpoint);
@@ -346,6 +367,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = validRoadZoningFacts(record.target, scope, record.receipt); break;
     case 'transportLineDeleteFound':
       valid = playing && validDeletionReceipt(record.receipt); break;
+    case 'transportLineColorFound':
+      valid = playing && colorReceiptState(record.target, record.receipt) !== null; break;
     case 'buildingServicePolicyFound':
     case 'buildingServiceDistrictFound':
     case 'transportLineFareFound':
@@ -357,7 +380,7 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
   if (!valid) throw invalid();
 }
 
-export const operationLookupRevision = '34';
+export const operationLookupRevision = '35';
 export type OperationCapture = NativeOperationCapture;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {
@@ -385,11 +408,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV33 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV34 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV33, value); }
+  try { requireContract(schemaIds.OperationLookupV34, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV33;
+  const result = value as OperationLookupV34;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -400,16 +423,19 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
-    if (lookup.kind === 'transportLineDeleteFound') {
-      const { receipt, sourceContext: scope } = lookup;
+    if (lookup.kind === 'transportLineDeleteFound' || lookup.kind === 'transportLineColorFound') {
+      const { sourceContext: scope } = lookup;
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
           scope.generation === '0' || !generation(scope.generation)) throw invalidLookup();
-      if (receipt === null) {
+      if (lookup.receipt === null) {
         if (lookup.state === 'succeeded') throw invalidLookup();
       } else {
-        if (!validDeletionReceipt(receipt)) throw invalidLookup();
-        const mayHaveApplied = receipt.submissionKnowledge !== 'notSubmitted';
-        const state = deletionVerified(receipt) ? 'succeeded' : mayHaveApplied ? 'unknown' : 'failed';
+        const mayHaveApplied = lookup.receipt.submissionKnowledge !== 'notSubmitted';
+        const state = lookup.kind === 'transportLineColorFound'
+          ? colorReceiptState(lookup.target, lookup.receipt)
+          : validDeletionReceipt(lookup.receipt)
+            ? deletionVerified(lookup.receipt) ? 'succeeded' : mayHaveApplied ? 'unknown' : 'failed'
+            : null;
         if (lookup.state !== state || lookup.mayHaveApplied !== mayHaveApplied) throw invalidLookup();
       }
     }

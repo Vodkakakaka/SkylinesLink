@@ -103,19 +103,19 @@
   },
   {
     "name": "操作历史单条结果",
-    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:3",
     "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}",
     "valid": true
   },
   {
     "name": "操作历史无覆盖",
-    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:3",
     "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}",
     "valid": true
   },
   {
     "name": "操作历史不接受遗漏lookup",
-    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:3",
     "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}",
     "valid": false
   },
@@ -156,34 +156,34 @@
     "valid": false
   },
   {
-    "name": "查询34线请求缺省live",
+    "name": "查询35线请求缺省live",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"34\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}}}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"35\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}}}}",
     "valid": true
   },
   {
-    "name": "查询34线请求明确history",
+    "name": "查询35线请求明确history",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"34\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}},\"source\":\"history\"}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"35\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}},\"source\":\"history\"}}",
     "valid": true
   },
   {
-    "name": "查询34线结果保留原生false",
+    "name": "查询35线结果保留原生false",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-current\",\"result\":{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-old\",\"state\":\"failed\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":false,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":false,\"observationEnd\":\"ownerStopped\"},\"reasonCode\":\"LOAD_RETURNED_FALSE\"}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "34"
+      "schemaRevision": "35"
     },
     "valid": true
   },
   {
-    "name": "查询34线结果保留完整历史来源",
+    "name": "查询35线结果保留完整历史来源",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-current\",\"result\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "34"
+      "schemaRevision": "35"
     },
     "valid": true
   },
@@ -290,12 +290,12 @@
     "valid": false
   },
   {
-    "name": "活动查询34线结果接受保留未覆盖原因",
+    "name": "活动查询35线结果接受保留未覆盖原因",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-retention\",\"result\":{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-retired\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "34"
+      "schemaRevision": "35"
     },
     "valid": true
   },

@@ -46,6 +46,14 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case TransportLineColorFinished color:
+                    body = new JObject { ["kind"] = "transportLineColorTerminal", ["operationId"] = color.OperationId,
+                        ["submissionKnowledge"] = Word(color.Submission), ["reasonCode"] = color.ReasonCode,
+                        ["observed"] = color.Observed is uint rgba ? new JObject {
+                            ["color"] = WriteLineColor(rgba), ["registeredVehicles"] = (JToken?)color.RegisteredVehicles,
+                            ["matchingVehicles"] = (JToken?)color.MatchingVehicles,
+                        } : JValue.CreateNull() };
+                    break;
                 case TransportLineDeleteFinished deletion:
                     body = new JObject { ["kind"] = "transportLineDeleteTerminal", ["operationId"] = deletion.OperationId,
                         ["submissionKnowledge"] = Word(deletion.Submission), ["reasonCode"] = deletion.ReasonCode,
@@ -208,6 +216,12 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "transportLineColorTerminal":
+                    var color = body["observed"] as JObject;
+                    entry = new TransportLineColorFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        color == null ? null : ReadLineColor(color["color"]!), (int?)color?["registeredVehicles"], (int?)color?["matchingVehicles"]);
                     break;
                 case "transportLineDeleteTerminal":
                     entry = new TransportLineDeleteFinished((string)body["operationId"]!,

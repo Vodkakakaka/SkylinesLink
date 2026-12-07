@@ -129,7 +129,8 @@ for (const name of ['operation-history-checkpoint-v25',
   'operation-lookup-v31','transport-line-service-set-query', 'operation-journal-record-v34',
   'operation-history-checkpoint-v27',
   'operation-lookup-v32', 'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
-  'operation-history-checkpoint-v28', 'operation-lookup-v33', 'transport-line-delete-query']) historyNames.add(name);
+  'operation-history-checkpoint-v28', 'operation-lookup-v33', 'transport-line-delete-query', 'operation-journal-record-v36',
+  'operation-history-checkpoint-v29', 'operation-lookup-v34', 'transport-line-color-set-query']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -608,8 +609,9 @@ const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpo
 const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
 const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpoint-v27').model.properties.transportLineVehicleCountRecords.items;
 const lineDeleteRecord=entries.find(e=>e.name==='operation-history-checkpoint-v28').model.properties.transportLineDeleteRecords.items;
+const lineColorRecord=entries.find(e=>e.name==='operation-history-checkpoint-v29').model.properties.transportLineColorRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
-const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v28').model;
+const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v29').model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
 const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));
@@ -627,6 +629,11 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   TransportLineDeleteCommand:lineDeleteRecord.properties.target,
   TransportLineDeleteReceipt:lineDeleteRecord.properties.receipt,
   LineDeleteObservation:lineDeleteRecord.properties.receipt.properties.observed,
+  LineColor:lineColorRecord.properties.target.properties.desired,
+  LineColorObservation:lineColorRecord.properties.receipt.properties.observed,
+  TransportLineColorCommand:lineColorRecord.properties.target,
+  TransportLineColorReceipt:lineColorRecord.properties.receipt,
+  TransportLineColorRecord:lineColorRecord,
   TransportLineVehicleCountReceipt:lineVehicleCountRecord.properties.receipt,
   TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
   TransportVehicleSelectionRecord:vehicleSelectionRecord,

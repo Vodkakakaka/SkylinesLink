@@ -23,7 +23,8 @@ namespace SkylinesLink.Application.Operations
             TransportVehicleSelectionHistorySnapshot[]? transportVehicleSelections = null,
             TransportLineServiceHistorySnapshot[]? transportLineServices = null,
             TransportLineVehicleCountHistorySnapshot[]? transportLineVehicleCounts = null,
-            TransportLineDeleteHistorySnapshot[]? transportLineDeletions = null)
+            TransportLineDeleteHistorySnapshot[]? transportLineDeletions = null,
+            TransportLineColorHistorySnapshot[]? transportLineColors = null)
         {
             Source = source;
             Records = Array.AsReadOnly(records);
@@ -64,7 +65,9 @@ namespace SkylinesLink.Application.Operations
                 : (IReadOnlyList<TransportLineVehicleCountHistorySnapshot>)Array.Empty<TransportLineVehicleCountHistorySnapshot>();
             TransportLineDeletions = transportLineDeletions != null ? Array.AsReadOnly(transportLineDeletions)
                 : (IReadOnlyList<TransportLineDeleteHistorySnapshot>)Array.Empty<TransportLineDeleteHistorySnapshot>();
-            FrameVersion = TransportLineDeletions.Count != 0 ? 28 :
+            TransportLineColors = transportLineColors != null ? Array.AsReadOnly(transportLineColors)
+                : (IReadOnlyList<TransportLineColorHistorySnapshot>)Array.Empty<TransportLineColorHistorySnapshot>();
+            FrameVersion = TransportLineColors.Count != 0 ? 29 : TransportLineDeletions.Count != 0 ? 28 :
                 TransportLineVehicleCounts.Count != 0 ? 27 : TransportLineServices.Count != 0 ? 26 : TransportVehicleSelections.Count != 0 ? 25 :
                 TransportLineFareRecords.Count != 0 ? 24 :
                 BuildingServiceDistrictRecords.Count != 0 ? 23 : BuildingServicePolicyRecords.Count != 0 ? 22 :
@@ -102,6 +105,7 @@ namespace SkylinesLink.Application.Operations
         public IReadOnlyList<TransportLineServiceHistorySnapshot> TransportLineServices { get; }
         public IReadOnlyList<TransportLineVehicleCountHistorySnapshot> TransportLineVehicleCounts { get; }
         public IReadOnlyList<TransportLineDeleteHistorySnapshot> TransportLineDeletions { get; }
+        public IReadOnlyList<TransportLineColorHistorySnapshot> TransportLineColors { get; }
 
         public TaskHistorySelection SelectTaskStopDecision(string taskId, long expectedControlVersion)
         {
@@ -394,6 +398,25 @@ namespace SkylinesLink.Application.Operations
             };
         }
 
+        public OperationHistoryCheckpointV29 ToContractV29()
+        {
+            if (FrameVersion != 29) throw new InvalidOperationException("Line color history was not selected.");
+            var history = LineAllocationHistoryBase();
+            return new OperationHistoryCheckpointV29 {
+                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
+                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
+                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
+                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
+                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
+                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
+                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
+                TransportLineFareRecords = history.TransportLineFareRecords, TransportVehicleSelectionRecords = history.TransportVehicleSelectionRecords,
+                TransportLineServiceRecords = history.TransportLineServiceRecords, TransportLineVehicleCountRecords = history.TransportLineVehicleCountRecords,
+                TransportLineDeleteRecords = TransportLineDeletions.Select(row => row.ToContract()).ToList(),
+                TransportLineColorRecords = TransportLineColors.Select(row => row.ToContract()).ToList()
+            };
+        }
+
         private OperationHistoryCheckpointV27 LineAllocationHistoryBase()
         {
             var history = VehicleSelectionHistoryBase();
@@ -614,6 +637,7 @@ namespace SkylinesLink.Application.Operations
             List<TransportLineServiceHistorySnapshot>? lineServices = null;
             List<TransportLineVehicleCountHistorySnapshot>? lineVehicleCounts = null;
             List<TransportLineDeleteHistorySnapshot>? lineDeletions = null;
+            List<TransportLineColorHistorySnapshot>? lineColors = null;
             List<OperationHistoryCheckpointV11LoadReasonsItem>? loadReasons = null;
             foreach (var operation in folded.Operations.Where(operation => operation.FinalSequence.HasValue).OrderBy(operation => operation.FinalSequence))
             {
@@ -663,6 +687,9 @@ namespace SkylinesLink.Application.Operations
                     case TransportLineVehicleCountFinished:
                         (lineVehicleCounts ??= new List<TransportLineVehicleCountHistorySnapshot>()).Add(TransportLineVehicleCountHistorySnapshot.FromOperationFacts(operation));
                         break;
+                    case TransportLineColorFinished:
+                        (lineColors ??= new List<TransportLineColorHistorySnapshot>()).Add(TransportLineColorHistorySnapshot.FromOperationFacts(operation));
+                        break;
                     case TransportLineDeleteFinished:
                         (lineDeletions ??= new List<TransportLineDeleteHistorySnapshot>()).Add(TransportLineDeleteHistorySnapshot.FromOperationFacts(operation));
                         break;
@@ -680,11 +707,11 @@ namespace SkylinesLink.Application.Operations
             }
             var resumeProofs = TaskHistoryContractMapper.WriteResumeProofs(taskRecords);
             if (policies != null || districts != null || fares != null || vehicleSelections != null || lineServices != null ||
-                lineVehicleCounts != null || lineDeletions != null)
+                lineVehicleCounts != null || lineDeletions != null || lineColors != null)
                 return ReadMixedRows(value, saves, autosaves, simulations, advances, milestones, development, land, resumeProofs,
                     loadReasons, gameExits, names, paint, road?.ToArray(), buildings, upgrades, zoning?.ToArray(),
                     policies?.ToArray(), districts?.ToArray(), fares?.ToArray(), vehicleSelections?.ToArray(), lineServices?.ToArray(),
-                    lineVehicleCounts?.ToArray(), lineDeletions?.ToArray());
+                    lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray());
             if (loadReasons != null || gameExits != null || names != null || paint != null || road != null ||
                 buildings != null || upgrades != null || zoning != null)
             {
@@ -1020,6 +1047,25 @@ namespace SkylinesLink.Application.Operations
                 value.TransportLineDeleteRecords.Select(row => new TransportLineDeleteHistorySnapshot(row)).ToArray());
         }
 
+        public static HistoryProjection FromContract(OperationHistoryCheckpointV29 value)
+        {
+            ContractCodec.EncodeOperationHistoryCheckpointV29(value ?? throw new ArgumentNullException(nameof(value)));
+            return ReadMixedRows(value.Base, value.SaveRecords, value.AutosaveRecords, value.SimulationRecords, value.AdvanceRecords,
+                value.MilestoneRecords, value.DevelopmentRecords, value.LandPurchaseRecords, value.TaskResumeProofs, value.LoadReasons,
+                value.GameExitRecords, value.ObjectNameRecords, value.ZonePaintRecords,
+                value.RoadBuildRecords.Select(row => new RoadBuildHistorySnapshot(row)).ToArray(), value.BuildingBuildRecords,
+                value.FixedUpgradeRecords.Select(row => new BuildingBuildHistorySnapshot(row)).ToArray(),
+                value.RoadZoningRecords.Select(row => new RoadZoningHistorySnapshot(row)).ToArray(),
+                value.BuildingServicePolicyRecords.Select(row => new BuildingServicePolicyHistorySnapshot(row)).ToArray(),
+                value.BuildingServiceDistrictRecords.Select(row => new BuildingServiceDistrictHistorySnapshot(row)).ToArray(),
+                value.TransportLineFareRecords.Select(row => new TransportLineFareHistorySnapshot(row)).ToArray(),
+                value.TransportVehicleSelectionRecords.Select(row => new TransportVehicleSelectionHistorySnapshot(row)).ToArray(),
+                value.TransportLineServiceRecords.Select(row => new TransportLineServiceHistorySnapshot(row)).ToArray(),
+                value.TransportLineVehicleCountRecords.Select(row => new TransportLineVehicleCountHistorySnapshot(row)).ToArray(),
+                value.TransportLineDeleteRecords.Select(row => new TransportLineDeleteHistorySnapshot(row)).ToArray(),
+                value.TransportLineColorRecords.Select(row => new TransportLineColorHistorySnapshot(row)).ToArray());
+        }
+
         private static HistoryProjection ReadMixedRows(OperationHistoryCheckpointV2 value, IReadOnlyList<SaveHistoryRecord> saves,
             IReadOnlyList<AutosaveHistoryRecord> autosaves, IReadOnlyList<SimulationSpeedRecord>? simulations = null,
             IReadOnlyList<SimulationAdvanceRecord>? advances = null, IReadOnlyList<MilestoneCloseRecord>? milestones = null,
@@ -1033,14 +1079,14 @@ namespace SkylinesLink.Application.Operations
             TransportLineFareHistorySnapshot[]? fares = null, TransportVehicleSelectionHistorySnapshot[]? vehicleSelections = null,
             TransportLineServiceHistorySnapshot[]? lineServices = null,
             TransportLineVehicleCountHistorySnapshot[]? lineVehicleCounts = null,
-            TransportLineDeleteHistorySnapshot[]? lineDeletions = null)
+            TransportLineDeleteHistorySnapshot[]? lineDeletions = null, TransportLineColorHistorySnapshot[]? lineColors = null)
         {
             if (value.Records.Count + saves.Count + autosaves.Count + (simulations?.Count ?? 0) + (advances?.Count ?? 0) +
                 (milestones?.Count ?? 0) + (development?.Count ?? 0) + (land?.Count ?? 0) + (gameExits?.Count ?? 0) +
                 (names?.Count ?? 0) + (paint?.Count ?? 0) + (road?.Length ?? 0) + (buildings?.Count ?? 0) +
                 (upgrades?.Count ?? 0) + (zoning?.Length ?? 0) + (policies?.Length ?? 0) + (districts?.Length ?? 0) + (fares?.Length ?? 0) +
                 (vehicleSelections?.Length ?? 0) + (lineServices?.Length ?? 0) + (lineVehicleCounts?.Length ?? 0) +
-                (lineDeletions?.Length ?? 0) > OperationLimits.MaximumRetained ||
+                (lineDeletions?.Length ?? 0) + (lineColors?.Length ?? 0) > OperationLimits.MaximumRetained ||
                 value.TaskRecords.Count >= OperationLimits.MaximumFrames)
                 throw new ArgumentException("Mixed history row bound invalid.", nameof(value));
             var source = new HistorySourceSnapshot(value.Source);
@@ -1136,6 +1182,9 @@ namespace SkylinesLink.Application.Operations
             if (lineVehicleCounts != null)
                 foreach (var record in lineVehicleCounts)
                     RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
+            if (lineColors != null)
+                foreach (var record in lineColors)
+                    RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
             if (lineDeletions != null)
                 foreach (var record in lineDeletions)
                     RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
@@ -1170,7 +1219,7 @@ namespace SkylinesLink.Application.Operations
             if (proofs?.Count > 0) throw new ArgumentException("Mixed history task save source has no decision.", nameof(value));
             return new HistoryProjection(source, records, taskRecords, reducer.Snapshot(), saveRecords, autosaveRecords, simulationRecords,
                 advanceRecords, milestoneRecords, developmentRecords, landPurchaseRecords, gameExitRecords, objectNameRecords, zonePaintRecords,
-                roadBuildRecords, buildingBuildRecords, zoning, policies, districts, fares, vehicleSelections, lineServices, lineVehicleCounts, lineDeletions);
+                roadBuildRecords, buildingBuildRecords, zoning, policies, districts, fares, vehicleSelections, lineServices, lineVehicleCounts, lineDeletions, lineColors);
 
             void RequireOperationIdentity(string id, SubmissionKey key, long sequence)
             {

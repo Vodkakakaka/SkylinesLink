@@ -126,6 +126,13 @@ internal static partial class HistoryCheckpointV2
                 return (source, new OperationHistoryLookupTransportLineDeleteFound {
                     Kind = "transportLineDeleteFound", Record = DeploymentContract.DecodeTransportLineDeleteRecord(row.Value) });
         }
+        if (document.RootElement.TryGetProperty("transportLineColorRecords", out var colors))
+        {
+            var row = SelectOperationRow(colors, selector);
+            if (row.HasValue)
+                return (source, new OperationHistoryLookupTransportLineColorFound {
+                    Kind = "transportLineColorFound", Record = DeploymentContract.DecodeTransportLineColorRecord(row.Value) });
+        }
         if (document.RootElement.TryGetProperty("transportLineServiceRecords", out var services))
         {
             var row = SelectOperationRow(services, selector);

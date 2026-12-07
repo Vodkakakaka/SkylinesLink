@@ -183,7 +183,7 @@ namespace SkylinesLink.Application.Operations
             bool requiresCityScope = target is MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or
                 ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or
                 BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or
-                TransportVehicleSelectionTarget or TransportLineServiceTarget or TransportLineVehicleCountTarget or TransportLineDeleteTarget;
+                TransportVehicleSelectionTarget or TransportLineServiceTarget or TransportLineVehicleCountTarget or TransportLineDeleteTarget or TransportLineColorTarget;
             if (requiresCityScope) Require(expectedScope.HasValue, "CONTEXT_UNAVAILABLE");
             if (byKey.TryGetValue(key, out var known))
             {
@@ -495,6 +495,10 @@ namespace SkylinesLink.Application.Operations
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,
                     lineVehicleCount: (entry.Intent.Source, count, entry.MutationFinal as TransportLineVehicleCountFinished));
+            if (entry.Intent.Target is TransportLineColorTarget color)
+                return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
+                    entry.State, entry.MayHaveApplied, durability,
+                    lineColor: (entry.Intent.Source, color, entry.MutationFinal as TransportLineColorFinished));
             if (entry.Intent.Target is TransportLineDeleteTarget deletion)
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,

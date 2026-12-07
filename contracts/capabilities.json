@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "34",
+      "schemaRevision": "35",
       "description": "按原键或操作 ID 查活动或已发布的回执。包含删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v33"
+      "output": "operation-lookup-v34"
     },
     {
       "id": "simulation.speed.set",
@@ -934,6 +934,15 @@
       "description": "需要 Control。从当前线路列表取得加载范围及实体引用，明确删除该线路。站点和其他线路保留。用原提交键核对原生删除和清理结果。",
       "effect": "write",
       "input": "transport-line-delete-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.color.set",
+      "toolName": "skylines_transport_line_color_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。用当前线路列表中的加载范围、线路引用和原颜色填写 scope、target.line 和 target.expected，再填写目标 RGBA。用原提交键查询线路及已登记车辆的实际颜色。",
+      "effect": "write",
+      "input": "transport-line-color-set-query",
       "output": "save-create-result"
     },
     {

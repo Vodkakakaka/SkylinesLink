@@ -923,7 +923,7 @@ namespace SkylinesLink.RuntimeProbe
         }
 
         private static JToken QueryCurrent(Fixture fixture, string operationId) => new SnapshotCapabilityDispatcher(fixture.Context, Program.ProductVersion, fixture.Ops).Execute(
-            "operations.get", "34", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
+            "operations.get", "35", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
         private sealed class IdentityProof : INativeHostIdentitySource
         {
             private readonly NativeHostState state;

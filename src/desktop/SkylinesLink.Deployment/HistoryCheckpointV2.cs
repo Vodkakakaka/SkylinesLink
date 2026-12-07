@@ -16,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = 28;
+    internal const int MaximumRevision = 29;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -68,7 +68,8 @@ internal static partial class HistoryCheckpointV2
             25 => DeploymentContract.ParseHistoryCheckpointV25(json),
             26 => DeploymentContract.ParseHistoryCheckpointV26(json),
             27 => DeploymentContract.ParseHistoryCheckpointV27(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV28(json)
+            28 => DeploymentContract.ParseHistoryCheckpointV28(json),
+            _ => DeploymentContract.ParseHistoryCheckpointV29(json)
         };
         try
         {
@@ -257,7 +258,46 @@ internal static partial class HistoryCheckpointV2
             if (revision >= 26) CheckSettingRows(document.RootElement.GetProperty("transportLineServiceRecords"));
             if (revision >= 27) CheckSettingRows(document.RootElement.GetProperty("transportLineVehicleCountRecords"), ("expectedCount", "desiredCount"));
             if (revision >= 28) CheckLineDeletions(document.RootElement.GetProperty("transportLineDeleteRecords"));
+            if (revision >= 29) CheckLineColors(document.RootElement.GetProperty("transportLineColorRecords"));
             if (operationCount > 32) throw Corrupt();
+
+            void CheckLineColors(JsonElement records)
+            {
+                operationCount += records.GetArrayLength();
+                foreach (var record in records.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var context = record.GetProperty("sourceContext");
+                    if (ReadSource(context).State != "ready" || Text(context, "generation") == "0") throw Corrupt();
+                    var target = record.GetProperty("target");
+                    var expected = Color(target.GetProperty("expected"));
+                    var desired = Color(target.GetProperty("desired"));
+                    var receipt = record.GetProperty("receipt");
+                    var knowledge = Text(receipt, "submissionKnowledge");
+                    var reason = Text(receipt, "reasonCode");
+                    var observation = receipt.GetProperty("observed");
+                    bool hasObservation = observation.ValueKind != JsonValueKind.Null;
+                    bool verified = false, unchanged = false;
+                    if (knowledge == "submitted" && expected == desired) throw Corrupt();
+                    if (hasObservation)
+                    {
+                        var color = Color(observation.GetProperty("color"));
+                        var total = NullOrNumber(observation.GetProperty("registeredVehicles"));
+                        var matched = NullOrNumber(observation.GetProperty("matchingVehicles"));
+                        if (total.HasValue != matched.HasValue || matched > total || knowledge == "unknown" ||
+                            total.HasValue != (knowledge == "submitted")) throw Corrupt();
+                        verified = knowledge == "submitted" && color == desired && total == matched;
+                        unchanged = knowledge == "notSubmitted" && color == desired && expected == desired;
+                        if (knowledge == "notSubmitted" && !unchanged) throw Corrupt();
+                    }
+                    if (verified != (reason == "TRANSPORT_LINE_COLOR_VERIFIED") ||
+                        unchanged != (reason == "TRANSPORT_LINE_COLOR_UNCHANGED")) throw Corrupt();
+                }
+
+                static (long Red, long Green, long Blue, long Alpha) Color(JsonElement value) =>
+                    (Number(value, "red"), Number(value, "green"), Number(value, "blue"), Number(value, "alpha"));
+                static long? NullOrNumber(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetInt64();
+            }
 
             void CheckLineDeletions(JsonElement deletions)
             {

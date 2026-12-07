@@ -124,6 +124,7 @@ namespace SkylinesLink.Infrastructure.Operations
             33 => SchemaIds.OperationJournalRecordV33,
             34 => SchemaIds.OperationJournalRecordV34,
             35 => SchemaIds.OperationJournalRecordV35,
+            36 => SchemaIds.OperationJournalRecordV36,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -227,6 +228,9 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is TransportLineColorTarget color)
+                return new JObject { ["line"] = new JObject { ["index"] = color.Index, ["version"] = color.Version },
+                    ["expected"] = WriteLineColor(color.Expected), ["desired"] = WriteLineColor(color.Desired) };
             if (value is TransportLineServiceTarget service)
                 return new JObject { ["kind"] = service.Kind, ["line"] = new JObject { ["index"] = service.Index, ["version"] = service.Version },
                     ["expected"] = service.Expected, ["desired"] = service.Desired };
@@ -339,6 +343,8 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            36 => new TransportLineColorTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
+                ReadLineColor(value["expected"]!), ReadLineColor(value["desired"]!)),
             26 or 27 => new RoadZoningTarget(ContractCodec.DecodeRoadZoningPreflightQuery(value["query"]!),
                 (string)value["candidateVersion"]!, (int?)value["expectedNetAmount"] ?? 0),
             _ => ReadLoadTarget(value)
@@ -353,6 +359,14 @@ namespace SkylinesLink.Infrastructure.Operations
                 command.Models.Add(new() { Index = (int)model["index"]!, Version = (int)model["version"]! });
             return new TransportVehicleSelectionTarget(command);
         }
+
+        private static JObject WriteLineColor(uint color) => new JObject {
+            ["red"] = color >> 24, ["green"] = color >> 16 & 255, ["blue"] = color >> 8 & 255, ["alpha"] = color & 255,
+        };
+
+        private static uint ReadLineColor(JToken value) => TransportLineColorTarget.Pack(
+            checked((byte)(int)value["red"]!), checked((byte)(int)value["green"]!),
+            checked((byte)(int)value["blue"]!), checked((byte)(int)value["alpha"]!));
 
         private static JObject Facts(PersistedLoadFacts value) => new JObject { ["physicalTaskState"] = Word(value.PhysicalTaskState),
             ["loadReturnValue"] = value.LoadReturnValue.HasValue ? new JValue(value.LoadReturnValue.Value) : JValue.CreateNull(), ["targetMatch"] = Word(value.TargetMatch),

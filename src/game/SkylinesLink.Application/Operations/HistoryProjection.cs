@@ -151,12 +151,12 @@ namespace SkylinesLink.Application.Operations
             BuildingServicePolicyHistorySnapshot? buildingServicePolicy, BuildingServiceDistrictHistorySnapshot? buildingServiceDistrict,
             TransportLineFareHistorySnapshot? lineFare, TransportVehicleSelectionHistorySnapshot? vehicleSelection,
             TransportLineServiceHistorySnapshot? lineService, TransportLineVehicleCountHistorySnapshot? lineVehicleCount,
-            TransportLineDeleteHistorySnapshot? lineDelete)
+            TransportLineDeleteHistorySnapshot? lineDelete, TransportLineColorHistorySnapshot? lineColor)
         { Source = source; Record = record; Save = save; Autosave = autosave; Simulation = simulation; Advance = advance;
             Milestone = milestone; Development = development; LandPurchase = landPurchase; GameExit = gameExit; ObjectName = objectName;
             ZonePaint = zonePaint; RoadBuild = roadBuild; BuildingBuild = buildingBuild; RoadZoning = roadZoning;
             BuildingServicePolicy = buildingServicePolicy; BuildingServiceDistrict = buildingServiceDistrict; LineFare = lineFare;
-            VehicleSelection = vehicleSelection; LineService = lineService; LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; }
+            VehicleSelection = vehicleSelection; LineService = lineService; LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; }
         public HistorySourceSnapshot Source { get; }
         public HistoryRecordSnapshot? Record { get; }
         public SaveHistoryRecordSnapshot? Save { get; }
@@ -179,6 +179,7 @@ namespace SkylinesLink.Application.Operations
         public TransportLineServiceHistorySnapshot? LineService { get; }
         public TransportLineVehicleCountHistorySnapshot? LineVehicleCount { get; }
         public TransportLineDeleteHistorySnapshot? LineDelete { get; }
+        public TransportLineColorHistorySnapshot? LineColor { get; }
     }
 
     /// <summary>一次已确认出版的不可变普通值；选中结果不保活整个记录数组。</summary>
@@ -210,7 +211,8 @@ namespace SkylinesLink.Application.Operations
                 TransportVehicleSelections.FirstOrDefault(record => record.OperationId == operationId),
                 TransportLineServices.FirstOrDefault(record => record.OperationId == operationId),
                 TransportLineVehicleCounts.FirstOrDefault(record => record.OperationId == operationId),
-                TransportLineDeletions.FirstOrDefault(record => record.OperationId == operationId));
+                TransportLineDeletions.FirstOrDefault(record => record.OperationId == operationId),
+                TransportLineColors.FirstOrDefault(record => record.OperationId == operationId));
         public HistorySelection Select(SubmissionKey key)
             => new HistorySelection(Source, Records.FirstOrDefault(record => record.Key.Equals(key)),
                 SaveRecords.FirstOrDefault(record => record.Key.Equals(key)),
@@ -232,7 +234,8 @@ namespace SkylinesLink.Application.Operations
                 TransportVehicleSelections.FirstOrDefault(record => record.Key.Equals(key)),
                 TransportLineServices.FirstOrDefault(record => record.Key.Equals(key)),
                 TransportLineVehicleCounts.FirstOrDefault(record => record.Key.Equals(key)),
-                TransportLineDeletions.FirstOrDefault(record => record.Key.Equals(key)));
+                TransportLineDeletions.FirstOrDefault(record => record.Key.Equals(key)),
+                TransportLineColors.FirstOrDefault(record => record.Key.Equals(key)));
         public OperationHistoryCheckpoint ToContract() => new OperationHistoryCheckpoint { Source = Source.ToContract(), Records = Records.Select(record => record.ToContract()).ToList() };
         public static HistoryProjection FromContract(OperationHistoryCheckpoint value)
         {

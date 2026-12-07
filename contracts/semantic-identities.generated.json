@@ -467,7 +467,12 @@
     "urn:skylineslink:contract:operation-journal-record:35": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-lookup:33": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-line-delete-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:native-task-capture:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:native-task-capture:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:29": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:36": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-color-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -510,7 +515,8 @@
       "31": "c266bcc40ef1f0f634095be17650b32c3c2830174830e7b2e2f0c281661d8ab1",
       "32": "4edbd6f795b6fcbd745953f346582b06424e00190d054c64eba665aedb3bc669",
       "33": "1ad2041b4b21b4518436cc4697e18465b3c50f6c6ee40de85cfa370e0d5247e9",
-      "34": "9f4a6a2a4426726bc1e09d5ef54b2a4ae61f536ca3df6a1d8d6919ee47636dd3"
+      "34": "9f4a6a2a4426726bc1e09d5ef54b2a4ae61f536ca3df6a1d8d6919ee47636dd3",
+      "35": "f41f4f8a08124c6c596c27a3fc3f1a3e660c641892e0caf9cfe47826c92768a0"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -928,6 +934,9 @@
     },
     "transport.line.delete": {
       "1": "43d91ccb50397b5b097999de0a19cf0c1e1751aac63688a0cf54ee81db2f2702"
+    },
+    "transport.line.color.set": {
+      "1": "02e6f5b765633a8aef5b030e0e94152cc26ddd8b6b1b4837637edd375131b280"
     }
   }
 }

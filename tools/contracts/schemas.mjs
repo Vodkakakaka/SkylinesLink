@@ -6,6 +6,8 @@ const nullable = schema => ({ anyOf: [schema, { type: 'null' }] });
 const closedObject = properties => ({
   type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
 });
+const byte = { type: 'integer', minimum: 0, maximum: 255 };
+const lineColor = closedObject({ red: byte, green: byte, blue: byte, alpha: byte });
 
 // The checkpoint and public lookup share the durable mutation definitions.
 function mutationHistory(schemas, journal, stem, previous, label, previousRecords, definitionsFromCommand = ['ServiceBuilding']) {
@@ -177,7 +179,47 @@ export function readContractSchemas(directory) {
     { checkpoint: 27, lookup: 32 }, '删线', 'transportLineVehicleCountRecords',
     ['LineToDelete', 'LineDeleteObservation']).forEach(register);
 
-  const operationLookup = schemas.get('operation-lookup-v33');
+  const colorQuery = structuredClone(deleteQuery);
+  colorQuery.$id = 'urn:skylineslink:contract:transport-line-color-set-query:1';
+  colorQuery.description = '设置一条当前线路的原生颜色，提交原颜色和目标颜色。';
+  colorQuery.properties.target = ref('TransportLineColorCommand');
+  colorQuery.$defs.TransportLineColorCommand = closedObject({
+    line: ref('LineToColor'), expected: ref('LineColor'), desired: ref('LineColor'),
+  });
+  colorQuery.$defs.LineToColor = colorQuery.$defs.LineToDelete;
+  colorQuery.$defs.LineColor = lineColor;
+  delete colorQuery.$defs.LineToDelete;
+  delete colorQuery.$defs.TransportLineDeleteCommand;
+  register({ name: 'transport-line-color-set-query', schema: colorQuery });
+
+  const colorJournal = structuredClone(deleteJournal);
+  colorJournal.$id = 'urn:skylineslink:contract:operation-journal-record:36';
+  colorJournal.description = '记录线路颜色提交和原生颜色回读。';
+  const colorDefinitions = ['LineToColor', 'LineColor', 'LineColorObservation'];
+  delete colorJournal.$defs.LineToDelete;
+  delete colorJournal.$defs.TransportLineDeleteCommand;
+  delete colorJournal.$defs.LineDeleteObservation;
+  const fleetCount = nullable({ type: 'integer', minimum: 0, maximum: 1024 });
+  Object.assign(colorJournal.$defs, {
+    LineToColor: colorQuery.$defs.LineToColor,
+    TransportLineColorCommand: colorQuery.$defs.TransportLineColorCommand,
+    LineColor: lineColor,
+    LineColorObservation: closedObject({
+      color: ref('LineColor'), registeredVehicles: fleetCount, matchingVehicles: fleetCount,
+    }),
+  });
+  for (const entry of colorJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('TransportLineColorCommand');
+    else {
+      entry.properties.kind.const = 'transportLineColorTerminal';
+      entry.properties.observed = nullable(ref('LineColorObservation'));
+    }
+  }
+  register({ name: 'operation-journal-record-v36', schema: colorJournal });
+  mutationHistory(schemas, colorJournal, 'transportLineColor', { checkpoint: 28, lookup: 33 }, '线路颜色',
+    'transportLineDeleteRecords', colorDefinitions).forEach(register);
+
+  const operationLookup = schemas.get('operation-lookup-v34');
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
@@ -188,7 +230,7 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:2',
+    $id: 'urn:skylineslink:contract:native-operation-capture:3',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
       formatVersion: { type: 'integer', minimum: 2, maximum: 2 },
@@ -222,9 +264,8 @@ export function readContractSchemas(directory) {
   register({ name: 'transport-line-vehicle-options-result-v3', schema: optionsWithCapacity });
   const lines = structuredClone(schemas.get('transport-line-list-result'));
   lines.$id = 'urn:skylineslink:contract:transport-line-list-result:2';
-  const channel = { type: 'integer', minimum: 0, maximum: 255 };
   lines.$defs.Line.properties.color = {
-    ...nullable(closedObject({ red: channel, green: channel, blue: channel, alpha: channel })),
+    ...nullable(lineColor),
     description: '原生线路颜色。四个通道各为 0 至 255。缺少原生颜色组件时为空。',
   };
   lines.$defs.Line.required.push('color');

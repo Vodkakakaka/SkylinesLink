@@ -141,21 +141,21 @@ function cleanup(directory) {
     { windowsHide: true, stdio: 'pipe', timeout: 5000 });
 }
 
-test('Launcher 读回同一检查点的线路时段、车型选择、零票价、设施政策和道路分区退款', { timeout: 40000 }, async () => {
+test('Launcher 读回同一检查点的线路时段、颜色、车型选择、零票价、设施政策和道路分区退款', { timeout: 40000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
     const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
-      includeLineDelete: true, includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
+      includeLineDelete: true, includeLineColor: true, includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
       includeServicePolicy: true, includeRoadZoningSettlement: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
     const historyPath = join(directory, 'connection/operations.history');
     const raw = await readFile(historyPath);
-    assert.equal(raw.readUInt16LE(4), 28);
+    assert.equal(raw.readUInt16LE(4), 29);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     const [record] = checkpoint.roadZoningRecords;
     assert.equal(record.target.expectedNetAmount, -100);
@@ -177,6 +177,13 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
       assert.deepEqual(receipt.value.selector, selector);
       assert.deepEqual(receipt.value.lookup, { kind: 'transportLineDeleteFound', record: deleted });
     }
+    const [painted] = checkpoint.transportLineColorRecords;
+    const colorKey = { kind: 'submissionKey', submissionKey: painted.submissionKey };
+    assert.deepEqual(painted.target.desired, { red: 255, green: 128, blue: 0, alpha: 255 });
+    const color = await read(colorKey);
+    assert.equal(color.code, 0);
+    assert.deepEqual(color.value.lookup, { kind: 'transportLineColorFound', record: painted });
+    assert.deepEqual(painted.receipt.observed, { color: painted.target.desired, registeredVehicles: 2, matchingVehicles: 2 });
     const [service] = checkpoint.transportLineServiceRecords;
     assert.deepEqual(service.target, { kind: 'schedule', line: { index: 71, version: 2 }, expected: 'day', desired: 'night' });
     assert.equal(service.receipt.observed, 'night');
@@ -251,22 +258,28 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
 
     const forged = structuredClone(checkpoint);
     forged.transportVehicleSelectionRecords[0].receipt.observed = 'b'.repeat(64);
-    await writeFile(historyPath, frame(forged, 28));
+    await writeFile(historyPath, frame(forged, 29));
     const rejected = await read(fareKey);
     assert.equal(rejected.code, 87);
     assert.equal(rejected.bytes.length, 0);
 
     const wrongSchedule = structuredClone(checkpoint);
     wrongSchedule.transportLineServiceRecords[0].receipt.observed = 'day';
-    await writeFile(historyPath, frame(wrongSchedule, 28));
+    await writeFile(historyPath, frame(wrongSchedule, 29));
     assert.equal((await read(serviceKey)).code, 87);
 
     const invalidDelete = structuredClone(checkpoint);
     invalidDelete.transportLineDeleteRecords[0].receipt.observed.otherLinksMissing = 1;
-    await writeFile(historyPath, frame(invalidDelete, 28));
+    await writeFile(historyPath, frame(invalidDelete, 29));
     assert.equal((await read(deletedKey)).code, 87);
 
+    const invalidColor = structuredClone(checkpoint);
+    invalidColor.transportLineColorRecords[0].receipt.observed.matchingVehicles = 1;
+    await writeFile(historyPath, frame(invalidColor, 29));
+    assert.equal((await read(deletedKey)).code, 87, 'an early matching record cannot bypass a forged color result');
+
     const previousRevision = structuredClone(checkpoint);
+    delete previousRevision.transportLineColorRecords;
     delete previousRevision.transportLineDeleteRecords;
     delete previousRevision.transportLineVehicleCountRecords;
     delete previousRevision.transportLineServiceRecords;

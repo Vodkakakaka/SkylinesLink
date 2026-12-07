@@ -160,7 +160,7 @@ namespace SkylinesLink.Application.Operations
         public string EnvironmentId { get; }
         public JournalEntry Entry { get; }
         public int SchemaRevision { get; }
-        public const int MaximumSchemaRevision = 35;
+        public const int MaximumSchemaRevision = 36;
         public static int RevisionFor(JournalEntry entry, int baseRevision)
         {
             if (entry is TaskGoalRevised { ResumeSource: not null }) return 17;
@@ -172,6 +172,7 @@ namespace SkylinesLink.Application.Operations
             if (target is BuildingServicePolicyTarget || entry is BuildingServicePolicyFinished) return 29;
             if (target is BuildingServiceDistrictTarget || entry is BuildingServiceDistrictFinished) return 30;
             if (target is TransportLineVehicleCountTarget || entry is TransportLineVehicleCountFinished) return 34;
+            if (target is TransportLineColorTarget || entry is TransportLineColorFinished) return 36;
             if (target is TransportLineDeleteTarget || entry is TransportLineDeleteFinished) return 35;
             if (target is TransportLineServiceTarget || entry is TransportLineServiceFinished) return 33;
             if (target is TransportVehicleSelectionTarget || entry is TransportVehicleSelectionFinished) return 32;
@@ -304,7 +305,8 @@ namespace SkylinesLink.Application.Operations
             (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? vehicleSelection = null,
             (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? lineService = null,
             (WorldContextSnapshot Source, TransportLineVehicleCountTarget Target, TransportLineVehicleCountFinished? Receipt)? lineVehicleCount = null,
-            (WorldContextSnapshot Source, TransportLineDeleteTarget Target, TransportLineDeleteFinished? Receipt)? lineDelete = null)
+            (WorldContextSnapshot Source, TransportLineDeleteTarget Target, TransportLineDeleteFinished? Receipt)? lineDelete = null,
+            (WorldContextSnapshot Source, TransportLineColorTarget Target, TransportLineColorFinished? Receipt)? lineColor = null)
         { Kind = kind; OperationId = operationId; OriginInstanceId = originInstanceId; State = state; MayHaveApplied = mayHaveApplied;
             Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; SaveTarget = saveTarget; Save = save;
             AutosaveTarget = autosaveTarget; Autosave = autosave; OverwriteRecovery = overwriteRecovery;
@@ -317,7 +319,7 @@ namespace SkylinesLink.Application.Operations
             BuildingBuildTarget = buildingBuildTarget; BuildingBuild = buildingBuild; BuildingBuildSource = buildingBuildSource;
             RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; LineFare = lineFare;
             VehicleSelection = vehicleSelection; LineService = lineService;
-            LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; }
+            LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; }
         public string Kind { get; }
         public string? OperationId { get; }
         public string? OriginInstanceId { get; }
@@ -363,6 +365,7 @@ namespace SkylinesLink.Application.Operations
         public (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? VehicleSelection { get; }
         public (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? LineService { get; }
         public (WorldContextSnapshot Source, TransportLineVehicleCountTarget Target, TransportLineVehicleCountFinished? Receipt)? LineVehicleCount { get; }
+        public (WorldContextSnapshot Source, TransportLineColorTarget Target, TransportLineColorFinished? Receipt)? LineColor { get; }
         public (WorldContextSnapshot Source, TransportLineDeleteTarget Target, TransportLineDeleteFinished? Receipt)? LineDelete { get; }
     }
 }
