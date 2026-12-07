@@ -162,6 +162,46 @@ namespace SkylinesLink.RuntimeProbe
                     ExpectCreateFailure(() => history.Publish(owner.History.Current!), boundary);
                     Check(history.FrameUsage.Count == 0 && history.FrameUsage.Capacity == 0, "failed creation releases only its owned frame budget");
                     ExpectCreateFailure(() => new AtomicAuthorizationStore(boundary, lease, "probe").InitializeEmpty(), boundary);
+
+                    var storage = new PrivateConnectionStorage(fixture.Connection);
+                    Program.Stage = "history-staged-replacement-shared-reader";
+                    using (var held = new StagedReaderBoundary(storage))
+                    {
+                        var publication = new AtomicHistoryStore(held, lease, "probe");
+                        publication.Publish(owner.History.Current!);
+                        Check(held.Rechecks > 0, "history revalidates the prepared file after a shared read");
+                        Check(publication.Load()?.Select(nextId).Record?.State == "cancelled" &&
+                            publication.FrameUsage.Count == 0, "history publishes the same prepared file and settles its frame budget");
+                    }
+
+                    Program.Stage = "authorization-staged-replacement-shared-reader";
+                    using (var held = new StagedReaderBoundary(storage))
+                    {
+                        var authorization = new AtomicAuthorizationStore(held, lease, "probe");
+                        var initial = authorization.Load();
+                        var grants = new GrantAuthority(initial, authorization);
+                        var active = initial.Find("reader")!;
+                        await grants.UpdateAsync("reader", GrantScope.None, active.InternalToken, null);
+                        Check(held.Rechecks > 0 && grants.Read("reader") == null &&
+                            authorization.Load().Find("reader")?.Scope == GrantScope.None,
+                            "authorization acknowledges revocation after the original prepared file becomes replaceable");
+                    }
+
+                    Program.Stage = "authorization-staged-replacement-reader-stays-open";
+                    using (var held = new StagedReaderBoundary(storage, releaseOnRecheck: false))
+                    {
+                        var authorization = new AtomicAuthorizationStore(held, lease, "probe");
+                        var initial = authorization.Load();
+                        var grants = new GrantAuthority(initial, authorization);
+                        var active = initial.Find("reader")!;
+                        bool refused = false;
+                        try { await grants.UpdateAsync("reader", GrantScope.Read, active.InternalToken, null); }
+                        catch (IOException error) when (error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070497))
+                        { refused = true; }
+                        Check(refused && held.Rechecks == 3 && grants.Read("reader") == null &&
+                            authorization.Load().RecordRevision == initial.RecordRevision,
+                            "a persistent sharing violation fails without changing durable authorization");
+                    }
                 }
             }
         }
@@ -300,6 +340,39 @@ namespace SkylinesLink.RuntimeProbe
                 throw new IOException("Synthetic pre-existing target at create boundary.");
             }
         }
+        private sealed class StagedReaderBoundary : IPrivateStorageBoundary, IDisposable
+        {
+            private readonly IPrivateStorageBoundary inner;
+            private readonly bool releaseOnRecheck;
+            private string? staged;
+            private FileStream? reader;
+            internal int Rechecks { get; private set; }
+            internal StagedReaderBoundary(IPrivateStorageBoundary inner, bool releaseOnRecheck = true)
+            { this.inner = inner; this.releaseOnRecheck = releaseOnRecheck; }
+            public string DirectoryPath => inner.DirectoryPath;
+            public void FlushToDisk(FileStream file) => inner.FlushToDisk(file);
+            public void ValidateDirectory() => inner.ValidateDirectory();
+            public FileStream CreatePrivateFile(string path)
+            {
+                staged = path;
+                return inner.CreatePrivateFile(path);
+            }
+            public void ValidateFile(string path, bool missing)
+            {
+                inner.ValidateFile(path, missing);
+                if (missing || path != staged) return;
+                if (reader == null)
+                {
+                    reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    return;
+                }
+                // Optionally release between the actual failed replacement and its second validation.
+                if (releaseOnRecheck) reader.Dispose();
+                Rechecks++;
+            }
+            public void Dispose() => reader?.Dispose();
+        }
+
         private sealed class Fixture : IDisposable
         {
             private readonly string root = Path.Combine(Path.GetFullPath("artifacts"), "history-runtime-" + Guid.NewGuid().ToString("N"));

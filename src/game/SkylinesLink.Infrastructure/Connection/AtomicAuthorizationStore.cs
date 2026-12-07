@@ -107,7 +107,7 @@ namespace SkylinesLink.Infrastructure.Connection
                 boundary.ValidateFile(temporary, false);
                 boundary.ValidateDirectory(); boundary.ValidateFile(path, true);
                 if (createOnly) File.Move(temporary, path);
-                else if (File.Exists(path)) File.Replace(temporary, path, null, false);
+                else if (File.Exists(path)) PrivateRecordReplacement.Replace(boundary, temporary, path);
                 else if (allowMissing) File.Move(temporary, path);
                 else throw new FileNotFoundException("Authorization record disappeared.");
                 createdOwned = false;

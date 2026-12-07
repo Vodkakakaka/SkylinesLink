@@ -72,7 +72,8 @@ namespace SkylinesLink.Infrastructure.Operations
                     using (var file = boundary.CreatePrivateFile(temporary)) { createdOwned = true; file.Write(bytes, 0, length); boundary.FlushToDisk(file); }
                     boundary.ValidateFile(temporary, false); boundary.ValidateDirectory(); boundary.ValidateFile(PathName, true);
                     RequireHeld();
-                    if (File.Exists(PathName)) File.Replace(temporary, PathName, null, false); else File.Move(temporary, PathName);
+                    if (File.Exists(PathName)) PrivateRecordReplacement.Replace(boundary, temporary, PathName);
+                    else File.Move(temporary, PathName);
                     createdOwned = false;
                     boundary.ValidateFile(PathName, false); RequireHeld();
                 }
