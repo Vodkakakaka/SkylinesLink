@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
+import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
   type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV35,
   type TransportLineFareCommand, type TransportLineFareReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
@@ -381,7 +381,7 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
   if (!valid) throw invalid();
 }
 
-export const operationLookupRevision = '35';
+export const operationLookupRevision = capabilities.find(capability => capability.id === 'operations.get')!.schemaRevision;
 export type OperationCapture = NativeOperationCapture;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {

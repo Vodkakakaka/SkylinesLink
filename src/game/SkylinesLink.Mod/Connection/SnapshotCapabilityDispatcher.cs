@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Operations;
@@ -32,6 +33,8 @@ namespace SkylinesLink.Mod.Connection
     public sealed class SnapshotCapabilityDispatcher : IReadOnlyCapabilityDispatcher, ITaskStopCapabilityDispatcher,
         IWriteAdmissionCapabilityDispatcher, IDeferredReadCapabilityDispatcher
     {
+        private static readonly CapabilityDeclaration OperationLookup =
+            ContractCatalog.Capabilities.Single(capability => capability.Id == "operations.get");
         private readonly WorldContextTracker context;
         private readonly string productVersion;
         private readonly OperationAuthority? operations;
@@ -472,7 +475,7 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision == "35")
+            if (capabilityId == OperationLookup.Id && revision == OperationLookup.SchemaRevision)
             {
                 try
                 {
