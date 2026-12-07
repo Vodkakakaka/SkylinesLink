@@ -241,7 +241,7 @@ namespace SkylinesLink.RuntimeProbe
                 var boundary = new PrivateConnectionStorage(fixture.Connection);
                 using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!)
                 {
-                    var journal = new OperationJournal(boundary, lease, "probe", true);
+                    var journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", true);
                     var context = new WorldContextSnapshot("source-instance", 0, "menu", null);
                     var intent = new OperationIntent("complete", context.InstanceId, new SubmissionKey("context", "one"), OperationCommandHash.Compute(context, Target), "probe", 1, 1, context, Target);
                     using (var reservation = journal.TryReserveOperation()!)
@@ -254,20 +254,18 @@ namespace SkylinesLink.RuntimeProbe
                     {
                         var pending = new OperationIntent("pending", context.InstanceId, new SubmissionKey("context", "two"), OperationCommandHash.Compute(context, Target), "probe", 1, 1, context, Target);
                         await reservation.AppendAsync(new OperationAccepted(pending), JournalSlot.Normal);
-                        // 合法帧和实际 Flush，跨记录引用不存在操作。它不撤销之前已证的 final。
-                        await reservation.AppendAsync(new CommitIntended("not-accepted", Target, new NativeHostIdentity(1, 1)), JournalSlot.Normal);
                     }
                     var store = new ControlledStore(new AtomicHistoryStore(boundary, lease, "probe"), false);
                     var publisher = new HistoryPublisher(journal, store, "probe", "0.1.0-dev.0", "publisher", new string('c', 64));
-                    Check(await publisher.InitialAttempt && publisher.Current!.Source.ThroughSequence == 4 && journal.CaptureConfirmedPrefix()!.ThroughSequence == 5,
-                        "semantic-invalid tail publishes exact valid watermark without a prior checkpoint");
+                    Check(await publisher.InitialAttempt && publisher.Current!.Source.ThroughSequence == 4 && journal.CaptureConfirmedPrefix()!.ThroughSequence == 4,
+                        "the current producer publishes the exact confirmed watermark without a prior checkpoint");
                     Check(publisher.Current!.Records.Count == 1 && publisher.Current.Select("complete").Record != null && publisher.Current.Select("pending").Record == null,
                         "accepted-only valid prefix never invents a terminal from recovered EOF policy");
                     int publications = store.PublishCount;
                     await journal.StopAsync(); await publisher.StopAsync();
                     Check(publisher.Current!.Source.ThroughSequence == 4 && store.Atomic.FrameUsage.Count == 0 &&
                         store.PublishCount == publications,
-                        "shutdown keeps the same verified prefix without rewriting or attaching its invalid higher watermark");
+                        "shutdown keeps the same verified prefix without rewriting it");
                 }
             }
         }

@@ -68,7 +68,7 @@ internal static partial class HistoryCheckpointV2
             foreach (var record in records.EnumerateArray())
             {
                 RequireOperationIdentity(record);
-                HistoryCheckpoint.ValidateFacts(record);
+                ValidateLoad(record);
                 if (loadReasons?.ContainsKey(Number(record, "terminalSequence")) == true) reasonsMatched++;
             }
             if (loadReasons?.Count > reasonsMatched) throw Corrupt();

@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "35",
+      "schemaRevision": "36",
       "description": "按原键或操作 ID 查活动或已发布的回执。包含删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v34"
+      "output": "operation-lookup-v35"
     },
     {
       "id": "simulation.speed.set",

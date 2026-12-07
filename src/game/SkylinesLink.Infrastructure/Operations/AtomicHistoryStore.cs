@@ -17,7 +17,7 @@ namespace SkylinesLink.Infrastructure.Operations
         private readonly IPrivateStorageBoundary boundary;
         private readonly EnvironmentLease lease;
         private readonly string environment;
-        private readonly CapacityBudget frames = new CapacityBudget(1, HistoryFrameCodec.MaximumMixedFileBytes);
+        private readonly CapacityBudget frames = new CapacityBudget(1, HistoryFrameCodec.MaximumFileBytes);
         public AtomicHistoryStore(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment)
         { this.boundary = boundary; this.lease = lease; this.environment = AuthorizationState.NormalizeEnvironment(environment); }
         public CapacityUsage FrameUsage => frames.Read();
@@ -35,7 +35,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 int size;
                 using (var file = new FileStream(PathName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    if (file.Length < 45 || file.Length > HistoryFrameCodec.MaximumMixedFileBytes) throw new InvalidDataException("History file capacity invalid.");
+                    if (file.Length < 45 || file.Length > HistoryFrameCodec.MaximumFileBytes) throw new InvalidDataException("History file capacity invalid.");
                     ReadExactly(file, header, 0, header.Length);
                     int maximum = HistoryFrameCodec.MaximumForHeader(header, header.Length);
                     if (file.Length > maximum) throw new InvalidDataException("History file format capacity invalid.");

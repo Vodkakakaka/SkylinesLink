@@ -6,6 +6,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { readFile, writeFile, rename, symlink, lstat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { currentMixedHistoryRevision } from './history-probe.mjs';
+
 const root = resolve(import.meta.dirname, '../../..');
 const launcher = process.env.SKYLINESLINK_TEST_LAUNCHER ?? join(root, 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.exe');
 const probe = join(root, 'artifacts/dotnet/bin/SkylinesLink.ProcessProbe/debug/SkylinesLink.ProcessProbe.exe');
@@ -19,15 +21,15 @@ async function fixture() {
   f.connection = join(f.directory, 'connection');
   f.authorization = JSON.parse(await readFile(join(f.connection, 'authorization.json'), 'utf8'));
   const shared = JSON.parse(await readFile(join(root, 'contracts/fixtures/history-cases.json'), 'utf8'));
-  f.checkpoint = JSON.parse(shared.find(value => value.name === '历史源记录上下文完整').json);
+  f.checkpoint = JSON.parse(shared.find(value => value.name === '历史源记录上下文完整').json).base;
   Object.assign(f.checkpoint.source, { environmentId: environment, producerVersion: '0.0.9-old', producerInstanceId: 'different-producer', producerCoreManifestSha256: 'e'.repeat(64) });
   f.checkpoint.records[0].submissionKey = clone(selector.submissionKey);
   await publish(f);
   return f;
 }
 function frame(document) {
-  const body = Buffer.isBuffer(document) ? document : Buffer.from(JSON.stringify(document));
-  const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(1, 4); head.writeUInt32LE(body.length, 8);
+  const body = Buffer.isBuffer(document) ? document : Buffer.from(JSON.stringify({ base: document }));
+  const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(currentMixedHistoryRevision, 4); head.writeUInt32LE(body.length, 8);
   const payload = Buffer.concat([head, body]);
   return Buffer.concat([payload, hash(payload)]);
 }
@@ -80,7 +82,7 @@ test('Native完整SLHC只选一条：Unicode key/ID、旧生产者、未覆盖�
     const found = await read(request(f));
     assert.equal(found.code, 0);
     assert.deepEqual(found.value.lookup.record, f.checkpoint.records[0]);
-    assert.deepEqual(found.value.source, { kind: 'legacy', checkpoint: f.checkpoint.source });
+    assert.deepEqual(found.value.source, { kind: 'mixed', checkpoint: f.checkpoint.source });
     assert.equal(found.value.authorityEpoch, 3); assert.equal(found.value.grantEpoch, 7);
     assert.equal(found.value.authorizationRecordRevision, 8);
     assert.equal(found.output.includes(f.authorization.profiles[0].internalToken), false);
@@ -134,14 +136,15 @@ test('Native完整性/权限：损坏、旧格式、未激活授权、同token�
     const badDigest = Buffer.from(good); badDigest[badDigest.indexOf('0.0.9-old')] = 0x31;
     const reserved = Buffer.from(good); reserved[6] = 1;
     const incompatible = Buffer.from(good); incompatible.writeUInt16LE(65535, 4);
+    const retired = Buffer.from(good); retired.writeUInt16LE(1, 4);
     const hugeLength = Buffer.from(good); hugeLength.writeUInt32LE(0xffffffff, 8);
     const badUtf8 = frame(Buffer.from([0xc3, 0x28]));
-    for (const [bytes, code] of [[badDigest, 87], [reserved, 87], [incompatible, 86], [hugeLength, 87], [badUtf8, 87], [Buffer.concat([good, Buffer.from([0])]), 87], [Buffer.alloc(262145), 87]]) {
+    for (const [bytes, code] of [[badDigest, 87], [reserved, 87], [incompatible, 86], [retired, 86], [hugeLength, 87], [badUtf8, 87], [Buffer.concat([good, Buffer.from([0])]), 87], [Buffer.alloc(6557697), 87]]) {
       await writeFile(join(f.connection, 'operations.history'), bytes); await rejected(f, code);
       assert.deepEqual(await readFile(join(f.connection, 'operations.history')), bytes);
     }
-    const oldFormat = clone(f.checkpoint); oldFormat.source.formatVersion = 2;
-    await publish(f, oldFormat); await rejected(f, 86); await publish(f);
+    const oldFormat = clone(f.checkpoint); oldFormat.source.formatVersion = 1;
+    await publish(f, oldFormat); await rejected(f, 87); await publish(f);
     for (const mutation of ['not-activated', 'equal-tokens', 'revoked', 'invalid-instance', 'duplicate-instance']) {
       const auth = clone(f.authorization);
       if (mutation === 'not-activated') auth.authorityEpoch = 0;

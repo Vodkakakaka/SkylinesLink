@@ -107,15 +107,11 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (observedStore == null) Failed("HISTORY_SOURCE_UNAVAILABLE");
                 return;
             }
-            var candidate = prefix.JournalSchemaRevision == 3
-                ? HistoryProjection.FromMixedConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds())
-                : HistoryProjection.FromConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds());
+            var candidate = HistoryProjection.FromMixedConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds());
             var previous = Current;
             // A checkpoint loaded from disk can belong to an earlier publisher.
             if (observedStore == null || previous == null || previous.Source.ThroughSequence != candidate.Source.ThroughSequence ||
-                previous.Source.StoreId != candidate.Source.StoreId || previous.Source.FormatVersion != candidate.Source.FormatVersion ||
-                previous.Source.JournalSchemaRevision != candidate.Source.JournalSchemaRevision ||
-                previous.Source.Selection != candidate.Source.Selection || previous.Source.ThroughBytes != candidate.Source.ThroughBytes)
+                previous.Source.StoreId != candidate.Source.StoreId || previous.Source.ThroughBytes != candidate.Source.ThroughBytes)
             {
                 store.Publish(candidate); // Slow IO stays on this worker, outside the publisher and journal locks.
                 lock (sync) current = candidate;

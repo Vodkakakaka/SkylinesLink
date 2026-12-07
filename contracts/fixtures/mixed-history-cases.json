@@ -31,8 +31,8 @@
   },
   {
     "name": "history2/schema/capture-not-covered-is-not-absent",
-    "schemaId": "urn:skylineslink:contract:native-operation-capture:3",
-    "json": "{\"formatVersion\":2,\"environmentId\":\"history2-schema\",\"profileId\":\"schema-reader\",\"profileInstanceId\":\"dddddddddddddddddddddddddddddddd\",\"authorizationRecordRevision\":1,\"authorityEpoch\":1,\"grantEpoch\":1,\"source\":{\"kind\":\"mixed\",\"checkpoint\":{\"formatVersion\":2,\"productId\":\"skylineslink\",\"environmentId\":\"history2-schema\",\"storeId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"throughSequence\":3,\"producerVersion\":\"0.0.0-schema-fixture\",\"producerInstanceId\":\"history2-schema-producer\",\"producerCoreManifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"journalSchemaRevision\":3,\"publishedAtUnixMs\":1,\"selection\":\"confirmedTaskMetadataAndOperationTerminals\",\"throughBytes\":1526}},\"selector\":{\"kind\":\"operationId\",\"operationId\":\"schema-missing-operation\"},\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:4",
+    "json": "{\"formatVersion\":3,\"environmentId\":\"history2-schema\",\"profileId\":\"schema-reader\",\"profileInstanceId\":\"dddddddddddddddddddddddddddddddd\",\"authorizationRecordRevision\":1,\"authorityEpoch\":1,\"grantEpoch\":1,\"source\":{\"kind\":\"mixed\",\"checkpoint\":{\"formatVersion\":2,\"productId\":\"skylineslink\",\"environmentId\":\"history2-schema\",\"storeId\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"throughSequence\":3,\"producerVersion\":\"0.0.0-schema-fixture\",\"producerInstanceId\":\"history2-schema-producer\",\"producerCoreManifestSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"journalSchemaRevision\":3,\"publishedAtUnixMs\":1,\"selection\":\"confirmedTaskMetadataAndOperationTerminals\",\"throughBytes\":1526}},\"selector\":{\"kind\":\"operationId\",\"operationId\":\"schema-missing-operation\"},\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}",
     "valid": true
   },
   {

@@ -150,11 +150,13 @@ namespace SkylinesLink.Mod.Connection
                 cancellationToken.ThrowIfCancellationRequested();
                 var host = new ProcessNativeHostIdentity();
                 var acceptedLaunch = VerifyLaunchRequest(launchRequest, boundary, coreHash, old, host.Current.ProcessId);
+                if (journal == null)
+                    journal = await Task.Run(() => OperationJournal.OpenForAuthority(boundary, lease, environment, false, journalDurability)).ConfigureAwait(false);
+                if (journal.Recovery.Incompatible)
+                    throw new InvalidDataException("The operation journal layout is unsupported.");
                 var activated = old.Activate();
                 await Task.Run(() => store.Save(old.RecordRevision, activated)).ConfigureAwait(false);
                 authority = new GrantAuthority(activated, persistencePort == null ? store : persistencePort(store));
-                if (journal == null)
-                    journal = await Task.Run(() => OperationJournal.OpenForAuthority(boundary, lease, environment, false, journalDurability)).ConfigureAwait(false);
                 IHistoryStore historyStore = new AtomicHistoryStore(boundary, lease, environment);
                 if (historyStorePort != null) historyStore = historyStorePort(historyStore);
                 history = new HistoryPublisher(journal, historyStore, environment, productVersion, instance, coreHash);

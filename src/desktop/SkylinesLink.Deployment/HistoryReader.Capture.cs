@@ -25,8 +25,8 @@ public static partial class HistoryReader
         var frozen = FreezeRequest(request);
         if (frozen.Query is NativeHistoryQueryV3Operation) throw InvalidRequest();
         var captured = await CaptureProtectedAsync(frozen.EnvironmentId, frozen.ProfileId, frozen.ExpectedAuthorityEpoch,
-            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, true,
-            (_, bytes) => HistoryCheckpointV2.SelectTaskHistory(bytes, frozen.EnvironmentId, frozen.Query), cancellation).ConfigureAwait(false);
+            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId,
+            bytes => HistoryCheckpointV2.SelectTaskHistory(bytes, frozen.EnvironmentId, frozen.Query), cancellation).ConfigureAwait(false);
         var subject = captured.Subject;
         var selected = captured.Selection;
         return new NativeTaskCapture { FormatVersion = 1, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
@@ -41,15 +41,15 @@ public static partial class HistoryReader
         if (frozen.Query is not NativeHistoryQueryV3Operation operation) throw InvalidRequest();
         var selector = operation.Selector;
         var captured = await CaptureProtectedAsync(frozen.EnvironmentId, frozen.ProfileId, frozen.ExpectedAuthorityEpoch,
-            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, false,
-            (format, bytes) => SelectOperationCheckpoint(format, bytes, frozen.EnvironmentId, selector),
+            frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId,
+            bytes => HistoryCheckpointV2.SelectOperationHistory(bytes, frozen.EnvironmentId, selector),
             cancellation).ConfigureAwait(false);
         var (subject, (source, lookup)) = captured;
         cancellation.ThrowIfCancellationRequested();
         if (lookup is OperationHistoryLookupGameExitFound exit)
             exit.ProcessObservation = ObserveExitProcess(exit.Record);
         return new NativeOperationCapture {
-            FormatVersion = 2, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+            FormatVersion = 3, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
             ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = source, Lookup = lookup,
         };
@@ -69,19 +69,6 @@ public static partial class HistoryReader
             State = result.Exited switch { true => "exited", false => "alive", _ => "unknown" },
             ExitCode = result.ExitCode
         };
-    }
-
-    private static (OperationHistorySource Source, OperationHistoryLookup Lookup) SelectOperationCheckpoint(
-        int format, byte[] bytes, string environment, OperationSelector selector)
-    {
-        if (format == 1)
-        {
-            var legacy = HistoryCheckpoint.Select(bytes, environment, selector);
-            return (new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = legacy.Source }, legacy.Record is { } record
-                ? new OperationHistoryLookupFound { Kind = "found", Record = record }
-                : new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" });
-        }
-        return HistoryCheckpointV2.SelectOperationHistory(bytes, environment, selector);
     }
 
     private static NativeHistoryRequestV3 FreezeRequest(NativeHistoryRequestV3 request)
@@ -106,8 +93,8 @@ public static partial class HistoryReader
 
     // Lease ownership covers authorization, the complete checkpoint, and the file recheck.
     private static async Task<(Subject Subject, TSelection Selection)> CaptureProtectedAsync<TSelection>(
-        string environment, string profile, long? authority, long? grant, string? instance, bool requireTaskCheckpoint,
-        Func<int, byte[], TSelection> select, CancellationToken cancellation)
+        string environment, string profile, long? authority, long? grant, string? instance,
+        Func<byte[], TSelection> select, CancellationToken cancellation)
     {
         byte[]? authorizationBytes = null, historyBytes = null;
         try
@@ -119,9 +106,8 @@ public static partial class HistoryReader
             authorizationBytes = await ReadLimited(files.OpenAuthorization(), 65536, cancellation).ConfigureAwait(false);
             var subject = ReadSubject(authorizationBytes, environment, profile, authority, grant, instance);
             Array.Clear(authorizationBytes); authorizationBytes = null;
-            var checkpoint = await ReadHistoryBytes(files.OpenHistory(), requireTaskCheckpoint, cancellation).ConfigureAwait(false);
-            historyBytes = checkpoint.Bytes;
-            var selected = select(checkpoint.Format, historyBytes);
+            historyBytes = await ReadHistoryBytes(files.OpenHistory(), cancellation).ConfigureAwait(false);
+            var selected = select(historyBytes);
             Array.Clear(historyBytes); historyBytes = null;
             cancellation.ThrowIfCancellationRequested();
             files.Recheck();
@@ -191,7 +177,7 @@ public static partial class HistoryReader
         }
     }
 
-    private static async Task<(int Format, byte[] Bytes)> ReadHistoryBytes(FileStream file, bool requireTaskCheckpoint, CancellationToken cancellation)
+    private static async Task<byte[]> ReadHistoryBytes(FileStream file, CancellationToken cancellation)
     {
         if (file.Length < 45 || file.Length > HistoryCheckpointV2.MaximumFileBytes) throw Corrupt();
         var header = new byte[12];
@@ -201,14 +187,12 @@ public static partial class HistoryReader
             await file.ReadExactlyAsync(header.AsMemory(), cancellation).ConfigureAwait(false);
             if (!header.AsSpan(0, 4).SequenceEqual("SLHC"u8) || BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6, 2)) != 0) throw Corrupt();
             int format = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4, 2));
-            if (format != HistoryCheckpointV2.CurrentRevision && (format != 1 || requireTaskCheckpoint))
+            if (format != HistoryCheckpointV2.CurrentRevision)
                 throw new HistoryReadException(HistoryReadCode.Incompatible);
-            int maximum = format == 1 ? HistoryCheckpoint.MaximumFileBytes : HistoryCheckpointV2.MaximumFileBytes;
-            if (file.Length > maximum) throw Corrupt();
             bytes = new byte[checked((int)file.Length)];
             header.CopyTo(bytes, 0);
             await file.ReadExactlyAsync(bytes.AsMemory(header.Length), cancellation).ConfigureAwait(false);
-            return (format, bytes);
+            return bytes;
         }
         catch { if (bytes is not null) Array.Clear(bytes); throw; }
         finally { Array.Clear(header); }

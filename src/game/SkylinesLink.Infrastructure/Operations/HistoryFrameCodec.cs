@@ -11,18 +11,10 @@ namespace SkylinesLink.Infrastructure.Operations
 {
     public static class HistoryFrameCodec
     {
-        public const int MaximumFileBytes = PrivateHistoryLimits.LegacyMaximumFileBytes;
-        public const int MaximumPayloadBytes = MaximumFileBytes - 44;
-        public const int MaximumMixedFileBytes = PrivateHistoryLimits.MaximumFileBytes;
+        public const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        public static int RequiredCapacity(HistoryProjection projection)
-        {
-            if (projection.Source.FormatVersion == 1) return MaximumFileBytes;
-            if (projection.Source.FormatVersion != 2 || projection.Source.JournalSchemaRevision != 3 || !projection.Source.ThroughBytes.HasValue)
-                throw new ArgumentException("History source capacity unavailable.");
-            return MixedCapacity(projection.Source.ThroughBytes.Value);
-        }
-        private static int MixedCapacity(long throughBytes)
+        public static int RequiredCapacity(HistoryProjection projection) => CapacityForSource(projection.Source.ThroughBytes);
+        private static int CapacityForSource(long throughBytes)
         {
             if (throughBytes < 45 || throughBytes > PrivateHistoryLimits.MaximumSourceBytes) throw new InvalidDataException("History source byte bound invalid.");
             return checked((int)(3 * throughBytes + PrivateHistoryLimits.FixedProjectionAllowance));
@@ -31,8 +23,7 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             if (count < 12 || bytes.Length < count || bytes[0] != 83 || bytes[1] != 76 || bytes[2] != 72 || bytes[3] != 67 ||
                 bytes[5] != 0 || bytes[6] != 0 || bytes[7] != 0) throw new InvalidDataException("History frame header invalid.");
-            if (bytes[4] == 1) return MaximumFileBytes;
-            if (bytes[4] == PrivateHistoryLimits.CurrentMixedRevision) return MaximumMixedFileBytes;
+            if (bytes[4] == PrivateHistoryLimits.CurrentMixedRevision) return MaximumFileBytes;
             throw new InvalidDataException("History frame format unsupported.");
         }
         // 调用方先取得整块容量，再分配/提供唯一 frame；不先物化完整 JSON 字符串。
@@ -41,16 +32,14 @@ namespace SkylinesLink.Infrastructure.Operations
             int capacity = RequiredCapacity(projection);
             if (frame.Length != capacity) throw new ArgumentException("History frame capacity invalid.");
             frame[0] = 83; frame[1] = 76; frame[2] = 72; frame[3] = 67;
-            frame[4] = projection.Source.FormatVersion == 1 ? (byte)1 : checked((byte)PrivateHistoryLimits.CurrentMixedRevision);
+            frame[4] = PrivateHistoryLimits.CurrentMixedRevision;
             frame[5] = 0; frame[6] = 0; frame[7] = 0;
             int size;
             using (var memory = new MemoryStream(frame, 12, capacity - 44, true))
             using (var text = new StreamWriter(memory, Utf8, 1024, true))
             using (var writer = new JsonTextWriter(text) { Formatting = Formatting.None, Culture = CultureInfo.InvariantCulture, StringEscapeHandling = StringEscapeHandling.Default })
             {
-                var document = projection.Source.FormatVersion == 1
-                    ? ContractCodec.EncodeOperationHistoryCheckpoint(projection.ToContract())
-                    : ContractCodec.EncodeOperationHistoryCheckpointV30(projection.ToCurrentContract());
+                var document = ContractCodec.EncodeOperationHistoryCheckpointV30(projection.ToCurrentContract());
                 document.WriteTo(writer);
                 writer.Flush(); size = checked((int)memory.Position);
             }
@@ -73,11 +62,8 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (different != 0) throw new InvalidDataException("History frame digest invalid.");
             }
             string payload = Utf8.GetString(frame, 12, checked((int)size));
-            if (frame[4] == 1)
-                return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpoint(ContractJson.Parse(payload)));
-
             var value = ContractCodec.DecodeCurrentHistoryCheckpoint(payload);
-            if (length > MixedCapacity(value.Base.Source.ThroughBytes))
+            if (length > CapacityForSource(value.Base.Source.ThroughBytes))
                 throw new InvalidDataException("History payload exceeds its actual-source budget.");
             return HistoryProjection.FromContract(value);
         }

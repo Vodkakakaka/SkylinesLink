@@ -12,15 +12,6 @@ namespace SkylinesLink.Application.Operations
 
     public sealed class HistorySourceSnapshot
     {
-        internal HistorySourceSnapshot(HistorySource value)
-        {
-            if (AuthorizationState.NormalizeEnvironment(value.EnvironmentId) != value.EnvironmentId) throw new ArgumentException("History environment invalid.");
-            AuthorizationState.ValidateHex(value.ProducerCoreManifestSha256);
-            EnvironmentId = value.EnvironmentId; StoreId = value.StoreId; ThroughSequence = value.ThroughSequence;
-            ProducerVersion = value.ProducerVersion; ProducerInstanceId = value.ProducerInstanceId;
-            ProducerCoreManifestSha256 = value.ProducerCoreManifestSha256; PublishedAtUnixMs = value.PublishedAtUnixMs;
-            FormatVersion = 1; JournalSchemaRevision = 2;
-        }
         internal HistorySourceSnapshot(HistorySourceV2 value)
         {
             if (AuthorizationState.NormalizeEnvironment(value.EnvironmentId) != value.EnvironmentId) throw new ArgumentException("History environment invalid.");
@@ -30,13 +21,12 @@ namespace SkylinesLink.Application.Operations
             EnvironmentId = value.EnvironmentId; StoreId = value.StoreId; ThroughSequence = value.ThroughSequence;
             ProducerVersion = value.ProducerVersion; ProducerInstanceId = value.ProducerInstanceId;
             ProducerCoreManifestSha256 = value.ProducerCoreManifestSha256; PublishedAtUnixMs = value.PublishedAtUnixMs;
-            FormatVersion = 2; JournalSchemaRevision = 3; ThroughBytes = value.ThroughBytes;
+            ThroughBytes = value.ThroughBytes;
         }
         public const string MixedSelection = "confirmedTaskMetadataAndOperationTerminals";
-        public int FormatVersion { get; }
-        public int JournalSchemaRevision { get; }
-        public long? ThroughBytes { get; }
-        public string Selection => FormatVersion == 1 ? "durableTerminalOnly" : MixedSelection;
+        public int FormatVersion => 2;
+        public int JournalSchemaRevision => 3;
+        public long ThroughBytes { get; }
         public string EnvironmentId { get; }
         public string StoreId { get; }
         public long ThroughSequence { get; }
@@ -46,20 +36,12 @@ namespace SkylinesLink.Application.Operations
         public long PublishedAtUnixMs { get; }
         public long? AgeAt(long nowUnixMs) => nowUnixMs < PublishedAtUnixMs || nowUnixMs < 0 ||
             nowUnixMs > 9007199254740991L ? (long?)null : nowUnixMs - PublishedAtUnixMs;
-        public HistorySource ToContract()
-        {
-            if (FormatVersion != 1) throw new NotSupportedException("History source cannot be represented by format1.");
-            return new HistorySource { FormatVersion = 1, ProductId = "skylineslink", EnvironmentId = EnvironmentId,
-            StoreId = StoreId, ThroughSequence = ThroughSequence, ProducerVersion = ProducerVersion, ProducerInstanceId = ProducerInstanceId,
-            ProducerCoreManifestSha256 = ProducerCoreManifestSha256, JournalSchemaRevision = 2, PublishedAtUnixMs = PublishedAtUnixMs, Selection = "durableTerminalOnly" };
-        }
         public HistorySourceV2 ToContractV2()
         {
-            if (FormatVersion != 2 || !ThroughBytes.HasValue) throw new NotSupportedException("History source cannot be represented by format2.");
             return new HistorySourceV2 { FormatVersion = 2, ProductId = "skylineslink", EnvironmentId = EnvironmentId,
                 StoreId = StoreId, ThroughSequence = ThroughSequence, ProducerVersion = ProducerVersion, ProducerInstanceId = ProducerInstanceId,
                 ProducerCoreManifestSha256 = ProducerCoreManifestSha256, JournalSchemaRevision = 3, PublishedAtUnixMs = PublishedAtUnixMs,
-                Selection = MixedSelection, ThroughBytes = ThroughBytes.Value };
+                Selection = MixedSelection, ThroughBytes = ThroughBytes };
         }
     }
 
@@ -185,8 +167,6 @@ namespace SkylinesLink.Application.Operations
     /// <summary>一次已确认出版的不可变普通值；选中结果不保活整个记录数组。</summary>
     public sealed partial class HistoryProjection
     {
-        private HistoryProjection(HistorySourceSnapshot source, HistoryRecordSnapshot[] records)
-            : this(source, records, Array.Empty<JournalRecord>(), Array.Empty<JournalTaskFacts>()) { }
         public HistorySourceSnapshot Source { get; }
         public IReadOnlyList<HistoryRecordSnapshot> Records { get; }
         public HistorySelection Select(string operationId)
@@ -235,32 +215,5 @@ namespace SkylinesLink.Application.Operations
                 TransportLineVehicleCounts.FirstOrDefault(record => record.Key.Equals(key)),
                 TransportLineDeletions.FirstOrDefault(record => record.Key.Equals(key)),
                 TransportLineColors.FirstOrDefault(record => record.Key.Equals(key)));
-        public OperationHistoryCheckpoint ToContract() => new OperationHistoryCheckpoint { Source = Source.ToContract(), Records = Records.Select(record => record.ToContract()).ToList() };
-        public static HistoryProjection FromContract(OperationHistoryCheckpoint value)
-        {
-            ContractCodec.EncodeOperationHistoryCheckpoint(value); // 同源结构先核；以下仅历史语义与不可变拷贝。
-            var source = new HistorySourceSnapshot(value.Source);
-            var ids = new HashSet<string>(StringComparer.Ordinal); var keys = new HashSet<SubmissionKey>(); var sequences = new HashSet<long>();
-            var records = value.Records.Select(record => new HistoryRecordSnapshot(record)).ToArray();
-            foreach (var record in records)
-                if (record.TerminalSequence > source.ThroughSequence || !ids.Add(record.OperationId) || !keys.Add(record.Key) || !sequences.Add(record.TerminalSequence))
-                    throw new ArgumentException("History record identity invalid.");
-            return new HistoryProjection(source, records);
-        }
-        public static HistoryProjection FromConfirmedPrefix(ConfirmedJournalPrefix prefix, string environment, string version, string instance, string coreHash, long publishedAtUnixMs)
-        {
-            if (prefix.JournalSchemaRevision != 2)
-                throw new NotSupportedException("operation-history-checkpoint:1 cannot represent this journal business family.");
-            var folded = JournalFactsFold.Fold(prefix.Records);
-            if (folded.ValidRecordCount < 1 || folded.StoreId == null || folded.EnvironmentId != environment || folded.ThroughSequence > prefix.ThroughSequence)
-                throw new ArgumentException("History source prefix invalid.");
-            var value = new OperationHistoryCheckpoint { Source = new HistorySource { FormatVersion = 1, ProductId = "skylineslink", EnvironmentId = environment,
-                StoreId = folded.StoreId!, ThroughSequence = folded.ThroughSequence, ProducerVersion = version, ProducerInstanceId = instance,
-                ProducerCoreManifestSha256 = coreHash, JournalSchemaRevision = 2, PublishedAtUnixMs = publishedAtUnixMs, Selection = "durableTerminalOnly" },
-                Records = new List<HistoryRecord>() };
-            foreach (var operation in folded.Operations.Where(item => item.Final != null).OrderBy(item => item.FinalSequence))
-                value.Records.Add(HistoryRecordSnapshot.FromOperationFacts(operation));
-            return FromContract(value);
-        }
     }
 }

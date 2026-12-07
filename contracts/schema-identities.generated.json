@@ -473,5 +473,7 @@
   "urn:skylineslink:contract:native-operation-capture:3": "82d055fac7ceb0385502b5699e2bc49469578fcf93720b384b068c9cab612066",
   "urn:skylineslink:contract:operation-lookup:34": "327f0082ba2cfbee26d16edc96b221052075b641a5b4284196232b8963aca236",
   "urn:skylineslink:contract:transport-segment-path-query:2": "c28d0d712c4ae89f4a098d2e15a3dfb812347acce52b72aca83e4d4bd7ea4731",
-  "urn:skylineslink:contract:transport-segment-path-result:2": "d714053c137e22e23148a98543aa7b8fea4c5ba12c8bcf2ffa14a2691f4fda2e"
+  "urn:skylineslink:contract:transport-segment-path-result:2": "d714053c137e22e23148a98543aa7b8fea4c5ba12c8bcf2ffa14a2691f4fda2e",
+  "urn:skylineslink:contract:native-operation-capture:4": "4af3bab273fd01242356c4253691a28c38ecd03580abaae4ef5fba7cab047e1d",
+  "urn:skylineslink:contract:operation-lookup:35": "aee4b2237b64b2f78de16ee799c4e1a3c2529d40ed377eb37e3e9b4a175988f5"
 }

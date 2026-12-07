@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV34,
+import { requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV35,
   type TransportLineFareCommand, type TransportLineFareReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceReceipt,
@@ -53,7 +53,7 @@ const invalid = () => new GameClientError('INVALID_HISTORY_RESULT', '历史来�
 const generation = (value: string): boolean => /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
 
 /** Validate retained facts and associations; never derive a new operation outcome. */
-export function requireHistorySelection(source: Pick<HistorySource, 'environmentId' | 'producerCoreManifestSha256' | 'throughSequence'>,
+export function requireHistorySelection(source: Pick<HistorySourceV2, 'environmentId' | 'producerCoreManifestSha256' | 'throughSequence'>,
   record: HistoryRecord | null, selector: OperationSelector, environment?: string): void {
   if (environment !== undefined && source.environmentId !== environment || !isLowerHex256(source.producerCoreManifestSha256)) throw invalid();
   if (!record) return;
@@ -312,11 +312,11 @@ function colorReceiptState(target: TransportLineColorCommand, receipt: Transport
 
 function requireHistoricalLookup(source: OperationHistorySource, lookup: OperationCapture['lookup'],
   selector: OperationSelector, environment: string | undefined, offline: boolean): void {
-  if (source.kind === 'mixed') requireMixedHistoryRange(source.checkpoint);
+  requireMixedHistoryRange(source.checkpoint);
   requireHistorySelection(source.checkpoint, lookup.kind === 'found' ? lookup.record : null, selector, environment);
   if (lookup.kind === 'unavailable') return;
   if (lookup.kind === 'found') {
-    if (source.kind === 'mixed' ? lookup.record.terminalSequence <= 1 : lookup.reasonCode !== undefined) throw invalid();
+    if (lookup.record.terminalSequence <= 1) throw invalid();
     return;
   }
 
@@ -409,11 +409,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV34 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV35 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV34, value); }
+  try { requireContract(schemaIds.OperationLookupV35, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV34;
+  const result = value as OperationLookupV35;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();

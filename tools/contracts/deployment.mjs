@@ -5,7 +5,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   const names = [
     'core-manifest', 'activation-record', 'authorization-snapshot', 'authorization-snapshot-v2',
     'native-history-request-v3', 'native-task-capture',
-    'native-operation-capture', 'operation-history-checkpoint', currentCheckpointName,
+    'native-operation-capture', currentCheckpointName,
   ];
   const selected = entries.filter(entry => names.includes(entry.name));
   if (names.some(name => !selected.some(entry => entry.name === name))) throw new Error('桌面契约子集不完整');
@@ -95,9 +95,6 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   selected.forEach(e=>register(e.model,title(e.name)));
   // Validate the whole document without materializing its records list.
   const publicMethods=selected.filter(e=>!e.name.startsWith('operation-history-checkpoint')).map(e=>'public static '+title(e.name)+' Parse'+title(e.name)+'(string json) { using var doc=ParseDocument(json); Validate'+title(e.name)+'(doc.RootElement); return Read'+title(e.name)+'(doc.RootElement); }');
-  publicMethods.push('public static JsonDocument ParseHistoryCheckpoint(string json) { var doc=ParseDocument(json); try { ValidateOperationHistoryCheckpoint(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
-  const rootValidate=methods.findIndex(s=>s.startsWith('private static void ValidateOperationHistoryCheckpoint('));
-  methods[rootValidate]=methods[rootValidate].replace('private static','public static');
   const currentCheckpointType = title(currentCheckpointName);
   publicMethods.push('public static JsonDocument ParseCurrentHistoryCheckpoint(string json) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { Validate'+currentCheckpointType+'(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   publicMethods.push('public static HistorySourceV2 DecodeHistorySourceV2(JsonElement value) { ValidateHistorySourceV2(value); return ReadHistorySourceV2(value); }');
@@ -124,7 +121,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   publicMethods.push('public static TransportLineColorRecord DecodeTransportLineColorRecord(JsonElement value) { ValidateTransportLineColorRecord(value); return ReadTransportLineColorRecord(value); }');
   publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
-  for(const part of ['Source','Record']) publicMethods.push('public static History'+part+' DecodeHistory'+part+'(JsonElement value) { ValidateHistory'+part+'(value); return ReadHistory'+part+'(value); }');
+  publicMethods.push('public static HistoryRecord DecodeHistoryRecord(JsonElement value) { ValidateHistoryRecord(value); return ReadHistoryRecord(value); }');
   const writable = selected.filter(e=>e.name==='activation-record'||e.name==='authorization-snapshot-v2'||e.name.startsWith('native-')&&e.name.includes('-capture'));
   for (const name of writable.map(e=>title(e.name))) {
     publicMethods.push('public static void Write'+name+'(Utf8JsonWriter writer, '+name+' value) { CheckValue'+name+'(value); Write'+name+'Core(writer,value); }');

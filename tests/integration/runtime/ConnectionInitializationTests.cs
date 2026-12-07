@@ -101,9 +101,9 @@ namespace SkylinesLink.RuntimeProbe
                 new AtomicAuthorizationStore(boundary, lease, "probe").InitializeEmpty();
                 if (journalState == "missing") return;
                 var sealFailure = journalState == "forward" ? new BaselineSealAcknowledgementLoss() : null;
-                var journal = journalState == "legacy-empty" || journalState == "forward"
-                    ? new OperationJournal(boundary, lease, "probe", true, sealFailure, enableBankedStorage: true)
-                    : OperationJournal.OpenForAuthority(boundary, lease, "probe", true);
+                var journal = journalState == "legacy-empty"
+                    ? new OperationJournal(boundary, lease, "probe", true, enableBankedStorage: true, durability: null)
+                    : OperationJournal.OpenForAuthority(boundary, lease, "probe", true, sealFailure);
                 try
                 {
                     if (journalState == "business" || journalState == "retained" || journalState == "forward")
@@ -168,6 +168,19 @@ namespace SkylinesLink.RuntimeProbe
                     files.SequenceEqual(Directory.GetFiles(fixture.Connection).OrderBy(path => path, StringComparer.Ordinal)) &&
                     (originalJournal == null ? !File.Exists(journal) : originalJournal.SequenceEqual(File.ReadAllBytes(journal))),
                     "refusing implicit baseline initialization leaves authorization, journal and file set unchanged");
+                if (journalState == "legacy-empty")
+                {
+                    await RejectAsync<InvalidDataException>(async () =>
+                    {
+                        var unexpected = await CreateStorageOwner(fixture, true);
+                        if (unexpected != null) await unexpected.CloseAsync();
+                    }, "the active owner rejects the retired layout without a compatibility writer");
+                    Check(originalAuthorization.SequenceEqual(File.ReadAllBytes(authorization)) &&
+                        originalJournal!.SequenceEqual(File.ReadAllBytes(journal)) &&
+                        files.SequenceEqual(Directory.GetFiles(fixture.Connection).OrderBy(path => path, StringComparer.Ordinal)),
+                        "explicit initialization preserves the existing development records on incompatible storage");
+                    continue;
+                }
                 var owner = await CreateStorageOwner(fixture, true) ?? throw new InvalidOperationException("Explicit baseline owner missing.");
                 try
                 {
@@ -175,8 +188,8 @@ namespace SkylinesLink.RuntimeProbe
                         owner.Authority.State.Profiles.Count == 0 && owner.Authority.Read(Profile) == null && owner.Operations.IsRecoveryReady,
                         "explicit baseline completion establishes a healthy journal before active storage and creates no profile");
                     await owner.ActivateAsync();
-                    Check(await owner.History.InitialAttempt && owner.History.Current!.Source.FormatVersion == (journalState == "legacy-empty" ? 1 : 2),
-                        "normal owner publishes the selected persisted layout or initializes a missing baseline as mixed");
+                    Check(await owner.History.InitialAttempt && owner.History.Current!.Source.FormatVersion == 2,
+                        "normal owner always publishes the current checkpoint format");
                 }
                 finally { await owner.CloseAsync(); }
                 Check(File.Exists(journal) && (originalJournal == null || originalJournal.SequenceEqual(File.ReadAllBytes(journal))),
@@ -298,7 +311,7 @@ namespace SkylinesLink.RuntimeProbe
                 string successor;
                 using (var file = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    var selected = JournalBankReader.Read(file, "probe");
+                    var selected = JournalBankReader.ReadMixed(file, "probe");
                     Check(selected.Kind == JournalBankSelectionKind.ForwardPrepared && selected.Current.Seal != null &&
                         selected.Current.Records.Count == 3 && selected.Candidate!.Activation == null && selected.Candidate.Records.Count == 1,
                         "the fixture leaves the real accepted and cancelled-false chain sealed beside its unactivated one-header retained successor");
@@ -320,7 +333,7 @@ namespace SkylinesLink.RuntimeProbe
                         "the released real lease exposes the original unactivated authorization with no granted profile");
                     using (var file = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                     {
-                        var selected = JournalBankReader.Read(file, "probe");
+                        var selected = JournalBankReader.ReadMixed(file, "probe");
                         Check(selected.Kind == JournalBankSelectionKind.Active && selected.Current.Descriptor.StoreId == successor,
                             "the refused factory has already completed the existing sealed successor rather than leaving recovery to the next reader");
                     }

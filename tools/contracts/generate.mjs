@@ -315,8 +315,7 @@ for(const [name,definition] of Object.entries(schemaNamed('operation-history-che
     sameShape(schemaNamed('operation-lookup-v20').$defs[name],definition,'operation-lookup-v20'+'/'+name);
 // One private-document envelope for TS, managed game IO and the BCL desktop
 // consumer. The 3x expansion plus fixed allowance is the reviewed CP2 proof.
-const historyLimits={LegacyMaximumFileBytes:262144,
-  MaximumSourceBytes:checkpoint2Schema.$defs.HistorySource.properties.throughBytes.maximum,
+const historyLimits={MaximumSourceBytes:checkpoint2Schema.$defs.HistorySource.properties.throughBytes.maximum,
   FixedProjectionAllowance:262144+4096};
 historyLimits.MaximumFileBytes=3*historyLimits.MaximumSourceBytes+historyLimits.FixedProjectionAllowance;
 historyLimits.MaximumTextBytes=historyLimits.MaximumFileBytes-44;
@@ -599,7 +598,7 @@ for (const branch of operationCaptureModel.properties.lookup.branches) {
   if (branch.properties.record && !operationRecordShapes.has(modelShape(branch.properties.record)))
     throw new Error('操作原键回查与检查点记录不一致：' + branch.properties.kind.const);
 }
-const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord:checkpointModel.properties.records.items,
+const sharedTypes={HistoryRecord:checkpointModel.properties.records.items,
   TransportLineServiceCommand:lineServiceRecord.properties.target,
   TransportLineServiceRecord:lineServiceRecord,
   TransportLineServiceReceipt:lineServiceRecord.properties.receipt,
@@ -729,7 +728,7 @@ sharedTypeNames.set(modelShape(buildingRelocationWriteQuery.properties.command),
 sharedTypeNames.set(modelShape(buildingDefinitionResult.model.branches[0].properties.rootValidation),'BuildingDefinitionResultV5ObservedRootValidation');
 const lookup6History=lookupBranch(lookup6Model,'history');
 for(const [name,model] of Object.entries({
-  OperationSelector:lookup6Model.properties.selector, OperationHistorySource:lookup6History.source,
+  OperationSelector:lookup6Model.properties.selector,
   HistoryRecord:lookup6History.lookup.branches.find(branch=>branch.properties.kind.const==='found').properties.record,
   SaveHistoryRecord:retainedSaveModel, SaveHistoryRecordReceipt:liveSaveModel.receipt, AutosaveHistoryRecord:retainedAutosaveModel
 })) sharedTypeNames.set(modelShape(model),name);
@@ -742,7 +741,7 @@ const lookupOutputId = declarations.find(capability => capability.id === 'operat
 historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name);
 const runtimeEntries = entries.filter(({ name, schema }) =>
   (!schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId) &&
-  (!name.startsWith('operation-history-checkpoint-v') || name === currentCheckpointName));
+  (!name.startsWith('operation-history-checkpoint') || name === currentCheckpointName));
 // Public guides and schema descriptions are served by Host directly. The game
 // pipe cannot invoke them and its validator does not need any original schemas.
 const hostOnlyCatalog = new Set(['guidance.search', 'guidance.get', 'capabilities.describe']);
@@ -882,7 +881,6 @@ const catalogCs=[
     'id == SchemaIds.'+pascal(currentCheckpointName)+
     ' ? ContractJson.ParseMixedHistoryCheckpoint(json) : ContractJson.Parse(json); Require(id, value, binding); return value; }',
   'public static void Require(string id, JToken value, RegisteredBinding? binding = null) { var result = Validate(id, value, binding); if (!result.Valid) throw new ContractValidationException(result.Issues); }',
-  ...['Source','Record'].map(part=>'internal static void RequireHistory'+part+'(JToken value) { var root=FindModel(SchemaIds.OperationHistoryCheckpoint)!; var model='+ (part==='Source'?'root.Properties["source"]':'root.Properties["records"].Items!')+'; var result=ContractValidator.Validate(SchemaIds.OperationHistoryCheckpoint,value,null,FindModel,Capabilities,model); if(!result.Valid) throw new ContractValidationException(result.Issues); }'),
   '}','}','',
 ].join('\n');
 const classes=[], methods=[], registeredNames=new Set();
@@ -927,7 +925,6 @@ for(const e of managedEntries) {
 }
 const currentCheckpointType = pascal(currentCheckpointName);
 codecCs.push('public static '+currentCheckpointType+' DecodeCurrentHistoryCheckpoint(string json) => Decode'+currentCheckpointType+'(ContractJson.ParseMixedHistoryCheckpoint(json));');
-for(const part of ['Source','Record'])codecCs.push('public static History'+part+' DecodeHistory'+part+'(JToken value) { ContractCatalog.RequireHistory'+part+'(value); return ReadHistory'+part+'(value); }');
 codecCs.push('}','}','');
 const fixtureSchema=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures/profile-schema.json'),'utf8'));
 const fixtureMetadata=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures/profile-metadata.json'),'utf8'));

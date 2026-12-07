@@ -97,9 +97,6 @@ namespace SkylinesLink.RuntimeProbe
                     decoded.Tasks.Single().GoalHistory.Count == 2 &&
                     decoded.Records.Single().Load.LoadReturnValue == false && decoded.Source.ThroughBytes == prefix.ThroughBytes,
                     "the current SLHC frame roundtrip preserves both halves of the complete mixed checkpoint");
-                Reject(() => HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId, "0.1.0", "producer", new string('c', 64), 1),
-                    "unchanged CP1 factory refuses a real family3 source");
-                Reject(() => projection.ToContract(), "mixed projection cannot silently become the old CP1 DTO");
                 Reject(() => Project(new ConfirmedJournalPrefix(prefix.Records, prefix.Records.Count, 3)),
                     "unknown actual body bytes cannot be replaced by re-encoding or capacity");
                 var original = Json(projection);

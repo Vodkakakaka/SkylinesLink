@@ -254,12 +254,18 @@ export function readContractSchemas(directory) {
   }
   register({ name: 'operation-history-checkpoint-v30', schema: currentCheckpoint });
 
-  const operationLookup = schemas.get('operation-lookup-v34');
-  const colorLookup = operationLookup.$defs.LiveLookup.oneOf.at(-1);
-  shareReceiptFields(operationLookup, operationLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
+  const previousLookup = schemas.get('operation-lookup-v34');
+  const colorLookup = previousLookup.$defs.LiveLookup.oneOf.at(-1);
+  shareReceiptFields(previousLookup, previousLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
     ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'], colorLookup);
-  shareReceiptFields(operationLookup, operationLookup.$defs, 'HistoryReceiptIdentity',
-    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], operationLookup.$defs.TransportLineColorRecord);
+  shareReceiptFields(previousLookup, previousLookup.$defs, 'HistoryReceiptIdentity',
+    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], previousLookup.$defs.TransportLineColorRecord);
+  const operationLookup = structuredClone(previousLookup);
+  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:35';
+  operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
+    .find(branch => branch.properties.kind.const === 'mixed');
+  delete operationLookup.$defs.Legacy;
+  register({ name: 'operation-lookup-v35', schema: operationLookup });
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
@@ -270,10 +276,10 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:3',
+    $id: 'urn:skylineslink:contract:native-operation-capture:4',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
-      formatVersion: { type: 'integer', minimum: 2, maximum: 2 },
+      formatVersion: { type: 'integer', minimum: 3, maximum: 3 },
       ...capturedIdentity,
       selector: operationLookup.properties.selector,
       source: historicalOperation.properties.source,

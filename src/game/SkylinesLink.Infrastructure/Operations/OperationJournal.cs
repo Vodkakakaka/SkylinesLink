@@ -59,7 +59,7 @@ namespace SkylinesLink.Infrastructure.Operations
             IJournalDurability? durability = null)
             : this(boundary, lease, environment, initializeNew, durability, false) { }
 
-        // 首建使用混合布局。重开在同一文件句柄识别原布局，再验证完整前缀。
+        // 真实连接只使用当前布局；识别文件头后在同一文件句柄验证完整前缀。
         public static OperationJournal OpenForAuthority(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment,
             bool initializeNew, IJournalDurability? durability = null) =>
             new OperationJournal(boundary, lease, environment, initializeNew, durability, true, fixedLayout: null);
@@ -73,7 +73,7 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             this.lease = lease; this.environment = AuthorizationState.NormalizeEnvironment(environment);
             this.durability = durability ?? new FileJournalDurability(boundary);
-            layout = fixedLayout ?? (initializeNew ? JournalLayout.Mixed : JournalLayout.Legacy);
+            layout = fixedLayout ?? JournalLayout.Mixed;
             var records = new List<JournalRecord>();
             long recoveredFrameBytes = 0;
             bool complete = false, incompatible = false, durableConfirmed = false, constructed = false;
@@ -109,14 +109,12 @@ namespace SkylinesLink.Infrastructure.Operations
                         {
                             if (!enableBankedStorage) throw new UnsupportedJournalVersionException();
                             if (count != header.Length) throw new InvalidDataException("Journal control header is incomplete.");
-                            if (fixedLayout == null)
-                            {
-                                if (header[4] == JournalLayout.Mixed.ControlVersion) layout = JournalLayout.Mixed;
-                                else if (header[4] != JournalLayout.Legacy.ControlVersion) throw new UnsupportedJournalVersionException();
-                            }
+                            if (header[4] != layout.ControlVersion) throw new UnsupportedJournalVersionException();
                             bankFile = JournalBankFile.Open(file, lease, this.environment, this.durability, layout);
                             durableConfirmed = bankFile.ConfirmRecovery();
                         }
+                        else if (fixedLayout == null)
+                            throw new UnsupportedJournalVersionException();
                     }
                     if (bankFile != null)
                     {
@@ -145,7 +143,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 }
                 catch (UnsupportedJournalVersionException)
                 {
-                    // 旧格式没有原生 bool，混合格式也不能猜测。保文件且不激活 writer，不迁移/补真值。
+                    // 保留不兼容文件并禁止写入。
                     complete = false; incompatible = true; records.Clear();
                 }
                 catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
@@ -193,7 +191,7 @@ namespace SkylinesLink.Infrastructure.Operations
         public IJournalRotation? TryStartRotation(JournalRotationPlan plan)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
-            // 此公开 owner 尚为 record2/CP1；混合物理组件不能隐式升级其保留语义。
+            // 任务保留只接受可恢复任务元数据的日志。
             if (!SupportsTaskMetadata && plan.RetainedTaskIds.Count != 0)
                 throw new ArgumentException("Task retention requires a mixed journal owner.", nameof(plan));
             lock (sync)

@@ -197,7 +197,7 @@ namespace SkylinesLink.Application.Operations
         {
             if (prefix == null) throw new ArgumentNullException(nameof(prefix));
             if (prefix.JournalSchemaRevision != 3)
-                throw new NotSupportedException("operation-history-checkpoint:2 requires journal business family 3.");
+                throw new NotSupportedException("The current checkpoint requires journal family 3.");
             if (!prefix.ThroughBytes.HasValue)
                 throw new ArgumentException("Mixed history requires actual confirmed frame bytes.", nameof(prefix));
 
@@ -367,8 +367,7 @@ namespace SkylinesLink.Application.Operations
                 value.TaskRecords.Count >= OperationLimits.MaximumFrames)
                 throw new ArgumentException("Mixed history row bound invalid.", nameof(value));
             var source = new HistorySourceSnapshot(value.Source);
-            if (source.ThroughSequence > OperationLimits.MaximumFrames || !source.ThroughBytes.HasValue ||
-                source.ThroughBytes.Value < 45L * source.ThroughSequence)
+            if (source.ThroughSequence > OperationLimits.MaximumFrames || source.ThroughBytes < 45L * source.ThroughSequence)
                 throw new ArgumentException("Mixed history confirmed source bound invalid.", nameof(value));
 
             var ids = new HashSet<string>(StringComparer.Ordinal);

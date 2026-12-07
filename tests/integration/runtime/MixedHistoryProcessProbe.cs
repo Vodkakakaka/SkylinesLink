@@ -526,14 +526,14 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var query = new JObject { ["selector"] = new JObject {
                                 ["kind"] = "operationId", ["operationId"] = "synthetic-line-service" } };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
                             query["source"] = "history";
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive {
-                                    Lookup: Contracts.OperationLookupV34ResultLiveLookupTransportLineServiceFound {
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV35ResultLive {
+                                    Lookup: Contracts.OperationLookupV35ResultLiveLookupTransportLineServiceFound {
                                         Target: Contracts.TransportLineServiceCommandSchedule { Expected: "day", Desired: "night" },
                                         Receipt: { Observed: "night" } } } ||
-                                history is not Contracts.OperationLookupV34ResultHistory {
+                                history is not Contracts.OperationLookupV35ResultHistory {
                                     Lookup: Contracts.OperationHistoryLookupTransportLineServiceFound {
                                         Record: { Receipt: { Observed: "night" } } } })
                                 throw new InvalidOperationException("Line schedule checkpoint or journal recovery lost the expected and applied settings.");
@@ -542,13 +542,13 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var query = new JObject { ["selector"] = new JObject {
                                 ["kind"] = "operationId", ["operationId"] = "synthetic-vehicle-selection" } };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
                             query["source"] = "history";
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive {
-                                    Lookup: Contracts.OperationLookupV34ResultLiveLookupTransportVehicleSelectionFound {
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV35ResultLive {
+                                    Lookup: Contracts.OperationLookupV35ResultLiveLookupTransportVehicleSelectionFound {
                                         Target: { Column: "secondary" }, Receipt: { Observed: not null } } } ||
-                                history is not Contracts.OperationLookupV34ResultHistory {
+                                history is not Contracts.OperationLookupV35ResultHistory {
                                     Lookup: Contracts.OperationHistoryLookupTransportVehicleSelectionFound {
                                         Record: { Receipt: { Observed: not null } } } })
                                 throw new InvalidOperationException("Vehicle selection recovery lost the original column or configuration evidence.");
@@ -557,12 +557,12 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var selector = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-line-fare" };
                             var query = new JObject { ["selector"] = selector };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
                             query["source"] = "history";
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive { Lookup: Contracts.OperationLookupV34ResultLiveLookupTransportLineFareFound
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV35ResultLive { Lookup: Contracts.OperationLookupV35ResultLiveLookupTransportLineFareFound
                                 { Target: { Line: { Index: 71, Version: 2 } }, Receipt: { Observed: 0 } } } ||
-                                history is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupTransportLineFareFound
+                                history is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupTransportLineFareFound
                                 { Record: { Receipt: { Observed: 0 } } } })
                                 throw new InvalidOperationException("Native fare checkpoint or journal recovery lost the original zero-fare evidence.");
                         }
@@ -570,12 +570,12 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var selector = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-service-district" };
                             var query = new JObject { ["selector"] = selector };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
                             query["source"] = "history";
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive { Lookup: Contracts.OperationLookupV34ResultLiveLookupBuildingServiceDistrictFound
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV35ResultLive { Lookup: Contracts.OperationLookupV35ResultLiveLookupBuildingServiceDistrictFound
                                 { Target: { District: { Index: 18, Version: 2 } }, Receipt: { Observed: false } } } ||
-                                history is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupBuildingServiceDistrictFound
+                                history is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupBuildingServiceDistrictFound
                                 { Record: { Receipt: { Observed: false } } } })
                                 throw new InvalidOperationException("District checkpoint or journal recovery lost assignment evidence.");
                         }
@@ -583,36 +583,36 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var selector = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-service-policy" };
                             var query = new JObject { ["selector"] = selector };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
                             query["source"] = "history";
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive { Lookup: Contracts.OperationLookupV34ResultLiveLookupBuildingServicePolicyFound
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV35ResultLive { Lookup: Contracts.OperationLookupV35ResultLiveLookupBuildingServicePolicyFound
                                 { Receipt: { Observed: true }, SourceContext: { Generation: "7" } } } ||
-                                history is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupBuildingServicePolicyFound
+                                history is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupBuildingServicePolicyFound
                                 { Record: { Receipt: { Observed: true } } } })
                                 throw new InvalidOperationException("Policy checkpoint or journal recovery lost native evidence.");
                         }
                         if (includeRoadBuild)
                         {
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(roadBuildKey) };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35",
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36",
                                 new JObject { ["selector"] = selector }, subject)).Result;
-                            var published = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35",
+                            var published = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36",
                                 new JObject { ["selector"] = selector, ["source"] = "history" }, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive { Lookup: Contracts.OperationLookupV34ResultLiveLookupRoadBuildFound
+                            if (live is not Contracts.OperationLookupV35ResultLive { Lookup: Contracts.OperationLookupV35ResultLiveLookupRoadBuildFound
                                     { State: "succeeded", MayHaveApplied: true, Receipt: { Charge: 740 } } } ||
-                                published is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupRoadBuildFound
+                                published is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupRoadBuildFound
                                     { Record: { OperationId: roadBuildId, Receipt: { Charge: 740 } roadReceipt } } } ||
                                 !roadReceipt.Edges.Select(edge => edge.Index).SequenceEqual(new long[] { 82, 31 }))
                                 throw new InvalidOperationException("Road build lookup lost its charge or native edge order.");
                             if (includeRoadSplit)
                             {
                                 var split = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-road-split" };
-                                var liveSplit = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = split }, subject);
-                                var historicalSplit = dispatcher.Execute("operations.get", "35",
+                                var liveSplit = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = split }, subject);
+                                var historicalSplit = dispatcher.Execute("operations.get", "36",
                                     new JObject { ["selector"] = split, ["source"] = "history" }, subject);
-                                Contracts.ContractCodec.DecodeOperationLookupV34(liveSplit);
-                                Contracts.ContractCodec.DecodeOperationLookupV34(historicalSplit);
+                                Contracts.ContractCodec.DecodeOperationLookupV35(liveSplit);
+                                Contracts.ContractCodec.DecodeOperationLookupV35(historicalSplit);
                                 var splitReceipt = liveSplit["result"]!["lookup"]!["receipt"]!;
                                 if (!JToken.DeepEquals(splitReceipt, historicalSplit["result"]!["lookup"]!["record"]!["receipt"]) ||
                                     (int?)splitReceipt["replacements"]?[0]?["before"]?["index"] != 61)
@@ -622,13 +622,13 @@ namespace SkylinesLink.RuntimeProbe
                         if (includeZonePaint)
                         {
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(zonePaintKey) };
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35",
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36",
                                 new JObject { ["selector"] = selector }, subject)).Result;
-                            var published = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35",
+                            var published = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36",
                                 new JObject { ["selector"] = selector, ["source"] = "history" }, subject)).Result;
-                            if (live is not Contracts.OperationLookupV34ResultLive { Lookup: Contracts.OperationLookupV34ResultLiveLookupZonePaintFound
+                            if (live is not Contracts.OperationLookupV35ResultLive { Lookup: Contracts.OperationLookupV35ResultLiveLookupZonePaintFound
                                     { State: "unknown", MayHaveApplied: true, Receipt: { VerifiedCells: 1, PlannedCells: 2 } } } ||
-                                published is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupZonePaintFound
+                                published is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupZonePaintFound
                                     { Record: { OperationId: zonePaintId, Target: { Selection: { Target: null } }, Receipt: { VerifiedCells: 1, PlannedCells: 2 } } } })
                                 throw new InvalidOperationException("Zone paint lookup lost the original clear selection or partial evidence.");
                         }
@@ -637,16 +637,16 @@ namespace SkylinesLink.RuntimeProbe
                             var key = new SubmissionKey(operationKey.WriteContextId, "synthetic-object-name");
                             var lookup = new JObject { ["source"] = "history",
                                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(key) } };
-                            var namingHistory = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", lookup, subject)).Result;
-                            if (namingHistory is not Contracts.OperationLookupV34ResultHistory { Lookup: Contracts.OperationHistoryLookupObjectNameFound
+                            var namingHistory = Contracts.ContractCodec.DecodeOperationLookupV35(dispatcher.Execute("operations.get", "36", lookup, subject)).Result;
+                            if (namingHistory is not Contracts.OperationLookupV35ResultHistory { Lookup: Contracts.OperationHistoryLookupObjectNameFound
                                 { Record: { Target: { TargetIndex: 99 }, Receipt: { Readback: { CustomName: null, NativeLabel: "北岸原名" } } } } })
                                 throw new InvalidOperationException("Active naming history lost the cleared name and original target.");
                         }
                         if (includeExit)
                         {
-                            var published = dispatcher.Execute("operations.get", "35", new JObject { ["source"] = "history",
+                            var published = dispatcher.Execute("operations.get", "36", new JObject { ["source"] = "history",
                                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(exitKey) } }, subject);
-                            var history = Contracts.ContractCodec.DecodeOperationLookupV34(published).Result as Contracts.OperationLookupV34ResultHistory;
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV35(published).Result as Contracts.OperationLookupV35ResultHistory;
                             if (history?.Lookup is not Contracts.OperationHistoryLookupGameExitFound exit ||
                                 exit.Record.NativeHost is not { } observedHost || observedHost.ProcessId != exitHost!.ProcessId ||
                                 observedHost.CreationTime != exitHost.CreationTime.ToString(CultureInfo.InvariantCulture) ||
@@ -655,19 +655,19 @@ namespace SkylinesLink.RuntimeProbe
                         }
                         if (includeLoadReason)
                         {
-                            var reason = dispatcher.Execute("operations.get", "35", new JObject { ["source"] = "history",
+                            var reason = dispatcher.Execute("operations.get", "36", new JObject { ["source"] = "history",
                                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(rejectedLoadKey) } }, subject);
-                            Contracts.ContractCatalog.Require(Contracts.SchemaIds.OperationLookupV34, reason);
+                            Contracts.ContractCatalog.Require(Contracts.SchemaIds.OperationLookupV35, reason);
                             if ((string?)reason["result"]?["lookup"]?["reasonCode"] != "LOAD_VERSION_MISMATCH")
                                 throw new InvalidOperationException("Active history lost the readied terminal reason.");
                         }
                         var byId = new JObject { ["kind"] = "operationId", ["operationId"] = operationId };
                         var byKey = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(operationKey) };
-                        JToken Read(JObject selector) => dispatcher.Execute("operations.get", "35",
+                        JToken Read(JObject selector) => dispatcher.Execute("operations.get", "36",
                             new JObject { ["source"] = "history", ["selector"] = selector }, subject);
                         var found = Read(byId);
-                        var result = Contracts.ContractCodec.DecodeOperationLookupV34(found).Result as Contracts.OperationLookupV34ResultHistory;
-                        var mixedSource = result?.Source as Contracts.OperationHistorySourceMixed;
+                        var result = Contracts.ContractCodec.DecodeOperationLookupV35(found).Result as Contracts.OperationLookupV35ResultHistory;
+                        var mixedSource = result?.Source as Contracts.OperationHistorySource;
                         var receipt = result?.Lookup as Contracts.OperationHistoryLookupFound;
                         var matched = Read(byKey);
                         if (result?.Access != "activeAuthority" || mixedSource?.Checkpoint.ThroughBytes != current.Source.ThroughBytes ||
@@ -679,11 +679,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             Program.Stage = "mixed-history-compare-active-save-receipts";
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(saveKey) };
-                            var saved = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
-                            var ordinary = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(ordinary).Result as Contracts.OperationLookupV34ResultLive;
+                            var saved = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
+                            var ordinary = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(ordinary).Result as Contracts.OperationLookupV35ResultLive;
                             var savedHistory = saved?.Lookup as Contracts.OperationHistoryLookupSaveFound;
-                            var savedLive = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupSaveFound;
+                            var savedLive = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupSaveFound;
                             var expectedFingerprint = new string('a', 64);
                             if (saved?.Access != "activeAuthority" || savedHistory?.Record.Receipt.Artifact?.Sha256 != expectedFingerprint ||
                                 savedHistory.Record.Receipt.ReasonCode != saveReason ||
@@ -695,11 +695,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var simulation = current.SimulationRecords.Single();
                             var selector = new JObject { ["kind"] = "operationId", ["operationId"] = simulation.OperationId };
-                            var historical = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
+                            var historical = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
                             var historicalSpeed = historical?.Lookup as Contracts.OperationHistoryLookupSimulationFound;
-                            var observed = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(observed).Result as Contracts.OperationLookupV34ResultLive;
-                            var liveSpeed = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupSimulationFound;
+                            var observed = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(observed).Result as Contracts.OperationLookupV35ResultLive;
+                            var liveSpeed = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupSimulationFound;
                             if (historicalSpeed?.Record.Receipt.SelectedSpeed != 0 || liveSpeed?.Receipt?.SelectedSpeed != 0 || liveSpeed.State != "succeeded")
                                 throw new InvalidOperationException("Pause must survive both current and published operation lookup.");
                         }
@@ -707,11 +707,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var advance = current.AdvanceRecords.Single();
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(advance.Key) };
-                            var historical = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
+                            var historical = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
                             var historyAdvance = historical?.Lookup as Contracts.OperationHistoryLookupSimulationAdvanceFound;
-                            var observed = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(observed).Result as Contracts.OperationLookupV34ResultLive;
-                            var liveAdvance = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupSimulationAdvanceFound;
+                            var observed = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(observed).Result as Contracts.OperationLookupV35ResultLive;
+                            var liveAdvance = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupSimulationAdvanceFound;
                             if (historyAdvance?.Record.Receipt.Evidence?.EndFrame != 12 || liveAdvance?.Receipt?.Evidence?.EndFrame != 12 ||
                                 liveAdvance.State != "cancelled")
                                 throw new InvalidOperationException("Advance must survive current and published original-key lookup.");
@@ -720,11 +720,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var milestone = current.MilestoneRecords.Single();
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(milestone.Key) };
-                            var historical = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
+                            var historical = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
                             var historicalClose = historical?.Lookup as Contracts.OperationHistoryLookupMilestoneCloseFound;
-                            var observed = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(observed).Result as Contracts.OperationLookupV34ResultLive;
-                            var liveClose = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupMilestoneCloseFound;
+                            var observed = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(observed).Result as Contracts.OperationLookupV35ResultLive;
+                            var liveClose = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupMilestoneCloseFound;
                             if (historicalClose?.Record.Receipt.Closed != true || liveClose?.Receipt?.Closed != true || liveClose.State != "succeeded")
                                 throw new InvalidOperationException("Milestone close must survive current and published original-key lookup.");
                         }
@@ -732,11 +732,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var development = current.DevelopmentRecords.Single();
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(development.Key) };
-                            var historical = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
+                            var historical = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
                             var historyUnlock = historical?.Lookup as Contracts.OperationHistoryLookupDevelopmentUnlockFound;
-                            var observed = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(observed).Result as Contracts.OperationLookupV34ResultLive;
-                            var liveUnlock = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupDevelopmentUnlockFound;
+                            var observed = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(observed).Result as Contracts.OperationLookupV35ResultLive;
+                            var liveUnlock = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupDevelopmentUnlockFound;
                             if (historyUnlock?.Record.Receipt.Points?.After != 6 || liveUnlock?.Receipt?.Points?.After != 6 || liveUnlock.State != "succeeded")
                                 throw new InvalidOperationException("Development debit must survive live and published original-key lookup.");
                         }
@@ -744,11 +744,11 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var land = current.LandPurchaseRecords.Single();
                             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(land.Key) };
-                            var historical = Contracts.ContractCodec.DecodeOperationLookupV34(Read(selector)).Result as Contracts.OperationLookupV34ResultHistory;
+                            var historical = Contracts.ContractCodec.DecodeOperationLookupV35(Read(selector)).Result as Contracts.OperationLookupV35ResultHistory;
                             var historyLand = historical?.Lookup as Contracts.OperationHistoryLookupLandPurchaseFound;
-                            var observed = dispatcher.Execute("operations.get", "35", new JObject { ["selector"] = selector }, subject);
-                            var live = Contracts.ContractCodec.DecodeOperationLookupV34(observed).Result as Contracts.OperationLookupV34ResultLive;
-                            var liveLand = live?.Lookup as Contracts.OperationLookupV34ResultLiveLookupLandPurchaseFound;
+                            var observed = dispatcher.Execute("operations.get", "36", new JObject { ["selector"] = selector }, subject);
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV35(observed).Result as Contracts.OperationLookupV35ResultLive;
+                            var liveLand = live?.Lookup as Contracts.OperationLookupV35ResultLiveLookupLandPurchaseFound;
                             if (historyLand?.Record.Receipt.Evidence?.CashAfter != 7800 || liveLand?.Receipt?.Evidence?.OwnedTiles != 2 ||
                                 liveLand.State != "succeeded")
                                 throw new InvalidOperationException("Land purchase evidence must survive live and published original-key lookup.");

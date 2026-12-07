@@ -181,7 +181,6 @@ test('当前私有检查点具备专用文本上限',()=>{
   const sample=cases.find(sample=>sample.schemaId===contracts.schemaIds.OperationHistoryCheckpointV30&&sample.valid);
   const json=' '.repeat(1048576)+sample.json;
   assert.throws(()=>contracts.parseContractJson(json),error=>error.issues[0].code==='BUDGET');
-  assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpoint,json,contracts.validateContract),error=>error.issues[0].code==='BUDGET');
   const parsed=contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,json,contracts.validateContract);
   assert.equal(parsed.base.source.formatVersion,2);
   assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,' '.repeat(6557653),contracts.validateContract),error=>error.issues[0].code==='BUDGET');

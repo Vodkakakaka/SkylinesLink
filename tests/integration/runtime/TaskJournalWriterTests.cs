@@ -94,12 +94,12 @@ namespace SkylinesLink.RuntimeProbe
                     f.Journal.CaptureConfirmedPrefix()!.JournalSchemaRevision == 3 && f.Journal.Recovery.Records.Single().SchemaRevision == 3,
                     "only the explicit internal mixed factory starts the schema3 writer");
                 var oldRows = f.Journal.Recovery.Records.Select(record => new JournalRecord(record.Sequence, record.EnvironmentId, record.Entry, 2)).ToArray();
-                var mixedFamily = new ConfirmedJournalPrefix(oldRows, oldRows.Length, 3);
-                Check(JournalFactsFold.Fold(oldRows).AllRecordsValid, "all-record2 fixture is independently valid despite its explicit mixed physical family");
+                var mixedFamily = new ConfirmedJournalPrefix(oldRows, oldRows.Length, 3, f.Journal.CaptureConfirmedPrefix()!.ThroughBytes);
+                Check(JournalFactsFold.Fold(oldRows).AllRecordsValid, "all-record2 fixture is independently valid in its original family");
                 bool historyRefused = false;
-                try { HistoryProjection.FromConfirmedPrefix(mixedFamily, EnvironmentId, "0.1.0", Source.InstanceId, new string('c', 64), 1); }
-                catch (NotSupportedException) { historyRefused = true; }
-                Check(historyRefused, "CP1 cannot infer journal2 provenance from a mixed family's all-record2 row projection");
+                try { HistoryProjection.FromMixedConfirmedPrefix(mixedFamily, EnvironmentId, "0.1.0", Source.InstanceId, new string('c', 64), 1); }
+                catch (ArgumentException) { historyRefused = true; }
+                Check(historyRefused, "current history rejects a declared family3 prefix with legacy record2 headers");
                 using (var operation = f.Journal.TryReserveOperation()!)
                     Reject(() => operation.ValidateEntry(Create("also-not-an-operation")),
                         "mixed operation reservations keep their original business stage boundary");

@@ -13,7 +13,7 @@ internal static partial class HistoryCheckpointV2
     {
         using var document = ValidateDocument(frame, environment, out var loadReasons);
         var root = BaseDocument(document);
-        var source = new OperationHistorySourceMixed { Kind = "mixed", Checkpoint = DeploymentContract.DecodeHistorySourceV2(root.GetProperty("source")) };
+        var source = new OperationHistorySource { Kind = "mixed", Checkpoint = DeploymentContract.DecodeHistorySourceV2(root.GetProperty("source")) };
         var load = SelectOperationRow(root.GetProperty("records"), selector);
         if (load.HasValue)
         {
