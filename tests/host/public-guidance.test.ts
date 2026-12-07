@@ -305,6 +305,7 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     ['transport.line.vehicle-count.set', 'skylines_transport_line_vehicle_count_set', 'write'],
     ['transport.line.vehicle-selection.set', 'skylines_transport_line_vehicle_selection_set', 'write'],
     ['transport.stops.list', 'skylines_transport_stops_list', 'read'],
+    ['transport.route.preflight', 'skylines_transport_route_preflight', 'read'],
     ['transport.taxi.stands.list', 'skylines_transport_taxi_stands_list', 'read'],
     ['buildings.garbage-transfers.get', 'skylines_building_garbage_transfers_get', 'read'],
     ['buildings.service-district.set', 'skylines_building_service_district_set', 'write'],

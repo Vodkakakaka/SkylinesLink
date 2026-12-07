@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-route-preflight-result:1",
+  "description": "同帧检查线路资产、站点及相邻位置，保留每次停靠的独立结果。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "transportRoutePreflight"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "lineAsset": {
+          "$ref": "#/$defs/Entity"
+        },
+        "service": {
+          "type": "string",
+          "enum": [
+            "passenger",
+            "cargo"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "minimumWaypointDistance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "stops": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Stop"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "lineAsset",
+        "service",
+        "mode",
+        "simulationFrame",
+        "minimumWaypointDistance",
+        "stops"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -2000000,
+          "maximum": 2000000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "Stop": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "stop": {
+          "$ref": "#/$defs/Entity"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "STOP_MISSING",
+                "NOT_TRANSPORT_STOP",
+                "STOP_NOT_REGISTERED",
+                "STOP_DATA_UNAVAILABLE",
+                "STOP_MODE_MISMATCH",
+                "STOP_SERVICE_MISMATCH",
+                "STOP_CLOSED",
+                "STOP_POSITION_UNAVAILABLE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextDistance": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 7000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "slot",
+        "stop",
+        "position",
+        "issue",
+        "nextDistance"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

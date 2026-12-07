@@ -20,7 +20,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
-  type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
+  type TransportRoutePreflightQuery, type TransportRoutePreflightResult, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
@@ -52,6 +52,7 @@ const entityReadIds = new Set([
   'transport.line.vehicle-options.get',
   'transport.line.settings.get',
   'transport.stops.list',
+  'transport.route.preflight',
   'transport.taxi.stands.list',
   'assets.placement.resolve',
   'buildings.garbage-transfers.get',
@@ -75,7 +76,7 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   WorkplaceQuery | RoadZoningPreflightQuery | UtilityEdgeQuery | UtilityFacilityQuery | UtilityOutsideQuery |
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
-  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
+  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
 export type EntityQuery = EntityTargetQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
@@ -83,7 +84,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResult | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadBinding(id: string, revision?: string): Capability | undefined {
   const binding = entityReadBindings.get(id);
@@ -102,6 +103,7 @@ export function readEntityQuery(binding: Capability, value: unknown): EntityQuer
 
 export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   const scope = { ...query.scope };
+  if ('lineAsset' in query) return { ...query, scope, lineAsset: { ...query.lineAsset }, stops: query.stops.map(stop => ({ ...stop })) };
   if ('asset' in query) return { ...query, scope, asset: { ...query.asset } };
   if ('bounds' in query) return { ...query, scope, bounds: { min: { ...query.bounds.min }, max: { ...query.bounds.max } } };
   if ('node' in query) return { ...query, scope, node: { ...query.node } };
@@ -130,6 +132,16 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
     throw invalidResult();
   if (binding.id === 'utilities.overview.get') {
     if (result.kind !== 'utilities' || !(result.electricity || result.electricityTrade || result.water || result.waterTrade))
+      throw invalidResult();
+    return result;
+  }
+  if ('lineAsset' in query) {
+    if (result.kind !== 'transportRoutePreflight' || result.lineAsset.index !== query.lineAsset.index ||
+        result.lineAsset.version !== query.lineAsset.version || result.service !== query.service ||
+        result.stops.length !== query.stops.length || result.stops.some((row, slot) =>
+          row.slot !== slot || row.stop.index !== query.stops[slot]!.index ||
+          row.stop.version !== query.stops[slot]!.version ||
+          (row.nextDistance === null) !== (row.position === null || result.stops[(slot + 1) % result.stops.length]!.position === null)))
       throw invalidResult();
     return result;
   }

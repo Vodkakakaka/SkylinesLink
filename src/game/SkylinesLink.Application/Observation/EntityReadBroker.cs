@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Contracts;
@@ -13,7 +15,7 @@ namespace SkylinesLink.Application.Observation
         BuildingGarbageTransfers, BuildingSearch, DistrictList, UtilityOverview, UtilityEdge, UtilityFacility, UtilityOutside,
         IndustryResources, IndustryCompany, IndustrySupply,
         TransportLineList, TransportLineWaypoints, TransportLineSegments, TransportSegmentPath, TransportStopLines, TransportStops, TransportLineModes,
-        TransportLineVehicles, TransportLineVehicleOptions, TransportLineSettings, TransportTaxiStands, PlacementAssetResolve
+        TransportLineVehicles, TransportLineVehicleOptions, TransportLineSettings, TransportTaxiStands, TransportRoutePreflight, PlacementAssetResolve
     }
 
     public readonly struct EntitySearchBounds
@@ -84,6 +86,13 @@ namespace SkylinesLink.Application.Observation
         internal EntityReadQuery(TransportLineSettingsQueryV2 query)
             : this(EntityReadKind.TransportLineSettings, query.Scope.InstanceId, query.Scope.Generation, query.Line.Index, query.Line.Version,
                 null, null, includeAllocation: query.IncludeAllocation.HasValue && query.IncludeAllocation.Value) { }
+        internal EntityReadQuery(TransportRoutePreflightQuery query)
+            : this(EntityReadKind.TransportRoutePreflight, query.Scope.InstanceId, query.Scope.Generation,
+                query.LineAsset.Index, query.LineAsset.Version, null, null, transportView: query.Service)
+        {
+            RouteStops = query.Stops.ConvertAll(stop => (checked((int)stop.Index), checked((int)stop.Version))).AsReadOnly();
+        }
+
         internal EntityReadQuery(TransportStopsQuery query)
             : this(EntityReadKind.TransportStops, query.Scope.InstanceId, query.Scope.Generation, 0, 0,
                 null, null, checked((int)query.StopOffset)) { }
@@ -161,6 +170,7 @@ namespace SkylinesLink.Application.Observation
             TransportView = transportView;
             LineAssetOffset = lineAssetOffset;
             IncludeAllocation = includeAllocation;
+            RouteStops = null;
         }
 
         public EntityReadKind Kind { get; }
@@ -187,6 +197,7 @@ namespace SkylinesLink.Application.Observation
         public string? TransportView { get; }
         public int LineAssetOffset { get; }
         public bool IncludeAllocation { get; }
+        public IReadOnlyList<(int Index, int Version)>? RouteStops { get; }
 
         public bool MatchesScope(WorldContextSnapshot scope) =>
             InstanceId == scope.InstanceId && Generation == scope.Generation.ToString(CultureInfo.InvariantCulture);
@@ -216,6 +227,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehiclesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehicleOptionsResultV3 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineSettingsResultV2 result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, TransportRoutePreflightResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportStopsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportTaxiStandsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, PlacementAssetResolveResult result) : this(scope, (object)result) { }
@@ -262,6 +274,7 @@ namespace SkylinesLink.Application.Observation
         public ReadLease Capture(TransportLineVehiclesQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportLineVehicleOptionsQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportLineSettingsQueryV2 query) => Request(new EntityReadQuery(query));
+        public ReadLease Capture(TransportRoutePreflightQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportStopsQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportTaxiStandsQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(PlacementAssetResolveQuery query) => Request(new EntityReadQuery(query));
@@ -294,7 +307,21 @@ namespace SkylinesLink.Application.Observation
             current.UtilityService == requested.UtilityService && current.ResourceName == requested.ResourceName &&
             current.TransportView == requested.TransportView && current.LineAssetOffset == requested.LineAssetOffset &&
             current.IncludeAllocation == requested.IncludeAllocation &&
+            (current.RouteStops == null ? requested.RouteStops == null
+                : requested.RouteStops != null && current.RouteStops.SequenceEqual(requested.RouteStops)) &&
             current.Bounds?.Min == requested.Bounds?.Min && current.Bounds?.Max == requested.Bounds?.Max;
+
+        private static bool MatchesRouteStops(IReadOnlyList<(int Index, int Version)> requested,
+            IReadOnlyList<TransportRoutePreflightResultTransportRoutePreflightStopsItem> observed)
+        {
+            if (requested.Count != observed.Count) return false;
+            for (int i = 0; i < observed.Count; i++)
+            {
+                var row = observed[i];
+                if (row.Slot != i || row.Stop.Index != requested[i].Index || row.Stop.Version != requested[i].Version) return false;
+            }
+            return true;
+        }
 
         private protected override bool MatchesCapture(EntityReadQuery query, EntityReadCapture capture) =>
             query.MatchesScope(capture.Scope) && (capture.Result switch
@@ -316,6 +343,7 @@ namespace SkylinesLink.Application.Observation
                 TransportLineVehiclesResultUnavailable _ => query.Kind == EntityReadKind.TransportLineVehicles,
                 TransportLineVehicleOptionsResultV3Unavailable _ => query.Kind == EntityReadKind.TransportLineVehicleOptions,
                 TransportLineSettingsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineSettings,
+                TransportRoutePreflightResultUnavailable _ => query.Kind == EntityReadKind.TransportRoutePreflight,
                 TransportStopsResultUnavailable _ => query.Kind == EntityReadKind.TransportStops,
                 TransportTaxiStandsResultUnavailable _ => query.Kind == EntityReadKind.TransportTaxiStands,
                 PlacementAssetResolveResultUnavailable _ => query.Kind == EntityReadKind.PlacementAssetResolve,
@@ -392,6 +420,9 @@ namespace SkylinesLink.Application.Observation
                         options.Scope.Generation, options.Line.Index, options.Line.Version),
                 TransportLineSettingsResultV2TransportLineSettings settings => query.Kind == EntityReadKind.TransportLineSettings &&
                     query.IncludeAllocation == (settings.Allocation != null) && query.MatchesReference(settings.Scope.InstanceId, settings.Scope.Generation, settings.Line.Index, settings.Line.Version),
+                TransportRoutePreflightResultTransportRoutePreflight route => query.Kind == EntityReadKind.TransportRoutePreflight &&
+                    query.MatchesReference(route.Scope.InstanceId, route.Scope.Generation, route.LineAsset.Index, route.LineAsset.Version) &&
+                    route.Service == query.TransportView && MatchesRouteStops(query.RouteStops!, route.Stops),
                 TransportStopsResultTransportStops stops => query.Kind == EntityReadKind.TransportStops &&
                     stops.Offset == query.PageOffset && stops.Scope.InstanceId == query.InstanceId && stops.Scope.Generation == query.Generation,
                 TransportTaxiStandsResultTaxiStands stands => query.Kind == EntityReadKind.TransportTaxiStands &&
@@ -471,6 +502,7 @@ namespace SkylinesLink.Application.Observation
             TransportLineVehiclesResult vehicles => ContractCodec.EncodeTransportLineVehiclesResult(vehicles),
             TransportLineVehicleOptionsResultV3 options => ContractCodec.EncodeTransportLineVehicleOptionsResultV3(options),
             TransportLineSettingsResultV2 settings => ContractCodec.EncodeTransportLineSettingsResultV2(settings),
+            TransportRoutePreflightResult route => ContractCodec.EncodeTransportRoutePreflightResult(route),
             TransportStopsResult stops => ContractCodec.EncodeTransportStopsResult(stops),
             TransportTaxiStandsResult stands => ContractCodec.EncodeTransportTaxiStandsResult(stands),
             PlacementAssetResolveResult placement => ContractCodec.EncodePlacementAssetResolveResult(placement),

@@ -14,7 +14,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineListQuery, TransportLineListResultV2, TransportLineWaypointsQuery, TransportLineWaypointsResultV2,
   TransportLineSegmentsQuery, TransportLineSegmentsResult,
   TransportSegmentPathQuery, TransportSegmentPathResult,
-  TransportStopLinesQuery, TransportStopLinesResult,
+  TransportStopLinesQuery, TransportStopLinesResult, TransportRoutePreflightQuery, TransportRoutePreflightResult,
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
@@ -398,6 +398,27 @@ test('线路站点目录保存城市范围、原生用途和零候客数', () =>
   assert.deepEqual(requireEntityReadResult(binding, request, result), result);
   assert.throws(() => requireEntityReadResult(binding, request, { ...result, scope: { ...query.scope, generation: '8' } }), GameClientError);
   assert.throws(() => requireEntityReadResult(binding, request, { ...result, entries: [{ ...row, passenger: null }] }), GameClientError);
+});
+
+test('线路预检回读原站序、重复停靠和闭环相邻距离', () => {
+  const binding = entityReadBinding('transport.route.preflight')!;
+  const first = { index: 31, version: 1 }, closed = { index: 48, version: 2 }, third = { index: 62, version: 3 };
+  const request: TransportRoutePreflightQuery = { scope: query.scope, lineAsset: { index: 111, version: 2 },
+    service: 'passenger', stops: [first, closed, first, third] };
+  const frozen = readEntityQuery(binding, request);
+  const result = { kind: 'transportRoutePreflight', scope: request.scope, lineAsset: request.lineAsset,
+    service: request.service, simulationFrame: 123, mode: 'Bus', minimumWaypointDistance: 1,
+    stops: [
+      { slot: 0, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 10 },
+      { slot: 1, stop: closed, issue: 'STOP_CLOSED', position: { x: 11, y: 2, z: 3 }, nextDistance: 10 },
+      { slot: 2, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 20 },
+      { slot: 3, stop: third, issue: null, position: { x: 21, y: 2, z: 3 }, nextDistance: 20 },
+    ] } satisfies TransportRoutePreflightResult;
+  assert.deepEqual(requireEntityReadResult(binding, frozen, result), result);
+  assert.throws(() => requireEntityReadResult(binding, frozen, { ...result,
+    stops: [result.stops[0], result.stops[2], result.stops[1], result.stops[3]] }), GameClientError);
+  assert.throws(() => requireEntityReadResult(binding, frozen, { ...result,
+    stops: [...result.stops.slice(0, 3), { ...result.stops[3], nextDistance: null }] }), GameClientError);
 });
 
 test('出租车候客点保留零候车数、起步费和待确认车辆请求', () => {

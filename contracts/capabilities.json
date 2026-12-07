@@ -874,6 +874,15 @@
       "output": "transport-stop-lines-result"
     },
     {
+      "id": "transport.route.preflight",
+      "toolName": "skylines_transport_route_preflight",
+      "schemaRevision": "1",
+      "description": "用当前线路资产检查有序站点的方式、客货资格、开放和相邻距离。末站连回首站。返回每次停靠的实际问题和下一站距离；路径由实际线路另行回读。",
+      "effect": "read",
+      "input": "transport-route-preflight-query",
+      "output": "transport-route-preflight-result"
+    },
+    {
       "id": "transport.line.modes.list",
       "toolName": "skylines_transport_line_modes_list",
       "schemaRevision": "2",

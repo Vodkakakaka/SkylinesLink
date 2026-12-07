@@ -51,8 +51,7 @@ namespace SkylinesLink.Mod.Native
                     ? waiting.m_Count : (long?)null,
                 RegisteredWaypointSlots = entities.TryGetBuffer<ConnectedRoute>(stop, true, out var routes) ? routes.Length : (long?)null
             };
-            if (entities.TryGetComponent<PrefabRef>(stop, out var prefab) && NativeEntityRead.Published(entities, prefab.m_Prefab) &&
-                entities.TryGetComponent<StopData>(prefab.m_Prefab, out var data))
+            if (TryReadData(entities, stop, out var data))
             {
                 entry.Mode = NativeTransportLines.ModeName(data.m_TransportType);
                 entry.Passenger = data.m_PassengerTransport;
@@ -60,11 +59,24 @@ namespace SkylinesLink.Mod.Native
             }
             if (entities.TryGetComponent<Owner>(stop, out var owner) && NativeEntityRead.Published(entities, owner.m_Owner))
                 entry.Owner = new() { Index = owner.m_Owner.Index, Version = owner.m_Owner.Version };
-            float3? position = entities.TryGetComponent<Position>(stop, out var routePosition) ? routePosition.m_Position :
-                entities.TryGetComponent<Transform>(stop, out var transform) ? transform.m_Position : (float3?)null;
-            if (position is float3 point && math.all(math.isfinite(point)) && math.all(math.abs(point) <= 2000000))
+            if (ReadPosition(entities, stop) is float3 point)
                 entry.Position = new List<double> { point.x, point.y, point.z };
             return entry;
+        }
+
+        internal static bool TryReadData(EntityManager entities, Entity stop, out StopData data)
+        {
+            data = default;
+            return entities.TryGetComponent<PrefabRef>(stop, out var prefab) && NativeEntityRead.Published(entities, prefab.m_Prefab) &&
+                entities.TryGetComponent(prefab.m_Prefab, out data);
+        }
+
+        internal static float3? ReadPosition(EntityManager entities, Entity stop)
+        {
+            float3? position = entities.TryGetComponent<Position>(stop, out var routePosition) ? routePosition.m_Position :
+                entities.TryGetComponent<Transform>(stop, out var transform) ? transform.m_Position : (float3?)null;
+            return position is float3 point && math.all(math.isfinite(point)) && math.all(math.abs(point) <= 2000000)
+                ? point : (float3?)null;
         }
 
         internal static TransportStopsResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
