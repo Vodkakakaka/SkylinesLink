@@ -240,6 +240,18 @@ namespace SkylinesLink.RuntimeProbe
             var pause = live?.Lookup as OperationLookupV14ResultLiveLookupSimulationFound;
             Check(calls == 1 && pause?.OperationId == accepted.OperationId && pause.Target.Speed == 0 && pause.Receipt?.SelectedSpeed == 0 &&
                 pause.State == "succeeded", "real pipe returns the observed zero by original submission key");
+
+            var missing = f.Ops.BeginScheduledOperation(new SubmissionKey(f.Ops.IssueWriteContext(subject), "missing-simulation"),
+                new SimulationSpeedTarget(1), subject);
+            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
+            f.Ops.AdvanceScheduledOperation(noSave);
+            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
+            f.Ops.AdvanceScheduledOperation(noSave);
+            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
+            var unavailable = f.Ops.Lookup(missing.OperationId, subject);
+            Check(unavailable.State == "failed" && unavailable.Durability == "durable" &&
+                unavailable.Simulation?.ReasonCode == "SIMULATION_UNAVAILABLE" && !unavailable.MayHaveApplied && calls == 1,
+                "an unavailable scheduled executor records a durable failure without calling another action");
         }
 
         private static async Task CheckSimulationAdvancePort()

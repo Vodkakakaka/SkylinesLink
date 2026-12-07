@@ -151,101 +151,38 @@ namespace SkylinesLink.Application.Operations
                     if (pending.CommitWork == null) BeginCommitIntent(pending);
                     if (!pending.CommitDurable) return;
                 }
-                if (pending.Intent.Target is AutosaveSettingsChangeTarget && autosave == null)
+                string? unavailable = pending.Intent.Target switch
                 {
-                    FinishUnstarted(pending, "SETTINGS_UNAVAILABLE");
+                    LoadTarget when load == null => "LOAD_UNAVAILABLE",
+                    AutosaveSettingsChangeTarget when autosave == null => "SETTINGS_UNAVAILABLE",
+                    SimulationSpeedTarget when simulation == null => "SIMULATION_UNAVAILABLE",
+                    SimulationAdvanceTarget when simulationAdvance == null => "SIMULATION_UNAVAILABLE",
+                    MilestoneCloseTarget when milestoneClose == null => "MILESTONE_CLOSE_UNAVAILABLE",
+                    LandPurchaseTarget when landPurchase == null => "LAND_PURCHASE_UNAVAILABLE",
+                    GameExitTarget when gameExit == null => "GAME_EXIT_UNAVAILABLE",
+                    DevelopmentUnlockTarget when developmentUnlock == null => "DEVELOPMENT_UNLOCK_UNAVAILABLE",
+                    ObjectNameChangeTarget when objectName == null => "OBJECT_NAME_UNAVAILABLE",
+                    BuildingServicePolicyTarget when servicePolicy == null => "SERVICE_POLICY_UNAVAILABLE",
+                    BuildingServiceDistrictTarget when serviceDistrict == null => "SERVICE_DISTRICT_UNAVAILABLE",
+                    TransportLineFareTarget when lineFare == null => "TRANSPORT_FARE_UNAVAILABLE",
+                    TransportLineVehicleCountTarget when lineVehicleCount == null => "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE",
+                    TransportLineServiceTarget when lineService == null => "TRANSPORT_LINE_SERVICE_UNAVAILABLE",
+                    TransportVehicleSelectionTarget when vehicleSelection == null => "TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE",
+                    ZonePaintTarget when zonePaint == null => "ZONE_PAINT_UNAVAILABLE",
+                    RoadBuildTarget when roadBuild == null => "ROAD_BUILD_UNAVAILABLE",
+                    RoadZoningTarget when roadZoning == null => "ROAD_ZONING_UNAVAILABLE",
+                    BuildingBuildTarget when buildingBuild == null => "BUILDING_BUILD_UNAVAILABLE",
+                    _ => null,
+                };
+                if (unavailable != null)
+                {
+                    FinishUnstarted(pending, unavailable);
                     return;
                 }
                 if (pending.Intent.Target is LoadTarget)
                 {
-                    if (load == null) { FinishUnstarted(pending, "LOAD_UNAVAILABLE"); return; }
                     loading = new TaskCompletionSource<Task<LoadReadyObservation?>>(TaskCreationOptions.RunContinuationsAsynchronously);
                     pending.PreparationWork = ObserveScheduledLoadAsync(pending, loading.Task);
-                }
-                if (pending.Intent.Target is SimulationSpeedTarget && simulation == null)
-                {
-                    FinishUnstarted(pending, "SIMULATION_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is SimulationAdvanceTarget && simulationAdvance == null)
-                {
-                    FinishUnstarted(pending, "SIMULATION_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is MilestoneCloseTarget && milestoneClose == null)
-                {
-                    FinishUnstarted(pending, "MILESTONE_CLOSE_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is LandPurchaseTarget && landPurchase == null)
-                {
-                    FinishUnstarted(pending, "LAND_PURCHASE_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is GameExitTarget && gameExit == null)
-                {
-                    FinishUnstarted(pending, "GAME_EXIT_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is DevelopmentUnlockTarget && developmentUnlock == null)
-                {
-                    FinishUnstarted(pending, "DEVELOPMENT_UNLOCK_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is ObjectNameChangeTarget && objectName == null)
-                {
-                    FinishUnstarted(pending, "OBJECT_NAME_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is BuildingServicePolicyTarget && servicePolicy == null)
-                {
-                    FinishUnstarted(pending, "SERVICE_POLICY_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is BuildingServiceDistrictTarget && serviceDistrict == null)
-                {
-                    FinishUnstarted(pending, "SERVICE_DISTRICT_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is TransportLineFareTarget && lineFare == null)
-                {
-                    FinishUnstarted(pending, "TRANSPORT_FARE_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is TransportLineVehicleCountTarget && lineVehicleCount == null)
-                {
-                    FinishUnstarted(pending, "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is TransportLineServiceTarget && lineService == null)
-                {
-                    FinishUnstarted(pending, "TRANSPORT_LINE_SERVICE_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is TransportVehicleSelectionTarget && vehicleSelection == null)
-                {
-                    FinishUnstarted(pending, "TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is ZonePaintTarget && zonePaint == null)
-                {
-                    FinishUnstarted(pending, "ZONE_PAINT_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is RoadBuildTarget && roadBuild == null)
-                {
-                    FinishUnstarted(pending, "ROAD_BUILD_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is RoadZoningTarget && roadZoning == null)
-                {
-                    FinishUnstarted(pending, "ROAD_ZONING_UNAVAILABLE");
-                    return;
-                }
-                if (pending.Intent.Target is BuildingBuildTarget && buildingBuild == null)
-                {
-                    FinishUnstarted(pending, "BUILDING_BUILD_UNAVAILABLE");
-                    return;
                 }
             }
             if (pending.Intent.Target is AutosaveSettingsChangeTarget) TryCommitAutosaveAtSafePoint(pending, autosave!);
