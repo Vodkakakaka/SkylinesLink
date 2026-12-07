@@ -90,7 +90,7 @@ async function withFixture(work) {
 }
 
 async function rejectedBeforeWrite(root, expected) {
-  const outputs = [rawPath, semanticPath, 'contracts/ts/index.ts', 'contracts/ts/private-history-limits.generated.ts', 'contracts/cs/SkylinesLink.Contracts/ContractCatalog.generated.cs',
+  const outputs = [rawPath, semanticPath, 'contracts/ts/index.ts', 'contracts/cs/SkylinesLink.Contracts/ContractCatalog.generated.cs',
     'contracts/cs/SkylinesLink.Contracts/ContractModels.generated.cs', 'contracts/cs/SkylinesLink.Contracts/ContractCodec.generated.cs',
     'contracts/cs/SkylinesLink.Contracts/ControlTransportProfile.generated.cs',
     'tests/contracts/FixtureContracts.generated.cs', 'contracts/cs/SkylinesLink.Contracts/StrictJsonSyntax.generated.cs',

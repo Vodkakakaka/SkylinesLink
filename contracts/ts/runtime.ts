@@ -1,4 +1,3 @@
-import { privateHistoryLimits } from './private-history-limits.generated.js';
 
 export interface ValidationIssue { readonly path: string; readonly code: string; readonly message: string }
 export interface ValidationResult { readonly valid: boolean; readonly issues: readonly ValidationIssue[] }
@@ -166,15 +165,11 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
 // 与C#边界相同：在JSON.parse之前守住词法预算及Unicode，重复键仍取后值。
 interface JsonWireLimits { readonly jsonDepth: number; readonly jsonTokens: number }
 export function parseContractJson(text: string, wire?: JsonWireLimits): unknown {
-  return parseContractJsonWithin(text, 1048576, wire);
-}
-
-function parseContractJsonWithin(text: string, maximumTextLength: number, wire?: JsonWireLimits): unknown {
   let position = 0, nodes = 0, keys = 0;
   const maximumContainers = wire?.jsonDepth ?? 33;
   const maximumTokens = wire?.jsonTokens ?? Infinity;
   const invalid = (code = 'JSON'): never => { throw new ContractValidationError([{ path: '', code, message: '输入不符合契约约束：' + code }]); };
-  if (text.length > maximumTextLength) invalid('BUDGET');
+  if (text.length > 1048576) invalid('BUDGET');
   const current = (): string => text[position] ?? '';
   const digit = (): boolean => current() >= '0' && current() <= '9';
   const white = (): void => {
@@ -255,11 +250,4 @@ function parseContractJsonWithin(text: string, maximumTextLength: number, wire?:
   };
   white(); value(0); white(); if (position !== text.length) invalid();
   try { return JSON.parse(text) as unknown; } catch { return invalid(); }
-}
-export function parseAndValidateContract(schemaId: string, text: string, validate: (id: string, value: unknown, binding?: RegisteredBinding) => ValidationResult, binding?: RegisteredBinding): unknown {
-  const value = schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:' + privateHistoryLimits.CurrentMixedRevision
-    ? parseContractJsonWithin(text, privateHistoryLimits.MaximumTextBytes) : parseContractJson(text);
-  const result = validate(schemaId, value, binding);
-  if (!result.valid) throw new ContractValidationError(result.issues);
-  return value;
 }

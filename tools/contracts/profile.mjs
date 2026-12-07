@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 
+// Private storage is decoded by the game and native Launcher. Host receives
+// only the selected output of the Launcher, even for offline history.
+export function isPrivateStorageSchema(id) {
+  return /^urn:skylineslink:contract:(operation-journal-record|journal-control|operation-history-checkpoint):/.test(id);
+}
+
 export function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';

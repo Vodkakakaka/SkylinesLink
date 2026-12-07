@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { compileSchema } from '../../tools/contracts/profile.mjs';
+import { compileSchema, isPrivateStorageSchema } from '../../tools/contracts/profile.mjs';
 import { requireControlTransportProfile } from '../../tools/contracts/control-profile.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -14,7 +14,7 @@ const fixtureSchema=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixture
 const metadata=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures/profile-metadata.json'),'utf8'));
 const fixtureValidate=contracts.createValidator({[fixtureSchema.$id]:compileSchema(fixtureSchema,metadata)},{[fixtureSchema.$id]:fixtureSchema},[]);
 const cases=['cases.json','operation-v2-cases.json','operation-journal-cases.json','operation-v3-cases.json','operation-journal-v2-cases.json','history-cases.json','mixed-history-cases.json','journal-control-cases.json','guidance-cases.json','authorization-v2-cases.json','mixed-journal-cases.json','journal-control-v2-cases.json','task-stop-cases.json','module-runtime-cases.json','building-inspection-cases.json'].flatMap(name=>JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures',name),'utf8')));
-for (const sample of cases) test('共享契约：'+sample.name,()=>{
+for (const sample of cases.filter(sample => !isPrivateStorageSchema(sample.schemaId))) test('共享契约：'+sample.name,()=>{
   let outcome;
   try {
     const value=contracts.parseContractJson(sample.json);
@@ -57,17 +57,12 @@ test('授权2只增加明确格式与profile incarnation，原授权1结构保�
   assert.equal(contracts.validateContract(contracts.schemaIds.AuthorizationSnapshot,JSON.parse(cases.find(sample=>sample.name==='authorization2/null-http-credential').json)).valid,false);
   assert.equal(contracts.capabilities.some(cap=>cap.inputId===next.$id||cap.outputId===next.$id),false);
 });
-test('混合日志的最长转义目标超过旧4KiB但处于独立96KiB元数据界内',()=>{
-  const sample=cases.find(sample=>sample.name==='mixed3/maximum-escaped-goal');
-  const value=contracts.parseContractJson(sample.json);
-  assert.equal(contracts.validateContract(contracts.schemaIds.OperationJournalRecordV3,value).valid,true);
-  const bytes=Buffer.byteLength(JSON.stringify(value));
-  assert(bytes>4096&&bytes<=96*1024);
-});
-test('控制2的五种最长转义结构仍小于固定4052字节payload',()=>{
-  const samples=cases.filter(sample=>sample.name.startsWith('control2/maximum-escaped-'));
-  assert.equal(samples.length,5);
-  for(const sample of samples)assert(Buffer.byteLength(JSON.stringify(contracts.parseContractJson(sample.json)))<=4052);
+test('Host 契约目录省略原始私有存储，继续提供选中的历史回执',()=>{
+  const privateIds=new Set(cases.filter(sample=>isPrivateStorageSchema(sample.schemaId)).map(sample=>sample.schemaId));
+  assert(privateIds.size>0);
+  for(const id of privateIds) assert.equal(contracts.schemaById[id],undefined);
+  assert.ok(contracts.schemaById[contracts.schemaIds.NativeOperationCapture]);
+  assert.ok(contracts.schemaById[contracts.schemaIds.NativeTaskCapture]);
 });
 const simple={ $schema:'https://json-schema.org/draft/2020-12/schema',$id:'urn:skylineslink:contract:invalid-fixture:1',type:'string',minLength:0,maxLength:10 };
 test('未知关键字和无界类型在构建时拒绝',()=>{
@@ -175,15 +170,6 @@ test('发行目录只包含当前回执结果契约', () => {
 test('词法预算在重复键归并前生效，深度不会绕过边界',()=>{
   assert.throws(()=>contracts.parseContractJson('{'+Array.from({length:257},()=> '"a":0').join(',')+'}'),e=>e.issues[0].code==='BUDGET');
   assert.throws(()=>contracts.parseContractJson('['.repeat(34)+'0'+']'.repeat(34)),e=>e.issues[0].code==='BUDGET');
-});
-
-test('当前私有检查点具备专用文本上限',()=>{
-  const sample=cases.find(sample=>sample.schemaId===contracts.schemaIds.OperationHistoryCheckpointV30&&sample.valid);
-  const json=' '.repeat(1048576)+sample.json;
-  assert.throws(()=>contracts.parseContractJson(json),error=>error.issues[0].code==='BUDGET');
-  const parsed=contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,json,contracts.validateContract);
-  assert.equal(parsed.base.source.formatVersion,2);
-  assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,' '.repeat(6557653),contracts.validateContract),error=>error.issues[0].code==='BUDGET');
 });
 
 test('Stop与MCP初始化预算只有一份可信源并绑定正式写能力，调用方不能声明优先级',()=>{
