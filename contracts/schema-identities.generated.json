@@ -447,5 +447,7 @@
   "urn:skylineslink:contract:operation-lookup:31": "20c3d377c06c8c6bb0c91a859650ffe55908d55633316de01d9e06c9f5400fbe",
   "urn:skylineslink:contract:transport-line-service-set-query:1": "0bab7589a8ab8301db47c908152c8e73f7c458dff638fb49d96ee19cb5926a1e",
   "urn:skylineslink:contract:transport-line-modes-query:2": "755694881363d1135617b0901bc3ebc6e1f8ff19ab1e884da2f6e74a0c978586",
-  "urn:skylineslink:contract:transport-line-modes-result:2": "214a83e048865a21041ebcd31cebd4ce06314775a8101f4980dc7fcc9ca4d024"
+  "urn:skylineslink:contract:transport-line-modes-result:2": "214a83e048865a21041ebcd31cebd4ce06314775a8101f4980dc7fcc9ca4d024",
+  "urn:skylineslink:contract:transport-line-settings-query:2": "65e72cbde66a994e1e6b9b0ad7799fcaa84956695363bff1a04bb8b5c07324f8",
+  "urn:skylineslink:contract:transport-line-settings-result:2": "e5a3e9861534bb88583fd5636bdc280489aefb5cd1bf9999d83ec0f9bbf95474"
 }

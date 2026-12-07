@@ -107,7 +107,7 @@ For an existing line, `transport.line.segments.get` with `segmentOffset: 0` retu
 
 Use `transport.line.vehicles.get` with an exact line, the current scope and `vehicleOffset: 0`. Set `view: "selection"` to read the independent primary and secondary model selections. Set `view: "registered"` to find vehicles whose current route matches the line and see their current passenger or cargo activity. Follow `nextOffset` for each view. Activity such as testing and vehicle return describes the current simulation state. Confirm service at a stop with arrival observations.
 
-`transport.lines.list` returns a route's native red, green, blue, and alpha channels when the game records a color. Use `transport.line.settings.get` with the same line and scope for its active state and schedule, its most recently computed passenger fare, and the current ticket and vehicle-count policy sliders. The configured adjustment and the effective fare can differ while the simulation updates. Cargo lines have no passenger-fare control in the native interface.
+`transport.lines.list` returns a route's native red, green, blue, and alpha channels when the game records a color. Use `transport.line.settings.get` with the same line and scope for its active state and schedule, its most recently computed passenger fare, and the current ticket and vehicle-count policy sliders. The configured adjustment and the effective fare can differ while the simulation updates. Cargo lines have no passenger-fare control in the native interface. Set `includeAllocation` to `true` to verify a complete route and read the vehicle count and range shown by the native allocation panel. Use `transport.line.vehicles.get` for registered vehicles. Actual dispatch and arrivals require separate observations.
 
 With Control, use `transport.line.service.set` to change the line's active state or its schedule. Pass the current `scope`, exact `target.line`, and a submission key containing the `writeContextId` from `tasks.context.issue` and a unique `requestId`. For `target.kind: "activation"`, map the current active flag to `active` or `inactive` in `expected` and set `desired`. For `target.kind: "schedule"`, use `day`, `night`, or `dayAndNight` for both fields. Use `operations.get` with the original submission key to check the applied setting. Check dispatched vehicles and arrivals through the line and stop reads.
 
@@ -246,7 +246,7 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 
 用确切线路、当前加载范围和 `vehicleOffset: 0` 调用 `transport.line.vehicles.get`。选 `view: "selection"` 查看两栏各自的车型选择，选 `view: "registered"` 查看仍属于本线路的实际车辆及其客货活动。两种视图各按 `nextOffset` 续页。测试运行、途中、乘降和返回等状态对应当前模拟读数，实际到站需结合到达事实。
 
-`transport.lines.list` 随线路返回原生红、绿、蓝及透明度。用同一线路和加载范围调用 `transport.line.settings.get`，查看启用和运营时段、最近计算的客运票价，以及当前票价和配车滑块的调整、单位与范围。配置变更后，实际票价会随模拟更新。原版货运线路没有客运票价控件。
+`transport.lines.list` 随线路返回原生红、绿、蓝及透明度。用同一线路和加载范围调用 `transport.line.settings.get`，查看启用和运营时段、最近计算的客运票价，以及当前票价和配车滑块的调整、单位与范围。配置变更后，实际票价会随模拟更新。原版货运线路没有客运票价控件。将 `includeAllocation` 设为 `true` 可以按需核对完整线路并读取原生配车面板的配置车辆数及可调范围。登记车辆通过 `transport.line.vehicles.get` 查询，实际发车和到站单独观察。
 
 具备 Control 时，用 `transport.line.service.set` 修改一条线路的启停或时段。提交当前 `scope`、确切的 `target.line` 及 `submissionKey`。用 `tasks.context.issue` 返回的 `writeContextId` 和本次唯一的 `requestId` 组成提交键。启停用 `target.kind: "activation"`，把读取到的布尔启用状态换成 `active` 或 `inactive` 填入 `expected`，目标值填入 `desired`。时段用 `target.kind: "schedule"`，两个字段从 `day`、`night` 和 `dayAndNight` 中取值。按原提交键查 `operations.get` 确认生效，实际派车和候车可继续查询线路和站点。
 

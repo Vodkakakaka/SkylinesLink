@@ -930,11 +930,11 @@
     {
       "id": "transport.line.settings.get",
       "toolName": "skylines_transport_line_settings_get",
-      "schemaRevision": "1",
-      "description": "读取确切线路的当前启用、运营时段、最近计算的票价及原生票价和配车政策滑块。分别返回已有调整及可用范围。",
+      "schemaRevision": "2",
+      "description": "读取确切线路的启用、运营时段、最近计算的票价和原生政策。可按需读取原生配置车辆数及可调范围。",
       "effect": "read",
-      "input": "transport-line-settings-query",
-      "output": "transport-line-settings-result"
+      "input": "transport-line-settings-query-v2",
+      "output": "transport-line-settings-result-v2"
     },
     {
       "id": "transport.stops.list",

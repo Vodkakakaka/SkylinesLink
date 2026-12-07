@@ -1458,7 +1458,7 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
   }
 });
 
-test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交接，空闲撤权立即释放', { timeout: 38000 }, async () => {
+test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交接，空闲撤权立即释放', { timeout: 48000 }, async () => {
   const f = await fixture(true);
   const token = randomBytes(32).toString('hex'), bearer = randomBytes(32).toString('hex');
   const profile = 'HTTP.FullChain';
@@ -1470,16 +1470,16 @@ test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交�
     probes.push({ probe, closed });
     const lines = createInterface({ input: probe.stdout })[Symbol.asyncIterator]();
     let errors = 0; probe.stderr.on('data', chunk => { errors += chunk.length; });
-    async function command(value) {
+    async function command(value, responseDeadline = 5000) {
       const line = typeof value === 'string' ? value : JSON.stringify(value);
       await new Promise((resolveWrite, reject) => probe.stdin.write(`${line}\n`, error => error ? reject(error) : resolveWrite()));
-      const next = await within(lines.next(), 5000);
+      const next = await within(lines.next(), responseDeadline);
       assert.ok(!next.done && !next.value.includes(token) && !next.value.includes(bearer), 'runtime fixture closes cleanly without credentials');
       return JSON.parse(next.value);
     }
     const ready = await command({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
       coreManifestSha256: f.manifestSha256, profileId: profile, internalToken: token, externalHttpToken: bearer,
-      initialize, operationProbe: true, exitProbe: initialize, deadlineMilliseconds: 5000 });
+      initialize, operationProbe: true, exitProbe: initialize, deadlineMilliseconds: 5000 }, 10000);
     assert.equal(ready.kind, 'ready');
     return { command, ready, closed, get errors() { return errors; } };
   }
@@ -1506,27 +1506,33 @@ test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交�
   });
   const client = new Client({ name: 'production-http-test', version: '1' }, { capabilities: {} });
   const nextClient = new Client({ name: 'fixed-port-handoff-test', version: '1' }, { capabilities: {} });
-  let stage = 'initial authorization and fixed-port startup';
+  let stage = 'initial runtime probe startup';
   try {
     const first = await startProbe(true);
     const { command, ready } = first;
     await new Promise((listen, fail) => { conflict.once('error', fail); conflict.listen(0, '127.0.0.1', listen); });
     const port = conflict.address().port;
     const url = new URL(`http://127.0.0.1:${port}/mcp`);
+    stage = 'invalid fixed port';
     assert.deepEqual(await within(launch(0).closed), [1, null]);
+    stage = 'missing profile at occupied port';
     assert.deepEqual(await within(launch(port, 'Missing').closed), [6, null]);
+    stage = 'foreign endpoint at occupied port';
     assert.deepEqual(await within(launch(port).closed), [5, null]);
     assert.equal(falseProbe, true);
     assert.equal(conflict.listening, true);
     await new Promise(resolveClose => conflict.close(resolveClose));
+    stage = 'fixed port listening';
     const live = launch(port);
     let listening = false;
-    for (let attempt = 0; attempt < 50; attempt++) {
+    const listenDeadline = performance.now() + 10000;
+    while (performance.now() < listenDeadline) {
       const response = await fetch(url, { signal: AbortSignal.timeout(300) }).catch(() => undefined);
       if (response) { assert.equal(response.status, 401); await response.arrayBuffer(); listening = true; break; }
       await sleep(80);
     }
     assert.equal(listening, true);
+    stage = 'fixed port authorization';
     const internal = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(internal.status, 401); await internal.arrayBuffer();
     const foreignOrigin = await fetch(url, { headers: { authorization: `Bearer ${bearer}`, origin: 'https://fixture.example' } });

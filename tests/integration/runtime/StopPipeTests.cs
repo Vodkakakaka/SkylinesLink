@@ -1643,17 +1643,27 @@ namespace SkylinesLink.RuntimeProbe
                 ["vehiclePolicy"] = new JObject {
                     ["active"] = false, ["adjustment"] = null, ["unit"] = "percentage", ["minimum"] = -50d, ["maximum"] = 50d,
                     ["step"] = 1d, ["defaultAdjustment"] = 0d
-                }
+                },
+                ["allocation"] = null
             };
             await Send(observer, f.Limits, "transport-line-settings", capability, query);
             EntityReadBroker.CaptureWork? work = null;
             var broker = f.EntityReads!;
             await WaitUntil(() => broker.TryClaim(out work));
             Check(work!.Query.Kind == EntityReadKind.TransportLineSettings && work.Query.Index == 44 &&
-                work.Query.Version == 3 && work.Query.MatchesScope(scope), "settings capture binds the exact line and loaded city");
-            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineSettingsResult(sample)));
+                work.Query.Version == 3 && work.Query.MatchesScope(scope) && !work.Query.IncludeAllocation,
+                "ordinary settings bind the line and do not request the full route timing");
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineSettingsResultV2(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(result, sample), "the actual fare is preserved while a different policy amount is configured");
+            query["includeAllocation"] = true;
+            await Send(observer, f.Limits, "transport-line-allocation", capability, query);
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.IncludeAllocation, "allocation read reaches the existing line settings capture");
+            sample["allocation"] = new JObject { ["kind"] = "observed", ["configured"] = 3, ["minimum"] = 1, ["maximum"] = 5 };
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineSettingsResultV2(sample)));
+            Check(JToken.DeepEquals((await Read(observer, f.Limits, capability))["result"], sample),
+                "configured vehicles and native range remain distinct from policy adjustments");
             await Program.MustComplete(broker.WhenIdle);
         }
 

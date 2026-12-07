@@ -19,7 +19,7 @@ import { requireContract, schemaIds, type BuildingInfrastructureQuery, type Buil
   type TransportLineModesQueryV2, type TransportLineModesResultV2,
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV2,
-  type TransportLineSettingsQuery, type TransportLineSettingsResult,
+  type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
@@ -49,7 +49,7 @@ const querySchemas = {
   transportLineModes: schemaIds.TransportLineModesQueryV2,
   transportLineVehicles: schemaIds.TransportLineVehiclesQuery,
   transportLineVehicleOptions: schemaIds.TransportLineVehicleOptionsQuery,
-  transportLineSettings: schemaIds.TransportLineSettingsQuery,
+  transportLineSettings: schemaIds.TransportLineSettingsQueryV2,
   transportStops: schemaIds.TransportStopsQuery,
   transportTaxiStands: schemaIds.TransportTaxiStandsQuery,
   placementAssetResolve: schemaIds.PlacementAssetResolveQuery,
@@ -72,7 +72,7 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   WorkplaceQuery | RoadZoningPreflightQuery | UtilityEdgeQuery | UtilityFacilityQuery | UtilityOutsideQuery |
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
-  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
+  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
 export type EntityQuery = EntityTargetQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
@@ -80,7 +80,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV2 | TransportLineSettingsResult | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV2 | TransportLineSettingsResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadKind(capability: string, revision: string): EntityReadKind | undefined {
   if (capability === 'network.asset.get' && revision === '1') return 'asset';
@@ -102,7 +102,7 @@ export function entityReadKind(capability: string, revision: string): EntityRead
   if (capability === 'transport.line.modes.list' && revision === '2') return 'transportLineModes';
   if (capability === 'transport.line.vehicles.get' && revision === '1') return 'transportLineVehicles';
   if (capability === 'transport.line.vehicle-options.get' && revision === '2') return 'transportLineVehicleOptions';
-  if (capability === 'transport.line.settings.get' && revision === '1') return 'transportLineSettings';
+  if (capability === 'transport.line.settings.get' && revision === '2') return 'transportLineSettings';
   if (capability === 'transport.stops.list' && revision === '1') return 'transportStops';
   if (capability === 'transport.taxi.stands.list' && revision === '1') return 'transportTaxiStands';
   if (capability === 'assets.placement.resolve' && revision === '1') return 'placementAssetResolve';
@@ -169,7 +169,7 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     'stopOffset' in query ? schemaIds.TransportStopsResult :
     'standOffset' in query ? schemaIds.TransportTaxiStandsResult :
     'nativeId' in query ? schemaIds.PlacementAssetResolveResult :
-    'line' in query ? schemaIds.TransportLineSettingsResult :
+    'line' in query ? schemaIds.TransportLineSettingsResultV2 :
     'fleet' in query ? schemaIds.BuildingGarbageTransfersResult :
     'enabledSides' in query ? schemaIds.RoadZoningPreflightResultV4 :
     'service' in query ? schemaIds.UtilityEdgeResult :
@@ -338,6 +338,9 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     if (result.kind !== 'transportLineSettings' || result.line.index !== query.line.index || result.line.version !== query.line.version)
       throw invalidResult();
     const { availability, effectiveAmount, policy } = result.ticket;
+    if ((query.includeAllocation === true) !== (result.allocation !== null) ||
+        result.allocation?.kind === 'observed' && result.allocation.minimum > result.allocation.maximum)
+      throw invalidResult();
     if (availability === 'available' ? policy === null || effectiveAmount === null : policy !== null)
       throw invalidResult();
     if (availability === 'cargoLine' && effectiveAmount !== null) throw invalidResult();

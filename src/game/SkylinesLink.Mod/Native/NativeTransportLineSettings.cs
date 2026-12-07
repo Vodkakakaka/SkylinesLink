@@ -13,7 +13,7 @@ namespace SkylinesLink.Mod.Native
     {
         private const int MaximumPolicies = 256;
 
-        internal static TransportLineSettingsResult Capture(World world, Entity line, EntityReadQuery request, uint frame)
+        internal static TransportLineSettingsResultV2 Capture(World world, Entity line, EntityReadQuery request, uint frame)
         {
             var entities = world.EntityManager;
             if (!NativeTransportLines.IsTransportLine(entities, line)) return Unavailable("NOT_TRANSPORT_LINE");
@@ -29,32 +29,37 @@ namespace SkylinesLink.Mod.Native
             TransportLineData asset = default;
             bool knownPrefab = entities.TryGetComponent<PrefabRef>(line, out var prefab) &&
                 NativeEntityRead.Published(entities, prefab.m_Prefab) && entities.TryGetComponent(prefab.m_Prefab, out asset);
-            var ticket = new TransportLineSettingsResultTransportLineSettingsTicket {
+            var ticket = new TransportLineSettingsResultV2TransportLineSettingsTicket {
                 Availability = knownPrefab && asset.m_CargoTransport ? "cargoLine" : "sourceUnavailable",
                 EffectiveAmount = knownPrefab && !asset.m_CargoTransport ? actual.m_TicketPrice : (long?)null,
             };
-            var result = new TransportLineSettingsResultTransportLineSettings {
+            var result = new TransportLineSettingsResultV2TransportLineSettings {
                 Kind = "transportLineSettings", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 Line = new() { Index = line.Index, Version = line.Version }, SimulationFrame = frame,
                 Active = service.Active, Schedule = service.Schedule, Ticket = ticket,
             };
             var prefabs = world.GetExistingSystemManaged<PrefabSystem>();
-            if (prefabs == null || !entities.TryGetBuffer<Policy>(line, true, out var policies) || policies.Length > MaximumPolicies)
-                return result;
-            var config = NativeTransportLines.ReadConfiguration(entities, prefabs);
-            if (config == null) return result;
-
-            if (knownPrefab && !asset.m_CargoTransport && ReadSlider(entities, prefabs, config.m_TicketPricePolicy, policies) is { } fare)
+            if (prefabs != null && entities.TryGetBuffer<Policy>(line, true, out var policies) && policies.Length <= MaximumPolicies &&
+                NativeTransportLines.ReadConfiguration(entities, prefabs) is { } config)
             {
-                ticket.Availability = "available";
-                ticket.Policy = new() { Active = fare.Active, Adjustment = fare.Adjustment, Unit = fare.Unit,
-                    Minimum = fare.Limits.m_Range.min, Maximum = fare.Limits.m_Range.max,
-                    Step = fare.Limits.m_Step, DefaultAdjustment = fare.Limits.m_Default };
+                if (knownPrefab && !asset.m_CargoTransport && ReadSlider(entities, prefabs, config.m_TicketPricePolicy, policies) is { } fare)
+                {
+                    ticket.Availability = "available";
+                    ticket.Policy = new() { Active = fare.Active, Adjustment = fare.Adjustment, Unit = fare.Unit,
+                        Minimum = fare.Limits.m_Range.min, Maximum = fare.Limits.m_Range.max,
+                        Step = fare.Limits.m_Step, DefaultAdjustment = fare.Limits.m_Default };
+                }
+                if (ReadSlider(entities, prefabs, config.m_VehicleCountPolicy, policies) is { } vehicles)
+                {
+                    result.VehiclePolicy = new() { Active = vehicles.Active, Adjustment = vehicles.Adjustment, Unit = vehicles.Unit,
+                        Minimum = vehicles.Limits.m_Range.min, Maximum = vehicles.Limits.m_Range.max,
+                        Step = vehicles.Limits.m_Step, DefaultAdjustment = vehicles.Limits.m_Default };
+                    if (request.IncludeAllocation && knownPrefab)
+                        result.Allocation = NativeTransportLineAllocation.Capture(entities, prefabs, line, asset, vehicles.Entity, vehicles.Limits);
+                }
             }
-            if (ReadSlider(entities, prefabs, config.m_VehicleCountPolicy, policies) is { } vehicles)
-                result.VehiclePolicy = new() { Active = vehicles.Active, Adjustment = vehicles.Adjustment, Unit = vehicles.Unit,
-                    Minimum = vehicles.Limits.m_Range.min, Maximum = vehicles.Limits.m_Range.max,
-                    Step = vehicles.Limits.m_Step, DefaultAdjustment = vehicles.Limits.m_Default };
+            if (request.IncludeAllocation && result.Allocation == null)
+                result.Allocation = NativeTransportLineAllocation.Unavailable(knownPrefab ? "POLICY_UNAVAILABLE" : "LINE_PREFAB_UNAVAILABLE");
             return result;
         }
 
@@ -201,6 +206,6 @@ namespace SkylinesLink.Mod.Native
             return (active, adjustment);
         }
 
-        internal static TransportLineSettingsResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static TransportLineSettingsResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

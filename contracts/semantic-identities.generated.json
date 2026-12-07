@@ -449,7 +449,9 @@
     "urn:skylineslink:contract:operation-lookup:31": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-line-service-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-line-modes-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:transport-line-modes-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:transport-line-modes-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-settings-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-settings-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -875,7 +877,8 @@
       "1": "84de764fe1fc9ce14aaa98b3baca88506222785af8709853469b8610a1e97a90"
     },
     "transport.line.settings.get": {
-      "1": "e81bab02d6a38b13479057d444334897abbf9a0f16a4cce91fc58ee9b71ef8c6"
+      "1": "e81bab02d6a38b13479057d444334897abbf9a0f16a4cce91fc58ee9b71ef8c6",
+      "2": "35e56968968b8496c308d999fd32dbcb0dbeee2ef3915b991af668d63795544a"
     },
     "transport.taxi.stands.list": {
       "1": "0d485947ad55a0fb7004abf61ee9b979152379b32b1fd61994ade84dd1f31884"

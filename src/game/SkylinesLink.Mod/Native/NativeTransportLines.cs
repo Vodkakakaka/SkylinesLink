@@ -262,6 +262,19 @@ namespace SkylinesLink.Mod.Native
                 IsWaypoint(entities, line, end, next) ? end : Entity.Null);
         }
 
+        internal static float? ReadCurrentDuration(EntityManager entities, Entity line, Entity segment,
+            DynamicBuffer<RouteWaypoint> waypoints, int slot)
+        {
+            if (!OwnedBy(entities, line, segment) || !entities.TryGetComponent<Segment>(segment, out var data) ||
+                data.m_Index != slot || !entities.TryGetComponent<PathInformation>(segment, out var path) ||
+                (path.m_State & (PathFlags.Pending | PathFlags.Scheduled | PathFlags.Failed |
+                    PathFlags.Obsolete | PathFlags.CachedObsolete | PathFlags.DivertObsolete)) != 0 ||
+                !math.isfinite(path.m_Duration) || path.m_Duration < 0f)
+                return null;
+            var (start, end) = ReadSegmentEndpoints(entities, line, waypoints, slot);
+            return ReadyEndpointsMatch(entities, segment, start, end) == true ? path.m_Duration : (float?)null;
+        }
+
         private static (string State, long? Flags) ReadPathState(EntityManager entities, Entity segment,
             Entity start, Entity end, long? count)
         {

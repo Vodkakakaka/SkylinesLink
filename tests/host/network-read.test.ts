@@ -18,7 +18,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV2,
-  TransportLineSettingsQuery, TransportLineSettingsResult,
+  TransportLineSettingsQueryV2, TransportLineSettingsResultV2,
   TransportTaxiStandsQuery, TransportTaxiStandsResult,
   PlacementAssetResolveQuery, PlacementAssetResolveResult,
   BuildingUpgradeDefinitionQueryV5, BuildingUpgradeDefinitionResultV13, BuildingUpgradePreflightQuery, BuildingUpgradePreflightResult,
@@ -314,7 +314,7 @@ test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留�
 });
 
 test('线路设置保留当前免票、待生效的政策与独立配车调节', () => {
-  const request: TransportLineSettingsQuery = { scope: query.scope, line: { index: 52, version: 3 } };
+  const request: TransportLineSettingsQueryV2 = { scope: query.scope, line: { index: 52, version: 3 } };
   const accepted = readEntityQuery('transportLineSettings', request);
   const result = {
     kind: 'transportLineSettings', scope: request.scope, line: request.line, simulationFrame: 123,
@@ -323,11 +323,21 @@ test('线路设置保留当前免票、待生效的政策与独立配车调节',
       active: true, adjustment: 3, unit: 'money', minimum: 0, maximum: 10, step: 1, defaultAdjustment: 0,
     } },
     vehiclePolicy: { active: false, adjustment: null, unit: 'percentage', minimum: -50, maximum: 50, step: 1, defaultAdjustment: 0 },
-  } satisfies TransportLineSettingsResult;
+    allocation: null,
+  } satisfies TransportLineSettingsResultV2;
   assert.deepEqual(requireEntityReadResult(accepted, result, request.scope.instanceId), result);
   const cargo = { ...result, ticket: { availability: 'cargoLine', effectiveAmount: null, policy: null } };
   assert.deepEqual(requireEntityReadResult(accepted, cargo, request.scope.instanceId), cargo);
+  const allocationQuery = readEntityQuery('transportLineSettings', { ...request, includeAllocation: true });
+  const allocation = { ...result, allocation: { kind: 'observed', configured: 4, minimum: 2, maximum: 9 } };
+  const missing = { ...result, allocation: { kind: 'unavailable', reason: 'ROUTE_PATH_UNCONFIRMED' } };
+  assert.deepEqual(requireEntityReadResult(allocationQuery, allocation, request.scope.instanceId), allocation);
+  assert.deepEqual(requireEntityReadResult(allocationQuery, missing, request.scope.instanceId), missing);
+  for (const invalid of [result, { ...allocation, allocation: { ...allocation.allocation, minimum: 10 } }])
+    assert.throws(() => requireEntityReadResult(allocationQuery, invalid, request.scope.instanceId),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
+    allocation,
     { ...result, line: { ...result.line, version: 4 } },
     { ...result, ticket: { ...result.ticket, policy: null } },
     { ...cargo, ticket: { ...cargo.ticket, effectiveAmount: 0 } },
