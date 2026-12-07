@@ -60,7 +60,7 @@ namespace SkylinesLink.RuntimeProbe
         private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromMixedConfirmedPrefix(prefix,
             EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64), 123);
         private static JObject Json(HistoryProjection projection) =>
-            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV2(projection.ToContractV2());
+            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV2(projection.ToCurrentContract().Base);
         private static HistoryProjection Read(JObject value) => HistoryProjection.FromContract(
             Contracts.ContractCodec.DecodeOperationHistoryCheckpointV2(value));
 
@@ -121,7 +121,7 @@ namespace SkylinesLink.RuntimeProbe
                     if (mutation == "watermark") rows[2]["sequence"] = 9;
                     Reject(() => Read(bad), "whole CP2 rejects " + mutation + " even when the requested first goal is otherwise intact");
                 }
-                var mutable = projection.ToContractV2(); mutable.Source.StoreId = "changed";
+                var mutable = projection.ToCurrentContract().Base; mutable.Source.StoreId = "changed";
                 ((Contracts.TaskMetadataEntryTaskCreated)mutable.TaskRecords[0].Entry).Goal.Title = "changed";
                 Check(projection.Source.StoreId != "changed" && projection.Tasks.Single().GoalHistory[0].Goal.Title == "Original 😀",
                     "caller mutation of generated CP2 values does not alias the published ordinary facts");

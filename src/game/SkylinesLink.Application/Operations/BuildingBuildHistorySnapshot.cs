@@ -68,7 +68,6 @@ namespace SkylinesLink.Application.Operations
         internal string OperationId => receipt.OperationId;
         public bool IsFixedUpgrade => target.IsFixedUpgrade;
         internal BuildingBuildRecord ToContract() => Create(TerminalSequence, Key, source, target, receipt);
-        internal FixedUpgradeRecord ToFixedContract() => CreateFixed(TerminalSequence, Key, source, target, receipt);
         internal static BuildingBuildRecord FromOperationFacts(JournalOperationFacts facts) =>
             Create(facts.FinalSequence!.Value, facts.Intent.Key, facts.Intent.Source,
                 (BuildingBuildTarget)facts.Intent.Target, (BuildingBuildFinished)facts.MutationFinal!);
@@ -101,20 +100,6 @@ namespace SkylinesLink.Application.Operations
             SubmissionKnowledge = HistoryRecordSnapshot.Lower(result.Submission), ReasonCode = result.ReasonCode,
             Charge = result.Charge, NotificationQueued = result.NotificationQueued,
             Building = result.Building is { } built ? new BuildingBuildRecordReceiptBuilding { Index = built.Index, Version = built.Version } : null,
-        };
-
-        private static FixedUpgradeRecord CreateFixed(long sequence, SubmissionKey key, WorldContextSnapshot scope,
-            BuildingBuildTarget command, BuildingBuildFinished result) => new() {
-                TerminalSequence = sequence, OperationId = result.OperationId,
-                SubmissionKey = new OperationSubmissionKey { WriteContextId = key.WriteContextId, RequestId = key.RequestId },
-                SourceContext = HistoryRecordSnapshot.WriteContext(scope), Target = command.ToFixedUpgrade(), Receipt = WriteFixedReceipt(result),
-            };
-
-        internal static FixedUpgradeRecordReceipt WriteFixedReceipt(BuildingBuildFinished result) => new() {
-            SubmissionKnowledge = HistoryRecordSnapshot.Lower(result.Submission), ReasonCode = result.ReasonCode,
-            Charge = result.Charge, NotificationQueued = result.NotificationQueued, Registered = result.Registered,
-            Building = result.Building is { } parent ? new() { Index = parent.Index, Version = parent.Version } : null,
-            Upgrade = result.Upgrade is { } added ? new() { Index = added.Index, Version = added.Version } : null,
         };
     }
 }

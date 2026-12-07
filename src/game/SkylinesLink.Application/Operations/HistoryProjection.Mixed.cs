@@ -67,19 +67,6 @@ namespace SkylinesLink.Application.Operations
                 : (IReadOnlyList<TransportLineDeleteHistorySnapshot>)Array.Empty<TransportLineDeleteHistorySnapshot>();
             TransportLineColors = transportLineColors != null ? Array.AsReadOnly(transportLineColors)
                 : (IReadOnlyList<TransportLineColorHistorySnapshot>)Array.Empty<TransportLineColorHistorySnapshot>();
-            FrameVersion = TransportLineColors.Count != 0 ? 29 : TransportLineDeletions.Count != 0 ? 28 :
-                TransportLineVehicleCounts.Count != 0 ? 27 : TransportLineServices.Count != 0 ? 26 : TransportVehicleSelections.Count != 0 ? 25 :
-                TransportLineFareRecords.Count != 0 ? 24 :
-                BuildingServiceDistrictRecords.Count != 0 ? 23 : BuildingServicePolicyRecords.Count != 0 ? 22 :
-                BuildingBuildRecords.Any(row => row.HasSignedQuote) ? 21 :
-                RoadZoningRecords.Any(row => row.HasSettlementEvidence) ? 20 :
-                RoadZoningRecords.Count != 0 ? 19 : BuildingBuildRecords.Any(row => row.IsFixedUpgrade) ? 18 :
-                RoadBuildRecords.Any(row => row.HasReplacements) ? 17 :
-                BuildingBuildRecords.Count != 0 ? 16 : RoadBuildRecords.Count != 0 ? 15 : ZonePaintRecords.Count != 0 ? 14 :
-                ObjectNameRecords.Count != 0 ? 13 : GameExitRecords.Count != 0 ? 12 : Array.Exists(records, row => row.ReasonCode != null) ? 11 :
-                Array.Exists(taskRecords, row => row.SchemaRevision == 17) ? 10 : LandPurchaseRecords.Count != 0 ? 9 :
-                DevelopmentRecords.Count != 0 ? 8 : MilestoneRecords.Count != 0 ? 7 : AdvanceRecords.Count != 0 ? 6 : SimulationRecords.Count != 0 ? 5 :
-                AutosaveRecords.Count != 0 ? 4 : SaveRecords.Count != 0 ? 3 : Source.FormatVersion;
         }
 
         /// <summary>原混合日志中的完整Task决定，保留原全局序号；不是当前现场或待执行计划。</summary>
@@ -147,438 +134,56 @@ namespace SkylinesLink.Application.Operations
                 throw new OperationRejectedException("HISTORY_UNAVAILABLE");
         }
 
-        public OperationHistoryCheckpointV2 ToContractV2()
+        public OperationHistoryCheckpointV30 ToCurrentContract()
         {
-            if (FrameVersion != 2 || Source.JournalSchemaRevision != 3)
-                throw new NotSupportedException("operation-history-checkpoint:2 requires a mixed journal source.");
-            return ToBaseContract();
-        }
-
-        public OperationHistoryCheckpointV3 ToContractV3()
-        {
-            if (FrameVersion != 3) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV3 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV4 ToContractV4()
-        {
-            if (FrameVersion != 4) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV4 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV5 ToContractV5()
-        {
-            if (FrameVersion != 5) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV5 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV6 ToContractV6()
-        {
-            if (FrameVersion != 6) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV6 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV7 ToContractV7()
-        {
-            if (FrameVersion != 7) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV7 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList(),
-                MilestoneRecords = MilestoneRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV8 ToContractV8()
-        {
-            if (FrameVersion != 8) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV8 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList(),
-                MilestoneRecords = MilestoneRecords.Select(record => record.ToContract()).ToList(),
-                DevelopmentRecords = DevelopmentRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV9 ToContractV9()
-        {
-            if (FrameVersion != 9) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV9 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList(),
-                MilestoneRecords = MilestoneRecords.Select(record => record.ToContract()).ToList(),
-                DevelopmentRecords = DevelopmentRecords.Select(record => record.ToContract()).ToList(),
-                LandPurchaseRecords = LandPurchaseRecords.Select(record => record.ToContract()).ToList() };
-        }
-
-        public OperationHistoryCheckpointV10 ToContractV10()
-        {
-            if (FrameVersion != 10) throw new NotSupportedException("The projection requires a different history format.");
-            return new OperationHistoryCheckpointV10 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList(),
-                MilestoneRecords = MilestoneRecords.Select(record => record.ToContract()).ToList(),
-                DevelopmentRecords = DevelopmentRecords.Select(record => record.ToContract()).ToList(),
-                LandPurchaseRecords = LandPurchaseRecords.Select(record => record.ToContract()).ToList(),
-                TaskResumeProofs = TaskHistoryContractMapper.WriteResumeProofs(TaskRecords) };
-        }
-
-        public OperationHistoryCheckpointV11 ToContractV11()
-        {
-            if (FrameVersion != 11) throw new NotSupportedException("The projection requires a different history format.");
-            return ToContractWithLoadReasons();
-        }
-
-        public OperationHistoryCheckpointV12 ToContractV12()
-        {
-            if (FrameVersion != 12) throw new NotSupportedException("The projection requires a different history format.");
-            return WithGameExits(ToContractWithLoadReasons(), GameExitRecords.Select(record => record.ToContract()).ToList());
-        }
-
-        public OperationHistoryCheckpointV13 ToContractV13()
-        {
-            if (FrameVersion != 13) throw new NotSupportedException("The projection requires a different history format.");
-            return WithObjectNames(ToContractWithLoadReasons(), GameExitRecords.Select(row => row.ToContract()).ToList(),
-                ObjectNameRecords.Select(row => row.ToContract()).ToList());
-        }
-
-        public OperationHistoryCheckpointV14 ToContractV14()
-        {
-            if (FrameVersion != 14) throw new NotSupportedException("The projection requires a different history format.");
-            return RoadHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV15 ToContractV15()
-        {
-            if (FrameVersion != 15) throw new NotSupportedException("The projection requires a different history format.");
-            return WithRoadBuild(RoadHistoryBase(), RoadBuildRecords.Select(row => row.ToContract()).ToList());
-        }
-
-        private static OperationHistoryCheckpointV15 WithRoadBuild(OperationHistoryCheckpointV14 history, List<RoadBuildRecord> road) =>
-            new() { Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-                MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-                LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs,
-                LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-                ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = road };
-
-        public OperationHistoryCheckpointV16 ToContractV16()
-        {
-            if (FrameVersion != 16) throw new NotSupportedException("The projection requires a different history format.");
-            return WithBuildingBuild(RoadHistoryBase(), RoadBuildRecords.Select(row => row.ToContract()).ToList(),
-                BuildingBuildRecords.Select(row => row.ToContract()).ToList());
-        }
-
-        private static OperationHistoryCheckpointV16 WithBuildingBuild(OperationHistoryCheckpointV14 history,
-            List<RoadBuildRecord> road, List<BuildingBuildRecord> buildings) =>
-            new() { Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-                MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-                LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs,
-                LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-                ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = road, BuildingBuildRecords = buildings };
-
-        public OperationHistoryCheckpointV17 ToContractV17()
-        {
-            if (FrameVersion != 17) throw new NotSupportedException("The projection requires a different history format.");
-            return WithRoadEvidence(RoadHistoryBase(), RoadBuildRecords.Select(row => row.ToContractV2()).ToList(),
-                BuildingBuildRecords.Select(row => row.ToContract()).ToList());
-        }
-
-        public OperationHistoryCheckpointV18 ToContractV18()
-        {
-            if (FrameVersion != 18) throw new NotSupportedException("The projection requires a different history format.");
-            return FixedUpgradeHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV19 ToContractV19()
-        {
-            if (FrameVersion != 19) throw new NotSupportedException("The projection requires a different history format.");
-            return WithRoadZoning(FixedUpgradeHistoryBase(), RoadZoningRecords.Select(row => row.ToContract()).ToList());
-        }
-
-        public OperationHistoryCheckpointV20 ToContractV20()
-        {
-            if (FrameVersion != 20) throw new NotSupportedException("The projection requires a different history format.");
-            return WithRoadZoningSettlement(FixedUpgradeHistoryBase(), RoadZoningRecords.Select(row => row.ToContractV2()).ToList());
-        }
-
-        public OperationHistoryCheckpointV21 ToContractV21()
-        {
-            if (FrameVersion != 21) throw new InvalidOperationException("Signed fixed upgrade history was not selected.");
-            return SignedUpgradeHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV22 ToContractV22()
-        {
-            if (FrameVersion != 22) throw new InvalidOperationException("Facility policy history was not selected.");
-            return ServicePolicyHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV23 ToContractV23()
-        {
-            if (FrameVersion != 23) throw new InvalidOperationException("Facility district history was not selected.");
-            return ServiceDistrictHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV24 ToContractV24()
-        {
-            if (FrameVersion != 24) throw new InvalidOperationException("Line fare history was not selected.");
-            return LineFareHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV25 ToContractV25()
-        {
-            if (FrameVersion != 25) throw new InvalidOperationException("Vehicle selection history was not selected.");
-            return VehicleSelectionHistoryBase();
-        }
-
-        private OperationHistoryCheckpointV25 VehicleSelectionHistoryBase()
-        {
-            var history = LineFareHistoryBase();
-            return new OperationHistoryCheckpointV25 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
-                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = history.TransportLineFareRecords,
-                TransportVehicleSelectionRecords = TransportVehicleSelections.Select(row => row.ToContract()).ToList()
+            RequireTaskHistory();
+            List<OperationHistoryCheckpointV11LoadReasonsItem>? loadReasons = null;
+            foreach (var row in Records)
+                if (row.ReasonCode is { } reason)
+                    (loadReasons ??= new List<OperationHistoryCheckpointV11LoadReasonsItem>()).Add(new() {
+                        TerminalSequence = row.TerminalSequence, ReasonCode = reason,
+                    });
+            List<BuildingBuildRecord>? buildings = null;
+            List<FixedUpgradeRecordV2>? upgrades = null;
+            foreach (var row in BuildingBuildRecords)
+            {
+                if (row.IsFixedUpgrade) (upgrades ??= new List<FixedUpgradeRecordV2>()).Add(row.ToFixedContractV2());
+                else (buildings ??= new List<BuildingBuildRecord>()).Add(row.ToContract());
+            }
+            return new OperationHistoryCheckpointV30 {
+                Base = ToBaseContract(),
+                SaveRecords = WriteRows(SaveRecords, row => row.ToContract()),
+                AutosaveRecords = WriteRows(AutosaveRecords, row => row.ToContract()),
+                SimulationRecords = WriteRows(SimulationRecords, row => row.ToContract()),
+                AdvanceRecords = WriteRows(AdvanceRecords, row => row.ToContract()),
+                MilestoneRecords = WriteRows(MilestoneRecords, row => row.ToContract()),
+                DevelopmentRecords = WriteRows(DevelopmentRecords, row => row.ToContract()),
+                LandPurchaseRecords = WriteRows(LandPurchaseRecords, row => row.ToContract()),
+                TaskResumeProofs = PresentRows(TaskHistoryContractMapper.WriteResumeProofs(TaskRecords)),
+                LoadReasons = PresentRows(loadReasons),
+                GameExitRecords = WriteRows(GameExitRecords, row => row.ToContract()),
+                ObjectNameRecords = WriteRows(ObjectNameRecords, row => row.ToContract()),
+                ZonePaintRecords = WriteRows(ZonePaintRecords, row => row.ToContract()),
+                RoadBuildRecords = WriteRows(RoadBuildRecords, row => row.ToContractV2()),
+                BuildingBuildRecords = PresentRows(buildings),
+                FixedUpgradeRecords = PresentRows(upgrades),
+                RoadZoningRecords = WriteRows(RoadZoningRecords, row => row.ToContractV2()),
+                BuildingServicePolicyRecords = WriteRows(BuildingServicePolicyRecords, row => row.ToContract()),
+                BuildingServiceDistrictRecords = WriteRows(BuildingServiceDistrictRecords, row => row.ToContract()),
+                TransportLineFareRecords = WriteRows(TransportLineFareRecords, row => row.ToContract()),
+                TransportVehicleSelectionRecords = WriteRows(TransportVehicleSelections, row => row.ToContract()),
+                TransportLineServiceRecords = WriteRows(TransportLineServices, row => row.ToContract()),
+                TransportLineVehicleCountRecords = WriteRows(TransportLineVehicleCounts, row => row.ToContract()),
+                TransportLineDeleteRecords = WriteRows(TransportLineDeletions, row => row.ToContract()),
+                TransportLineColorRecords = WriteRows(TransportLineColors, row => row.ToContract()),
             };
         }
 
-        public OperationHistoryCheckpointV26 ToContractV26()
-        {
-            if (FrameVersion != 26) throw new InvalidOperationException("Line service history was not selected.");
-            var history = VehicleSelectionHistoryBase();
-            return new OperationHistoryCheckpointV26 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
-                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = history.TransportLineFareRecords,
-                TransportVehicleSelectionRecords = history.TransportVehicleSelectionRecords,
-                TransportLineServiceRecords = TransportLineServices.Select(row => row.ToContract()).ToList()
-            };
-        }
+        private static Optional<List<TResult>> WriteRows<T, TResult>(IReadOnlyCollection<T> rows, Func<T, TResult> write)
+            => rows.Count == 0 ? default : new Optional<List<TResult>>(rows.Select(write).ToList());
 
-        public OperationHistoryCheckpointV27 ToContractV27()
-        {
-            if (FrameVersion != 27) throw new InvalidOperationException("Vehicle allocation history was not selected.");
-            return LineAllocationHistoryBase();
-        }
-
-        public OperationHistoryCheckpointV28 ToContractV28()
-        {
-            if (FrameVersion != 28) throw new InvalidOperationException("Line deletion history was not selected.");
-            var history = LineAllocationHistoryBase();
-            return new OperationHistoryCheckpointV28 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
-                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = history.TransportLineFareRecords, TransportVehicleSelectionRecords = history.TransportVehicleSelectionRecords,
-                TransportLineServiceRecords = history.TransportLineServiceRecords, TransportLineVehicleCountRecords = history.TransportLineVehicleCountRecords,
-                TransportLineDeleteRecords = TransportLineDeletions.Select(row => row.ToContract()).ToList()
-            };
-        }
-
-        public OperationHistoryCheckpointV29 ToContractV29()
-        {
-            if (FrameVersion != 29) throw new InvalidOperationException("Line color history was not selected.");
-            var history = LineAllocationHistoryBase();
-            return new OperationHistoryCheckpointV29 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
-                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = history.TransportLineFareRecords, TransportVehicleSelectionRecords = history.TransportVehicleSelectionRecords,
-                TransportLineServiceRecords = history.TransportLineServiceRecords, TransportLineVehicleCountRecords = history.TransportLineVehicleCountRecords,
-                TransportLineDeleteRecords = TransportLineDeletions.Select(row => row.ToContract()).ToList(),
-                TransportLineColorRecords = TransportLineColors.Select(row => row.ToContract()).ToList()
-            };
-        }
-
-        private OperationHistoryCheckpointV27 LineAllocationHistoryBase()
-        {
-            var history = VehicleSelectionHistoryBase();
-            return new OperationHistoryCheckpointV27 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords, RoadZoningRecords = history.RoadZoningRecords,
-                BuildingServicePolicyRecords = history.BuildingServicePolicyRecords, BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = history.TransportLineFareRecords,
-                TransportVehicleSelectionRecords = history.TransportVehicleSelectionRecords,
-                TransportLineServiceRecords = TransportLineServices.Select(row => row.ToContract()).ToList(),
-                TransportLineVehicleCountRecords = TransportLineVehicleCounts.Select(row => row.ToContract()).ToList()
-            };
-        }
-
-        private OperationHistoryCheckpointV24 LineFareHistoryBase()
-        {
-            var history = ServiceDistrictHistoryBase();
-            return new OperationHistoryCheckpointV24 {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-                ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-                BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords,
-                RoadZoningRecords = history.RoadZoningRecords, BuildingServicePolicyRecords = history.BuildingServicePolicyRecords,
-                BuildingServiceDistrictRecords = history.BuildingServiceDistrictRecords,
-                TransportLineFareRecords = TransportLineFareRecords.Select(row => row.ToContract()).ToList()
-            };
-        }
-
-        private OperationHistoryCheckpointV23 ServiceDistrictHistoryBase() => WithBuildingServiceDistricts(ServicePolicyHistoryBase(),
-            BuildingServiceDistrictRecords.Select(row => row.ToContract()).ToList());
-
-        private OperationHistoryCheckpointV22 ServicePolicyHistoryBase() => WithBuildingServicePolicies(SignedUpgradeHistoryBase(),
-            BuildingServicePolicyRecords.Select(row => row.ToContract()).ToList());
-
-        private OperationHistoryCheckpointV21 SignedUpgradeHistoryBase() => WithSignedUpgrades(
-            FixedUpgradeHistoryBase(includeUpgrades: false), BuildingBuildRecords.Where(row => row.IsFixedUpgrade),
-            RoadZoningRecords.Select(row => row.ToContractV2()).ToList());
-
-        private static OperationHistoryCheckpointV22 WithBuildingServicePolicies(OperationHistoryCheckpointV21 history,
-            List<BuildingServicePolicyRecord> policies) => new() {
-            Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-            SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-            DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-            TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-            ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-            BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords,
-            RoadZoningRecords = history.RoadZoningRecords, BuildingServicePolicyRecords = policies
-        };
-
-        private static OperationHistoryCheckpointV23 WithBuildingServiceDistricts(OperationHistoryCheckpointV22 history,
-            List<BuildingServiceDistrictRecord> districts) => new() {
-            Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-            SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-            DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-            TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-            ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-            BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords,
-            RoadZoningRecords = history.RoadZoningRecords, BuildingServicePolicyRecords = history.BuildingServicePolicyRecords,
-            BuildingServiceDistrictRecords = districts
-        };
-
-        private OperationHistoryCheckpointV18 FixedUpgradeHistoryBase(bool includeUpgrades = true) =>
-            WithFixedUpgrade(RoadHistoryBase(), RoadBuildRecords.Select(row => row.ToContractV2()).ToList(),
-                BuildingBuildRecords.Where(row => !row.IsFixedUpgrade).Select(row => row.ToContract()).ToList(),
-                includeUpgrades ? BuildingBuildRecords.Where(row => row.IsFixedUpgrade).Select(row => row.ToFixedContract()).ToList()
-                    : new List<FixedUpgradeRecord>());
-
-        private static OperationHistoryCheckpointV19 WithRoadZoning(OperationHistoryCheckpointV18 history, List<RoadZoningRecord> zoning) => new() {
-            Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-            SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-            MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-            LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons,
-            GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-            ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-            BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords,
-            RoadZoningRecords = zoning
-        };
-
-        private static OperationHistoryCheckpointV20 WithRoadZoningSettlement(OperationHistoryCheckpointV18 history, List<RoadZoningRecordV2> zoning) => new() {
-            Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-            SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-            MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-            LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons,
-            GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-            ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-            BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = history.FixedUpgradeRecords,
-            RoadZoningRecords = zoning
-        };
-
-        private static OperationHistoryCheckpointV21 WithSignedUpgrades(OperationHistoryCheckpointV18 history,
-            IEnumerable<BuildingBuildHistorySnapshot> upgrades, List<RoadZoningRecordV2> zoning) => new() {
-            Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-            SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-            DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-            TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = history.GameExitRecords,
-            ObjectNameRecords = history.ObjectNameRecords, ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = history.RoadBuildRecords,
-            BuildingBuildRecords = history.BuildingBuildRecords, FixedUpgradeRecords = upgrades.Select(row => row.ToFixedContractV2()).ToList(),
-            RoadZoningRecords = zoning,
-        };
-
-        private static OperationHistoryCheckpointV18 WithFixedUpgrade(OperationHistoryCheckpointV14 history,
-            List<RoadBuildRecordV2> roads, List<BuildingBuildRecord> buildings, List<FixedUpgradeRecord> upgrades) => new() {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-                MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-                LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons,
-                GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-                ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = roads, BuildingBuildRecords = buildings, FixedUpgradeRecords = upgrades,
-            };
-
-        private OperationHistoryCheckpointV14 RoadHistoryBase() =>
-            WithZonePaint(ToContractWithLoadReasons(), GameExitRecords.Select(row => row.ToContract()).ToList(),
-                ObjectNameRecords.Select(row => row.ToContract()).ToList(), ZonePaintRecords.Select(row => row.ToContract()).ToList());
-
-        private static OperationHistoryCheckpointV17 WithRoadEvidence(OperationHistoryCheckpointV14 history,
-            List<RoadBuildRecordV2> road, List<BuildingBuildRecord> buildings) => new() {
-                Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords,
-                MilestoneRecords = history.MilestoneRecords, DevelopmentRecords = history.DevelopmentRecords,
-                LandPurchaseRecords = history.LandPurchaseRecords, TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons,
-                GameExitRecords = history.GameExitRecords, ObjectNameRecords = history.ObjectNameRecords,
-                ZonePaintRecords = history.ZonePaintRecords, RoadBuildRecords = road, BuildingBuildRecords = buildings,
-            };
-
-        private static OperationHistoryCheckpointV14 WithZonePaint(OperationHistoryCheckpointV11 history,
-            List<GameExitRecord> gameExits, List<ObjectNameChangeRecord> names, List<ZonePaintRecord> paint) =>
-            new OperationHistoryCheckpointV14 { Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = gameExits,
-                ObjectNameRecords = names, ZonePaintRecords = paint };
-
-        private static OperationHistoryCheckpointV13 WithObjectNames(OperationHistoryCheckpointV11 history,
-            List<GameExitRecord> gameExits, List<ObjectNameChangeRecord> names) =>
-            new OperationHistoryCheckpointV13 { Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = gameExits, ObjectNameRecords = names };
-
-        private static OperationHistoryCheckpointV12 WithGameExits(OperationHistoryCheckpointV11 history, List<GameExitRecord> gameExits) =>
-            new OperationHistoryCheckpointV12 { Base = history.Base, SaveRecords = history.SaveRecords, AutosaveRecords = history.AutosaveRecords,
-                SimulationRecords = history.SimulationRecords, AdvanceRecords = history.AdvanceRecords, MilestoneRecords = history.MilestoneRecords,
-                DevelopmentRecords = history.DevelopmentRecords, LandPurchaseRecords = history.LandPurchaseRecords,
-                TaskResumeProofs = history.TaskResumeProofs, LoadReasons = history.LoadReasons, GameExitRecords = gameExits };
-
-        private OperationHistoryCheckpointV11 ToContractWithLoadReasons() =>
-            new OperationHistoryCheckpointV11 { Base = ToBaseContract(), SaveRecords = SaveRecords.Select(record => record.ToContract()).ToList(),
-                AutosaveRecords = AutosaveRecords.Select(record => record.ToContract()).ToList(),
-                SimulationRecords = SimulationRecords.Select(record => record.ToContract()).ToList(),
-                AdvanceRecords = AdvanceRecords.Select(record => record.ToContract()).ToList(),
-                MilestoneRecords = MilestoneRecords.Select(record => record.ToContract()).ToList(),
-                DevelopmentRecords = DevelopmentRecords.Select(record => record.ToContract()).ToList(),
-                LandPurchaseRecords = LandPurchaseRecords.Select(record => record.ToContract()).ToList(),
-                TaskResumeProofs = TaskHistoryContractMapper.WriteResumeProofs(TaskRecords),
-                LoadReasons = Records.Where(record => record.ReasonCode != null).Select(record => new OperationHistoryCheckpointV11LoadReasonsItem {
-                    TerminalSequence = record.TerminalSequence, ReasonCode = record.ReasonCode! }).ToList() };
+        private static Optional<List<T>> PresentRows<T>(List<T>? rows)
+            => rows is { Count: > 0 } ? new Optional<List<T>>(rows) : default;
 
         private OperationHistoryCheckpointV2 ToBaseContract() => new OperationHistoryCheckpointV2
         {
@@ -706,66 +311,10 @@ namespace SkylinesLink.Application.Operations
                 }
             }
             var resumeProofs = TaskHistoryContractMapper.WriteResumeProofs(taskRecords);
-            if (policies != null || districts != null || fares != null || vehicleSelections != null || lineServices != null ||
-                lineVehicleCounts != null || lineDeletions != null || lineColors != null)
-                return ReadMixedRows(value, saves, autosaves, simulations, advances, milestones, development, land, resumeProofs,
-                    loadReasons, gameExits, names, paint, road?.ToArray(), buildings, upgrades, zoning?.ToArray(),
-                    policies?.ToArray(), districts?.ToArray(), fares?.ToArray(), vehicleSelections?.ToArray(), lineServices?.ToArray(),
-                    lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray());
-            if (loadReasons != null || gameExits != null || names != null || paint != null || road != null ||
-                buildings != null || upgrades != null || zoning != null)
-            {
-                var history = new OperationHistoryCheckpointV11 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances, MilestoneRecords = milestones, DevelopmentRecords = development,
-                    LandPurchaseRecords = land, TaskResumeProofs = resumeProofs, LoadReasons = loadReasons ?? new List<OperationHistoryCheckpointV11LoadReasonsItem>() };
-                if (paint != null || road != null || buildings != null || upgrades != null || zoning != null)
-                {
-                    var zoned = WithZonePaint(history, gameExits ?? new List<GameExitRecord>(), names ?? new List<ObjectNameChangeRecord>(),
-                        paint ?? new List<ZonePaintRecord>());
-                    if (upgrades != null || zoning != null)
-                    {
-                        bool signedUpgrade = upgrades?.Any(row => row.HasSignedQuote) == true;
-                        var fixedHistory = WithFixedUpgrade(zoned, road?.Select(row => row.ToContractV2()).ToList() ?? new List<RoadBuildRecordV2>(),
-                            buildings ?? new List<BuildingBuildRecord>(), signedUpgrade || upgrades == null
-                                ? new List<FixedUpgradeRecord>() : upgrades.Select(row => row.ToFixedContract()).ToList());
-                        if (signedUpgrade) return FromContract(WithSignedUpgrades(fixedHistory, upgrades!,
-                            zoning?.Select(row => row.ToContractV2()).ToList() ?? new List<RoadZoningRecordV2>()));
-                        if (zoning == null) return FromContract(fixedHistory);
-                        return zoning.Any(row => row.HasSettlementEvidence)
-                            ? FromContract(WithRoadZoningSettlement(fixedHistory, zoning.Select(row => row.ToContractV2()).ToList()))
-                            : FromContract(WithRoadZoning(fixedHistory, zoning.Select(row => row.ToContract()).ToList()));
-                    }
-                    if (road?.Any(row => row.HasReplacements) == true)
-                        return FromContract(WithRoadEvidence(zoned, road.Select(row => row.ToContractV2()).ToList(), buildings ?? new List<BuildingBuildRecord>()));
-                    var legacyRoad = road?.Select(row => row.ToContract()).ToList();
-                    if (buildings != null) return FromContract(WithBuildingBuild(zoned, legacyRoad ?? new List<RoadBuildRecord>(), buildings));
-                    return legacyRoad == null ? FromContract(zoned) : FromContract(WithRoadBuild(zoned, legacyRoad));
-                }
-                if (names != null) return FromContract(WithObjectNames(history, gameExits ?? new List<GameExitRecord>(), names));
-                return gameExits == null ? FromContract(history) : FromContract(WithGameExits(history, gameExits));
-            }
-            if (resumeProofs.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV10 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances, MilestoneRecords = milestones, DevelopmentRecords = development,
-                    LandPurchaseRecords = land, TaskResumeProofs = resumeProofs });
-            if (land.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV9 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances, MilestoneRecords = milestones, DevelopmentRecords = development,
-                    LandPurchaseRecords = land });
-            if (development.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV8 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances, MilestoneRecords = milestones, DevelopmentRecords = development });
-            if (milestones.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV7 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances, MilestoneRecords = milestones });
-            if (advances.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV6 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves,
-                    SimulationRecords = simulations, AdvanceRecords = advances });
-            if (simulations.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV5 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves, SimulationRecords = simulations });
-            if (autosaves.Count != 0)
-                return FromContract(new OperationHistoryCheckpointV4 { Base = value, SaveRecords = saves, AutosaveRecords = autosaves });
-            return saves.Count == 0 ? FromContract(value) : FromContract(new OperationHistoryCheckpointV3 { Base = value, SaveRecords = saves });
+            return ReadMixedRows(value, saves, autosaves, simulations, advances, milestones, development, land, resumeProofs,
+                loadReasons, gameExits, names, paint, road?.ToArray(), buildings, upgrades, zoning?.ToArray(),
+                policies?.ToArray(), districts?.ToArray(), fares?.ToArray(), vehicleSelections?.ToArray(), lineServices?.ToArray(),
+                lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray());
         }
 
         public static HistoryProjection FromContract(OperationHistoryCheckpointV2 value)
@@ -923,7 +472,8 @@ namespace SkylinesLink.Application.Operations
                 value.RoadBuildRecords.Select(row => new RoadBuildHistorySnapshot(row)).ToArray(), value.BuildingBuildRecords,
                 value.FixedUpgradeRecords.Select(row => new BuildingBuildHistorySnapshot(row)).ToArray(),
                 value.RoadZoningRecords.Select(row => new RoadZoningHistorySnapshot(row)).ToArray());
-            if (projection.FrameVersion != 20) throw new ArgumentException("Settlement checkpoint has no settlement evidence.", nameof(value));
+            if (!projection.RoadZoningRecords.Any(row => row.HasSettlementEvidence))
+                throw new ArgumentException("Settlement checkpoint has no settlement evidence.", nameof(value));
             return projection;
         }
 
@@ -936,22 +486,21 @@ namespace SkylinesLink.Application.Operations
                 value.RoadBuildRecords.Select(row => new RoadBuildHistorySnapshot(row)).ToArray(), value.BuildingBuildRecords,
                 value.FixedUpgradeRecords.Select(row => new BuildingBuildHistorySnapshot(row)).ToArray(),
                 value.RoadZoningRecords.Select(row => new RoadZoningHistorySnapshot(row)).ToArray());
-            if (projection.FrameVersion != 21) throw new ArgumentException("Signed upgrade checkpoint has no signed quote.", nameof(value));
+            if (!projection.BuildingBuildRecords.Any(row => row.HasSignedQuote))
+                throw new ArgumentException("Signed upgrade checkpoint has no signed quote.", nameof(value));
             return projection;
         }
 
         public static HistoryProjection FromContract(OperationHistoryCheckpointV22 value)
         {
             ContractCodec.EncodeOperationHistoryCheckpointV22(value ?? throw new ArgumentNullException(nameof(value)));
-            var projection = ReadMixedRows(value.Base, value.SaveRecords, value.AutosaveRecords, value.SimulationRecords, value.AdvanceRecords,
+            return ReadMixedRows(value.Base, value.SaveRecords, value.AutosaveRecords, value.SimulationRecords, value.AdvanceRecords,
                 value.MilestoneRecords, value.DevelopmentRecords, value.LandPurchaseRecords, value.TaskResumeProofs, value.LoadReasons,
                 value.GameExitRecords, value.ObjectNameRecords, value.ZonePaintRecords,
                 value.RoadBuildRecords.Select(row => new RoadBuildHistorySnapshot(row)).ToArray(), value.BuildingBuildRecords,
                 value.FixedUpgradeRecords.Select(row => new BuildingBuildHistorySnapshot(row)).ToArray(),
                 value.RoadZoningRecords.Select(row => new RoadZoningHistorySnapshot(row)).ToArray(),
                 value.BuildingServicePolicyRecords.Select(row => new BuildingServicePolicyHistorySnapshot(row)).ToArray());
-            if (projection.FrameVersion != 22) throw new ArgumentException("Facility policy checkpoint has no policy record.", nameof(value));
-            return projection;
         }
 
         public static HistoryProjection FromContract(OperationHistoryCheckpointV23 value)
@@ -1065,6 +614,32 @@ namespace SkylinesLink.Application.Operations
                 value.TransportLineDeleteRecords.Select(row => new TransportLineDeleteHistorySnapshot(row)).ToArray(),
                 value.TransportLineColorRecords.Select(row => new TransportLineColorHistorySnapshot(row)).ToArray());
         }
+
+        public static HistoryProjection FromContract(OperationHistoryCheckpointV30 value)
+        {
+            ContractCodec.EncodeOperationHistoryCheckpointV30(value ?? throw new ArgumentNullException(nameof(value)));
+            return ReadMixedRows(value.Base, ReadRows(value.SaveRecords), ReadRows(value.AutosaveRecords),
+                ReadRows(value.SimulationRecords), ReadRows(value.AdvanceRecords), ReadRows(value.MilestoneRecords),
+                ReadRows(value.DevelopmentRecords), ReadRows(value.LandPurchaseRecords), ReadRows(value.TaskResumeProofs),
+                ReadRows(value.LoadReasons), ReadRows(value.GameExitRecords), ReadRows(value.ObjectNameRecords), ReadRows(value.ZonePaintRecords),
+                MapRows(value.RoadBuildRecords, row => new RoadBuildHistorySnapshot(row)), ReadRows(value.BuildingBuildRecords),
+                MapRows(value.FixedUpgradeRecords, row => new BuildingBuildHistorySnapshot(row)),
+                MapRows(value.RoadZoningRecords, row => new RoadZoningHistorySnapshot(row)),
+                MapRows(value.BuildingServicePolicyRecords, row => new BuildingServicePolicyHistorySnapshot(row)),
+                MapRows(value.BuildingServiceDistrictRecords, row => new BuildingServiceDistrictHistorySnapshot(row)),
+                MapRows(value.TransportLineFareRecords, row => new TransportLineFareHistorySnapshot(row)),
+                MapRows(value.TransportVehicleSelectionRecords, row => new TransportVehicleSelectionHistorySnapshot(row)),
+                MapRows(value.TransportLineServiceRecords, row => new TransportLineServiceHistorySnapshot(row)),
+                MapRows(value.TransportLineVehicleCountRecords, row => new TransportLineVehicleCountHistorySnapshot(row)),
+                MapRows(value.TransportLineDeleteRecords, row => new TransportLineDeleteHistorySnapshot(row)),
+                MapRows(value.TransportLineColorRecords, row => new TransportLineColorHistorySnapshot(row)));
+        }
+
+        private static IReadOnlyList<T> ReadRows<T>(Optional<List<T>> rows)
+            => rows.HasValue ? (IReadOnlyList<T>)rows.Value : Array.Empty<T>();
+
+        private static TResult[]? MapRows<T, TResult>(Optional<List<T>> rows, Func<T, TResult> read)
+            => rows.HasValue ? rows.Value.Select(read).ToArray() : null;
 
         private static HistoryProjection ReadMixedRows(OperationHistoryCheckpointV2 value, IReadOnlyList<SaveHistoryRecord> saves,
             IReadOnlyList<AutosaveHistoryRecord> autosaves, IReadOnlyList<SimulationSpeedRecord>? simulations = null,

@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { runHistoryProbe } from './history-probe.mjs';
+import { currentMixedHistoryRevision, runHistoryProbe } from './history-probe.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const managedLauncher = join(root, 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.exe');
@@ -14,7 +14,7 @@ const runtime = join(root, 'artifacts/dotnet/bin/SkylinesLink.RuntimeProbe/debug
 const processProbe = join(root, 'artifacts/dotnet/bin/SkylinesLink.ProcessProbe/debug/SkylinesLink.ProcessProbe.exe');
 const digest = bytes => createHash('sha256').update(bytes).digest();
 
-function frame(document, revision = 2) {
+function frame(document, revision = currentMixedHistoryRevision) {
   const body = Buffer.from(JSON.stringify(document));
   const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(revision, 4); head.writeUInt32LE(body.length, 8);
   const prefix = Buffer.concat([head, body]); return Buffer.concat([prefix, digest(prefix)]);
@@ -32,7 +32,7 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
     const ready = fixture.value;
     const history = join(directory, 'connection/operations.history');
     const raw = await readFile(history);
-    assert.equal(raw.readUInt16LE(4), 4);
+    assert.equal(raw.readUInt16LE(4), currentMixedHistoryRevision);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     assert.equal(checkpoint.saveRecords.length, 1);
     assert.equal(checkpoint.autosaveRecords.length, 2);
@@ -78,7 +78,7 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
     ]) {
       const bad = structuredClone(checkpoint);
       change(bad);
-      await writeFile(history, frame(bad, 4));
+      await writeFile(history, frame(bad));
       const rejected = await read(oldLoad);
       assert.equal(rejected.code, 87);
       assert.equal(rejected.bytes.length, 0);
@@ -97,7 +97,7 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
     const ready = fixture.value;
     const historyPath = join(directory, 'connection/operations.history');
     const raw = await readFile(historyPath);
-    assert.equal(raw.readUInt16LE(4), 21);
+    assert.equal(raw.readUInt16LE(4), currentMixedHistoryRevision);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     const [legacy, refund] = checkpoint.fixedUpgradeRecords;
     assert.equal(legacy.receipt.charge, 230);
@@ -118,7 +118,7 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
 
     const forged = structuredClone(checkpoint);
     forged.fixedUpgradeRecords[1].receipt.charge = -101;
-    await writeFile(historyPath, frame(forged, 21));
+    await writeFile(historyPath, frame(forged));
     const rejected = await read(legacy);
     assert.equal(rejected.code, 87);
     assert.equal(rejected.bytes.length, 0);
@@ -155,7 +155,7 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
     const ready = fixture.value;
     const historyPath = join(directory, 'connection/operations.history');
     const raw = await readFile(historyPath);
-    assert.equal(raw.readUInt16LE(4), 29);
+    assert.equal(raw.readUInt16LE(4), currentMixedHistoryRevision);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     const [record] = checkpoint.roadZoningRecords;
     assert.equal(record.target.expectedNetAmount, -100);
@@ -258,32 +258,32 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
 
     const forged = structuredClone(checkpoint);
     forged.transportVehicleSelectionRecords[0].receipt.observed = 'b'.repeat(64);
-    await writeFile(historyPath, frame(forged, 29));
+    await writeFile(historyPath, frame(forged));
     const rejected = await read(fareKey);
     assert.equal(rejected.code, 87);
     assert.equal(rejected.bytes.length, 0);
 
     const wrongSchedule = structuredClone(checkpoint);
     wrongSchedule.transportLineServiceRecords[0].receipt.observed = 'day';
-    await writeFile(historyPath, frame(wrongSchedule, 29));
+    await writeFile(historyPath, frame(wrongSchedule));
     assert.equal((await read(serviceKey)).code, 87);
 
     const invalidDelete = structuredClone(checkpoint);
     invalidDelete.transportLineDeleteRecords[0].receipt.observed.otherLinksMissing = 1;
-    await writeFile(historyPath, frame(invalidDelete, 29));
+    await writeFile(historyPath, frame(invalidDelete));
     assert.equal((await read(deletedKey)).code, 87);
 
     const invalidColor = structuredClone(checkpoint);
     invalidColor.transportLineColorRecords[0].receipt.observed.matchingVehicles = 1;
-    await writeFile(historyPath, frame(invalidColor, 29));
+    await writeFile(historyPath, frame(invalidColor));
     assert.equal((await read(deletedKey)).code, 87, 'an early matching record cannot bypass a forged color result');
 
-    const previousRevision = structuredClone(checkpoint);
-    delete previousRevision.transportLineColorRecords;
-    delete previousRevision.transportLineDeleteRecords;
-    delete previousRevision.transportLineVehicleCountRecords;
-    delete previousRevision.transportLineServiceRecords;
-    delete previousRevision.transportVehicleSelectionRecords;
+    const previousFields = ['saveRecords', 'autosaveRecords', 'simulationRecords', 'advanceRecords', 'milestoneRecords',
+      'developmentRecords', 'landPurchaseRecords', 'taskResumeProofs', 'loadReasons', 'gameExitRecords', 'objectNameRecords',
+      'zonePaintRecords', 'roadBuildRecords', 'buildingBuildRecords', 'fixedUpgradeRecords', 'roadZoningRecords',
+      'buildingServicePolicyRecords', 'buildingServiceDistrictRecords', 'transportLineFareRecords'];
+    const previousRevision = { base: checkpoint.base,
+      ...Object.fromEntries(previousFields.map(field => [field, checkpoint[field] ?? []])) };
     await writeFile(historyPath, frame(previousRevision, 24));
     const previous = await read(fareKey);
     assert.equal(previous.code, 0);
@@ -303,7 +303,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
     const ready = fixture.value;
     const history = join(directory, 'connection/operations.history');
     const raw = await readFile(history);
-    assert.equal(raw.readUInt16LE(4), 10);
+    assert.equal(raw.readUInt16LE(4), currentMixedHistoryRevision);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     const [proof] = checkpoint.taskResumeProofs;
     assert.equal(checkpoint.taskResumeProofs.length, 1);
@@ -327,7 +327,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
     assert.deepEqual(await readFile(history), raw);
 
     proof.source.version.sha256 = 'b'.repeat(64);
-    await writeFile(history, frame(checkpoint, 10));
+    await writeFile(history, frame(checkpoint));
     const rejected = await read(originalGoal);
     assert.equal(rejected.code, 87);
     assert.equal(rejected.bytes.length, 0);
@@ -348,12 +348,13 @@ test('真实 CP2 发布和读取：完整Task/false、有限页、授权和坏�
     assert.equal(await readFile(join(directory, '.owned-probe'), 'utf8'), environment);
     const connection = join(directory, 'connection'), historyPath = join(connection, 'operations.history'), authPath = join(connection, 'authorization.json');
     const historyBytes = await readFile(historyPath), authBytes = await readFile(authPath);
-    assert.equal(historyBytes.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(historyBytes.readUInt16LE(4), 2);
+    assert.equal(historyBytes.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(historyBytes.readUInt16LE(4), currentMixedHistoryRevision);
     assert.deepEqual(digest(historyBytes.subarray(0, -32)), historyBytes.subarray(-32));
     const checkpoint = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(historyBytes.subarray(12, -32)));
-    assert.deepEqual(checkpoint.source, ready.source);
-    assert.deepEqual(checkpoint.taskRecords.map(row => row.sequence), [2, 7, 8]);
-    assert.equal(checkpoint.records[0].terminalSequence, 6);
+    assert.deepEqual(checkpoint.base.source, ready.source);
+    assert.deepEqual(Object.keys(checkpoint), ['base'], 'known-empty record groups are omitted');
+    assert.deepEqual(checkpoint.base.taskRecords.map(row => row.sequence), [2, 7, 8]);
+    assert.equal(checkpoint.base.records[0].terminalSequence, 6);
     const baseline = await fingerprint(directory);
     const request = query => ({ formatVersion: 3, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
@@ -376,7 +377,7 @@ test('真实 CP2 发布和读取：完整Task/false、有限页、授权和坏�
     const fromMixed = await readOperation({ kind: 'operation', selector: selectedKey });
     assert.equal(byId.code, 0); assert.equal(fromMixed.code, 0);
     assert.equal(fromMixed.value.formatVersion, 2); assert.equal(fromMixed.value.profileInstanceId, ready.profileInstanceId);
-    assert.deepEqual(fromMixed.value.source, { kind: 'mixed', checkpoint: checkpoint.source });
+    assert.deepEqual(fromMixed.value.source, { kind: 'mixed', checkpoint: checkpoint.base.source });
     assert.deepEqual(fromMixed.value, { ...byId.value, selector: selectedKey });
     const noMatch = await readOperation({ kind: 'operation', selector: { kind: 'operationId', operationId: 'not-retained' } });
     assert.equal(noMatch.code, 0);
@@ -434,7 +435,7 @@ test('真实 CP2 发布和读取：完整Task/false、有限页、授权和坏�
     assert.equal((await read(summaryQuery, { expectedGrantEpoch: ready.grantEpoch + 1 })).code, 84);
     assert.deepEqual(await fingerprint(directory), baseline, 'all successful and rejected reads preserve authorization, activation, journal and checkpoint');
     for (const mutation of ['late-hash', 'late-cas']) {
-      const bad = structuredClone(checkpoint), last = bad.taskRecords.at(-1).entry;
+      const bad = structuredClone(checkpoint), last = bad.base.taskRecords.at(-1).entry;
       if (mutation === 'late-hash') last.decision.commandHash = '0'.repeat(64);
       else last.controlVersion = 3; // Original hash/expectedControl remain valid; only the persisted CAS result is wrong.
       const corrupted = frame(bad); await writeFile(historyPath, corrupted);
@@ -491,7 +492,7 @@ test('读取真实发布且超过 1 MiB 的 CP2，仍只返回有限历史页', 
     assert.equal(ready.kind, 'mixed-history-ready'); assert.equal(ready.large, true);
     const checkpoint = await readFile(join(directory, 'connection/operations.history'));
     assert.ok(checkpoint.length > 1048576 && checkpoint.length <= 3 * ready.source.throughBytes + 262144 + 4096);
-    assert.equal(checkpoint.readUInt16LE(4), 2); assert.deepEqual(digest(checkpoint.subarray(0, -32)), checkpoint.subarray(-32));
+    assert.equal(checkpoint.readUInt16LE(4), currentMixedHistoryRevision); assert.deepEqual(digest(checkpoint.subarray(0, -32)), checkpoint.subarray(-32));
     assert.equal(ready.source.throughSequence, 23); assert.ok(ready.source.throughBytes > 1048576 && ready.source.throughBytes < 2097152);
     // This fixture is a fresh gen0 bank0 with no rotation. Count actual framed
     // bytes directly; do not re-encode its JSON or charge the fixed zero tail.
@@ -580,7 +581,7 @@ test('真实历史发布及查询完整0/8任务发现、原Stop身份与独立4
       const listed = await read({ kind: 'tasks' }); assert.equal(listed.code, 0);
       assert.equal(listed.value.result.kind, 'tasks');
       const summaries = listed.value.result.tasks;
-      const created = checkpoint.taskRecords.filter(row => row.entry.kind === 'taskCreated');
+      const created = checkpoint.base.taskRecords.filter(row => row.entry.kind === 'taskCreated');
       const ids = created.map(row => row.entry.taskId).sort();
       assert.equal(summaries.length, taskCount); assert.deepEqual(summaries.map(value => value.taskId), ids);
       assert.deepEqual(Object.keys(listed.value.result).sort(), ['kind', 'tasks']);
@@ -605,7 +606,7 @@ test('真实历史发布及查询完整0/8任务发现、原Stop身份与独立4
           const query = { kind: 'task', taskId: summary.taskId };
           assert.deepEqual(await found(query), { kind: 'task', summary });
           const selected = await found({ kind: 'taskStopDecision', taskId: summary.taskId, expectedControlVersion: 1 });
-          const row = checkpoint.taskRecords.find(row => row.entry.kind === 'taskStopped' && row.entry.taskId === summary.taskId);
+          const row = checkpoint.base.taskRecords.find(row => row.entry.kind === 'taskStopped' && row.entry.taskId === summary.taskId);
           if (!row) assert.deepEqual(selected, { kind: 'notCovered' }, 'confirmed unstopped history cannot prove current Stop absence');
           else {
             assert.equal(selected.kind, 'taskDecision');
@@ -621,17 +622,17 @@ test('真实历史发布及查询完整0/8任务发现、原Stop身份与独立4
         // legal fixture-only identity change distinguishes Ordinal from scalar
         // or culture sorting without changing the writer's maximum-byte sample.
         const ordinal = structuredClone(checkpoint);
-        const unstopped = ordinal.taskRecords.find(row => row.entry.kind === 'taskCreated' &&
-          !ordinal.taskRecords.some(other => other.entry.taskId === row.entry.taskId && other.entry.kind !== 'taskCreated'));
+        const unstopped = ordinal.base.taskRecords.find(row => row.entry.kind === 'taskCreated' &&
+          !ordinal.base.taskRecords.some(other => other.entry.taskId === row.entry.taskId && other.entry.kind !== 'taskCreated'));
         const oldId = unstopped.entry.taskId; unstopped.entry.taskId = '\ue000'.repeat(128);
         await writeFile(historyPath, frame(ordinal));
         const ordered = await found({ kind: 'tasks' });
         assert.deepEqual(ordered.tasks.map(value => value.taskId), ids.filter(id => id !== oldId).concat(unstopped.entry.taskId).sort());
         assert.equal(ordered.tasks.at(-1).taskId, unstopped.entry.taskId, 'Ordinal compares UTF-16 code units');
         await writeFile(historyPath, historyBytes);
-        const earlyStop = checkpoint.taskRecords.find(row => row.entry.kind === 'taskStopped').entry;
+        const earlyStop = checkpoint.base.taskRecords.find(row => row.entry.kind === 'taskStopped').entry;
         for (const mutation of ['late-hash', 'late-cas']) {
-          const bad = structuredClone(checkpoint), last = bad.taskRecords.at(-1).entry;
+          const bad = structuredClone(checkpoint), last = bad.base.taskRecords.at(-1).entry;
           if (mutation === 'late-hash') last.decision.commandHash = '0'.repeat(64); else last.controlVersion++;
           await writeFile(historyPath, frame(bad));
           const damaged = await fingerprint(directory);

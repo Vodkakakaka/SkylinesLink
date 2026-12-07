@@ -113,7 +113,7 @@ namespace SkylinesLink.Infrastructure.Operations
             var previous = Current;
             // A checkpoint loaded from disk can belong to an earlier publisher.
             if (observedStore == null || previous == null || previous.Source.ThroughSequence != candidate.Source.ThroughSequence ||
-                previous.Source.StoreId != candidate.Source.StoreId || previous.FrameVersion != candidate.FrameVersion ||
+                previous.Source.StoreId != candidate.Source.StoreId || previous.Source.FormatVersion != candidate.Source.FormatVersion ||
                 previous.Source.JournalSchemaRevision != candidate.Source.JournalSchemaRevision ||
                 previous.Source.Selection != candidate.Source.Selection || previous.Source.ThroughBytes != candidate.Source.ThroughBytes)
             {

@@ -133,14 +133,13 @@ namespace SkylinesLink.RuntimeProbe
                     Program.ProductVersion, source.InstanceId, new string('e', 64), 1024);
                 var published = f.PublishAndRead(projection);
                 var saveHistory = published.Select(savedKey).Save;
-                Check(published.FrameVersion == 3 && published.Source.FormatVersion == 2 && published.SaveRecords.Count == 2 &&
+                Check(published.Source.FormatVersion == 2 && published.SaveRecords.Count == 2 &&
                     saveHistory?.Receipt.Artifact?.Sha256 == artifact.Sha256 && saveHistory.MaximumBytes == target.MaximumBytes &&
                     saveHistory.SourceContext.Generation == source.Generation && ReferenceEquals(saveHistory, published.Select("saved").Save) &&
                     published.Select(load).Record?.Load.LoadReturnValue == false && published.Select(interruptedKey).Save == null,
                     "one atomic checkpoint keeps original saved, failed, and load facts without publishing pending saves");
-                Program.Expect<NotSupportedException>(() => published.ToContractV2()); checks++;
-                var colliding = published.ToContractV3();
-                colliding.SaveRecords[0].SubmissionKey = colliding.Base.Records[0].SubmissionKey;
+                var colliding = published.ToCurrentContract();
+                colliding.SaveRecords.Value[0].SubmissionKey = colliding.Base.Records[0].SubmissionKey;
                 Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(colliding)); checks++;
 
                 f.Host.State = NativeHostState.Alive;
@@ -534,10 +533,10 @@ namespace SkylinesLink.RuntimeProbe
                 "a different debit cannot be attributed to the successful target");
             var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1));
-            Check(history.FrameVersion == 8 && history.Select(key).Development?.Receipt.Points?.After == 5 &&
+            Check(history.Select(key).Development?.Receipt.Points?.After == 5 &&
                 history.Select(id).Development?.Target.EntityVersion == 4, "published history keeps the original identity and native debit");
-            var inconsistent = history.ToContractV8();
-            inconsistent.DevelopmentRecords[0].Receipt.Points!.Before = 7;
+            var inconsistent = history.ToCurrentContract();
+            inconsistent.DevelopmentRecords.Value[0].Receipt.Points!.Before = 7;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(inconsistent)); checks++;
 
             await f.Reopen();
@@ -608,8 +607,8 @@ namespace SkylinesLink.RuntimeProbe
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 20), "rename frames use the explicit new revision");
             var projection = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1));
-            Check(projection.FrameVersion == 13 && projection.Select(key).ObjectName != null &&
-                projection.ToContractV13().ObjectNameRecords.Single().Receipt.Readback?.NativeLabel == name,
+            Check(projection.Select(key).ObjectName != null &&
+                projection.ToCurrentContract().ObjectNameRecords.Value.Single().Receipt.Readback?.NativeLabel == name,
                 "checkpoint publication preserves the actual name by original key");
             var query = new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = id } };
             var live = Contracts.ContractCodec.DecodeOperationLookupV34(dispatcher.Execute("operations.get", "35", query, f.Subject)).Result;
@@ -887,9 +886,9 @@ namespace SkylinesLink.RuntimeProbe
                 "replay rejects a success claiming that the opposite side was applied");
             history.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, f.Context.Read().InstanceId, new string('c', 64), 1));
-            Check(history.Value.FrameVersion == 19 && history.Value.Select(key).RoadZoning != null &&
+            Check(history.Value.Select(key).RoadZoning != null &&
                 history.Value.Select(uncertainId).RoadZoning != null &&
-                history.Value.ToContractV19().RoadZoningRecords.Single(row => row.OperationId == uncertainId)
+                history.Value.ToCurrentContract().RoadZoningRecords.Value.Single(row => row.OperationId == uncertainId)
                     .SubmissionKey.RequestId == uncertainKey.RequestId,
                 "atomic checkpoint reload preserves both selectors and terminal identities");
             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = new JObject {
@@ -971,8 +970,8 @@ namespace SkylinesLink.RuntimeProbe
 
                 history.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(pricedPrefix, EnvironmentId,
                     Program.ProductVersion, current.InstanceId, new string('b', 64), 2));
-                var paidRows = history.Value.ToContractV20().RoadZoningRecords;
-                Check(history.Value.FrameVersion == 20 && paidRows.Single(row => row.OperationId == chargedId).Receipt.SettledNetAmount == 250 &&
+                var paidRows = history.Value.ToCurrentContract().RoadZoningRecords.Value;
+                Check(paidRows.Single(row => row.OperationId == chargedId).Receipt.SettledNetAmount == 250 &&
                     paidRows.Single(row => row.OperationId == refundedId) is { Target: { ExpectedNetAmount: -100 },
                         Receipt: { SettledNetAmount: -40, SubmissionKnowledge: "unknown" } } &&
                     paidRows.Single(row => row.OperationId == operationId) is { Target: { ExpectedNetAmount: 0 }, Receipt: { SettledNetAmount: null } },
@@ -1091,16 +1090,16 @@ namespace SkylinesLink.RuntimeProbe
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 23), "building uses the same version across intent and terminal frames");
             var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1));
-            var record = history.ToContractV16().BuildingBuildRecords.Single(row => row.OperationId == completedId);
-            Check(history.FrameVersion == 16 && history.Select(key).BuildingBuild != null && history.Select(completedId).BuildingBuild != null &&
+            var record = history.ToCurrentContract().BuildingBuildRecords.Value.Single(row => row.OperationId == completedId);
+            Check(history.Select(key).BuildingBuild != null && history.Select(completedId).BuildingBuild != null &&
                 record.Target.Relocation is { HasValue: true, Value: { Building: { Index: 28, Version: 6 } } } &&
                 record.Receipt is { Building: { Index: 28, Version: 6 }, Charge: 740, NotificationQueued: true },
                 "verified mixed checkpoint retains partial and completed receipts for both selectors");
-            var wrong = history.ToContractV16();
-            wrong.BuildingBuildRecords[0].Receipt.Charge = 741;
+            var wrong = history.ToCurrentContract();
+            wrong.BuildingBuildRecords.Value[0].Receipt.Charge = 741;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(wrong)); checks++;
-            wrong = history.ToContractV16();
-            wrong.BuildingBuildRecords.Single(row => row.OperationId == completedId).Receipt.Building!.Version = 7;
+            wrong = history.ToCurrentContract();
+            wrong.BuildingBuildRecords.Value.Single(row => row.OperationId == completedId).Receipt.Building!.Version = 7;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(wrong)); checks++;
             await f.Reopen();
             var recovered = f.Ops.Lookup(completedKey, f.Subject);
@@ -1176,8 +1175,8 @@ namespace SkylinesLink.RuntimeProbe
                 "both fixed upgrade outcomes use their own compatible accept, commit and terminal frames");
             var mixedHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, installScope.InstanceId, new string('c', 64), 2));
-            Check(mixedHistory.FrameVersion == 18 && mixedHistory.Select(completedId).BuildingBuild?.IsFixedUpgrade == false &&
-                mixedHistory.ToContractV18().FixedUpgradeRecords.Single(row => row.OperationId == installId).Receipt.Registered,
+            Check(mixedHistory.Select(completedId).BuildingBuild?.IsFixedUpgrade == false &&
+                mixedHistory.ToCurrentContract().FixedUpgradeRecords.Value.Single(row => row.OperationId == installId).Receipt.Registered,
                 "the new checkpoint retains ordinary construction alongside confirmed upgrade records");
             installQuery["source"] = "history";
             var installHistory = Contracts.ContractCodec.DecodeOperationLookupV34(
@@ -1186,9 +1185,9 @@ namespace SkylinesLink.RuntimeProbe
                 Lookup: Contracts.OperationHistoryLookupFixedUpgradeFound {
                     Record: { Target: { Slot: 3 }, Receipt: { Registered: true, Upgrade: { Index: 36 } } } }
                 }, "published authority history returns the same write by its original submission key");
-            var wrongUpgrade = mixedHistory.ToContractV18();
-            wrongUpgrade.FixedUpgradeRecords.Single(row => row.OperationId == installId).Receipt.Upgrade!.Index = 28;
-            wrongUpgrade.FixedUpgradeRecords.Single(row => row.OperationId == installId).Receipt.Upgrade!.Version = 6;
+            var wrongUpgrade = mixedHistory.ToCurrentContract();
+            wrongUpgrade.FixedUpgradeRecords.Value.Single(row => row.OperationId == installId).Receipt.Upgrade!.Index = 28;
+            wrongUpgrade.FixedUpgradeRecords.Value.Single(row => row.OperationId == installId).Receipt.Upgrade!.Version = 6;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(wrongUpgrade)); checks++;
             Program.Stage = "fixed upgrade records a capped refund independently of the signed quote";
             var approvedRefund = installTarget.ToFixedUpgradeV2();
@@ -1217,7 +1216,7 @@ namespace SkylinesLink.RuntimeProbe
                 "signed acceptance, commit and refund survive the journal codec");
             var refundHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, installScope.InstanceId, new string('c', 64), 3));
-            Check(refundHistory.FrameVersion == 21 && refundHistory.ToContractV21().FixedUpgradeRecords.Count == 3,
+            Check(refundHistory.ToCurrentContract().FixedUpgradeRecords.Value.Count == 3,
                 "the signed checkpoint includes previous fixed upgrades");
             refundQuery["source"] = "history";
             var publishedRefund = Contracts.ContractCodec.DecodeOperationLookupV34(
@@ -1225,10 +1224,11 @@ namespace SkylinesLink.RuntimeProbe
             Check(publishedRefund is Contracts.OperationLookupV34ResultHistory {
                 Lookup: Contracts.OperationHistoryLookupFixedUpgradeFound { Record: {
                     Target: { Quote: { Cost: -100 } }, Receipt: { Charge: -40 } } } }, "the published lookup retains the native refund by original key");
-            var forgedRefund = refundHistory.ToContractV21();
-            var forgedReceipt = forgedRefund.FixedUpgradeRecords.Single(row => row.OperationId == refundId).Receipt;
+            var forgedRefund = refundHistory.ToCurrentContract();
+            var forgedReceipt = forgedRefund.FixedUpgradeRecords.Value.Single(row => row.OperationId == refundId).Receipt;
             forgedReceipt.Charge = 0;
-            Check(HistoryProjection.FromContract(forgedRefund).FrameVersion == 21, "zero refund preserves the signed quote at treasury capacity");
+            Check(HistoryProjection.FromContract(forgedRefund).ToCurrentContract().FixedUpgradeRecords.Value
+                .Single(row => row.OperationId == refundId).Receipt.Charge == 0, "zero refund preserves the signed quote at treasury capacity");
             foreach (var impossible in new long[] { -101, 1 })
             {
                 forgedReceipt.Charge = impossible;
@@ -1396,13 +1396,13 @@ namespace SkylinesLink.RuntimeProbe
                 "a contradictory debit is rejected by the persistent fold");
             var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1));
-            Check(history.FrameVersion == 9 && history.Select(key).LandPurchase?.Receipt.Evidence?.OwnedTiles == 2 &&
+            Check(history.Select(key).LandPurchase?.Receipt.Evidence?.OwnedTiles == 2 &&
                 history.Select(id).LandPurchase?.Target.SelectionFingerprint == selection, "real checkpoint retains the quote and both selectors");
-            var mismatched = history.ToContractV9();
-            mismatched.LandPurchaseRecords[0].Receipt.Evidence!.PermitsAfter = 2;
+            var mismatched = history.ToCurrentContract();
+            mismatched.LandPurchaseRecords.Value[0].Receipt.Evidence!.PermitsAfter = 2;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(mismatched)); checks++;
-            mismatched.LandPurchaseRecords[0].Receipt.Evidence!.PermitsAfter = 1;
-            mismatched.LandPurchaseRecords[0].Receipt.Evidence!.OwnedTiles = 1;
+            mismatched.LandPurchaseRecords.Value[0].Receipt.Evidence!.PermitsAfter = 1;
+            mismatched.LandPurchaseRecords.Value[0].Receipt.Evidence!.OwnedTiles = 1;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(mismatched)); checks++;
 
             await f.Reopen();
@@ -1459,12 +1459,12 @@ namespace SkylinesLink.RuntimeProbe
             var candidate = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1);
             var history = f.PublishAndRead(candidate);
-            Check(history.FrameVersion == 7 && history.Select(key).Milestone?.Receipt.Closed == true &&
+            Check(history.Select(key).Milestone?.Receipt.Closed == true &&
                 history.Select(id).Milestone?.Source.Generation == source.Generation &&
                 history.Select(stale).Milestone?.Receipt.Submission == SubmissionKnowledge.NotSubmitted,
                 "the published checkpoint preserves the original popup, scope, and outcome under both selectors");
-            var invalidHistory = history.ToContractV7();
-            invalidHistory.MilestoneRecords[1].Receipt.Closed = true;
+            var invalidHistory = history.ToCurrentContract();
+            invalidHistory.MilestoneRecords.Value[1].Receipt.Closed = true;
             Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(invalidHistory)); checks++;
 
             await f.Reopen();
@@ -1892,7 +1892,7 @@ namespace SkylinesLink.RuntimeProbe
 
             var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(afterRevision, EnvironmentId, Program.ProductVersion,
                 f.Context.Read().InstanceId, new string('a', 64), 1000));
-            Check(history.FrameVersion == 11 && history.Records.Any(record => record.ReasonCode == "TARGET_READY_PROVEN") &&
+            Check(history.Records.Any(record => record.ReasonCode == "TARGET_READY_PROVEN") &&
                 history.TaskRecords.Single(row => row.Sequence == revisedSequence).Entry is
                 TaskGoalRevised { ResumeSource: { } publishedProof } && publishedProof.OperationId == thirdId &&
                 publishedProof.Version.Sha256 == third.Sha256,
@@ -2085,13 +2085,13 @@ namespace SkylinesLink.RuntimeProbe
                 var projected = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
                     Program.ProductVersion, source.InstanceId, new string('e', 64), 1024);
                 var published = f.PublishAndRead(projected);
-                Check(published.FrameVersion == 4 && published.Records.Count == 1 &&
+                Check(published.Records.Count == 1 &&
                     published.Select(unresolvedKey).Autosave?.Receipt.Submission == SubmissionKnowledge.Unknown &&
                     published.Select(key).Autosave?.Receipt.Persisted?.Equals(desired) == true &&
                     published.Select(id).Autosave?.SourceContext.State == "menu",
                     "atomic history preserves the separate settings facts and previous load record");
-                var colliding = published.ToContractV4();
-                colliding.AutosaveRecords[0].SubmissionKey = colliding.Base.Records[0].SubmissionKey;
+                var colliding = published.ToCurrentContract();
+                colliding.AutosaveRecords.Value[0].SubmissionKey = colliding.Base.Records[0].SubmissionKey;
                 Program.Expect<ArgumentException>(() => HistoryProjection.FromContract(colliding)); checks++;
                 var position = f.Journal.CaptureRotationPosition()!;
                 var rotation = f.Journal.TryStartRotation(new JournalRotationPlan(position.StoreId, position.ThroughSequence,

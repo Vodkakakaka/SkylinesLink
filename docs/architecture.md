@@ -141,7 +141,7 @@ Submit the original preflight input as `selection` to `zoning.paint` in the CLI 
 
 The operation query uses one public tool for live facts and explicitly requested durable history. An active authority serves its published checkpoint. Offline operations and tasks share the pinned Launcher's history command, the environment lease and one complete checkpoint read per request. The Launcher verifies the Read grant and profile instance, then selects the requested operation or bounded task result. Both paths preserve the actual checkpoint format and original identities. The Host binds the first verified subject for subsequent queries.
 
-The ordinary connection initializes new journals in the mixed format for operations and task metadata. It selects the layout of an existing journal from its header and verifies the root, banks and records through the same open file. Supported legacy journals keep their original format and operation history. Unknown formats and incomplete recovery leave the corresponding journal coverage unavailable.
+The ordinary connection initializes new journals in the mixed format for operations and task metadata. It selects the layout of an existing journal from its header and verifies the root, banks and records through the same open file. The publisher uses one current mixed checkpoint and omits empty record groups. Readers verify the actual persisted format and retain each original key and source. Unknown formats and incomplete recovery leave the corresponding journal coverage unavailable.
 
 City overview reads population, treasury balance, selected simulation speed and the game clock on demand. All four groups were read in a bounded native new-city fixture through both tested MCP protocol versions. Each group reports unavailable values and unknown refresh times explicitly. The clock comes from current ECS components and public time functions. Pause causes and actual simulation throughput remain unobserved.
 
@@ -214,7 +214,7 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 
 当前已接入基础组件、有界连接、持久操作、历史和桌面入口。MCP 目录有界分页，三个 Host 本地工具读取随包双语公共指南及本连接公开能力的精确 schema。Task 支持记录目标、按原键查创建决定、分页读取指定目标修订，并通过 Control 通道请求停止。原生工作、已持久决定和当次调用各自保留实际结果。完整游戏操作、知识索引、玩家安装及全面实机验收仍在推进。
 
-离线操作和任务查询共用固定启动器的历史入口。每次请求在环境租约内核对当前读权限和配置档实例，完整校验检查点，再选择一个操作回执或有界任务结果。存档加载后的新实体引用从当前游戏取得，历史查询继续使用原提交键和记录来源。
+离线操作和任务查询共用固定启动器的历史入口。每次请求在环境租约内核对当前读权限和配置档实例，完整校验检查点，再选择一个操作回执或有界任务结果。混合日志统一发布为一种现行检查点，省略空记录组。读取按磁盘中的实际格式核验，沿用原提交键和记录来源。
 
 `skylines_zoning_cells_get` 用当前 `scope` 读取 XZ 矩形内中心落在选区的分区格，每轴至多 256 米。回包包含格块和行列、格心、格块朝向、用途、占用及刷新状态。按本次观察的 `zoneTypes` 查用途，每类名称只返回一次。每次最多读回 64 格，超出覆盖时回报原因。这些事实用于核对当前格子，涂色后的变化和可生长地块另行验证。
 

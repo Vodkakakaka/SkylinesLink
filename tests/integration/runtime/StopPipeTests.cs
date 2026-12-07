@@ -671,7 +671,7 @@ namespace SkylinesLink.RuntimeProbe
                     var published = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, "probe",
                         Program.ProductVersion, world.InstanceId, new string('c', 64), 123);
                     var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV11(
-                        ContractCodec.EncodeOperationHistoryCheckpointV11(published.ToContractV11())));
+                        ContractCodec.EncodeOperationHistoryCheckpointV30(published.ToCurrentContract())));
                     Check(reopened.Records.Single().ReasonCode == reason, "native save loading preserves its original terminal reason in published history");
                 }
                 if (selected && !candidateChanged)
@@ -2732,7 +2732,7 @@ namespace SkylinesLink.RuntimeProbe
             var bytes = new byte[HistoryFrameCodec.RequiredCapacity(checkpoint)];
             int written = HistoryFrameCodec.Encode(checkpoint, bytes);
             var recovered = HistoryFrameCodec.Decode(bytes, written);
-            Check(recovered.FrameVersion == 22 && recovered.Select(accepted.OperationId).BuildingServicePolicy != null,
+            Check(recovered.Select(accepted.OperationId).BuildingServicePolicy != null,
                 "checkpoint decode retains the selected policy operation");
 
             f.Context.ObserveReady(f.Context.EnterLoading(), "city-b");
@@ -2835,7 +2835,7 @@ namespace SkylinesLink.RuntimeProbe
             var bytes = new byte[HistoryFrameCodec.RequiredCapacity(checkpoint)];
             int written = HistoryFrameCodec.Encode(checkpoint, bytes);
             var recovered = HistoryFrameCodec.Decode(bytes, written);
-            Check(recovered.FrameVersion == 23 && recovered.Select(accepted.OperationId).BuildingServiceDistrict != null,
+            Check(recovered.Select(accepted.OperationId).BuildingServiceDistrict != null,
                 "checkpoint decode retains the selected assignment operation");
 
             f.Context.ObserveReady(f.Context.EnterLoading(), "city-b");
@@ -3002,9 +3002,9 @@ namespace SkylinesLink.RuntimeProbe
                 scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var reopened = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame));
-            var records = reopened.ToContractV25().TransportVehicleSelectionRecords;
+            var records = reopened.ToCurrentContract().TransportVehicleSelectionRecords.Value;
             var record = records.Single(row => row.OperationId == accepted.OperationId);
-            Check(frame[4] == 25 && record.Target.Models.Count == 2 && record.Target.Models[0].Index == 52,
+            Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && record.Target.Models.Count == 2 && record.Target.Models[0].Index == 52,
                 "the selected set is preserved in authenticated history");
             var rejectedRecord = records.Single(row => row.OperationId == rejected.OperationId);
             Check(rejectedRecord.Receipt.Observed == null && rejectedRecord.Receipt.ReasonCode == reason,
@@ -3070,8 +3070,8 @@ namespace SkylinesLink.RuntimeProbe
             var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
                 scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
-            var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToContractV26().TransportLineServiceRecords;
-            Check(frame[4] == 26 && records.Single(row => row.OperationId == applied.OperationId).Receipt.Observed == "night" &&
+            var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToCurrentContract().TransportLineServiceRecords.Value;
+            Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && records.Single(row => row.OperationId == applied.OperationId).Receipt.Observed == "night" &&
                 records.Single(row => row.OperationId == rejected.OperationId).Receipt.Observed == null,
                 "checkpoint recovery preserves both the applied schedule and the absent activation observation");
 
@@ -3153,8 +3153,8 @@ namespace SkylinesLink.RuntimeProbe
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame))
-                .ToContractV27().TransportLineVehicleCountRecords;
-            Check(frame[4] == 27 && records.Single(row => row.OperationId == accepted).Receipt.Observed == 2 &&
+                .ToCurrentContract().TransportLineVehicleCountRecords.Value;
+            Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && records.Single(row => row.OperationId == accepted).Receipt.Observed == 2 &&
                 records.Single(row => row.OperationId == rejected).Receipt is { ReasonCode: reason, Observed: null } &&
                 records.Single(row => row.OperationId == uncertain).Receipt is {
                     SubmissionKnowledge: "submitted", ReasonCode: changedReason, Observed: null },
@@ -3223,8 +3223,8 @@ namespace SkylinesLink.RuntimeProbe
             var history = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(history)];
-            var rows = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(history, frame)).ToContractV28().TransportLineDeleteRecords;
-            Check(frame[4] == 28 && rows.Single(row => row.OperationId == confirmed).Receipt.Observed?.LineRemoved == true &&
+            var rows = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(history, frame)).ToCurrentContract().TransportLineDeleteRecords.Value;
+            Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && rows.Single(row => row.OperationId == confirmed).Receipt.Observed?.LineRemoved == true &&
                 rows.Single(row => row.OperationId == partial).Receipt.Observed?.OtherLinksMissing == 1,
                 "the original keys retain separate confirmed and partial cleanup on disk");
 
@@ -3312,8 +3312,8 @@ namespace SkylinesLink.RuntimeProbe
             var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
-            var readBack = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToContractV29();
-            Check(readBack.TransportLineDeleteRecords.Count == 0 && readBack.TransportLineColorRecords.Single().Receipt.Observed?.MatchingVehicles == 2,
+            var readBack = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToCurrentContract();
+            Check(!readBack.TransportLineDeleteRecords.HasValue && readBack.TransportLineColorRecords.Value.Single().Receipt.Observed?.MatchingVehicles == 2,
                 "checkpoint selection retains the partial fleet proof without requiring a deletion record");
         }
 
@@ -3425,9 +3425,9 @@ namespace SkylinesLink.RuntimeProbe
                 var frame = new byte[HistoryFrameCodec.RequiredCapacity(projected)];
                 int length = HistoryFrameCodec.Encode(projected, frame);
                 var history = HistoryFrameCodec.Decode(frame, length);
-                var record = history.ToContractV17().RoadBuildRecords.Single(row => row.OperationId == admitted.OperationId);
-                Check(frame[4] == 17 && record.SourceContext.InstanceId == scope.InstanceId &&
-                    JToken.DeepEquals(ContractCodec.EncodeOperationHistoryCheckpointV17(history.ToContractV17())["roadBuildRecords"]!
+                var record = history.ToCurrentContract().RoadBuildRecords.Value.Single(row => row.OperationId == admitted.OperationId);
+                Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && record.SourceContext.InstanceId == scope.InstanceId &&
+                    JToken.DeepEquals(ContractCodec.EncodeOperationHistoryCheckpointV30(history.ToCurrentContract())["roadBuildRecords"]!
                         .Single(row => (string?)row["operationId"] == admitted.OperationId)["receipt"]!["replacements"],
                         RoadBuildHistorySnapshot.WriteReplacementRows((RoadBuildFinished)terminal.Entry)),
                     "the published frame restores exactly the original split without substituting the currently loaded city");

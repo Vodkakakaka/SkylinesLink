@@ -130,7 +130,8 @@ for (const name of ['operation-history-checkpoint-v25',
   'operation-history-checkpoint-v27',
   'operation-lookup-v32', 'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
   'operation-history-checkpoint-v28', 'operation-lookup-v33', 'transport-line-delete-query', 'operation-journal-record-v36',
-  'operation-history-checkpoint-v29', 'operation-lookup-v34', 'transport-line-color-set-query']) historyNames.add(name);
+  'operation-history-checkpoint-v29', 'operation-lookup-v34', 'transport-line-color-set-query',
+  'operation-history-checkpoint-v30']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -342,6 +343,8 @@ const historyLimits={LegacyMaximumFileBytes:262144,
   FixedProjectionAllowance:262144+4096};
 historyLimits.MaximumFileBytes=3*historyLimits.MaximumSourceBytes+historyLimits.FixedProjectionAllowance;
 historyLimits.MaximumTextBytes=historyLimits.MaximumFileBytes-44;
+historyLimits.CurrentMixedRevision = Math.max(...entries.map(entry =>
+  Number(/^operation-history-checkpoint-v(\d+)$/.exec(entry.name)?.[1] ?? 0)));
 const nativeHistoryLimits={MaximumRequestBytes:4096,OperationMaximumResponseBytes:32768,TaskMaximumResponseBytes:49152};
 const historyLimitsCs='public static class PrivateHistoryLimits { '+Object.entries(historyLimits)
   .map(([name,value])=>'public const int '+name+' = '+value+';').join(' ')+' }\npublic static class NativeHistoryLimits { '+Object.entries(nativeHistoryLimits)
@@ -611,7 +614,7 @@ const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpo
 const lineDeleteRecord=entries.find(e=>e.name==='operation-history-checkpoint-v28').model.properties.transportLineDeleteRecords.items;
 const lineColorRecord=entries.find(e=>e.name==='operation-history-checkpoint-v29').model.properties.transportLineColorRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
-const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v29').model;
+const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v' + historyLimits.CurrentMixedRevision).model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
 const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));

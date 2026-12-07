@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 
+export const currentMixedHistoryRevision = 30;
+
 // The reader enforces its own 5s protocol deadline after CLR startup. The
 // parent also owns process setup and pipe drain; it must not kill at that same 5s.
 // Writer fixtures perform multiple separately bounded durable appends, rather

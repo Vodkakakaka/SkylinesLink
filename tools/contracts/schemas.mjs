@@ -219,6 +219,17 @@ export function readContractSchemas(directory) {
   mutationHistory(schemas, colorJournal, 'transportLineColor', { checkpoint: 28, lookup: 33 }, '线路颜色',
     'transportLineDeleteRecords', colorDefinitions).forEach(register);
 
+  const currentCheckpoint = structuredClone(schemas.get('operation-history-checkpoint-v29'));
+  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:30';
+  currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
+  currentCheckpoint.required = ['base'];
+  for (const [name, field] of Object.entries(currentCheckpoint.properties)) {
+    if (name === 'base') continue;
+    if (field.type !== 'array') throw new Error('Unexpected checkpoint field: ' + name);
+    field.minItems = 1;
+  }
+  register({ name: 'operation-history-checkpoint-v30', schema: currentCheckpoint });
+
   const operationLookup = schemas.get('operation-lookup-v34');
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');

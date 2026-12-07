@@ -188,7 +188,6 @@ namespace SkylinesLink.Application.Operations
         private HistoryProjection(HistorySourceSnapshot source, HistoryRecordSnapshot[] records)
             : this(source, records, Array.Empty<JournalRecord>(), Array.Empty<JournalTaskFacts>()) { }
         public HistorySourceSnapshot Source { get; }
-        public int FrameVersion { get; }
         public IReadOnlyList<HistoryRecordSnapshot> Records { get; }
         public HistorySelection Select(string operationId)
             => new HistorySelection(Source, Records.FirstOrDefault(record => record.OperationId == operationId),

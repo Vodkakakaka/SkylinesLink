@@ -5,6 +5,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { readFile, lstat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { currentMixedHistoryRevision } from './history-probe.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const launcher = process.env.SKYLINESLINK_TEST_LAUNCHER ?? join(root, 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.exe');
@@ -118,10 +119,10 @@ test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取�
     const historyPath = join(connection, 'operations.history');
     const fileInfo = await lstat(historyPath); assert.ok(fileInfo.isFile() && fileInfo.size >= 45);
     const raw = await readFile(historyPath);
-    assert.equal(raw.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(raw.readUInt16LE(4), 2);
+    assert.equal(raw.subarray(0, 4).toString('ascii'), 'SLHC'); assert.equal(raw.readUInt16LE(4), currentMixedHistoryRevision);
     assert.equal(raw.readUInt16LE(6), 0); assert.equal(raw.readUInt32LE(8) + 44, raw.length);
     assert.deepEqual(sha(raw.subarray(0, -32)), raw.subarray(-32));
-    const checkpoint = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw.subarray(12, -32)));
+    const { base: checkpoint } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw.subarray(12, -32)));
     assert.ok(fileInfo.size <= 3 * checkpoint.source.throughBytes + 262144 + 4096);
     assert.equal(checkpoint.source.journalSchemaRevision, 3);
     assert.equal(checkpoint.source.environmentId, environment); assert.equal(checkpoint.source.producerInstanceId, ready.instanceId);

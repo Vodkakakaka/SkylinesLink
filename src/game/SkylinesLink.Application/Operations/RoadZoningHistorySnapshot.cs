@@ -34,11 +34,6 @@ namespace SkylinesLink.Application.Operations
         private RoadZoningFinished Receipt { get; }
         internal bool HasSettlementEvidence => Target.ExpectedNetAmount != 0 || Receipt.SettledNetAmount.HasValue;
 
-        internal RoadZoningRecord ToContract() => new() {
-            TerminalSequence = TerminalSequence, OperationId = OperationId, SubmissionKey = WriteKey(),
-            SourceContext = HistoryRecordSnapshot.WriteContext(Source), Target = WriteTarget(Target), Receipt = WriteReceipt(Receipt)
-        };
-
         internal RoadZoningRecordV2 ToContractV2() => new() {
             TerminalSequence = TerminalSequence, OperationId = OperationId, SubmissionKey = WriteKey(),
             SourceContext = HistoryRecordSnapshot.WriteContext(Source), Target = WriteTargetV2(Target), Receipt = WriteReceiptV2(Receipt)
@@ -50,22 +45,6 @@ namespace SkylinesLink.Application.Operations
 
         private static SubmissionKey ReadKey(OperationSubmissionKey key) => new(key.WriteContextId, key.RequestId);
         private OperationSubmissionKey WriteKey() => new() { WriteContextId = Key.WriteContextId, RequestId = Key.RequestId };
-
-        internal static RoadZoningCommand WriteTarget(RoadZoningTarget target)
-        {
-            if (target.ExpectedNetAmount != 0) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-            return new RoadZoningCommand { CandidateVersion = target.CandidateVersion, Query = target.ToQuery() };
-        }
-
-        internal static RoadZoningRecordReceipt WriteReceipt(RoadZoningFinished receipt)
-        {
-            if (receipt.SettledNetAmount.HasValue) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-            return new RoadZoningRecordReceipt {
-                SubmissionKnowledge = HistoryRecordSnapshot.Lower(receipt.Submission), ReasonCode = receipt.ReasonCode,
-                ObservedEnabledSides = receipt.ObservedEnabledSides, CellsVerified = receipt.CellsVerified,
-                EntrancesVerified = receipt.EntrancesVerified
-            };
-        }
 
         internal static RoadZoningCommandV2 WriteTargetV2(RoadZoningTarget target) => new() {
             CandidateVersion = target.CandidateVersion, Query = target.ToQuery(), ExpectedNetAmount = target.ExpectedNetAmount

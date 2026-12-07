@@ -40,8 +40,6 @@ namespace SkylinesLink.Application.Operations
         internal long TerminalSequence { get; }
         internal SubmissionKey Key { get; }
         internal string OperationId => receipt.OperationId;
-        internal bool HasReplacements => receipt.Replacements.Count != 0;
-        internal RoadBuildRecord ToContract() => Create(TerminalSequence, Key, source, target, receipt);
         internal RoadBuildRecordV2 ToContractV2() => new() {
             TerminalSequence = TerminalSequence, OperationId = receipt.OperationId,
             SubmissionKey = new OperationSubmissionKey { WriteContextId = Key.WriteContextId, RequestId = Key.RequestId },
@@ -50,18 +48,6 @@ namespace SkylinesLink.Application.Operations
         internal static RoadBuildHistorySnapshot FromOperationFacts(JournalOperationFacts facts) =>
             new(facts.FinalSequence!.Value, facts.Intent.Key, facts.Intent.Source,
                 (RoadBuildTarget)facts.Intent.Target, (RoadBuildFinished)facts.MutationFinal!);
-
-        private static RoadBuildRecord Create(long sequence, SubmissionKey key, WorldContextSnapshot scope,
-            RoadBuildTarget command, RoadBuildFinished result) => new() {
-                TerminalSequence = sequence, OperationId = result.OperationId,
-                SubmissionKey = new OperationSubmissionKey { WriteContextId = key.WriteContextId, RequestId = key.RequestId },
-                SourceContext = HistoryRecordSnapshot.WriteContext(scope), Target = WriteTarget(command), Receipt = WriteReceipt(result),
-            };
-
-        internal static RoadBuildRecordReceipt WriteReceipt(RoadBuildFinished result) => new() {
-            SubmissionKnowledge = HistoryRecordSnapshot.Lower(result.Submission), ReasonCode = result.ReasonCode, Charge = result.Charge,
-            Edges = result.Edges.Select(edge => new RoadBuildRecordReceiptEdgesItem { Index = edge.Index, Version = edge.Version }).ToList(),
-        };
 
         internal static RoadBuildReceiptV2 WriteReceiptV2(RoadBuildFinished result) => new() {
             SubmissionKnowledge = HistoryRecordSnapshot.Lower(result.Submission), ReasonCode = result.ReasonCode, Charge = result.Charge,

@@ -215,7 +215,7 @@ namespace SkylinesLink.RuntimeProbe
         private static void CheckFrames(HistoryProjection projection)
         {
             byte[] frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)]; int length = HistoryFrameCodec.Encode(projection, frame);
-            Check(frame[4] == 2 && HistoryFrameCodec.Decode(frame, length).Records[0].Load.LoadReturnValue == false,
+            Check(frame[4] == SkylinesLink.Contracts.PrivateHistoryLimits.CurrentMixedRevision && HistoryFrameCodec.Decode(frame, length).Records[0].Load.LoadReturnValue == false,
                 "SLHC exact bounded frame roundtrips known native return");
             foreach (int index in new[] { 0, 4, 6, 8, 15, length - 1 })
             {
@@ -223,11 +223,14 @@ namespace SkylinesLink.RuntimeProbe
             }
             Invalid(() => HistoryFrameCodec.Decode(frame, length - 1), "SLHC rejects truncated trailer");
             Invalid(() => HistoryFrameCodec.Decode(frame, length + 1), "SLHC rejects bytes after complete frame");
-            var bad = projection.ToContractV2(); bad.Records[0].SourceContext.Generation = "00";
+            var current = projection.ToCurrentContract();
+            Check(!current.SaveRecords.HasValue && !current.TaskResumeProofs.HasValue,
+                "the current format does not write empty optional arrays");
+            var bad = projection.ToCurrentContract(); bad.Base.Records[0].SourceContext.Generation = "00";
             Invalid(() => HistoryProjection.FromContract(bad), "history generation obeys canonical journal decimal semantics");
-            bad = projection.ToContractV2(); bad.Records[0].Load.IsObservationCurrent = true;
+            bad = projection.ToCurrentContract(); bad.Base.Records[0].Load.IsObservationCurrent = true;
             Invalid(() => HistoryProjection.FromContract(bad), "historical projection rejects current observation claim");
-            bad = projection.ToContractV2(); bad.Records.Add(bad.Records[0]);
+            bad = projection.ToCurrentContract(); bad.Base.Records.Add(bad.Base.Records[0]);
             Invalid(() => HistoryProjection.FromContract(bad), "history rejects duplicate identity and sequence");
         }
         private static async Task ValidPrefixWithoutEofInference()

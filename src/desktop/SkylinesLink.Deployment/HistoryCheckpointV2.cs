@@ -16,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = 29;
+    internal const int MaximumRevision = PrivateHistoryLimits.CurrentMixedRevision;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -69,10 +69,12 @@ internal static partial class HistoryCheckpointV2
             26 => DeploymentContract.ParseHistoryCheckpointV26(json),
             27 => DeploymentContract.ParseHistoryCheckpointV27(json),
             28 => DeploymentContract.ParseHistoryCheckpointV28(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV29(json)
+            29 => DeploymentContract.ParseHistoryCheckpointV29(json),
+            _ => DeploymentContract.ParseHistoryCheckpointV30(json)
         };
         try
         {
+            var payload = document.RootElement;
             var root = BaseDocument(document);
             var source = root.GetProperty("source");
             if (CorePackage.NormalizeEnvironment(environment) != environment || Text(source, "environmentId") != environment ||
@@ -84,12 +86,12 @@ internal static partial class HistoryCheckpointV2
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var keys = new HashSet<(string Context, string Request)>();
             var sequences = new HashSet<long>();
-            bool hasResumeProofs = revision >= 10 && document.RootElement.GetProperty("taskResumeProofs").GetArrayLength() != 0;
+            bool hasResumeProofs = payload.TryGetProperty("taskResumeProofs", out var resumeRows) && resumeRows.GetArrayLength() != 0;
             var resumeSaves = hasResumeProofs ? new Dictionary<string, JsonElement>(StringComparer.Ordinal) : null;
-            if (revision >= 11 && document.RootElement.GetProperty("loadReasons").GetArrayLength() != 0)
+            if (payload.TryGetProperty("loadReasons", out var reasonRows) && reasonRows.GetArrayLength() != 0)
             {
                 loadReasons = new Dictionary<long, string>();
-                foreach (var item in document.RootElement.GetProperty("loadReasons").EnumerateArray())
+                foreach (var item in reasonRows.EnumerateArray())
                     if (!loadReasons.TryAdd(Number(item, "terminalSequence"), Text(item, "reasonCode"))) throw Corrupt();
             }
             var records = root.GetProperty("records");
@@ -102,9 +104,8 @@ internal static partial class HistoryCheckpointV2
             }
             if (loadReasons?.Count > reasonsMatched) throw Corrupt();
             int operationCount = records.GetArrayLength();
-            if (revision >= 3)
+            if (payload.TryGetProperty("saveRecords", out var saves))
             {
-                var saves = document.RootElement.GetProperty("saveRecords");
                 operationCount += saves.GetArrayLength();
                 foreach (var record in saves.EnumerateArray())
                 {
@@ -113,9 +114,8 @@ internal static partial class HistoryCheckpointV2
                     resumeSaves?.Add(Text(record, "operationId"), record);
                 }
             }
-            if (revision >= 4)
+            if (payload.TryGetProperty("autosaveRecords", out var settings))
             {
-                var settings = document.RootElement.GetProperty("autosaveRecords");
                 operationCount += settings.GetArrayLength();
                 foreach (var record in settings.EnumerateArray())
                 {
@@ -123,9 +123,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateAutosave(record);
                 }
             }
-            if (revision >= 5)
+            if (payload.TryGetProperty("simulationRecords", out var simulations))
             {
-                var simulations = document.RootElement.GetProperty("simulationRecords");
                 operationCount += simulations.GetArrayLength();
                 foreach (var record in simulations.EnumerateArray())
                 {
@@ -133,9 +132,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateSimulationSpeed(record);
                 }
             }
-            if (revision >= 6)
+            if (payload.TryGetProperty("advanceRecords", out var advances))
             {
-                var advances = document.RootElement.GetProperty("advanceRecords");
                 operationCount += advances.GetArrayLength();
                 foreach (var record in advances.EnumerateArray())
                 {
@@ -143,9 +141,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateSimulationAdvance(record);
                 }
             }
-            if (revision >= 7)
+            if (payload.TryGetProperty("milestoneRecords", out var milestones))
             {
-                var milestones = document.RootElement.GetProperty("milestoneRecords");
                 operationCount += milestones.GetArrayLength();
                 foreach (var record in milestones.EnumerateArray())
                 {
@@ -156,9 +153,8 @@ internal static partial class HistoryCheckpointV2
                         receipt.GetProperty("closed").GetBoolean() && Text(receipt, "submissionKnowledge") != "submitted") throw Corrupt();
                 }
             }
-            if (revision >= 8)
+            if (payload.TryGetProperty("developmentRecords", out var developments))
             {
-                var developments = document.RootElement.GetProperty("developmentRecords");
                 operationCount += developments.GetArrayLength();
                 foreach (var record in developments.EnumerateArray())
                 {
@@ -166,9 +162,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateDevelopmentUnlock(record);
                 }
             }
-            if (revision >= 9)
+            if (payload.TryGetProperty("landPurchaseRecords", out var landPurchases))
             {
-                var landPurchases = document.RootElement.GetProperty("landPurchaseRecords");
                 operationCount += landPurchases.GetArrayLength();
                 foreach (var record in landPurchases.EnumerateArray())
                 {
@@ -176,9 +171,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateLandPurchase(record);
                 }
             }
-            if (revision >= 12)
+            if (payload.TryGetProperty("gameExitRecords", out var exits))
             {
-                var exits = document.RootElement.GetProperty("gameExitRecords");
                 operationCount += exits.GetArrayLength();
                 foreach (var record in exits.EnumerateArray())
                 {
@@ -186,9 +180,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateGameExit(record);
                 }
             }
-            if (revision >= 13)
+            if (payload.TryGetProperty("objectNameRecords", out var names))
             {
-                var names = document.RootElement.GetProperty("objectNameRecords");
                 operationCount += names.GetArrayLength();
                 foreach (var record in names.EnumerateArray())
                 {
@@ -196,9 +189,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateObjectName(record);
                 }
             }
-            if (revision >= 14)
+            if (payload.TryGetProperty("zonePaintRecords", out var paint))
             {
-                var paint = document.RootElement.GetProperty("zonePaintRecords");
                 operationCount += paint.GetArrayLength();
                 foreach (var record in paint.EnumerateArray())
                 {
@@ -206,9 +198,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateZonePaint(record);
                 }
             }
-            if (revision >= 15)
+            if (payload.TryGetProperty("roadBuildRecords", out var roads))
             {
-                var roads = document.RootElement.GetProperty("roadBuildRecords");
                 operationCount += roads.GetArrayLength();
                 foreach (var record in roads.EnumerateArray())
                 {
@@ -216,9 +207,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateRoadBuild(record);
                 }
             }
-            if (revision >= 16)
+            if (payload.TryGetProperty("buildingBuildRecords", out var buildings))
             {
-                var buildings = document.RootElement.GetProperty("buildingBuildRecords");
                 operationCount += buildings.GetArrayLength();
                 foreach (var record in buildings.EnumerateArray())
                 {
@@ -226,9 +216,8 @@ internal static partial class HistoryCheckpointV2
                     ValidateBuildingBuild(record);
                 }
             }
-            if (revision >= 18)
+            if (payload.TryGetProperty("fixedUpgradeRecords", out var upgrades))
             {
-                var upgrades = document.RootElement.GetProperty("fixedUpgradeRecords");
                 operationCount += upgrades.GetArrayLength();
                 bool hasSignedQuote = false;
                 foreach (var record in upgrades.EnumerateArray())
@@ -239,9 +228,8 @@ internal static partial class HistoryCheckpointV2
                 }
                 if (revision == 21 && !hasSignedQuote) throw Corrupt();
             }
-            if (revision >= 19)
+            if (payload.TryGetProperty("roadZoningRecords", out var zoning))
             {
-                var zoning = document.RootElement.GetProperty("roadZoningRecords");
                 operationCount += zoning.GetArrayLength();
                 bool hasSettlement = false;
                 foreach (var record in zoning.EnumerateArray())
@@ -251,14 +239,14 @@ internal static partial class HistoryCheckpointV2
                 }
                 if (revision == 20 && !hasSettlement) throw Corrupt();
             }
-            if (revision >= 22) CheckSettingRows(document.RootElement.GetProperty("buildingServicePolicyRecords"));
-            if (revision >= 23) CheckSettingRows(document.RootElement.GetProperty("buildingServiceDistrictRecords"));
-            if (revision >= 24) CheckSettingRows(document.RootElement.GetProperty("transportLineFareRecords"), ("expectedAmount", "desiredAmount"));
-            if (revision >= 25) CheckVehicleSelectionRows(document.RootElement.GetProperty("transportVehicleSelectionRecords"));
-            if (revision >= 26) CheckSettingRows(document.RootElement.GetProperty("transportLineServiceRecords"));
-            if (revision >= 27) CheckSettingRows(document.RootElement.GetProperty("transportLineVehicleCountRecords"), ("expectedCount", "desiredCount"));
-            if (revision >= 28) CheckLineDeletions(document.RootElement.GetProperty("transportLineDeleteRecords"));
-            if (revision >= 29) CheckLineColors(document.RootElement.GetProperty("transportLineColorRecords"));
+            if (payload.TryGetProperty("buildingServicePolicyRecords", out var buildingServicePolicyRecords)) CheckSettingRows(buildingServicePolicyRecords);
+            if (payload.TryGetProperty("buildingServiceDistrictRecords", out var buildingServiceDistrictRecords)) CheckSettingRows(buildingServiceDistrictRecords);
+            if (payload.TryGetProperty("transportLineFareRecords", out var transportLineFareRecords)) CheckSettingRows(transportLineFareRecords, ("expectedAmount", "desiredAmount"));
+            if (payload.TryGetProperty("transportVehicleSelectionRecords", out var transportVehicleSelectionRecords)) CheckVehicleSelectionRows(transportVehicleSelectionRecords);
+            if (payload.TryGetProperty("transportLineServiceRecords", out var transportLineServiceRecords)) CheckSettingRows(transportLineServiceRecords);
+            if (payload.TryGetProperty("transportLineVehicleCountRecords", out var transportLineVehicleCountRecords)) CheckSettingRows(transportLineVehicleCountRecords, ("expectedCount", "desiredCount"));
+            if (payload.TryGetProperty("transportLineDeleteRecords", out var transportLineDeleteRecords)) CheckLineDeletions(transportLineDeleteRecords);
+            if (payload.TryGetProperty("transportLineColorRecords", out var transportLineColorRecords)) CheckLineColors(transportLineColorRecords);
             if (operationCount > 32) throw Corrupt();
 
             void CheckLineColors(JsonElement records)
@@ -389,7 +377,7 @@ internal static partial class HistoryCheckpointV2
             var tasks = new Dictionary<string, TaskStateView>(StringComparer.Ordinal);
             var resumeProofs = hasResumeProofs ? new Dictionary<long, TaskResumeProofView>() : null;
             if (resumeProofs != null)
-                foreach (var row in document.RootElement.GetProperty("taskResumeProofs").EnumerateArray())
+                foreach (var row in resumeRows.EnumerateArray())
                 {
                     var proof = row.GetProperty("source");
                     var version = proof.GetProperty("version");

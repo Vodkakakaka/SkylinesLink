@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { readContractSchemas } from '../../../tools/contracts/schemas.mjs';
 import { nodeRuntimeExecutable, verifyNodeRuntime } from '../../../tools/release/runtime-inputs.mjs';
-import { runHistoryProbe } from './history-probe.mjs';
+import { currentMixedHistoryRevision, runHistoryProbe } from './history-probe.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const productCapabilities = JSON.parse(await readFile(join(root, 'contracts/capabilities.json'), 'utf8')).capabilities;
@@ -1058,13 +1058,13 @@ function historyLauncherTransport(fixture) {
   return transport;
 }
 
-for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) test(`完整MCP混合历史：真实writer→CP${frameVersion}→固定Launcher保留原查询`, { timeout: 45000 }, async () => {
-  const includeSave = frameVersion >= 3, includeAutosave = frameVersion >= 4, includeSimulation = frameVersion >= 5,
-    includeAdvance = frameVersion >= 6, includeMilestone = frameVersion >= 7, includeDevelopment = frameVersion >= 8, includeLandPurchase = frameVersion >= 9;
-  const includeLoadReason = frameVersion >= 11, includeExit = frameVersion === 12, includeObjectName = frameVersion >= 13,
-    includeZonePaint = frameVersion === 14, includeRoadBuild = frameVersion >= 15,
-    includeFixedUpgrade = frameVersion >= 18, includeBuildingBuild = frameVersion === 16 || includeFixedUpgrade,
-    includeRoadSplit = frameVersion === 17, includeRoadZoning = frameVersion >= 19, includeRoadZoningSettlement = frameVersion === 20;
+for (const scenario of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) test(`完整MCP混合历史：当前检查点经固定 Launcher 保留原查询（场景 ${scenario}）`, { timeout: 45000 }, async () => {
+  const includeSave = scenario >= 3, includeAutosave = scenario >= 4, includeSimulation = scenario >= 5,
+    includeAdvance = scenario >= 6, includeMilestone = scenario >= 7, includeDevelopment = scenario >= 8, includeLandPurchase = scenario >= 9;
+  const includeLoadReason = scenario >= 11, includeExit = scenario === 12, includeObjectName = scenario >= 13,
+    includeZonePaint = scenario === 14, includeRoadBuild = scenario >= 15,
+    includeFixedUpgrade = scenario >= 18, includeBuildingBuild = scenario === 16 || includeFixedUpgrade,
+    includeRoadSplit = scenario === 17, includeRoadZoning = scenario >= 19, includeRoadZoningSettlement = scenario === 20;
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(process.env.USERPROFILE, '.skylineslink', 'environments', environment);
   const token = randomBytes(32).toString('hex');
@@ -1095,9 +1095,9 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
       [path, hash(await readFile(join(directory, 'connection', path)))])));
     const baseline = await fingerprint();
     const bytes = await readFile(join(directory, 'connection/operations.history'));
-    assert.equal(bytes.readUInt16LE(4), frameVersion);
+    assert.equal(bytes.readUInt16LE(4), currentMixedHistoryRevision);
     const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(12, -32)));
-    const checkpoint = includeSave ? document.base : document;
+    const checkpoint = document.base;
     const row = checkpoint.taskRecords.find(value => value.entry.kind === 'taskStopped');
     const selector = { taskId: row.entry.taskId, expectedControlVersion: row.entry.expectedControlVersion };
     client = new Client({ name: 'mixed-public-stop-chain', version: '1' },
@@ -1167,10 +1167,8 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
       await rejectBadCheckpoint(bad => { bad.fixedUpgradeRecords[0].receipt.upgrade = record.receipt.building; });
     }
     if (includeRoadZoning) {
-      const [stored] = document.roadZoningRecords;
+      const [record] = document.roadZoningRecords;
       assert.equal(document.roadZoningRecords.length, 1);
-      const record = includeRoadZoningSettlement ? stored : { ...stored,
-        target: { ...stored.target, expectedNetAmount: 0 }, receipt: { ...stored.receipt, settledNetAmount: null } };
       assert.equal(record.target.query.enabledSides, 'left');
       if (includeRoadZoningSettlement) {
         assert.equal(record.target.expectedNetAmount, -100);
