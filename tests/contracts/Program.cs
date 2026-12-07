@@ -72,9 +72,7 @@ foreach (var entry in cases)
             SchemaIds.TaskStopResult => ContractCodec.EncodeTaskStopResult(ContractCodec.DecodeTaskStopResult(value!)),
             SchemaIds.TaskStopDecisionQuery => ContractCodec.EncodeTaskStopDecisionQuery(ContractCodec.DecodeTaskStopDecisionQuery(value!)),
             SchemaIds.TaskStopDecisionLookup => ContractCodec.EncodeTaskStopDecisionLookup(ContractCodec.DecodeTaskStopDecisionLookup(value!)),
-            SchemaIds.OperationLookupV3 => ContractCodec.EncodeOperationLookupV3(ContractCodec.DecodeOperationLookupV3(value!)),
-            SchemaIds.OperationLookupV4 => ContractCodec.EncodeOperationLookupV4(ContractCodec.DecodeOperationLookupV4(value!)),
-            SchemaIds.OperationLookupV5 => ContractCodec.EncodeOperationLookupV5(ContractCodec.DecodeOperationLookupV5(value!)),
+            SchemaIds.OperationLookupV34 => ContractCodec.EncodeOperationLookupV34(ContractCodec.DecodeOperationLookupV34(value!)),
             SchemaIds.JournalControl => ContractCodec.EncodeJournalControl(ContractCodec.DecodeJournalControl(value!)),
             SchemaIds.JournalControlV2 => ContractCodec.EncodeJournalControlV2(ContractCodec.DecodeJournalControlV2(value!)),
             SchemaIds.GuidanceSearchQuery => ContractCodec.EncodeGuidanceSearchQuery(ContractCodec.DecodeGuidanceSearchQuery(value!)),
@@ -88,10 +86,8 @@ foreach (var entry in cases)
             SchemaIds.NativeHistoryRequestV3 => ContractCodec.EncodeNativeHistoryRequestV3(ContractCodec.DecodeNativeHistoryRequestV3(value!)),
             SchemaIds.NativeTaskCapture => ContractCodec.EncodeNativeTaskCapture(ContractCodec.DecodeNativeTaskCapture(value!)),
             SchemaIds.NativeOperationCapture => ContractCodec.EncodeNativeOperationCapture(ContractCodec.DecodeNativeOperationCapture(value!)),
-            SchemaIds.OperationLookupV2 => ContractCodec.EncodeOperationLookupV2(ContractCodec.DecodeOperationLookupV2(value!)),
             SchemaIds.OperationJournalRecordV2 => ContractCodec.EncodeOperationJournalRecordV2(ContractCodec.DecodeOperationJournalRecordV2(value!)),
             SchemaIds.OperationJournalRecordV3 => ContractCodec.EncodeOperationJournalRecordV3(ContractCodec.DecodeOperationJournalRecordV3(value!)),
-            SchemaIds.OperationLookup => ContractCodec.EncodeOperationLookup(ContractCodec.DecodeOperationLookup(value!)),
             SchemaIds.OperationJournalRecord => ContractCodec.EncodeOperationJournalRecord(ContractCodec.DecodeOperationJournalRecord(value!)),
             _ => null
         };

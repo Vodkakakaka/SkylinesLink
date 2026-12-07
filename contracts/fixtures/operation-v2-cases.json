@@ -43,92 +43,92 @@
   },
   {
     "name": "查询结果持久历史与当前性分列",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-old\",\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"nativeState\":\"succeeded\",\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"ownerStopped\"}}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-old\",\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"ownerStopped\",\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true}}}}",
     "valid": true
   },
   {
     "name": "查询结果可无加载证据且未持久",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"running\",\"mayHaveApplied\":true,\"durability\":\"volatile\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"running\",\"mayHaveApplied\":true,\"durability\":\"volatile\"}}}",
     "valid": true
   },
   {
     "name": "落盘失败不抹已证完成",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"unavailable\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"unavailable\"}}}",
     "valid": true
   },
   {
     "name": "落盘失败可保已证未执行",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"cancelled\",\"mayHaveApplied\":false,\"durability\":\"unavailable\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"cancelled\",\"mayHaveApplied\":false,\"durability\":\"unavailable\"}}}",
     "valid": true
   },
   {
     "name": "首次落盘未确认保身份",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"pending\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"pending\"}}}",
     "valid": true
   },
   {
     "name": "首次落盘失败不伪受理",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"unavailable\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"unavailable\"}}}",
     "valid": true
   },
   {
     "name": "未确认分支不含原操作副作用断言",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"pending\",\"mayHaveApplied\":false}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"pending\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"durability\":\"pending\",\"mayHaveApplied\":false}}}",
     "valid": false
   },
   {
     "name": "完整索引缺失是领域结果",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"absent\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"absent\"}}}",
     "valid": true
   },
   {
     "name": "已知受理上下文失效",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"expired\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"expired\"}}}",
     "valid": true
   },
   {
     "name": "未知上下文不伪称过期",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"CONTEXT_UNKNOWN\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"CONTEXT_UNKNOWN\"}}}",
     "valid": true
   },
   {
     "name": "未恢复完整不伪称缺失",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RECOVERY_INCOMPLETE\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RECOVERY_INCOMPLETE\"}}}",
     "valid": true
   },
   {
     "name": "不可用分支不补副作用false",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"JOURNAL_UNAVAILABLE\",\"mayHaveApplied\":false}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"JOURNAL_UNAVAILABLE\",\"mayHaveApplied\":false}}}",
     "valid": false
   },
   {
     "name": "已受理与首次pending持久枚举区分",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"queued\",\"mayHaveApplied\":false,\"durability\":\"pending\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"queued\",\"mayHaveApplied\":false,\"durability\":\"pending\"}}}",
     "valid": false
   },
   {
     "name": "加载证据缺失不等于null",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"unknown\",\"mayHaveApplied\":true,\"durability\":\"unavailable\",\"load\":null}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"unknown\",\"mayHaveApplied\":true,\"durability\":\"unavailable\",\"load\":null}}}",
     "valid": false
   },
   {
     "name": "结果不回显授权profile",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:1",
-    "json": "{\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"queued\",\"mayHaveApplied\":false,\"durability\":\"durable\",\"profileId\":\"private\"}}",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-current\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-1\",\"state\":\"queued\",\"mayHaveApplied\":false,\"durability\":\"durable\",\"profileId\":\"private\"}}}",
     "valid": false
   },
   {

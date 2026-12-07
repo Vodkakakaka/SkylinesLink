@@ -658,7 +658,7 @@ function retainedMissing(query: OperationQueryV3): OperationLookupV34 {
     lookup: { kind: 'unavailable', reason: 'RETENTION_NOT_COVERED' } } };
 }
 
-test('查询直接读取新未覆盖原因，保原revision与选择器；不可变旧schema不扩展枚举', async () => {
+test('查询直接读取未覆盖原因，保现行修订与原选择器', async () => {
   const { game, live, reader, counts } = setup();
   live.result = retainedMissing;
   try {
@@ -666,7 +666,6 @@ test('查询直接读取新未覆盖原因，保原revision与选择器；不可
       submissionKey: { writeContextId: 'ctx-retired', requestId: 'req-retired' } }]) {
       const query = { selector };
       assert.deepEqual(await game.call('operations.get', '35', query, signal()), retainedMissing(query));
-      assert.equal(validateContract(schemaIds.OperationLookupV3, retainedMissing(query)).valid, false);
       requireOperationLookup(query, retainedMissing(query));
     }
     assert.deepEqual(live.revisions, ['35', '35']);

@@ -26,7 +26,7 @@ pnpm test:runtime
 
 ready 只输出公开发现身份、所选 grantEpoch、运行时及当前权限条件。随后支持 `metrics`、`revoke`、`rotate`、`load-generation` 和 `stop`；EOF 同样停止。加载与城市身份均为合成夹具。发现与授权位置固定为目录内两个 JSON 文件，单一操作账是同目录 `operations.journal`，独立历史发布器生成有界 `operations.history`，pipe 名由接入 owner 生成。既有目录缺失操作账返回不可用，不创建健康空账掩盖缺失。
 
-`operationProbe` 的有限 JSON stdin 控制为 `{command:"context"}`（返回 writeContextId），以及 `{command:"submit",writeContextId,requestId}`（返回 operationId）。`submit-lost-ack` 写入同一真实 accepted 记录后仅返回 ack-suppressed。两个客户端随后用 `operations.get` 修订 7 按原请求键或 ID 查询同一记录。输入使用 operation-query:3，输出使用 operation-lookup:6，回显 selector 并区分 live/history。history 保留实际检查点来源，当前注册边界拒绝停用修订。合成提交目标固定，这些控制仅用于离线探针。
+`operationProbe` 的有限 JSON stdin 控制为 `{command:"context"}`（返回 writeContextId），以及 `{command:"submit",writeContextId,requestId}`（返回 operationId）。`submit-lost-ack` 写入同一真实 accepted 记录后仅返回 ack-suppressed。两个客户端按当前能力目录的 `operations.get` 声明，通过原请求键或 ID 查询同一记录。回包保留 selector，区分 live/history 并记录实际来源检查点。注册边界拒绝停用修订。合成提交目标固定，这些控制仅用于离线探针。
 
 握手明确消费 v2：双方先交换带身份绑定的 fresh nonce/HMAC 证明，长期内部凭据不发送到管道。旧 v1 schema 保留作契约历史，当前接入不回退。共用完整握手绝对期限；每个连接只允许一次挑战。认证后帧间空闲只持有界连接槽，从首字节起整帧共用不可续延期限，答复准备和真实发送另按原期限。普通读取按Read授权；精确`tasks.stop`经独立Control入口受理，不能经通用读取执行。普通Mod已装配有界读取；生产施工、完整玩家接入及全面资格仍待原任务验收。
 

@@ -276,11 +276,8 @@ namespace SkylinesLink.RuntimeProbe
                     "old or mixed frame version cannot activate a new writer or partial new index");
                 Check(f.Ops.Lookup(id, f.Subject).Reason == "JOURNAL_INCOMPATIBLE" && f.Ops.Lookup("missing", f.Subject).Kind == "unavailable",
                     "incompatible storage is explicit and never healthy absent");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV7, QueryCurrent(f, id)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV34, QueryCurrent(f, id)).Valid,
                     "incompatible lookup uses the active generated envelope");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV2, ContractCodec.EncodeOperationLookupV2(new OperationLookupV2 {
-                    Lookup = new OperationLookupV2LookupUnavailable { Kind = "unavailable", Reason = "JOURNAL_INCOMPATIBLE" } })).Valid,
-                    "immutable prior lookup schema remains an independent codec regression");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Close();
                 Check(File.ReadAllBytes(f.JournalPath).SequenceEqual(bytes), "incompatible journal bytes are retained without migration or append");
@@ -333,7 +330,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Now = 70000;
                 Check((await f.Ops.SubmitAsync(key, Target, f.Subject)).OperationId == found.OperationId, "known key dedupes before context expiry");
                 Check(f.Ops.Lookup(new SubmissionKey(write, "unused"), f.Subject).Kind == "expired", "known expired context has separate lookup");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV7, QueryCurrent(f, found.OperationId!)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV34, QueryCurrent(f, found.OperationId!)).Valid,
                     "real operation query validates active generated envelope");
                 await f.Grants.UpdateAsync("reader", GrantScope.Read, HandshakeProof.RandomHex(), null);
                 var reader = f.Grants.Read("reader")!;

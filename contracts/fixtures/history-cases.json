@@ -120,38 +120,38 @@
     "valid": false
   },
   {
-    "name": "历史lookup复用完整记录",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
+    "name": "历史回执复用完整记录",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
     "valid": true
   },
   {
-    "name": "历史lookup无覆盖",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}}",
+    "name": "历史回执无覆盖",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}}",
     "valid": true
   },
   {
-    "name": "历史lookup不接受absent",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"absent\"}}}",
+    "name": "历史回执不接受absent",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"absent\"}}}",
     "valid": false
   },
   {
-    "name": "历史lookup不接受负age",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":-1,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
+    "name": "历史回执不接受负age",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":-1,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
     "valid": false
   },
   {
-    "name": "历史lookup显式live保旧lookup语义",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
+    "name": "历史回执显式live保旧lookup语义",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"live\",\"instanceId\":\"current\",\"lookup\":{\"kind\":\"absent\"}}}",
     "valid": true
   },
   {
-    "name": "历史lookup原根lookup不能冒新版本",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
+    "name": "历史回执原根lookup不能冒新版本",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"lookup\":{\"kind\":\"absent\"}}",
     "valid": false
   },
@@ -189,13 +189,13 @@
   },
   {
     "name": "操作查询保留真实混合来源",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:5",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"mixed\",\"checkpoint\":{\"formatVersion\":2,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":3,\"publishedAtUnixMs\":1,\"selection\":\"confirmedTaskMetadataAndOperationTerminals\",\"throughBytes\":2048}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
     "valid": true
   },
   {
     "name": "混合检查点不能标为旧格式",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:5",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":2,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":3,\"publishedAtUnixMs\":1,\"selection\":\"confirmedTaskMetadataAndOperationTerminals\",\"throughBytes\":2048}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
     "valid": false
   },
@@ -220,62 +220,32 @@
     "valid": false
   },
   {
-    "name": "保留lookup4按ID未覆盖",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
+    "name": "回执按ID未覆盖",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-retired\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}",
     "valid": true
   },
   {
-    "name": "保留lookup4按原提交键未覆盖",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
+    "name": "回执按原提交键未覆盖",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-retired\",\"requestId\":\"req-retired\"}},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}",
     "valid": true
   },
   {
-    "name": "旧lookup3拒绝保留未覆盖原因",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:3",
-    "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-retired\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}",
+    "name": "回执不把live未覆盖原因写入history",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
+    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}",
     "valid": false
   },
   {
-    "name": "旧lookup2拒绝保留未覆盖原因",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:2",
-    "json": "{\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}",
-    "valid": false
-  },
-  {
-    "name": "保留lookup4兼容历史lookup复用完整记录",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}",
-    "valid": true
-  },
-  {
-    "name": "保留lookup4兼容历史lookup无覆盖",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}}",
-    "valid": true
-  },
-  {
-    "name": "保留lookup4兼容历史lookup显式live保旧lookup语义",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"live\",\"instanceId\":\"current\",\"lookup\":{\"kind\":\"absent\"}}}",
-    "valid": true
-  },
-  {
-    "name": "保留lookup4不把live未覆盖原因写入history",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
-    "json": "{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}",
-    "valid": false
-  },
-  {
-    "name": "保留lookup4读取风险窗口保原事实",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
+    "name": "回执读取风险窗口保原事实",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-old\",\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"unavailable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"ownerStopped\"}}}}",
     "valid": true
   },
   {
-    "name": "保留lookup4拒绝额外退休账字段",
-    "schemaId": "urn:skylineslink:contract:operation-lookup:4",
+    "name": "回执拒绝额外退休账字段",
+    "schemaId": "urn:skylineslink:contract:operation-lookup:34",
     "json": "{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-retired\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\",\"retiredIds\":[\"op-retired\"]}}}",
     "valid": false
   },

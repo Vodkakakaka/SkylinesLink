@@ -22,7 +22,7 @@ const entries=documents.map(({name,schema})=>({name,schema,model:compileSchema(s
 // The finite profile deliberately permits local refs only. These self-contained
 // documents share wire values; reject drift before generating either consumer.
 const schemaNamed=name=>documents.find(e=>e.name===name)?.schema;
-const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request-v3','native-task-capture']);
+const historyNames=new Set(['operation-query-v3','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request-v3','native-task-capture']);
 historyNames.add('native-operation-capture');
 const checkpointSchema=schemaNamed('operation-history-checkpoint');
 if (!checkpointSchema || [...historyNames].some(name=>!schemaNamed(name))) throw new Error('历史契约子集不完整');
@@ -75,62 +75,39 @@ sameShape(checkpoint3Schema.$defs.SaveHistoryReceipt,saveReceiptSchema,'SaveHist
 const checkpoint4Schema=schemaNamed('operation-history-checkpoint-v4');
 const autosaveJournal=schemaNamed('operation-journal-record-v5');
 historyNames.add('operation-history-checkpoint-v4');
-historyNames.add('operation-lookup-v7');
 historyNames.add('operation-history-checkpoint-v5');
-historyNames.add('operation-lookup-v8');
 historyNames.add('operation-history-checkpoint-v6');
 historyNames.add('operation-history-checkpoint-v7');
 historyNames.add('operation-history-checkpoint-v8');
 historyNames.add('operation-history-checkpoint-v9');
 historyNames.add('operation-history-checkpoint-v10');
 historyNames.add('operation-history-checkpoint-v11');
-historyNames.add('operation-lookup-v9');
-historyNames.add('operation-lookup-v10');
-historyNames.add('operation-lookup-v11');
-historyNames.add('operation-lookup-v12');
-historyNames.add('operation-lookup-v13');
-historyNames.add('operation-lookup-v14');
-historyNames.add('operation-lookup-v15');
-historyNames.add('operation-lookup-v16');
 historyNames.add('operation-history-checkpoint-v12');
-historyNames.add('operation-lookup-v17');
 historyNames.add('operation-history-checkpoint-v13');
-historyNames.add('operation-lookup-v18');
 historyNames.add('operation-history-checkpoint-v14');
-historyNames.add('operation-lookup-v19');
 historyNames.add('operation-history-checkpoint-v15');
-historyNames.add('operation-lookup-v20');
 historyNames.add('operation-history-checkpoint-v16');
-historyNames.add('operation-lookup-v21');
 historyNames.add('operation-history-checkpoint-v17');
-historyNames.add('operation-lookup-v22');
 historyNames.add('operation-history-checkpoint-v18');
 historyNames.add('fixed-upgrade-install-query');
-historyNames.add('operation-lookup-v23');
 historyNames.add('fixed-upgrade-install-command');
 historyNames.add('operation-history-checkpoint-v19');
 historyNames.add('operation-history-checkpoint-v20');
-historyNames.add('operation-lookup-v24');
-historyNames.add('operation-lookup-v25');
 historyNames.add('road-zoning-preflight-query');
 historyNames.add('road-zoning-commit-query');
 historyNames.add('road-zoning-commit-query-v2');
 historyNames.add('operation-history-checkpoint-v21');
-historyNames.add('operation-lookup-v26');
 historyNames.add('operation-history-checkpoint-v22');
-historyNames.add('operation-lookup-v27');
 historyNames.add('operation-history-checkpoint-v23');
-historyNames.add('operation-lookup-v28');
 historyNames.add('operation-history-checkpoint-v24');
-historyNames.add('operation-lookup-v29');
 for (const name of ['operation-history-checkpoint-v25',
-  'operation-lookup-v30','transport-line-vehicle-selection-set-query',
+  'transport-line-vehicle-selection-set-query',
   'operation-history-checkpoint-v26',
-  'operation-lookup-v31','transport-line-service-set-query', 'operation-journal-record-v34',
+  'transport-line-service-set-query', 'operation-journal-record-v34',
   'operation-history-checkpoint-v27',
-  'operation-lookup-v32', 'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
-  'operation-history-checkpoint-v28', 'operation-lookup-v33', 'transport-line-delete-query', 'operation-journal-record-v36',
-  'operation-history-checkpoint-v29', 'operation-lookup-v34', 'transport-line-color-set-query',
+  'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
+  'operation-history-checkpoint-v28', 'transport-line-delete-query', 'operation-journal-record-v36',
+  'operation-history-checkpoint-v29', 'transport-line-color-set-query',
   'operation-history-checkpoint-v30']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
@@ -759,6 +736,12 @@ for(const [name,model] of Object.entries({
 const allowedBoundaries = new Set(['wire-request:/properties/arguments:registeredInput','wire-result:/properties/result:registeredOutput','capability-description:/properties/inputSchema:schemaDocument','capability-description:/properties/outputSchema:schemaDocument']);
 for (const b of config.boundaries) if (!allowedBoundaries.has(b.schema+':'+b.path+':'+b.kind)) throw new Error('边界专用值不允许用于普通DTO');
 const declarations=currentIdentities.declarations;
+// Former lookup documents still anchor source/identity checks above. A lookup
+// result is a wire response, not a persisted checkpoint or journal record.
+const lookupOutputId = declarations.find(capability => capability.id === 'operations.get').outputId;
+historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name);
+const runtimeEntries = entries.filter(({ schema }) =>
+  !schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId);
 // Missing locks are errors. The reviewed initial semantic baseline is tracked;
 // normal generation never bootstraps or resets an existing identity history.
 const identities=reconcileContractIdentities(currentIdentities,
@@ -802,9 +785,9 @@ function tsDataTable(name, type, adapterImport, entries) {
   return [tsHeader, adapterImport, ...constants, 'export const ' + name + ': ' + type + ' = deepFreeze(' + root + ');', ''].join('\n');
 }
 const tsSchemaDocuments = tsDataTable('schemaById', 'Readonly<Record<string, Readonly<Record<string, unknown>>>>',
-  "import { deepFreeze } from './runtime.js';", entries.map(e => [e.schema.$id, e.schema]));
+  "import { deepFreeze } from './runtime.js';", runtimeEntries.map(e => [e.schema.$id, e.schema]));
 const tsValidationModels = tsDataTable('models', 'Readonly<Record<string, SchemaNode>>',
-  "import { deepFreeze, type SchemaNode } from './runtime.js';", entries.map(e => [e.schema.$id, e.model]));
+  "import { deepFreeze, type SchemaNode } from './runtime.js';", runtimeEntries.map(e => [e.schema.$id, e.model]));
 const ts = [
   tsHeader,
   "import { createValidator, deepFreeze, ContractValidationError } from './runtime.js';",
@@ -813,12 +796,12 @@ const ts = [
   "import { models } from './validation-models.generated.js';",
   "export * from './runtime.js';",
   "export { schemaById };",
-  'export const schemaIds = '+q(Object.fromEntries(entries.map(e=>[pascal(e.name),e.schema.$id])))+' as const;',
+  'export const schemaIds = '+q(Object.fromEntries(runtimeEntries.map(e=>[pascal(e.name),e.schema.$id])))+' as const;',
   'const declarations: readonly CapabilityDeclaration[] = deepFreeze('+q(declarations)+');',
   'export const validateContract = createValidator(models, schemaById, declarations);',
   'export function requireContract(id: string, value: unknown, binding?: RegisteredBinding): void { const result=validateContract(id,value,binding); if(!result.valid)throw new ContractValidationError(result.issues); }',
   'export const capabilities = Object.freeze(declarations.map(c => Object.freeze({ ...c, inputSchema: schemaById[c.inputId]!, outputSchema: schemaById[c.outputId]!, validateInput: (value: unknown) => validateContract(c.inputId, value), validateOutput: (value: unknown) => validateContract(c.outputId, value) })));',
-  ...entries.map(e=>'export type '+pascal(e.name)+' = '+tsType(e.model)+';'),
+  ...runtimeEntries.map(e=>'export type '+pascal(e.name)+' = '+tsType(e.model)+';'),
   ...Object.entries(sharedTypes).filter(([name])=>!entries.some(entry=>pascal(entry.name)===name))
     .map(([name,model])=>'export type '+name+' = '+tsType(model)+';'),
   'export const nativeHistoryLimits = Object.freeze('+JSON.stringify(nativeHistoryLimits)+' as const);',
@@ -858,7 +841,7 @@ function catalogNodeCs(model) {
   modelLocals.set(key, { name, initializer });
   return name;
 }
-const catalogRoots = entries.map(e=>'{ '+csString(e.schema.$id)+', '+catalogNodeCs(e.model)+' }');
+const catalogRoots = runtimeEntries.map(e=>'{ '+csString(e.schema.$id)+', '+catalogNodeCs(e.model)+' }');
 const managedHeader=[
   '// <auto-generated/>', '#nullable enable',
   'using System;', 'using System.Collections.Generic;', 'using System.Linq;', 'using Newtonsoft.Json.Linq;',
@@ -867,7 +850,7 @@ const managedHeader=[
 const catalogCs=[
   ...managedHeader,
   historyLimitsCs,
-  'public static class SchemaIds {',...entries.map(e=>'public const string '+pascal(e.name)+' = '+csString(e.schema.$id)+';'),'}',
+  'public static class SchemaIds {',...runtimeEntries.map(e=>'public const string '+pascal(e.name)+' = '+csString(e.schema.$id)+';'),'}',
   'public static class ContractCatalog {',
   'private static readonly IReadOnlyDictionary<string, SchemaNode> Models = CreateModels();',
   'private static IReadOnlyDictionary<string, SchemaNode> CreateModels() {',
@@ -875,7 +858,7 @@ const catalogCs=[
   'return new Dictionary<string, SchemaNode>(StringComparer.Ordinal) { '+catalogRoots.join(', ')+' };',
   '}',
   'private static JToken? ParseSchema(string id) { switch (id) {',
-  ...entries.map(e=>'case '+csString(e.schema.$id)+': return JToken.Parse('+csString(q(e.schema))+');'),
+  ...runtimeEntries.map(e=>'case '+csString(e.schema.$id)+': return JToken.Parse('+csString(q(e.schema))+');'),
   'default: return null; } }',
   'private static readonly Func<string,JToken?> ReadSchema = ParseSchema;',
   'public static IReadOnlyList<CapabilityDeclaration> Capabilities { get; } = Array.AsReadOnly(new CapabilityDeclaration[] { '+declarations.map(d=>'new CapabilityDeclaration('+[d.id,d.toolName,d.schemaRevision,d.description,d.effect,d.inputId,d.outputId].map(csString).join(', ')+')').join(', ')+' });',
@@ -920,10 +903,10 @@ function encode(s,v,depth=0) {
   const inner=s.type==='null'?'JValue.CreateNull()':['string','integer','number','boolean'].includes(s.type)?'new JValue('+v+')':s.type==='array'?'new JArray('+v+'.Select(x'+depth+' => '+encode(s.items,'x'+depth,depth+1)+'))':s.boundary?v+'.DeepClone()':'Write'+s.csName+'('+v+')';
   return s.nullable?'('+v+' == null ? JValue.CreateNull() : '+inner+')':inner;
 }
-for(const e of entries)register(e.model,pascal(e.name),historyNames.has(e.name)||e.name==='journal-control'||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||guidanceOutputs.has(e.name)||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
+for(const e of runtimeEntries)register(e.model,pascal(e.name),historyNames.has(e.name)||e.name==='journal-control'||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||guidanceOutputs.has(e.name)||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
 const modelsCs=[...managedHeader,...classes,'}',''].join('\n');
 const codecCs=[...managedHeader,'public static class ContractCodec {',...methods];
-for(const e of entries) {
+for(const e of runtimeEntries) {
   const name=pascal(e.name),type=csType(e.model);
   codecCs.push('public static '+type+' Decode'+name+'(JToken value, RegisteredBinding? binding = null) { ContractCatalog.Require(SchemaIds.'+name+', value, binding); return '+decode(e.model,'value')+'; }');
   codecCs.push('public static JToken Encode'+name+'('+type+' value, RegisteredBinding? binding = null) { var token='+encode(e.model,'value')+'; ContractCatalog.Require(SchemaIds.'+name+', token, binding); return token; }');
@@ -972,4 +955,4 @@ for(const [relative,content] of outputs) {
   else { fs.mkdirSync(path.dirname(target),{recursive:true}); fs.writeFileSync(target,content,'utf8'); }
 }
 if(stale)process.exitCode=1;
-else console.log((check?'契约派生检查通过':'契约生成完成')+'：'+entries.length+' schemas / '+declarations.length+' capabilities');
+else console.log((check?'契约派生检查通过':'契约生成完成')+'：'+runtimeEntries.length+' runtime schemas / '+declarations.length+' capabilities');

@@ -657,7 +657,7 @@ namespace SkylinesLink.RuntimeProbe
                         {
                             var reason = dispatcher.Execute("operations.get", "35", new JObject { ["source"] = "history",
                                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = Key(rejectedLoadKey) } }, subject);
-                            Contracts.ContractCatalog.Require(Contracts.SchemaIds.OperationLookupV14, reason);
+                            Contracts.ContractCatalog.Require(Contracts.SchemaIds.OperationLookupV34, reason);
                             if ((string?)reason["result"]?["lookup"]?["reasonCode"] != "LOAD_VERSION_MISMATCH")
                                 throw new InvalidOperationException("Active history lost the readied terminal reason.");
                         }

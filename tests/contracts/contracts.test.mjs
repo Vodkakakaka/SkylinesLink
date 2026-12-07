@@ -167,6 +167,11 @@ test('描述及原schema冻结，默认注解不变成隐式填充值',()=>{
   assert.equal(contracts.validateContract(contracts.schemaIds.GuidanceSearchQuery,browse).valid,true);
   assert.deepEqual(browse,{},'language and limit defaults belong to the application, not schema mutation');
 });
+test('发行目录只包含当前回执结果契约', () => {
+  const current = contracts.capabilities.find(capability => capability.id === 'operations.get');
+  assert.deepEqual(Object.keys(contracts.schemaById).filter(id => id.startsWith('urn:skylineslink:contract:operation-lookup:')),
+    [current.outputId]);
+});
 test('词法预算在重复键归并前生效，深度不会绕过边界',()=>{
   assert.throws(()=>contracts.parseContractJson('{'+Array.from({length:257},()=> '"a":0').join(',')+'}'),e=>e.issues[0].code==='BUDGET');
   assert.throws(()=>contracts.parseContractJson('['.repeat(34)+'0'+']'.repeat(34)),e=>e.issues[0].code==='BUDGET');
