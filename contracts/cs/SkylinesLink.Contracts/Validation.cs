@@ -95,7 +95,7 @@ namespace SkylinesLink.Contracts
         }
 
         internal static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding,
-            IReadOnlyDictionary<string, SchemaNode> models, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
+            Func<string, SchemaNode?> findModel, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
         {
             var issues = new List<ValidationIssue>();
             bool Error(string path, string code) { if (issues.Count == 0) issues.Add(new ValidationIssue(path, code)); return false; }
@@ -137,7 +137,8 @@ namespace SkylinesLink.Contracts
                             var cap = caps.FirstOrDefault(c => c.Id == cid);
                             if (cap == null) return Error(path, "UNKNOWN_CAPABILITY");
                             if (cap.SchemaRevision != revision) return Error(path, "SCHEMA_REVISION");
-                            return Check(models[s.Boundary == "registeredInput" ? cap.InputId : cap.OutputId], v, path, v);
+                            var payload = findModel(s.Boundary == "registeredInput" ? cap.InputId : cap.OutputId);
+                            return payload == null ? Error(path, "UNKNOWN_SCHEMA") : Check(payload, v, path, v);
                         }
                         foreach (var key in s.Required) if (!obj.TryGetValue(key, StringComparison.Ordinal, out _)) return Error(Pointer(path, key), "REQUIRED");
                         foreach (var prop in obj.Properties()) if (!s.Properties.ContainsKey(prop.Name)) return Error(Pointer(path, prop.Name), "EXTRA_PROPERTY");
@@ -172,8 +173,9 @@ namespace SkylinesLink.Contracts
                     default: return Error(path, "SCHEMA");
                 }
             }
-            if (!models.TryGetValue(id, out var model)) Error("", "UNKNOWN_SCHEMA");
-            else if (Inspect(value, "", 0)) Check(selectedModel ?? model, value, "", value);
+            var model = selectedModel ?? findModel(id);
+            if (model == null) Error("", "UNKNOWN_SCHEMA");
+            else if (Inspect(value, "", 0)) Check(model, value, "", value);
             return new ValidationResult(issues);
         }
         private static bool ValidStringRule(string text, string rule)
