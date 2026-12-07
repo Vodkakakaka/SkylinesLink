@@ -78,6 +78,13 @@ public sealed class CorePackage : IDisposable
 
     public string RequireHostEntry() => RequireFile(CorePayloadFiles.HostEntry);
 
+    internal (string Node, string Host, string Launcher) RequireHostRuntime()
+    {
+        RequireSupportedContract();
+        return (RequireFile("runtime/node.exe"), RequireHostEntry(),
+            RequireFile("desktop/launcher/SkylinesLink.Launcher.exe"));
+    }
+
     public IReadOnlyList<CoreManifestFilesItem> GetWindowsGameAssets() =>
         Manifest.Files.FindAll(item => CorePayloadFiles.IsWindowsGameAsset(item.Path));
 
@@ -144,18 +151,21 @@ public sealed class CorePackage : IDisposable
         stream.CopyTo(destination, 64 * 1024);
     }
 
-    public static CorePackage OpenActive(string environment) => OpenActive(environment, hostRuntimeOnly: false);
+    public static CorePackage OpenActive(string environment) => OpenActive(environment, hostRuntimeOnly: false, out _);
 
-    internal static CorePackage OpenActiveHostRuntime(string environment) => OpenActive(environment, hostRuntimeOnly: true);
+    internal static CorePackage OpenActiveHostRuntime(string environment, out bool activationRead)
+        => OpenActive(environment, hostRuntimeOnly: true, out activationRead);
 
-    private static CorePackage OpenActive(string environment, bool hostRuntimeOnly)
+    private static CorePackage OpenActive(string environment, bool hostRuntimeOnly, out bool activationRead)
     {
+        activationRead = false;
         ValidateIdentifier(environment);
         var root = EnvironmentRoot(environment);
         var activationPath = Path.Combine(root, "activation.json");
         RejectReparseAncestors(activationPath);
         using var file = new FileStream(activationPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var activation = ReadActivationRecord(file);
+        activationRead = true;
         var package = OpenVerified(Path.Combine(root, "releases", activation.Version), activation.CoreManifestSha256, null, hostRuntimeOnly);
         if (!package.Manifest.Version.Equals(activation.Version, StringComparison.Ordinal))
         {
@@ -193,9 +203,13 @@ public sealed class CorePackage : IDisposable
 
     internal static void RequireNoPendingLocalUpdate(string root)
     {
-        try { _ = File.GetAttributes(Path.Combine(root, LocalUpdateRecordName)); }
-        catch (FileNotFoundException) { return; }
-        throw new InvalidDataException("本地更新尚未结束，请从原安装包重试");
+        if (HasPendingLocalUpdate(root)) throw new InvalidDataException("本地更新尚未结束，请从原安装包重试");
+    }
+
+    internal static bool HasPendingLocalUpdate(string root)
+    {
+        try { _ = File.GetAttributes(Path.Combine(root, LocalUpdateRecordName)); return true; }
+        catch (FileNotFoundException) { return false; }
     }
 
     public static string StableLauncherPath(string environment) => CoreInstallationPaths.StableLauncherPath(environment);

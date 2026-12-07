@@ -36,11 +36,14 @@ try
     if (profile is null) throw new ArgumentException();
     CorePackage.ValidateIdentifier(profile);
     environment = CorePackage.NormalizeEnvironment(environment);
+    if (cli && i < args.Length && args[i] == "doctor")
+        return InstallationDiagnosis.Run(environment, i + 1 == args.Length);
+
     bool firstUse = cli && i < args.Length && args[i] == "authorize-local-control";
-    using var package = firstUse ? CorePackage.OpenActive(environment) : CorePackage.OpenActiveHostRuntime(environment);
-    package.RequireSupportedContract();
+    using var package = firstUse ? CorePackage.OpenActive(environment) : CorePackage.OpenActiveHostRuntime(environment, out _);
     if (firstUse)
     {
+        package.RequireSupportedContract();
         if (i + 1 != args.Length)
         {
             Console.WriteLine("{\"ok\":false,\"error\":{\"code\":\"INVALID_ARGUMENTS\",\"message\":\"authorize-local-control accepts only the selected profile and environment.\"}}");
@@ -57,9 +60,7 @@ try
         });
         return outcome == LocalControlSetup.Outcome.Applied ? 0 : 1;
     }
-    var node = package.RequireFile("runtime/node.exe");
-    var host = package.RequireHostEntry();
-    var historyReader = package.RequireFile("desktop/launcher/SkylinesLink.Launcher.exe");
+    var (node, host, historyReader) = package.RequireHostRuntime();
     var arguments = new[] { host, "--transport", cli ? "cli" : httpPort.HasValue ? "http" : "stdio", "--profile", profile, "--environment", environment,
         "--core-manifest-sha256", package.ManifestSha256, "--history-reader", historyReader };
     using var gameLaunch = new GameLaunchBridge(environment, profile, package);
@@ -75,7 +76,7 @@ try
 catch (Exception)
 {
     if (cli)
-        Console.WriteLine("{\"ok\":false,\"error\":{\"code\":\"CLI_UNAVAILABLE\",\"message\":\"Check the active Core, profile and environment. Use the original key to check an attempted operation.\"}}");
+        Console.WriteLine("{\"ok\":false,\"error\":{\"code\":\"CLI_UNAVAILABLE\",\"message\":\"Run --cli doctor for the selected environment. Use the original key to check an attempted operation.\"}}");
     // 标准错误同样可能被调用方永久堵住；由退出码报告，不引入同步日志旁路。
     return 1;
 }

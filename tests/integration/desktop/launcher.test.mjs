@@ -78,6 +78,49 @@ function cleanup(fixture) {
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'remove-owned-probe.ps1'), '-ProbeRoot', fixture.directory], { windowsHide: true, stdio: 'pipe' });
 }
 
+test('CLI 安装诊断直接核活动 Core，恢复提示不泄露私有内容', async () => {
+  const f = await fixture();
+  const profile = 'PrivateProfile.Fixture';
+  const sentinel = 'PrivateFixtureContent';
+  const inspect = (exitCode, ...args) => {
+    const result = spawnSync(launcher, ['--cli', '--profile', profile, '--environment', f.environment, 'doctor', ...args], {
+      encoding: 'utf8', windowsHide: true, timeout: 10000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, exitCode);
+    assert.equal(result.stderr, '');
+    for (const privateValue of [f.environment, f.directory, profile, sentinel])
+      assert.equal(result.stdout.includes(privateValue), false);
+    return JSON.parse(result.stdout);
+  };
+  try {
+    const connection = join(f.directory, 'connection');
+    await mkdir(connection);
+    await writeFile(join(connection, 'authorization.json'), sentinel);
+    const verified = inspect(0);
+    assert.deepEqual(verified, { ok: true, result: {
+      status: 'hostRuntimeVerified', version: '0.1.0-dev.0', coreManifestSha256: f.manifestSha256,
+    } });
+    assert.equal(inspect(2, 'unexpected').error.code, 'INVALID_ARGUMENTS');
+    const marker = join(f.directory, 'local-update.txt');
+    await writeFile(marker, sentinel);
+    assert.deepEqual(inspect(1), { ok: false, error: {
+      code: 'UPDATE_INCOMPLETE', stage: 'update', recovery: 'Resume Setup from the original installer.',
+    } });
+    assert.equal(await readFile(marker, 'utf8'), sentinel);
+    await unlink(marker);
+    await rename(join(f.core, f.hostPath), join(f.core, f.hostPath + '.held'));
+    const missing = inspect(1).error;
+    assert.equal(missing.stage, 'hostRuntime');
+    assert.equal(missing.code, 'FILE_MISSING');
+    await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ productId: sentinel }));
+    const invalid = inspect(1).error;
+    assert.equal(invalid.stage, 'activation');
+    assert.equal(invalid.code, 'INVALID_CORE');
+    assert.equal(await readFile(join(connection, 'authorization.json'), 'utf8'), sentinel);
+  } finally { cleanup(f); }
+});
+
 test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 Host', async () => {
   const f = await fixture(true);
   try {
@@ -97,6 +140,7 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
     assert.throws(() => execFileSync(setup, ['verify-core', f.core], { windowsHide: true, stdio: 'pipe' }));
     await rename(`${nodeNotice}.held`, nodeNotice);
     assert.deepEqual(help.defaults, { profile: 'local', environment: 'default' });
+    assert.ok(help.commands.doctor);
     assert.ok(help.commands['call TOOL [--json OBJECT | --json-file PATH | --json-stdin]']);
     assert.deepEqual(invoke(0, 'tools').tools.map(tool => tool.name).sort(), productToolNames);
 

@@ -47,6 +47,7 @@ export async function runCli(args: readonly string[], game: GameClient, signal: 
       usage: 'SkylinesLink.Launcher.exe --cli [--profile NAME] [--environment NAME] COMMAND',
       defaults: { profile: 'local', environment: 'default' },
       commands: {
+        doctor: 'Check the active installation from the fixed Launcher. Returns a shareable JSON report without starting the game or Host.',
         'authorize-local-control': 'Apply the first local Control connection after explicit player authorization. Available through the fixed Launcher while the game is closed.',
         tools: 'List the tool names, capability IDs, effects and current revisions.',
         'describe TOOL': 'Return the input and output JSON schemas for a tool name or capability ID.',

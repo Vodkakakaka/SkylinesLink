@@ -18,6 +18,8 @@ Given an extracted player package, an authorized AI can use `Setup locate-game` 
 
 These PowerShell 7 examples use profile `local` and environment `default`. For a named installation, pass `--profile NAME` and `--environment NAME` immediately after `--cli`.
 
+Use `--cli doctor` when the fixed Launcher cannot open a session. It checks the recorded Core and the files needed to start the Host, and detects an unfinished local update. It works with the game closed and returns JSON with the verified version and Core hash, or the failure stage and a recovery step. The report can be saved from standard output for sharing. It contains no profile names, local paths, authorization data, or logs. It checks the installation only. Use the regular game and connection queries for their live status.
+
 With the game closed, an AI with explicit player approval can run `--cli authorize-local-control` through the matching installed Launcher. The command creates the first local Control profile for an unconfigured environment and preserves existing connection storage. It returns status without exposing credentials. The usual `game.launch` command uses the new grant after setup succeeds.
 
 For an approved quiet launch, set `hideWindow` and `lowPower` in `game.launch` and keep its request ID to check launch and presentation. Once the native menu is ready, inspect the Continue candidate with `saves.continue.get`. Use `saves.continue` with its current identity, `saves.reopen` for a specific save, or `game.new` for a selected map. The same CLI exposes each operation's schema and receipt lookup.
@@ -158,6 +160,8 @@ SkylinesLink（天际互联）连接玩家、AI 助手与《城市：天际线 I
 对已解压的玩家包，获准的 AI 可以先用 `Setup locate-game` 核对目录，游戏关闭后用 `Setup install-game` 安装或更新。两条命令均给出 JSON。目标有歧义时，先依据已确认的路径选择，仍无法确定时再向玩家确认。[安装命令及回执](../src/desktop/README.md#玩家首装)
 
 以下 PowerShell 7 示例使用连接 `local` 和环境 `default`。使用其他连接或环境时，采用对应固定 Launcher，在 `--cli` 后先传 `--profile NAME` 和 `--environment NAME`。
+
+固定 Launcher 无法打开会话时，可用 `--cli doctor` 检查活动 Core、Host 启动文件和未完成的本地更新。命令在游戏关闭时也可执行，输出已核版本与核心清单哈希，或故障阶段与恢复操作。需要分享时可把标准输出保存为 JSON。报告只记录安装检查结果，略去档案名称、本机路径、授权信息和日志。游戏与连接的活动状态由原查询工具提供。
 
 玩家明确允许首次 Control 时，AI 可在游戏关闭期间通过同源固定 Launcher 执行 `--cli authorize-local-control`。命令只为尚未配置的环境建立首个本机连接，已有存储按原样保留。命令回报设置状态，凭据沿受保护目录保存。成功后用同一连接调用 `game.launch`。
 
