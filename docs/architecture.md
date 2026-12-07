@@ -117,7 +117,7 @@ With Control, set the configured vehicle count with `transport.line.vehicle-coun
 
 With Control, set one passenger line's fare through `transport.line.fare.set`. Pass the current `scope` and exact `target.line`. Use the ticket policy's active adjustment as `expectedAmount`, or 0 when the policy is inactive. Set `desiredAmount` in whole currency units within the current range, with 0 for free service. Get a submission key and check `operations.get` with that same key. The receipt confirms the configured fare. Read the line settings again as the simulation advances to check the effective fare. If the player's line panel is selecting that same line, the write reports a selection conflict.
 
-To change a line color, start with the current line reference and color from `transport.lines.list`. With Control, send the observed RGBA channels as `target.expected` and the new channels as `target.desired` to `transport.line.color.set`. Each channel ranges from 0 to 255. The native transportation action applies the color to the line and its registered vehicles in one submission. The original key retrieves the observed line color and the number of submitted vehicles whose color was confirmed.
+To change a line color, start with the current line reference and color from `transport.lines.list`. With Control, send the observed RGBA channels as `target.expected` and the new channels as `target.desired` to `transport.line.color.set`. Each channel ranges from 0 to 255. Use the original submission key with `operations.get` to read the observed line color and the registered and matching vehicle counts at readback. Unavailable counts are null, and the line color can still be present.
 
 To delete a specified line with Control, pass its current `scope`, `target.line`, and `submissionKey` to `transport.line.delete`. The game removes the line and its owned route elements. Check `operations.get` with the same key for any remaining elements or missing stop and shared-line links. If cleanup is uncertain, use the current line and stop reads to resolve it before taking another action.
 
@@ -266,7 +266,7 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 
 具备 Control 时，可用 `transport.line.fare.set` 设置一条客运线路的票价。传当前 `scope` 和确切的 `target.line`。用当前启用政策的调整值填写 `expectedAmount`，未启用时填 0。`desiredAmount` 按当前范围填整数金额，0 表示免票。用原提交键调用 `operations.get` 核对配置回执。模拟推进后再查线路设置，核实际票价。玩家的线路面板选中同一条线路时，提交会明确返回选择冲突。
 
-要改线路颜色，先用 `transport.lines.list` 取得本次加载的线路引用和颜色。具备 Control 时，调用 `transport.line.color.set`，将当前颜色传给 `target.expected`，将目标颜色传给 `target.desired`。两者都采用四个 0 至 255 的 RGBA 通道。原生线路面板动作一次提交线路和当时登记的车辆颜色。用 `operations.get` 按原键核对实际线路颜色、提交时的车辆数和读回一致的数量。若车队途中发生变化，回执保留已确认结果。
+要改线路颜色，先用 `transport.lines.list` 取得本次加载的线路引用和颜色。具备 Control 时，调用 `transport.line.color.set`，将当前颜色传给 `target.expected`，将目标颜色传给 `target.desired`。两者都采用四个 0 至 255 的 RGBA 通道。用 `operations.get` 按原键核对实际线路颜色、读回时仍登记在线路上的车辆数及颜色一致的数量。车队证据缺失时，两项计数返回 null，已读到的线路颜色仍会保留。
 
 具备 Control 且玩家明确要求删线时，用当前 `scope`、确切的 `target.line` 和 `submissionKey` 调用 `transport.line.delete`。沿原键查询 `operations.get`，核对线路、自有途经点和区段的清理，以及站点和共线登记的保留。结果待核时，先读取当前线路和站点再决定下一步。
 

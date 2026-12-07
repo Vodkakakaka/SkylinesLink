@@ -935,6 +935,12 @@ test('线路颜色回执区分车队部分生效、确认生效和原值已一�
   const partial = reply(lookup);
   assert.equal(requireOperationLookup(query, partial, {}), partial);
   assert.throws(() => requireOperationLookup(query, reply({ ...lookup, state: 'succeeded' }), {}), code('INVALID_GAME_RESULT'));
+  const observedWithoutRoster = { color: desired, registeredVehicles: null, matchingVehicles: null };
+  const lineOnly = reply({ ...lookup, receipt: { ...lookup.receipt, observed: observedWithoutRoster } });
+  assert.equal(requireOperationLookup(query, lineOnly, {}), lineOnly);
+  assert.throws(() => requireOperationLookup(query, reply({ ...lookup, state: 'succeeded',
+    receipt: { ...lookup.receipt, reasonCode: 'TRANSPORT_LINE_COLOR_VERIFIED', observed: observedWithoutRoster } }), {}),
+  code('INVALID_GAME_RESULT'));
   const verified = reply({ ...lookup, state: 'succeeded', receipt: { ...lookup.receipt, reasonCode: 'TRANSPORT_LINE_COLOR_VERIFIED',
     observed: { ...lookup.receipt.observed, matchingVehicles: 3 } } });
   assert.equal(requireOperationLookup(query, verified, {}), verified);

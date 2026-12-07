@@ -273,8 +273,8 @@ internal static partial class HistoryCheckpointV2
                         var total = NullOrNumber(observation.GetProperty("registeredVehicles"));
                         var matched = NullOrNumber(observation.GetProperty("matchingVehicles"));
                         if (total.HasValue != matched.HasValue || matched > total || knowledge == "unknown" ||
-                            total.HasValue != (knowledge == "submitted")) throw Corrupt();
-                        verified = knowledge == "submitted" && color == desired && total == matched;
+                            total.HasValue && knowledge != "submitted") throw Corrupt();
+                        verified = knowledge == "submitted" && color == desired && total.HasValue && total == matched;
                         unchanged = knowledge == "notSubmitted" && color == desired && expected == desired;
                         if (knowledge == "notSubmitted" && !unchanged) throw Corrupt();
                     }

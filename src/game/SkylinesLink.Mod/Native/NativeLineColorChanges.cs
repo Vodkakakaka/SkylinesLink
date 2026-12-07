@@ -58,9 +58,9 @@ namespace SkylinesLink.Mod.Native
                 if (current != target.Expected) return Reject("STATE_CHANGED");
                 if (current == target.Desired)
                     return Task.FromResult(new TransportLineColorFinished(id, SubmissionKnowledge.NotSubmitted, Reason + "UNCHANGED", current));
-                if (CaptureFleet(entities, line) is not { } fleet) return Reject("VEHICLE_ROSTER_UNCONFIRMED");
+                if (!TryReadFleet(entities, line, null, out _)) return Reject("VEHICLE_ROSTER_UNCONFIRMED");
 
-                var attempt = new Attempt(id, scope, world, manager, barrier, new NativeFrameProgress(clock), line, fleet, target.Desired, readers);
+                var attempt = new Attempt(id, scope, world, manager, barrier, new NativeFrameProgress(clock), line, target.Desired, readers);
                 uint desired = target.Desired;
                 var color = new Color32((byte)(desired >> 24), (byte)(desired >> 16), (byte)(desired >> 8), (byte)desired);
                 applyIfCurrent(() => {
@@ -102,12 +102,11 @@ namespace SkylinesLink.Mod.Native
                     var entities = attempt.World.EntityManager;
                     if (NativeEntityRead.Published(entities, attempt.Line) && Read(entities, attempt.Line) is uint color)
                     {
-                        int matched = 0;
-                        foreach (var vehicle in attempt.Fleet)
-                            if (IsAssigned(entities, vehicle, attempt.Line) && Read(entities, vehicle) == attempt.Desired) matched++;
-                        int count = attempt.Fleet.Length;
-                        string result = color == attempt.Desired && matched == count ? "VERIFIED" : "UNCONFIRMED";
-                        Finish(attempt, new TransportLineColorFinished(attempt.Id, SubmissionKnowledge.Submitted, Reason + result, color, count, matched));
+                        TryReadFleet(entities, attempt.Line, attempt.Desired, out var fleet);
+                        string result = color == attempt.Desired && fleet is { } sample && sample.Registered == sample.Matching
+                            ? "VERIFIED" : "UNCONFIRMED";
+                        Finish(attempt, new TransportLineColorFinished(attempt.Id, SubmissionKnowledge.Submitted, Reason + result,
+                            color, fleet?.Registered, fleet?.Matching));
                     }
                     else Stop();
                     return;
@@ -130,19 +129,23 @@ namespace SkylinesLink.Mod.Native
             finally { attempt.Completion.TrySetResult(result); }
         }
 
-        private static Entity[]? CaptureFleet(EntityManager entities, Entity line)
+        private static bool TryReadFleet(EntityManager entities, Entity line, uint? desired,
+            out (int Registered, int Matching)? observed)
         {
-            if (!entities.TryGetBuffer<RouteVehicle>(line, true, out var roster) || roster.Length == 0) return Array.Empty<Entity>();
-            if (roster.Length > TransportLineColorFinished.MaximumRegisteredVehicles) return null;
-            var fleet = new Entity[roster.Length];
-            var unique = new HashSet<Entity>();
-            for (int i = 0; i < fleet.Length; i++)
+            observed = null;
+            // The stock setter touches only the line when the roster buffer is absent.
+            if (!entities.TryGetBuffer<RouteVehicle>(line, true, out var roster)) return true;
+            if (roster.Length > TransportLineColorFinished.MaximumRegisteredVehicles) return false;
+            var unique = roster.Length > 1 ? new HashSet<Entity>() : null;
+            int matching = 0;
+            foreach (var entry in roster)
             {
-                Entity vehicle = roster[i].m_Vehicle;
-                if (!IsAssigned(entities, vehicle, line) || !unique.Add(vehicle)) return null;
-                fleet[i] = vehicle;
+                var vehicle = entry.m_Vehicle;
+                if (!IsAssigned(entities, vehicle, line) || unique?.Add(vehicle) == false) return false;
+                if (desired.HasValue && Read(entities, vehicle) == desired.Value) matching++;
             }
-            return fleet;
+            if (desired.HasValue) observed = (roster.Length, matching);
+            return true;
         }
 
         private static bool IsAssigned(EntityManager entities, Entity vehicle, Entity line) =>
@@ -178,10 +181,10 @@ namespace SkylinesLink.Mod.Native
         private sealed class Attempt
         {
             internal Attempt(string id, WorldContextSnapshot scope, World world, GameManager manager, EndFrameBarrier barrier,
-                NativeFrameProgress frame, Entity line, Entity[] fleet, uint desired, EntityQuery readers)
+                NativeFrameProgress frame, Entity line, uint desired, EntityQuery readers)
             {
-                (Id, Scope, World, Manager, Barrier, Frame, Line, Fleet, Desired, Readers) =
-                    (id, scope, world, manager, barrier, frame, line, fleet, desired, readers);
+                (Id, Scope, World, Manager, Barrier, Frame, Line, Desired, Readers) =
+                    (id, scope, world, manager, barrier, frame, line, desired, readers);
             }
 
             internal readonly string Id;
@@ -191,7 +194,6 @@ namespace SkylinesLink.Mod.Native
             internal readonly EndFrameBarrier Barrier;
             internal readonly NativeFrameProgress Frame;
             internal readonly Entity Line;
-            internal readonly Entity[] Fleet;
             internal readonly uint Desired;
             internal readonly EntityQuery Readers;
             internal readonly long StartedAt = Stopwatch.GetTimestamp();

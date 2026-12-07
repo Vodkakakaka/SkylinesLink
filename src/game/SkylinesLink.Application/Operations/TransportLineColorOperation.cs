@@ -49,7 +49,7 @@ namespace SkylinesLink.Application.Operations
             bool hasFleet = registeredVehicles.HasValue;
             if (hasFleet != matchingVehicles.HasValue || registeredVehicles is < 0 or > MaximumRegisteredVehicles ||
                 matchingVehicles < 0 || matchingVehicles > registeredVehicles ||
-                hasFleet != (observed.HasValue && submission == SubmissionKnowledge.Submitted) ||
+                hasFleet && (!observed.HasValue || submission != SubmissionKnowledge.Submitted) ||
                 observed.HasValue && submission == SubmissionKnowledge.Unknown ||
                 (reason == ReasonPrefix + "UNCHANGED") != (observed.HasValue && submission == SubmissionKnowledge.NotSubmitted) ||
                 reason == ReasonPrefix + "VERIFIED" && (!hasFleet || matchingVehicles != registeredVehicles))
@@ -66,7 +66,7 @@ namespace SkylinesLink.Application.Operations
         internal override bool Matches(OperationTarget target) => target is TransportLineColorTarget color &&
             (Submission != SubmissionKnowledge.Submitted || color.Expected != color.Desired) &&
             (ReasonCode == ReasonPrefix + "VERIFIED") ==
-                (Submission == SubmissionKnowledge.Submitted && Observed == color.Desired && RegisteredVehicles == MatchingVehicles) &&
+                (Submission == SubmissionKnowledge.Submitted && Observed == color.Desired && RegisteredVehicles.HasValue && RegisteredVehicles == MatchingVehicles) &&
             (ReasonCode != ReasonPrefix + "UNCHANGED" || Observed == color.Desired && color.Expected == color.Desired);
 
         internal LineColorObservation? Observation() => Observed is uint value ? new() {

@@ -3300,7 +3300,7 @@ namespace SkylinesLink.RuntimeProbe
                         target.Expected == expected && target.Desired == desired, "the native port receives the exact line and RGBA values");
                     apply(() => calls++);
                     return Task.FromResult(new TransportLineColorFinished(id, SubmissionKnowledge.Submitted,
-                        "TRANSPORT_LINE_COLOR_UNCONFIRMED", desired, 3, 2));
+                        "TRANSPORT_LINE_COLOR_UNCONFIRMED", desired));
                 });
             }
             await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
@@ -3318,14 +3318,15 @@ namespace SkylinesLink.RuntimeProbe
             var result = ContractCodec.DecodeOperationLookupV34((await Read(readback, fixture.Limits, "operations.get"))["result"]!).Result;
             Check(result is OperationLookupV34ResultLive { Lookup: OperationLookupV34ResultLiveLookupTransportLineColorFound {
                     State: "unknown", MayHaveApplied: true, Receipt: { Observed: {
-                        RegisteredVehicles: 3, MatchingVehicles: 2, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } } } } },
+                        RegisteredVehicles: null, MatchingVehicles: null, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } } } } },
                 "a matching line color with incomplete fleet evidence is not settled");
             var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var readBack = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToCurrentContract();
-            Check(!readBack.TransportLineDeleteRecords.HasValue && readBack.TransportLineColorRecords.Value.Single().Receipt.Observed?.MatchingVehicles == 2,
-                "checkpoint selection retains the partial fleet proof without requiring a deletion record");
+            Check(!readBack.TransportLineDeleteRecords.HasValue && readBack.TransportLineColorRecords.Value.Single().Receipt.Observed is
+                { RegisteredVehicles: null, MatchingVehicles: null, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } },
+                "the checkpoint retains the line color when the fleet is unavailable");
         }
 
         private static async Task CheckRoadBuildPort()

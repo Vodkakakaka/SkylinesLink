@@ -303,8 +303,9 @@ function colorReceiptState(target: TransportLineColorCommand, receipt: Transport
     return unchanged && total === null && matched === null && desiredIsExpected && sameColor(color, target.desired)
       ? 'succeeded' : null;
   }
-  if (!submitted || unchanged || total === null || matched === null || matched > total) return null;
-  const complete = sameColor(color, target.desired) && total === matched;
+  if (!submitted || unchanged || (total === null) !== (matched === null) ||
+      total !== null && matched !== null && matched > total) return null;
+  const complete = total !== null && sameColor(color, target.desired) && total === matched;
   if (verified !== complete) return null;
   return complete ? 'succeeded' : 'unknown';
 }

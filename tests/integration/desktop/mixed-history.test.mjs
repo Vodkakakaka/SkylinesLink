@@ -278,6 +278,15 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
     await writeFile(historyPath, frame(invalidColor));
     assert.equal((await read(deletedKey)).code, 87, 'an early matching record cannot bypass a forged color result');
 
+    const partialColor = structuredClone(checkpoint);
+    partialColor.transportLineColorRecords[0].receipt = { submissionKnowledge: 'submitted',
+      reasonCode: 'TRANSPORT_LINE_COLOR_UNCONFIRMED',
+      observed: { color: painted.target.desired, registeredVehicles: null, matchingVehicles: null } };
+    await writeFile(historyPath, frame(partialColor));
+    const lineOnly = await read(colorKey);
+    assert.equal(lineOnly.code, 0);
+    assert.deepEqual(lineOnly.value.lookup, { kind: 'transportLineColorFound', record: partialColor.transportLineColorRecords[0] });
+
     const previousFields = ['saveRecords', 'autosaveRecords', 'simulationRecords', 'advanceRecords', 'milestoneRecords',
       'developmentRecords', 'landPurchaseRecords', 'taskResumeProofs', 'loadReasons', 'gameExitRecords', 'objectNameRecords',
       'zonePaintRecords', 'roadBuildRecords', 'buildingBuildRecords', 'fixedUpgradeRecords', 'roadZoningRecords',
