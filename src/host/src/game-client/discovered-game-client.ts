@@ -5,11 +5,11 @@ import { requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, 
   type TaskStopSelector, type NativeHistoryRequestV3, type NativeHistoryQueryV3, type ModuleRuntimeQuery, type TaskSubmissionDecisionQuery,
   type GameExitQuery, type GameLaunchQuery, type GameLaunchReceiptQuery,
   } from '@skylineslink/contracts';
-import type { HistoryReader, HistoryReaderV3, OperationHistoryReader } from './history-reader.ts';
+import type { HistoryReader } from './history-reader.ts';
 import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector, operationLookupRevision,
   type ConnectionSubject, type OperationCapture, type OperationHistoryRequest } from './history-result.ts';
 import { copyStopSelector, requireStopResult, requireStopDecisionLookup, offlineStopLookup } from './task-stop-result.ts';
-import { requireCaptureV3 } from './mixed-history-result.ts';
+import { requireTaskCapture } from './mixed-history-result.ts';
 import { copyModuleRuntimeQuery, requireModuleRuntimePage } from './module-runtime-result.ts';
 import { requireCityOverview } from './city-overview-result.ts';
 import { requireSimulationProgress } from './simulation-progress-result.ts';
@@ -41,7 +41,7 @@ export interface LiveGameConnection extends GameClient {
 export interface DiscoveredGameDependencies {
   launch?: GameLaunchClient;
   httpGrant?: Pick<PipeConnection, 'profileInstanceId' | 'grantEpoch'> & { externalHttpToken: string };
-  historyReader?: Pick<HistoryReader, 'close'> & Partial<OperationHistoryReader & Pick<HistoryReaderV3, 'readV3'>>;
+  historyReader?: HistoryReader;
   observeExit?: (processId: number) => ExitProcessWatch;
   discover?: typeof discoverConnection;
   connect?: (connection: PipeConnection, signal: AbortSignal, notifyClosing: (reason: GameClosing) => void) => Promise<LiveGameConnection>;
@@ -311,7 +311,7 @@ export class DiscoveredGameClient implements GameClient {
       // A request that chose live never changes to disk after that call fails.
       if (this.#hasLiveRoute()) return await this.#queryLive(query, waiting);
       const reader = this.dependencies.historyReader;
-      if (!reader?.readOperation) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有由固定发行入口提供的历史读取依赖。');
+      if (!reader) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有由固定发行入口提供的历史读取依赖。');
       const expected = this.#subject;
       const request: OperationHistoryRequest = { formatVersion: 3, environmentId: this.selection.environment,
         profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
@@ -319,7 +319,7 @@ export class DiscoveredGameClient implements GameClient {
         query: { kind: 'operation', selector: copySelector(query.selector) } };
       let capture;
       try {
-        capture = await reader.readOperation({ ...request, query: { kind: 'operation', selector: copySelector(query.selector) } }, waiting, deadline);
+        capture = await reader.read({ ...request, query: { kind: 'operation', selector: copySelector(query.selector) } }, waiting, deadline);
       } catch (error) {
         if (this.#gameClosing || !(error instanceof GameClientError) || error.code !== 'HISTORY_AUTHORITY_BUSY') throw error;
         this.#checkOpen(waiting);
@@ -412,7 +412,7 @@ export class DiscoveredGameClient implements GameClient {
 
   async #readTaskHistory(query: NativeHistoryQueryV3, signal: AbortSignal) {
     const reader = this.dependencies.historyReader;
-    if (!reader?.readV3) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有固定发行入口的Task历史读取依赖。');
+    if (!reader) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有固定发行入口的Task历史读取依赖。');
     const deadline = performance.now() + 5000;
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), Math.max(0, deadline - performance.now()));
@@ -423,7 +423,7 @@ export class DiscoveredGameClient implements GameClient {
         profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
         expectedGrantEpoch: expected?.grantEpoch ?? null, expectedProfileInstanceId: expected?.profileInstanceId ?? null,
         query };
-      const capture = requireCaptureV3(await reader.readV3({ ...request, query: structuredClone(query) }, waiting, deadline), request);
+      const capture = requireTaskCapture(await reader.read({ ...request, query: structuredClone(query) }, waiting, deadline), request);
       this.#checkOpen(waiting); this.#bind(capture);
       return capture;
     } catch (error) {

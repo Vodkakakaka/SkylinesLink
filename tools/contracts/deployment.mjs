@@ -4,9 +4,7 @@ import { modelTypeShape as shape } from './profile.mjs';
 export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   const names = [
     'core-manifest', 'activation-record', 'authorization-snapshot', 'authorization-snapshot-v2',
-    'native-history-request', 'native-history-capture',
-    'native-history-request-v2', 'native-history-capture-v2',
-    'native-history-request-v3', 'native-history-capture-v3',
+    'native-history-request-v3', 'native-task-capture',
     'native-operation-capture',
   ];
   const selected = entries.filter(entry => names.includes(entry.name) || /^operation-history-checkpoint(?:-v\d+)?$/.test(entry.name));

@@ -1,4 +1,4 @@
-import { requireContract, schemaIds, type NativeHistoryCaptureV3, type TaskGoalLookup,
+import { requireContract, schemaIds, type NativeTaskCapture, type TaskGoalLookup,
   type TaskGoalQuery } from '@skylineslink/contracts';
 import { isLowerHex256 } from './auth-proof.ts';
 import { GameClientError } from './game-client.ts';
@@ -41,7 +41,7 @@ export function requireTaskGoalLookup(query: TaskGoalQuery, value: unknown, expe
   return lookup;
 }
 
-export function offlineTaskGoalLookup(query: TaskGoalQuery, capture: NativeHistoryCaptureV3, now: number): TaskGoalLookup {
+export function offlineTaskGoalLookup(query: TaskGoalQuery, capture: NativeTaskCapture, now: number): TaskGoalLookup {
   const selected = capture.result;
   const source = { kind: 'history', access: 'offlineLease', checkpoint: capture.source,
     ageMs: historyAge(capture.source.publishedAtUnixMs, now), integrity: 'sha256Verified' } as const;

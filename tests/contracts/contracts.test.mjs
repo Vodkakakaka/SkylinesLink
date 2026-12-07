@@ -230,6 +230,5 @@ test('Stop完整4KiB输入与紧凑双投影回复保留metadata和失败预算�
   const error={error:{code:'\0'.repeat(64),message:'\0'.repeat(512),mayHaveApplied:true,stopSelector:selector}};
   const reply={jsonrpc:'2.0',id:'',result:{isError:true,structuredContent:error,content:[{type:'text',text:JSON.stringify(error)}]}};
   assert(bytes(reply)-2+profile.maximumRequestBytes+profile.maximumOutputMetadataBytes+256<=profile.maximumResponseBytes);
-  assert.deepEqual(contracts.nativeHistoryLimits,{MaximumRequestBytes:4096,Version1MaximumResponseBytes:32768,
-    Version2MaximumResponseBytes:32768,Version3MaximumResponseBytes:49152});
+  assert.deepEqual(contracts.nativeHistoryLimits,{MaximumRequestBytes:4096,OperationMaximumResponseBytes:32768,TaskMaximumResponseBytes:49152});
 });

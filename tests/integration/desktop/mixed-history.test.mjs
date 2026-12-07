@@ -41,16 +41,18 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
     const read = (selector) =>
-      runHistoryProbe(launcher, ['--read-operation-history'], request(selector), { overlapped: true, secret: token });
+      runHistoryProbe(launcher, ['--capture-history'], request(selector), { overlapped: true, secret: token });
     const key = { kind: 'submissionKey', submissionKey: verified.submissionKey };
     const id = { kind: 'operationId', operationId: verified.operationId };
     const [byKey, byId] = [await read(key), await read(id)];
     assert.equal(byKey.code, 0);
     assert.equal(byId.code, 0);
     assert.deepEqual(byKey.value, { ...byId.value, selector: key });
-    const retired = spawnSync(launcher, ['--read-operation-history-v3'], { windowsHide: true, timeout: 5000 });
-    assert.ifError(retired.error);
-    assert.equal(retired.status, 1);
+    for (const command of ['--read-history', '--read-history-v2', '--read-history-v3', '--read-operation-history']) {
+      const retired = spawnSync(launcher, [command], { windowsHide: true, timeout: 5000 });
+      assert.ifError(retired.error);
+      assert.equal(retired.status, 1);
+    }
     assert.equal(retired.stdout.length, 0);
     assert.equal(byKey.value.formatVersion, 2);
     assert.deepEqual(byKey.value.lookup, { kind: 'autosaveFound', record: verified });
@@ -101,7 +103,7 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
     assert.equal(legacy.receipt.charge, 230);
     assert.equal(refund.target.quote.cost, -100);
     assert.equal(refund.receipt.charge, -40);
-    const read = (record) => runHistoryProbe(launcher, ['--read-operation-history'], {
+    const read = (record) => runHistoryProbe(launcher, ['--capture-history'], {
       formatVersion: 3, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch, expectedProfileInstanceId: ready.profileInstanceId,
       query: { kind: 'operation', selector: { kind: 'submissionKey', submissionKey: record.submissionKey } },
@@ -163,7 +165,7 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
     const read = (selector) =>
-      runHistoryProbe(launcher, ['--read-operation-history'], request(selector), { overlapped: true, secret: token });
+      runHistoryProbe(launcher, ['--capture-history'], request(selector), { overlapped: true, secret: token });
     const key = { kind: 'submissionKey', submissionKey: record.submissionKey };
     const id = { kind: 'operationId', operationId: record.operationId };
     const [deleted] = checkpoint.transportLineDeleteRecords;
@@ -294,7 +296,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
     assert.equal(checkpoint.taskResumeProofs.length, 1);
     assert.equal(proof.source.operationId, checkpoint.saveRecords[0].operationId);
 
-    const read = query => runHistoryProbe(launcher, ['--read-history-v3'], { formatVersion: 3, environmentId: environment,
+    const read = query => runHistoryProbe(launcher, ['--capture-history'], { formatVersion: 3, environmentId: environment,
       profileId: ready.profileId, expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query }, { overlapped: true, secret: token });
     const revised = await read({ kind: 'taskDecision', submissionKey: ready.reviseKey });
@@ -319,7 +321,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
   } finally { cleanup(directory); }
 });
 
-test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页、授权和坏尾全验证', { timeout: 60000 }, async () => {
+test('真实 CP2 发布和读取：完整Task/false、有限页、授权和坏尾全验证', { timeout: 60000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
@@ -340,39 +342,40 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     assert.deepEqual(checkpoint.taskRecords.map(row => row.sequence), [2, 7, 8]);
     assert.equal(checkpoint.records[0].terminalSequence, 6);
     const baseline = await fingerprint(directory);
-    const request = query => ({ formatVersion: 2, environmentId: environment, profileId: ready.profileId,
+    const request = query => ({ formatVersion: 3, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query });
     const read = async (query, extra = {}) => {
-      const result = await runHistoryProbe(launcher, ['--read-history-v2'], { ...request(query), ...extra }, { overlapped: true, secret: token });
+      const result = await runHistoryProbe(launcher, ['--capture-history'], { ...request(query), ...extra }, { overlapped: true, secret: token });
       if (result.code === 0) {
-        assert.equal(result.value.formatVersion, 2); assert.deepEqual(result.value.source, ready.source);
+        assert.equal(result.value.formatVersion, 1); assert.deepEqual(result.value.source, ready.source);
         assert.deepEqual(result.value.query, query); assert.equal(result.value.profileInstanceId, ready.profileInstanceId);
       } else assert.equal(result.bytes.length, 0, 'rejected selection must emit no partial DTO');
       return result;
     };
     const found = async query => { const result = await read(query); assert.equal(result.code, 0); return result.value.result; };
     const goalQuery = (revision, section, offset = 0, limit = 512) => ({ kind: 'taskGoal', taskId: ready.taskId, goalRevision: revision, section, offset, limit });
-    const byId = await found({ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } });
-    const byKey = await found({ kind: 'operation', selector: { kind: 'submissionKey', submissionKey: ready.operationKey } });
-    assert.deepEqual(byKey, byId); assert.equal(byId.kind, 'operation');
-    const readOperation = query => runHistoryProbe(launcher, ['--read-operation-history'], { ...request(query), formatVersion: 3 },
+    const readOperation = query => runHistoryProbe(launcher, ['--capture-history'], request(query),
       { overlapped: true, maximum: 32768, secret: token });
     const selectedKey = { kind: 'submissionKey', submissionKey: ready.operationKey };
+    const selectedId = { kind: 'operationId', operationId: ready.operationId };
+    const byId = await readOperation({ kind: 'operation', selector: selectedId });
     const fromMixed = await readOperation({ kind: 'operation', selector: selectedKey });
-    assert.equal(fromMixed.code, 0);
+    assert.equal(byId.code, 0); assert.equal(fromMixed.code, 0);
     assert.equal(fromMixed.value.formatVersion, 2); assert.equal(fromMixed.value.profileInstanceId, ready.profileInstanceId);
     assert.deepEqual(fromMixed.value.source, { kind: 'mixed', checkpoint: checkpoint.source });
-    assert.deepEqual(fromMixed.value.selector, selectedKey); assert.deepEqual(fromMixed.value.lookup, { kind: 'found', record: byId.record });
+    assert.deepEqual(fromMixed.value, { ...byId.value, selector: selectedKey });
     const noMatch = await readOperation({ kind: 'operation', selector: { kind: 'operationId', operationId: 'not-retained' } });
-    assert.equal(noMatch.code, 0); assert.deepEqual(noMatch.value.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' }); assert.deepEqual(noMatch.value.source, fromMixed.value.source);
-    const otherQuery = await readOperation({ kind: 'task', taskId: ready.taskId });
-    assert.equal(otherQuery.code, 80); assert.equal(otherQuery.bytes.length, 0);
-    assert.equal(byId.record.state, 'failed'); assert.equal(byId.record.load.loadReturnValue, false);
-    assert.equal(byId.record.mayHaveApplied, true); assert.equal(byId.record.load.isObservationCurrent, false);
-    assert.equal(byId.record.sourceContext.gameState, 'ready'); assert.equal(byId.record.sourceContext.cityId, null);
-    assert.equal(byId.record.load.observationContext.gameState, 'ready'); assert.equal(byId.record.load.observationContext.cityId, null);
-    assert.notEqual(byId.record.originInstanceId, ready.source.producerInstanceId);
+    assert.equal(noMatch.code, 0);
+    assert.deepEqual(noMatch.value.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' });
+    assert.deepEqual(noMatch.value.source, fromMixed.value.source);
+    const record = byId.value.lookup.record;
+    assert.equal(byId.value.lookup.kind, 'found');
+    assert.equal(record.state, 'failed'); assert.equal(record.load.loadReturnValue, false);
+    assert.equal(record.mayHaveApplied, true); assert.equal(record.load.isObservationCurrent, false);
+    assert.equal(record.sourceContext.gameState, 'ready'); assert.equal(record.sourceContext.cityId, null);
+    assert.equal(record.load.observationContext.gameState, 'ready'); assert.equal(record.load.observationContext.cityId, null);
+    assert.notEqual(record.originInstanceId, ready.source.producerInstanceId);
     const summary = await found({ kind: 'task', taskId: ready.taskId });
     assert.equal(summary.kind, 'task'); assert.equal(summary.summary.title, 'Fixture goal 2');
     assert.equal(summary.summary.goalRevision, 2); assert.equal(summary.summary.controlVersion, 2); assert.equal(summary.summary.isStopped, true);
@@ -406,28 +409,12 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     const listEnd = await found(goalQuery(1, 'constraintsText', 4, 4));
     assert.equal(listEnd.page.items.length, 2); assert.equal(listEnd.page.nextOffset, null);
     assert.equal((await read(goalQuery(1, 'constraintsText', 0, 5))).code, 80);
-    for (const [query, expected] of [
-      [{ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } }, byId],
-      [{ kind: 'operation', selector: { kind: 'submissionKey', submissionKey: ready.operationKey } }, byKey],
-      [{ kind: 'task', taskId: ready.taskId }, summary],
-      [{ kind: 'taskDecision', submissionKey: ready.stopKey }, stopped],
-      [goalQuery(1, 'constraintsText', 4, 4), listEnd],
-    ]) {
-      const result = await runHistoryProbe(launcher, ['--read-history-v3'], { ...request(query), formatVersion: 3 },
-        { maximum: 49152, overlapped: true, secret: token });
-      assert.equal(result.code, 0); assert.equal(result.value.formatVersion, 3);
-      assert.deepEqual(result.value.source, ready.source); assert.deepEqual(result.value.query, query);
-      assert.deepEqual(result.value.result, expected, 'Native3 old-query adapters preserve the complete Native2 value');
-    }
     for (const query of [{ kind: 'task', taskId: 'not-covered' }, goalQuery(3, 'title'),
-      { kind: 'taskDecision', submissionKey: { writeContextId: 'not-covered', requestId: 'one' } },
-      { kind: 'operation', selector: { kind: 'operationId', operationId: 'not-covered' } }]) {
+      { kind: 'taskDecision', submissionKey: { writeContextId: 'not-covered', requestId: 'one' } }]) {
       assert.deepEqual(await found(query), { kind: 'notCovered' });
     }
-    const old = await runHistoryProbe(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
-      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
-      selector: { kind: 'operationId', operationId: ready.operationId } }, { overlapped: true, secret: token });
-    assert.equal(old.code, 86); assert.equal(old.bytes.length, 0, 'old format cannot silently downgrade complete CP2');
+    const old = await read({ kind: 'task', taskId: ready.taskId }, { formatVersion: 2 });
+    assert.equal(old.code, 80); assert.equal(old.bytes.length, 0);
     const summaryQuery = { kind: 'task', taskId: ready.taskId };
     const wrongIdentity = (ready.profileInstanceId[0] === 'a' ? 'b' : 'a') + ready.profileInstanceId.slice(1);
     assert.equal((await read(summaryQuery, { expectedProfileInstanceId: wrongIdentity })).code, 84);
@@ -456,7 +443,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     await writeFile(authPath, JSON.stringify(replacement));
     const replacementBefore = await fingerprint(directory);
     assert.equal((await read(summaryQuery)).code, 84, 'the old incarnation remains invalid');
-    const replacementRead = await runHistoryProbe(launcher, ['--read-history-v2'], {
+    const replacementRead = await runHistoryProbe(launcher, ['--capture-history'], {
       ...request(summaryQuery), expectedProfileInstanceId: wrongIdentity,
       expectedGrantEpoch: replacement.profiles[0].grantEpoch,
     }, { overlapped: true, secret: token });
@@ -479,7 +466,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
   } finally { cleanup(directory); }
 });
 
-test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回有限历史页', { timeout: 30000 }, async () => {
+test('读取真实发布且超过 1 MiB 的 CP2，仍只返回有限历史页', { timeout: 30000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
@@ -508,7 +495,7 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
     assert.ok(position < journal.length);
     const before = await fingerprint(directory);
     const read = async query => {
-      const result = await runHistoryProbe(launcher, ['--read-history-v2'], { formatVersion: 2, environmentId: environment, profileId: ready.profileId,
+      const result = await runHistoryProbe(launcher, ['--capture-history'], { formatVersion: 3, environmentId: environment, profileId: ready.profileId,
         expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
         expectedProfileInstanceId: ready.profileInstanceId, query }, { overlapped: true, secret: token });
       assert.equal(result.code, 0); assert.deepEqual(result.value.source, ready.source); assert.deepEqual(result.value.query, query);
@@ -521,12 +508,12 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
     assert.equal(goal.page.text, '\u0085'.repeat(512)); assert.equal(goal.page.nextOffset, 512); assert.equal(goal.page.sequence, 2);
     const items = await read({ kind: 'taskGoal', taskId: ready.taskId, goalRevision: 1, section: 'constraintsText', offset: 0, limit: 4 });
     assert.deepEqual(items.page.items, Array(4).fill('\u0085'.repeat(256))); assert.equal(items.page.nextOffset, 4);
-    const operation = await read({ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } });
-    assert.equal(operation.record.load.loadReturnValue, false); assert.equal(operation.record.state, 'failed');
-    const legacy = await runHistoryProbe(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
-      expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
-      selector: { kind: 'operationId', operationId: ready.operationId } }, { overlapped: true, secret: token });
-    assert.equal(legacy.code, 86); assert.equal(legacy.bytes.length, 0, 'legacy CLI refuses the CP2 header instead of silently interpreting a large CP1');
+    const operation = await runHistoryProbe(launcher, ['--capture-history'], { formatVersion: 3, environmentId: environment,
+      profileId: ready.profileId, expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
+      expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } },
+    }, { overlapped: true, secret: token });
+    assert.equal(operation.code, 0);
+    assert.equal(operation.value.lookup.record.load.loadReturnValue, false); assert.equal(operation.value.lookup.record.state, 'failed');
     assert.deepEqual(await fingerprint(directory), before, 'large complete-file reads leave every original private source and activation unchanged');
   } finally { cleanup(directory); }
 });
@@ -543,7 +530,7 @@ test('CP2消费者沿用实际Deployment BCL依赖闭包，不Compile旁路规�
   assert.ok(!Object.keys(deps.libraries).some(name => forbidden(name.split('/')[0])), 'actual managed Launcher dependency manifest stays BCL/Deployment only');
 });
 
-test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB有限输出', { timeout: 60000 }, async () => {
+test('真实历史发布及查询完整0/8任务发现、原Stop身份与独立48KiB有限输出', { timeout: 60000 }, async () => {
   for (const taskCount of [0, 8]) {
     const environment = `probe-${randomBytes(12).toString('hex')}`;
     const directory = join(homedir(), '.skylineslink/environments', environment);
@@ -562,11 +549,11 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
       const request = query => ({ formatVersion: 3, environmentId: environment, profileId: ready.profileId,
         expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
         expectedProfileInstanceId: ready.profileInstanceId, query });
-      const read = async (query, extra = {}, version = 3) => {
-        const result = await runHistoryProbe(launcher, [version === 2 ? '--read-history-v2' : '--read-history-v3'],
-          { ...request(query), formatVersion: version, ...extra }, { maximum: version === 3 ? 49152 : 32768, overlapped: true, secret: token });
+      const read = async (query, extra = {}) => {
+        const result = await runHistoryProbe(launcher, ['--capture-history'],
+          { ...request(query), ...extra }, { maximum: 49152, overlapped: true, secret: token });
         if (result.code === 0) {
-          assert.equal(result.value.formatVersion, version); assert.deepEqual(result.value.query, query);
+          assert.equal(result.value.formatVersion, 1); assert.deepEqual(result.value.query, query);
           assert.deepEqual(result.value.source, ready.source);
           assert.equal(result.value.environmentId, environment); assert.equal(result.value.profileId, ready.profileId);
           assert.equal(result.value.profileInstanceId, ready.profileInstanceId);
@@ -574,8 +561,8 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
         } else assert.equal(result.bytes.length, 0, 'rejected complete-file selection emits no partial response');
         return result;
       };
-      const found = async (query, version = 3) => {
-        const result = await read(query, {}, version); assert.equal(result.code, 0); return result.value.result;
+      const found = async (query) => {
+        const result = await read(query); assert.equal(result.code, 0); return result.value.result;
       };
       const listed = await read({ kind: 'tasks' }); assert.equal(listed.code, 0);
       assert.equal(listed.value.result.kind, 'tasks');
@@ -584,7 +571,6 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
       const ids = created.map(row => row.entry.taskId).sort();
       assert.equal(summaries.length, taskCount); assert.deepEqual(summaries.map(value => value.taskId), ids);
       assert.deepEqual(Object.keys(listed.value.result).sort(), ['kind', 'tasks']);
-      assert.equal((await read({ kind: 'tasks' }, {}, 2)).code, 80, 'immutable Native2 never accepts task discovery');
       assert.equal((await read({ kind: 'tasks', hidden: true })).code, 80);
       assert.equal((await read({ kind: 'tasks' }, { expectedGrantEpoch: null })).code, 80);
       assert.equal((await read({ kind: 'tasks' }, { expectedGrantEpoch: ready.grantEpoch + 1 })).code, 84);
@@ -595,8 +581,8 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
       assert.equal((await read({ kind: 'taskStopDecision', taskId: 'not-retained', expectedControlVersion: 0 })).code, 80);
       if (taskCount === 0) assert.deepEqual(summaries, []);
       else {
-        assert.ok(listed.bytes.length > 32768, 'eight complete maximum-scalar summaries exceed the old native output ceiling');
-        assert.ok(listed.bytes.length <= 49152, 'the actual generated writer fits the independent Native3 ceiling');
+        assert.ok(listed.bytes.length > 32768, 'eight complete maximum-scalar summaries exceed the operation output limit');
+        assert.ok(listed.bytes.length <= 49152, 'the actual generated writer fits the task output limit');
         assert.equal(ready.profileId.length, 64);
         assert.equal([...ready.source.producerVersion].length, 64); assert.equal([...ready.source.producerInstanceId].length, 128);
         assert.ok(summaries.every(value => [...value.taskId].length === 128 && [...value.cityId].length === 128 && [...value.title].length === 128));
@@ -605,7 +591,6 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
         for (const summary of summaries) {
           const query = { kind: 'task', taskId: summary.taskId };
           assert.deepEqual(await found(query), { kind: 'task', summary });
-          assert.deepEqual(await found(query, 2), { kind: 'task', summary }, 'known-ID Native2 and Native3 preserve the same original summary');
           const selected = await found({ kind: 'taskStopDecision', taskId: summary.taskId, expectedControlVersion: 1 });
           const row = checkpoint.taskRecords.find(row => row.entry.kind === 'taskStopped' && row.entry.taskId === summary.taskId);
           if (!row) assert.deepEqual(selected, { kind: 'notCovered' }, 'confirmed unstopped history cannot prove current Stop absence');
@@ -615,7 +600,7 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
               controlVersion: row.entry.controlVersion, sequence: row.sequence, decision: row.entry.decision });
             assert.match(selected.receipt.decision.submissionKey.requestId, /^historical-stop-/);
             assert.equal(selected.receipt.decision.source.gameState, 'menu');
-            assert.deepEqual(await found({ kind: 'taskDecision', submissionKey: row.entry.decision.submissionKey }, 2), selected);
+            assert.deepEqual(await found({ kind: 'taskDecision', submissionKey: row.entry.decision.submissionKey }), selected);
           }
           assert.deepEqual(await found({ kind: 'taskStopDecision', taskId: summary.taskId, expectedControlVersion: 2 }), { kind: 'notCovered' });
         }
@@ -658,7 +643,7 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
       replacement.profiles[0].profileInstanceId = newInstance;
       await writeFile(authPath, JSON.stringify(replacement));
       assert.equal((await read({ kind: 'tasks' })).code, 84, 'same profile name cannot erase the fixed reader incarnation');
-      const newRead = await runHistoryProbe(launcher, ['--read-history-v3'], { ...request({ kind: 'tasks' }),
+      const newRead = await runHistoryProbe(launcher, ['--capture-history'], { ...request({ kind: 'tasks' }),
         expectedGrantEpoch: replacement.profiles[0].grantEpoch, expectedProfileInstanceId: newInstance },
         { maximum: 49152, overlapped: true, secret: token });
       assert.equal(newRead.code, 0); assert.equal(newRead.value.profileInstanceId, newInstance);

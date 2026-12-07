@@ -85,38 +85,38 @@
   },
   {
     "name": "历史Native request未绑定主体",
-    "schemaId": "urn:skylineslink:contract:native-history-request:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":null,\"expectedGrantEpoch\":null,\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}",
+    "schemaId": "urn:skylineslink:contract:native-history-request:3",
+    "json": "{\"formatVersion\":3,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":null,\"expectedGrantEpoch\":null,\"expectedProfileInstanceId\":null,\"query\":{\"kind\":\"operation\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}}",
     "valid": true
   },
   {
     "name": "历史Native request已绑定主体",
-    "schemaId": "urn:skylineslink:contract:native-history-request:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":2,\"expectedGrantEpoch\":1,\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}",
+    "schemaId": "urn:skylineslink:contract:native-history-request:3",
+    "json": "{\"formatVersion\":3,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":2,\"expectedGrantEpoch\":1,\"expectedProfileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"query\":{\"kind\":\"operation\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}}",
     "valid": true
   },
   {
     "name": "历史Native request拒绝token",
-    "schemaId": "urn:skylineslink:contract:native-history-request:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":null,\"expectedGrantEpoch\":null,\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"token\":\"fixture-not-a-token\"}",
+    "schemaId": "urn:skylineslink:contract:native-history-request:3",
+    "json": "{\"formatVersion\":3,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"expectedAuthorityEpoch\":null,\"expectedGrantEpoch\":null,\"token\":\"fixture-not-a-token\",\"expectedProfileInstanceId\":null,\"query\":{\"kind\":\"operation\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}}",
     "valid": false
   },
   {
-    "name": "历史Native capture单条结果",
-    "schemaId": "urn:skylineslink:contract:native-history-capture:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}",
+    "name": "操作历史单条结果",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}",
     "valid": true
   },
   {
-    "name": "历史Native capture无覆盖",
-    "schemaId": "urn:skylineslink:contract:native-history-capture:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"},\"record\":null}",
+    "name": "操作历史无覆盖",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"HISTORY_NOT_COVERED\"}}",
     "valid": true
   },
   {
-    "name": "历史Native capture不接受遗漏record",
-    "schemaId": "urn:skylineslink:contract:native-history-capture:1",
-    "json": "{\"formatVersion\":1,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}}",
+    "name": "操作历史不接受遗漏lookup",
+    "schemaId": "urn:skylineslink:contract:native-operation-capture:2",
+    "json": "{\"formatVersion\":2,\"environmentId\":\"fixture\",\"profileId\":\"reader\",\"authorizationRecordRevision\":2,\"authorityEpoch\":2,\"grantEpoch\":1,\"source\":{\"kind\":\"legacy\",\"checkpoint\":{\"formatVersion\":1,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":2,\"publishedAtUnixMs\":1,\"selection\":\"durableTerminalOnly\"}},\"profileInstanceId\":\"ffffffffffffffffffffffffffffffff\",\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}}}",
     "valid": false
   },
   {

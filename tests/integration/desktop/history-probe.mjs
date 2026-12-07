@@ -14,8 +14,7 @@ export async function runHistoryProbe(executable, args, input, { maximum = 32768
   const child = spawn(executable, args, { windowsHide: true, stdio: [pipe, pipe, 'pipe'] });
   let failure, exited = false, inputBytes = 0, outputBytes = 0, errorBytes = 0;
   const chunks = [], diagnostics = [], streams = [child.stdin, child.stdout, child.stderr];
-  const mode = ['--mixed-history-probe', '--read-history', '--read-history-v2', '--read-history-v3', '--read-operation-history',
-    '--read-operation-history-v3', 'task-rules'].includes(args[0]) ? args[0] : 'unknown';
+  const mode = ['--mixed-history-probe', '--capture-history', 'task-rules'].includes(args[0]) ? args[0] : 'unknown';
   const diagnostic = () => JSON.stringify({ mode, deadlineMilliseconds,
     elapsedMilliseconds: Math.round(performance.now() - startedAt), exitObserved: exited,
     stdinClosed: child.stdin.closed, stdinEnded: child.stdin.writableEnded, stdinFinished: child.stdin.writableFinished,

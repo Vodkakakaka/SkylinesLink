@@ -17,28 +17,11 @@ internal static class HistoryReadCommand
     private const int MaximumRequestBytes = NativeHistoryLimits.MaximumRequestBytes;
     private const int DeadlineMilliseconds = 5000;
 
-    internal static int VersionForArgument(string argument) => argument switch
+    internal static async Task<int> RunAsync()
     {
-        "--read-history" => 1,
-        "--read-history-v2" => 2,
-        "--read-history-v3" => 3,
-        "--read-operation-history" => 4,
-        _ => 0
-    };
-
-    internal static async Task<int> RunAsync(int version)
-    {
-        int maximumResponseBytes = version switch
-        {
-            1 or 4 => NativeHistoryLimits.Version1MaximumResponseBytes,
-            2 => NativeHistoryLimits.Version2MaximumResponseBytes,
-            3 => NativeHistoryLimits.Version3MaximumResponseBytes,
-            _ => 0
-        };
-        if (maximumResponseBytes == 0) return (int)HistoryReadCode.InvalidRequest;
         using var deadline = new CancellationTokenSource(DeadlineMilliseconds);
         byte[] inputBytes = new byte[MaximumRequestBytes + 1];
-        byte[] outputBytes = new byte[maximumResponseBytes];
+        byte[]? outputBytes = null;
         try
         {
             IntPtr rawInput = Pipe(-10), rawOutput = Pipe(-11);
@@ -57,44 +40,29 @@ internal static class HistoryReadCommand
                 if (count > MaximumRequestBytes) return (int)HistoryReadCode.InvalidRequest;
             }
             // No environment lease is acquired until complete bounded JSON and EOF have arrived.
-            NativeHistoryRequest? request = null;
-            NativeHistoryRequestV2? requestV2 = null;
-            NativeHistoryRequestV3? requestV3 = null;
+            NativeHistoryRequestV3 request;
             try
             {
                 string json = new UTF8Encoding(false, true).GetString(inputBytes, 0, count);
-                if (version >= 3) requestV3 = HistoryReader.ParseRequestV3(json);
-                else if (version == 2) requestV2 = HistoryReader.ParseRequestV2(json);
-                else request = HistoryReader.ParseRequest(json);
+                request = HistoryReader.ParseRequest(json);
             }
             catch (Exception error) when (error is ArgumentException or FormatException or InvalidDataException or JsonException or HistoryReadException)
             { return (int)HistoryReadCode.InvalidRequest; }
             Array.Clear(inputBytes);
+            bool operation = request.Query is NativeHistoryQueryV3Operation;
+            outputBytes = new byte[operation ? NativeHistoryLimits.OperationMaximumResponseBytes : NativeHistoryLimits.TaskMaximumResponseBytes];
             int outputCount;
             using (var bounded = new MemoryStream(outputBytes, 0, outputBytes.Length, writable: true, publiclyVisible: false))
             {
                 using (var writer = new Utf8JsonWriter(bounded))
                 {
                     // Each reader releases its history lease before the result is encoded.
-                    switch (version)
-                    {
-                        case 4:
-                            DeploymentContract.WriteNativeOperationCapture(writer,
-                                await HistoryReader.CaptureOperationAsync(requestV3!, deadline.Token).ConfigureAwait(false));
-                            break;
-                        case 3:
-                            DeploymentContract.WriteNativeHistoryCaptureV3(writer,
-                                await HistoryReader.CaptureV3Async(requestV3!, deadline.Token).ConfigureAwait(false));
-                            break;
-                        case 2:
-                            DeploymentContract.WriteNativeHistoryCaptureV2(writer,
-                                await HistoryReader.CaptureV2Async(requestV2!, deadline.Token).ConfigureAwait(false));
-                            break;
-                        default:
-                            DeploymentContract.WriteNativeHistoryCapture(writer,
-                                await HistoryReader.CaptureAsync(request!, deadline.Token).ConfigureAwait(false));
-                            break;
-                    }
+                    if (operation)
+                        DeploymentContract.WriteNativeOperationCapture(writer,
+                            await HistoryReader.CaptureOperationAsync(request, deadline.Token).ConfigureAwait(false));
+                    else
+                        DeploymentContract.WriteNativeTaskCapture(writer,
+                            await HistoryReader.CaptureTaskAsync(request, deadline.Token).ConfigureAwait(false));
                     writer.Flush();
                 }
                 outputCount = checked((int)bounded.Position);
@@ -105,7 +73,7 @@ internal static class HistoryReadCommand
         }
         catch (HistoryReadException error) { return (int)error.Code; }
         catch (Exception) { return (int)HistoryReadCode.IoFailed; }
-        finally { Array.Clear(inputBytes); Array.Clear(outputBytes); }
+        finally { Array.Clear(inputBytes); if (outputBytes is not null) Array.Clear(outputBytes); }
     }
 
     internal static IntPtr Pipe(int id)

@@ -22,7 +22,7 @@ const entries=documents.map(({name,schema})=>({name,schema,model:compileSchema(s
 // The finite profile deliberately permits local refs only. These self-contained
 // documents share wire values; reject drift before generating either consumer.
 const schemaNamed=name=>documents.find(e=>e.name===name)?.schema;
-const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3']);
+const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request-v3','native-task-capture']);
 historyNames.add('native-operation-capture');
 const checkpointSchema=schemaNamed('operation-history-checkpoint');
 if (!checkpointSchema || [...historyNames].some(name=>!schemaNamed(name))) throw new Error('历史契约子集不完整');
@@ -341,7 +341,7 @@ const historyLimits={LegacyMaximumFileBytes:262144,
   FixedProjectionAllowance:262144+4096};
 historyLimits.MaximumFileBytes=3*historyLimits.MaximumSourceBytes+historyLimits.FixedProjectionAllowance;
 historyLimits.MaximumTextBytes=historyLimits.MaximumFileBytes-44;
-const nativeHistoryLimits={MaximumRequestBytes:4096,Version1MaximumResponseBytes:32768,Version2MaximumResponseBytes:32768,Version3MaximumResponseBytes:49152};
+const nativeHistoryLimits={MaximumRequestBytes:4096,OperationMaximumResponseBytes:32768,TaskMaximumResponseBytes:49152};
 const historyLimitsCs='public static class PrivateHistoryLimits { '+Object.entries(historyLimits)
   .map(([name,value])=>'public const int '+name+' = '+value+';').join(' ')+' }\npublic static class NativeHistoryLimits { '+Object.entries(nativeHistoryLimits)
   .map(([name,value])=>'public const int '+name+' = '+value+';').join(' ')+' }';
@@ -356,14 +356,10 @@ expectedHistorySource2.properties.throughBytes={type:'integer',minimum:45,maximu
 expectedHistorySource2.required.push('throughBytes');
 sameShape(checkpoint2Schema.$defs.HistorySource,expectedHistorySource2,'MixedHistory/source');
 const taskHistoryKinds=['taskCreated','taskGoalRevised','taskStopped'];
-sameShape(schemaNamed('native-history-request-v2').$defs.NativeHistoryQuery,
-  schemaNamed('native-history-capture-v2').$defs.NativeHistoryQuery,'MixedNative/query');
-for(const key of ['HistorySource','HistoryRecord','HistoryContext','HistoryLoad'])
-  sameShape(schemaNamed('native-history-capture-v2').$defs[key],checkpoint2Schema.$defs[key],'MixedNative/'+key);
-sameShape(schemaNamed('native-history-request-v3').$defs.NativeHistoryQuery,
-  schemaNamed('native-history-capture-v3').$defs.NativeHistoryQuery,'DiscoveryNative/query');
-const native2QuerySchema=schemaNamed('native-history-request-v2').$defs.NativeHistoryQuery;
-const native3QuerySchema=schemaNamed('native-history-request-v3').$defs.NativeHistoryQuery;
+const nativeQuerySchema=schemaNamed('native-history-request-v3').$defs.NativeHistoryQuery;
+const nativeTaskCapture=schemaNamed('native-task-capture');
+sameShape(nativeQuerySchema,nativeTaskCapture.$defs.NativeHistoryQuery,'TaskHistory/query');
+sameShape(nativeTaskCapture.$defs.HistorySource,checkpoint2Schema.$defs.HistorySource,'TaskHistory/source');
 const operationLookup5=schemaNamed('operation-lookup-v5');
 const priorOperationLookup=schemaNamed('operation-lookup-v4');
 for (const [field,definition] of Object.entries(priorOperationLookup.$defs))
@@ -418,14 +414,6 @@ sameShape(priorAdvanceLookup,lookup8Model,'AdvanceHistory/priorLookup');
 sameShape(finiteWireShape(retainedAutosaveModel),finiteWireShape(entries.find(entry=>entry.name==='operation-history-checkpoint-v4')
   .model.properties.autosaveRecords.items),'OperationAutosave/published');
 sameShape(schemaNamed('autosave-settings-query').$defs.AutosaveValues,autosaveJournal.$defs.AutosaveValues,'OperationAutosave/input');
-sameShape(native3QuerySchema.oneOf.slice(0,native2QuerySchema.oneOf.length),native2QuerySchema.oneOf,'DiscoveryNative/priorQueries');
-for(const [key,value] of Object.entries(schemaNamed('native-history-capture-v2').$defs)) {
-  if(key==='NativeHistoryQuery'||key==='NativeHistoryResult')continue;
-  sameShape(schemaNamed('native-history-capture-v3').$defs[key],value,'DiscoveryNative/'+key);
-}
-sameShape(schemaNamed('native-history-capture-v3').$defs.NativeHistoryResult.oneOf.slice(0,
-  schemaNamed('native-history-capture-v2').$defs.NativeHistoryResult.oneOf.length),
-  schemaNamed('native-history-capture-v2').$defs.NativeHistoryResult.oneOf,'DiscoveryNative/priorResults');
 const stopNames=new Set(['task-stop-query','task-stop-result','task-stop-decision-query','task-stop-decision-lookup']);
 if([...stopNames].some(name=>!schemaNamed(name)))throw new Error('停止契约子集不完整');
 const stopQuerySchema=schemaNamed('task-stop-query');
@@ -438,11 +426,11 @@ for(const doc of [stopResultSchema,stopDecisionSchema]) {
   sameShape(doc.$defs.TaskStopSelector,{type:'object',properties:{taskId:{$ref:'#/$defs/Identity'},
     expectedControlVersion:stopQuerySchema.properties.expectedControlVersion},required:stopQuerySchema.required,
     additionalProperties:false},'Stop/selector');
-  sameShape(doc.$defs.SubmissionKey,schemaNamed('native-history-capture-v3').$defs.SubmissionKey,'Stop/key');
+  sameShape(doc.$defs.SubmissionKey,nativeTaskCapture.$defs.SubmissionKey,'Stop/key');
 }
 sameShape(stopDecisionSchema.$defs.JournalReceipt,stopResultSchema.$defs.JournalReceipt,'Stop/journal');
 for(const field of ['Identity','PositiveSafeInteger','SubmissionKey','ContextSource','TaskDecisionActor','TaskDecision','TaskHistoryDecisionReceipt','HistorySource'])
-  sameShape(stopDecisionSchema.$defs[field],schemaNamed('native-history-capture-v3').$defs[field],'StopHistory/'+field);
+  sameShape(stopDecisionSchema.$defs[field],nativeTaskCapture.$defs[field],'StopHistory/'+field);
 const taskSubmissionNames=new Set(['task-create-query','task-create-lookup-query','task-create-lookup-query-v2','task-create-result','task-create-decision-lookup',
   'task-goal-revise-query','task-submission-decision-query','task-goal-revision-decision']);
 const saveSubmissionNames=new Set(['save-create-query','save-create-query-v2','save-create-query-v3','save-create-result','save-overwrite-query','save-overwrite-query-v2',
@@ -466,14 +454,14 @@ for(const field of ['HistoryStopLookup','TaskHistoryDecisionReceipt','HistorySou
 sameShape(revisionLookup.properties.result.oneOf[1],createLookup.properties.result.oneOf[1],'TaskReviseHistory/result');
 const goalQuery=schemaNamed('task-goal-query');
 const goalLookup=schemaNamed('task-goal-lookup');
-const nativeGoalQuery=schemaNamed('native-history-request-v2').$defs.NativeHistoryQuery.oneOf.find(branch=>branch.properties.kind.const==='taskGoal');
+const nativeGoalQuery=nativeQuerySchema.oneOf.find(branch=>branch.properties.kind.const==='taskGoal');
 const {kind: nativeGoalKind,...goalFields}=nativeGoalQuery.properties;
 sameShape(goalQuery.$defs.TaskGoalSelector,{type:'object',properties:goalFields,required:Object.keys(goalFields),additionalProperties:false},'TaskGoal/window');
 sameShape(goalLookup.$defs.TaskGoalSelector,goalQuery.$defs.TaskGoalSelector,'TaskGoal/selector');
 sameShape(goalLookup.$defs.HistorySource,stopDecisionSchema.$defs.HistorySource,'TaskGoal/historySource');
 sameShape(goalLookup.$defs.JournalReceipt,stopResultSchema.$defs.JournalReceipt,'TaskGoal/journal');
 for(const field of ['text','items']) {
-  const nativePage=schemaNamed('native-history-capture-v2').$defs.TaskHistoryGoalPage.oneOf.find(branch=>branch.properties.kind.const===field);
+  const nativePage=nativeTaskCapture.$defs.TaskHistoryGoalPage.oneOf.find(branch=>branch.properties.kind.const===field);
   const publicPage=goalLookup.properties.result.oneOf.find(branch=>branch.properties.kind.const===field);
   sameShape(publicPage.properties[field],nativePage.properties[field],'TaskGoal/'+field);
   sameShape(publicPage.properties.nextOffset,nativePage.properties.nextOffset,'TaskGoal/'+field+'/nextOffset');
@@ -493,11 +481,11 @@ mixedRoot.properties.journalSchemaRevision={type:'integer',minimum:3,maximum:3};
 expectedControl2.properties.entry.oneOf.find(branch=>branch.properties.kind.const==='generation').properties.seedBytes.maximum=2097152;
 expectedControl2.$defs.SourceCut.properties.throughBytes.maximum=2097152;
 for(const key of ['properties','$defs','required','additionalProperties'])sameShape(control2[key],expectedControl2[key],'MixedControl/'+key);
-for(const name of ['operation-history-checkpoint','operation-lookup-v3','operation-lookup-v4','native-history-capture']) {
+for(const name of ['operation-history-checkpoint','operation-lookup-v3','operation-lookup-v4']) {
   for(const key of ['Identity','HistorySource','HistoryContext','HistoryLoad','HistoryRecord'])
     sameShape(schemaNamed(name).$defs[key],checkpointSchema.$defs[key],name+'/'+key);
 }
-for(const name of ['operation-query-v3','operation-lookup-v3','operation-lookup-v4','native-history-request']) {
+for(const name of ['operation-query-v3','operation-lookup-v3','operation-lookup-v4','native-history-request-v3']) {
   sameShape(schemaNamed(name).$defs.OperationSelector,schemaNamed('operation-query-v2').properties.selector,name+'/selector');
   sameShape(schemaNamed(name).$defs.Identity,schemaNamed('operation-query-v2').$defs.Identity,name+'/Identity');
 }
@@ -593,9 +581,8 @@ sameShape(schemaNamed('operation-journal-record-v27').$defs.RoadZoningCommand,
 for (const key of ['RoadZoningCommand','RoadZoningRecord','RoadZoningRecordReceipt'])
   sameShape(schemaNamed('operation-lookup-v25').$defs[key],schemaNamed('operation-history-checkpoint-v20').$defs[key],'operation-lookup-v25'+'/'+key);
 const developmentHistoryModel=entries.find(e=>e.name==='operation-history-checkpoint-v8').model.properties.developmentRecords.items;
-const native2QueryModel=entries.find(e=>e.name==='native-history-request-v2').model.properties.query;
-const native2ResultModel=entries.find(e=>e.name==='native-history-capture-v2').model.properties.result;
 const native3QueryModel=entries.find(e=>e.name==='native-history-request-v3').model.properties.query;
+const nativeTaskResultModel=entries.find(e=>e.name==='native-task-capture').model.properties.result;
 const selectorModel=entries.find(e=>e.name==='operation-query-v3').model.properties.selector;
 const journalControlModel=entries.find(e=>e.name==='journal-control').model;
 const guidanceSearchModel=entries.find(e=>e.name==='guidance-search-result').model;
@@ -721,11 +708,10 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   OperationHistorySource:operationCaptureModel.properties.source,
   OperationHistoryLookup:operationCaptureModel.properties.lookup,
   TaskMetadataEntry:checkpoint2Model.properties.taskRecords.items.properties.entry,
-  NativeHistoryQuery:native2QueryModel,
   NativeHistoryQueryV3:native3QueryModel,
-  TaskHistorySummary:native2ResultModel.branches.find(branch=>branch.properties.kind.const==='task').properties.summary,
-  TaskHistoryDecisionReceipt:native2ResultModel.branches.find(branch=>branch.properties.kind.const==='taskDecision').properties.receipt,
-  TaskHistoryGoalPage:native2ResultModel.branches.find(branch=>branch.properties.kind.const==='taskGoal').properties.page,
+  TaskHistorySummary:nativeTaskResultModel.branches.find(branch=>branch.properties.kind.const==='task').properties.summary,
+  TaskHistoryDecisionReceipt:nativeTaskResultModel.branches.find(branch=>branch.properties.kind.const==='taskDecision').properties.receipt,
+  TaskHistoryGoalPage:nativeTaskResultModel.branches.find(branch=>branch.properties.kind.const==='taskGoal').properties.page,
   HistoryContext:checkpointModel.properties.records.items.properties.sourceContext,
   HistoryLoad:checkpointModel.properties.records.items.properties.load,OperationSelector:selectorModel,
   OperationSubmissionKey:selectorModel.branches[1].properties.submissionKey,

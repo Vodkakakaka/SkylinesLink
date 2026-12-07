@@ -1,7 +1,7 @@
-import type { NativeHistoryCapture, NativeHistoryCaptureV2, NativeHistoryRequestV2, NativeHistoryCaptureV3, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV33 } from '../../contracts/ts/index.ts';
+import type { HistorySource, HistoryRecord, NativeTaskCapture, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV33 } from '../../contracts/ts/index.ts';
 
-export const historyCapture: NativeHistoryCapture = {
-  formatVersion: 1, environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
+export const historyCapture: Pick<NativeOperationCapture, "environmentId" | "profileId" | "authorizationRecordRevision" | "authorityEpoch" | "grantEpoch"> & { source: HistorySource; record: HistoryRecord } = {
+  environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
   source: { formatVersion: 1, productId: 'skylineslink', environmentId: 'fixture', storeId: 'store-1', throughSequence: 5,
     producerVersion: '0.1.0-dev.0', producerInstanceId: 'previous-producer', producerCoreManifestSha256: 'b'.repeat(64),
     journalSchemaRevision: 2, publishedAtUnixMs: 100, selection: 'durableTerminalOnly' },
@@ -12,25 +12,21 @@ export const historyCapture: NativeHistoryCapture = {
       observationEnd: 'ownerStopped', observationContext: { instanceId: 'origin-1', generation: '2', gameState: 'ready', cityId: 'city-1' } } },
 };
 export const historyQuery: OperationQueryV3 = { source: 'history', selector: { kind: 'operationId', operationId: 'operation-1' } };
-export const historyCaptureV2: NativeHistoryCaptureV2 = {
-  formatVersion: 2, environmentId: 'fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
+export const taskCapture: NativeTaskCapture = {
+  formatVersion: 1, environmentId: 'fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
   authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
   source: { ...historyCapture.source, formatVersion: 2, storeId: 'd'.repeat(32), journalSchemaRevision: 3,
     selection: 'confirmedTaskMetadataAndOperationTerminals', throughBytes: 2048 },
-  query: { kind: 'task', taskId: 'task-1' },
-  result: { kind: 'task', summary: { taskId: 'task-1', cityId: 'city-1', title: 'Stated goal', goalRevision: 2, controlVersion: 2,
-    isStopped: true, createdSequence: 2, lastDecisionSequence: 5,
-    owner: { profileId: 'planner', profileInstanceId: 'b'.repeat(32), authorityEpoch: 1, grantEpoch: 1 } } },
+  query: { kind: 'tasks' },
+  result: { kind: 'tasks', tasks: [] },
 };
-export const historyRequestV2: NativeHistoryRequestV2 = { formatVersion: 2, environmentId: 'fixture', profileId: 'reader',
-  expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId: null, query: historyCaptureV2.query };
-export const historyCaptureV3: NativeHistoryCaptureV3 = { ...historyCaptureV2, formatVersion: 3, query: { kind: 'tasks' }, result: { kind: 'tasks', tasks: [] } };
-export const historyRequestV3: NativeHistoryRequestV3 = { ...historyRequestV2, formatVersion: 3, query: historyCaptureV3.query };
+export const taskRequest: NativeHistoryRequestV3 = { formatVersion: 3, environmentId: 'fixture', profileId: 'reader',
+  expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId: null, query: taskCapture.query };
 export const operationCapture = {
   formatVersion: 2, environmentId: historyCapture.environmentId, profileId: historyCapture.profileId,
   authorizationRecordRevision: historyCapture.authorizationRecordRevision,
   authorityEpoch: historyCapture.authorityEpoch, grantEpoch: historyCapture.grantEpoch,
-  profileInstanceId: historyCaptureV2.profileInstanceId, selector: historyQuery.selector,
+  profileInstanceId: taskCapture.profileInstanceId, selector: historyQuery.selector,
   source: { kind: 'legacy', checkpoint: historyCapture.source },
   lookup: { kind: 'found', record: historyCapture.record! },
 } satisfies NativeOperationCapture;

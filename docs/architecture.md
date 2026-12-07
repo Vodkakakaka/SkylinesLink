@@ -137,7 +137,7 @@ With Control, use `buildings.service-policy.set` to change one policy, `inactive
 
 Submit the original preflight input as `selection` to `zoning.paint` in the CLI or `skylines_zoning_paint` in MCP. Include the returned `candidateVersion` and a `submissionKey` from the current write context. The game checks the live grid and player preview before applying. Use `operations.get` with that same key to confirm the applied cells. Cell readback and lot refresh are separate observations.
 
-The operation query uses one public tool for live facts and explicitly requested durable history. An active authority serves its published checkpoint. Offline, the pinned Launcher opens one checkpoint under the environment lease and verifies the Read grant and profile instance there. Both paths preserve the actual checkpoint format and original operation identity. The Host binds the first verified subject for subsequent queries.
+The operation query uses one public tool for live facts and explicitly requested durable history. An active authority serves its published checkpoint. Offline operations and tasks share the pinned Launcher's history command, the environment lease and one complete checkpoint read per request. The Launcher verifies the Read grant and profile instance, then selects the requested operation or bounded task result. Both paths preserve the actual checkpoint format and original identities. The Host binds the first verified subject for subsequent queries.
 
 The ordinary connection initializes new journals in the mixed format for operations and task metadata. It selects the layout of an existing journal from its header and verifies the root, banks and records through the same open file. Supported legacy journals keep their original format and operation history. Unknown formats and incomplete recovery leave the corresponding journal coverage unavailable.
 
@@ -211,6 +211,8 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 从玩家实际需要的结果出发，选满足原生规则、生命周期和失败处理的最小方案。已有实现与待做方案均按此复核。工作和结果有明确所有者、有限容量与真实清理寿命。背压覆盖实际处理和IO，不因调用方结束等待提前退额。性能验收合计游戏与全部自有进程。正常资金、解锁及原生校验始终由游戏规则约束。
 
 当前已接入基础组件、有界连接、持久操作、历史和桌面入口。MCP 目录有界分页，三个 Host 本地工具读取随包双语公共指南及本连接公开能力的精确 schema。Task 支持记录目标、按原键查创建决定、分页读取指定目标修订，并通过 Control 通道请求停止。原生工作、已持久决定和当次调用各自保留实际结果。完整游戏操作、知识索引、玩家安装及全面实机验收仍在推进。
+
+离线操作和任务查询共用固定启动器的历史入口。每次请求在环境租约内核对当前读权限和配置档实例，完整校验检查点，再选择一个操作回执或有界任务结果。存档加载后的新实体引用从当前游戏取得，历史查询继续使用原提交键和记录来源。
 
 `skylines_zoning_cells_get` 用当前 `scope` 读取 XZ 矩形内中心落在选区的分区格，每轴至多 256 米。回包包含格块和行列、格心、格块朝向、用途、占用及刷新状态。按本次观察的 `zoneTypes` 查用途，每类名称只返回一次。每次最多读回 64 格，超出覆盖时回报原因。这些事实用于核对当前格子，涂色后的变化和可生长地块另行验证。
 

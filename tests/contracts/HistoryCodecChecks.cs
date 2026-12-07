@@ -14,17 +14,16 @@ internal static class HistoryCodecChecks
         foreach (var sample in samples)
         {
             string id = (string)sample["schemaId"]!, json = (string)sample["json"]!;
-            if (id != SchemaIds.OperationHistoryCheckpoint && id != SchemaIds.NativeHistoryRequest && id != SchemaIds.NativeHistoryCapture &&
-                id != SchemaIds.OperationHistoryCheckpointV2 && id != SchemaIds.NativeHistoryRequestV2 && id != SchemaIds.NativeHistoryCaptureV2) continue;
+            if (id != SchemaIds.OperationHistoryCheckpoint && id != SchemaIds.OperationHistoryCheckpointV2 &&
+                id != SchemaIds.NativeHistoryRequestV3 && id != SchemaIds.NativeOperationCapture && id != SchemaIds.NativeTaskCapture) continue;
             bool valid;
             try
             {
                 if (id == SchemaIds.OperationHistoryCheckpoint) { using var document = Desktop.DeploymentContract.ParseHistoryCheckpoint(json); }
                 else if (id == SchemaIds.OperationHistoryCheckpointV2) { using var document = Desktop.DeploymentContract.ParseHistoryCheckpointV2(json); }
-                else if (id == SchemaIds.NativeHistoryRequest) Desktop.DeploymentContract.ParseNativeHistoryRequest(json);
-                else if (id == SchemaIds.NativeHistoryRequestV2) Desktop.DeploymentContract.ParseNativeHistoryRequestV2(json);
-                else if (id == SchemaIds.NativeHistoryCaptureV2) Desktop.DeploymentContract.ParseNativeHistoryCaptureV2(json);
-                else Desktop.DeploymentContract.ParseNativeHistoryCapture(json);
+                else if (id == SchemaIds.NativeHistoryRequestV3) Desktop.DeploymentContract.ParseNativeHistoryRequestV3(json);
+                else if (id == SchemaIds.NativeTaskCapture) Desktop.DeploymentContract.ParseNativeTaskCapture(json);
+                else Desktop.DeploymentContract.ParseNativeOperationCapture(json);
                 valid = true;
             }
             catch (FormatException) { valid = false; }
@@ -48,8 +47,9 @@ internal static class HistoryCodecChecks
         catch (FormatException) { }
         try { ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV2, new string(' ', PrivateHistoryLimits.MaximumTextBytes + 1)); failures.Add("Private CP2 text envelope was unbounded."); }
         catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Private CP2 text envelope lost its budget error."); }
-        var baseCapture = JObject.Parse((string)samples.First(s => (string)s["name"]! == "历史Native capture单条结果")["json"]!);
-        var checkpoint = new JObject { ["source"] = baseCapture["source"]!.DeepClone(), ["records"] = new JArray(baseCapture["record"]!.DeepClone()) };
+        var baseCapture = JObject.Parse((string)samples.First(s => (string)s["name"]! == "操作历史单条结果")["json"]!);
+        var checkpoint = new JObject { ["source"] = baseCapture["source"]!["checkpoint"]!.DeepClone(),
+            ["records"] = new JArray(baseCapture["lookup"]!["record"]!.DeepClone()) };
         ContractCatalog.Require(SchemaIds.OperationHistoryCheckpoint, checkpoint);
         var gameSource = ContractCodec.DecodeHistorySource(checkpoint["source"]!);
         var gameRecord = ContractCodec.DecodeHistoryRecord(checkpoint["records"]![0]!);
@@ -78,33 +78,33 @@ internal static class HistoryCodecChecks
             try { Desktop.DeploymentContract.DecodeHistoryRecord(invalidFragment.RootElement); failures.Add("Desktop fragment decode skipped its schema."); }
             catch (FormatException) { }
         }
-        var capture = Desktop.DeploymentContract.ParseNativeHistoryCapture(baseCapture.ToString(Formatting.None));
+        var capture = Desktop.DeploymentContract.ParseNativeOperationCapture(baseCapture.ToString(Formatting.None));
         var encoded = EncodeCapture(capture, 32768);
         if (!JToken.DeepEquals(JToken.Parse(Encoding.UTF8.GetString(encoded)), baseCapture)) failures.Add("Explicit desktop writer changed capture.");
-        capture.Record = null;
-        if (JObject.Parse(Encoding.UTF8.GetString(EncodeCapture(capture, 32768)))["record"]!.Type != JTokenType.Null)
-            failures.Add("Desktop writer lost explicit record null.");
-        capture.Record = desktopRecord;
-        capture.Record.OperationId = "\ud800";
+        capture.Lookup = new Desktop.OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" };
+        if ((string?)JObject.Parse(Encoding.UTF8.GetString(EncodeCapture(capture, 32768)))["lookup"]!["reason"] != "HISTORY_NOT_COVERED")
+            failures.Add("Desktop writer changed the explicit no-coverage result.");
+        capture.Lookup = new Desktop.OperationHistoryLookupFound { Kind = "found", Record = desktopRecord };
+        desktopRecord.OperationId = "\ud800";
         using (var untouched = new MemoryStream())
         using (var writer = new Utf8JsonWriter(untouched))
         {
-            try { Desktop.DeploymentContract.WriteNativeHistoryCapture(writer, capture); failures.Add("Writer replaced invalid Unicode instead of rejecting."); }
+            try { Desktop.DeploymentContract.WriteNativeOperationCapture(writer, capture); failures.Add("Writer replaced invalid Unicode instead of rejecting."); }
             catch (FormatException) { }
             writer.Flush();
             if (untouched.Length != 0) failures.Add("Invalid DTO emitted a partial prefix before validation.");
         }
         var unicode = MakeWorstCapture(baseCapture, string.Concat(Enumerable.Repeat("😀", 128)));
-        var unicodeBytes = EncodeCapture(Desktop.DeploymentContract.ParseNativeHistoryCapture(unicode.ToString(Formatting.None)), 32768);
-        ContractCatalog.Require(SchemaIds.NativeHistoryCapture, ContractJson.Parse(Encoding.UTF8.GetString(unicodeBytes)));
+        var unicodeBytes = EncodeCapture(Desktop.DeploymentContract.ParseNativeOperationCapture(unicode.ToString(Formatting.None)), 32768);
+        ContractCatalog.Require(SchemaIds.NativeOperationCapture, ContractJson.Parse(Encoding.UTF8.GetString(unicodeBytes)));
         if (unicodeBytes.Length <= 16384 || unicodeBytes.Length > 32768) failures.Add("Real default STJ Unicode encoding did not verify the revised response bound.");
         var controls = MakeWorstCapture(baseCapture, new string('\u0001', 128));
-        var controlBytes = EncodeCapture(Desktop.DeploymentContract.ParseNativeHistoryCapture(controls.ToString(Formatting.None)), 32768);
-        var worstCheckpoint = new JObject { ["source"] = controls["source"]!.DeepClone(), ["records"] = new JArray() };
+        var controlBytes = EncodeCapture(Desktop.DeploymentContract.ParseNativeOperationCapture(controls.ToString(Formatting.None)), 32768);
+        var worstCheckpoint = new JObject { ["source"] = controls["source"]!["checkpoint"]!.DeepClone(), ["records"] = new JArray() };
         worstCheckpoint["source"]!["throughSequence"] = 129;
         for (int i = 0; i < 32; i++)
         {
-            var record = (JObject)controls["record"]!.DeepClone();
+            var record = (JObject)controls["lookup"]!["record"]!.DeepClone();
             record["terminalSequence"] = 5 + i * 4;
             record["operationId"] = i.ToString("D2") + new string('\u0001', 126);
             record["submissionKey"]!["requestId"] = i.ToString("D2") + new string('\u0001', 126);
@@ -127,11 +127,11 @@ internal static class HistoryCodecChecks
             ["scope"] = "有限契约编码夹具；不含文件授权、SLHC实现、业务选择、进程或NativeAOT验收" };
     }
 
-    private static byte[] EncodeCapture(Desktop.NativeHistoryCapture value, int capacity)
+    private static byte[] EncodeCapture(Desktop.NativeOperationCapture value, int capacity)
     {
         using var output = new MemoryStream(new byte[capacity], 0, capacity, true, true);
         output.SetLength(0);
-        using (var writer = new Utf8JsonWriter(output)) { Desktop.DeploymentContract.WriteNativeHistoryCapture(writer, value); writer.Flush(); }
+        using (var writer = new Utf8JsonWriter(output)) { Desktop.DeploymentContract.WriteNativeOperationCapture(writer, value); writer.Flush(); }
         return output.ToArray();
     }
 
@@ -140,12 +140,13 @@ internal static class HistoryCodecChecks
         var value = (JObject)basis.DeepClone();
         value["environmentId"] = new string('e', 64); value["profileId"] = new string('p', 64);
         foreach (var key in new[] { "authorizationRecordRevision", "authorityEpoch", "grantEpoch" }) value[key] = 9007199254740991L;
-        var source = value["source"]!;
+        var source = value["source"]!["checkpoint"]!;
         source["environmentId"] = value["environmentId"]!.DeepClone(); source["storeId"] = identity; source["producerInstanceId"] = identity;
         source["producerVersion"] = identity.Substring(0, identity.Length / 2); source["throughSequence"] = 9007199254740991L; source["publishedAtUnixMs"] = 9007199254740991L;
-        var record = value["record"]!;
+        var record = value["lookup"]!["record"]!;
         record["operationId"] = identity; record["originInstanceId"] = identity; record["terminalSequence"] = 9007199254740991L;
         record["submissionKey"]!["writeContextId"] = identity; record["submissionKey"]!["requestId"] = identity;
+        value["selector"]!["submissionKey"] = record["submissionKey"]!.DeepClone();
         foreach (var context in new[] { record["sourceContext"]!, record["load"]!["observationContext"]! })
         { context["instanceId"] = identity; context["cityId"] = identity; }
         record["sourceContext"]!["generation"] = "9223372036854775806";

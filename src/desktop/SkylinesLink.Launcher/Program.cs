@@ -9,9 +9,8 @@ if (args.Length > 0 && args[0] == "--run-game-worker")
 if (args.Length > 0 && args[0] == "--observe-game-exit")
     return args.Length == 1 ? await ObserveGameExitCommand.RunAsync() : 2;
 
-int historyVersion = args.Length > 0 ? HistoryReadCommand.VersionForArgument(args[0]) : 0;
-if (historyVersion != 0)
-    return args.Length == 1 ? await HistoryReadCommand.RunAsync(historyVersion) : (int)HistoryReadCode.InvalidRequest;
+if (args.Length > 0 && args[0] == "--capture-history")
+    return args.Length == 1 ? await HistoryReadCommand.RunAsync() : (int)HistoryReadCode.InvalidRequest;
 
 bool cli = args.Length > 0 && args[0] == "--cli";
 try

@@ -1,4 +1,4 @@
-import { requireContract, schemaIds, type NativeHistoryCaptureV3, type TaskCreateDecisionLookup,
+import { requireContract, schemaIds, type NativeTaskCapture, type TaskCreateDecisionLookup,
   type TaskGoalReviseQuery, type TaskGoalRevisionDecision, type TaskSubmissionDecisionQuery } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { isLowerHex256 } from './auth-proof.ts';
@@ -67,15 +67,15 @@ function requireBinding(query: TaskSubmissionDecisionQuery, lookup: TaskCreateDe
   }
 }
 
-export function offlineTaskCreationLookup(query: TaskSubmissionDecisionQuery, capture: NativeHistoryCaptureV3, now: number): TaskCreateDecisionLookup {
+export function offlineTaskCreationLookup(query: TaskSubmissionDecisionQuery, capture: NativeTaskCapture, now: number): TaskCreateDecisionLookup {
   return requireTaskCreationLookup(query, published(query, capture, now, 'create'), { environment: capture.environmentId, access: 'offlineLease' });
 }
 
-export function offlineTaskRevisionDecision(query: TaskSubmissionDecisionQuery, capture: NativeHistoryCaptureV3, now: number): TaskGoalRevisionDecision {
+export function offlineTaskRevisionDecision(query: TaskSubmissionDecisionQuery, capture: NativeTaskCapture, now: number): TaskGoalRevisionDecision {
   return requireTaskRevisionDecision(query, published(query, capture, now, 'reviseGoal'), { environment: capture.environmentId, access: 'offlineLease' });
 }
 
-function published(query: TaskSubmissionDecisionQuery, capture: NativeHistoryCaptureV3, now: number, kind: DecisionKind) {
+function published(query: TaskSubmissionDecisionQuery, capture: NativeTaskCapture, now: number, kind: DecisionKind) {
   const result = capture.result;
   if (result.kind !== 'taskDecision' && result.kind !== 'notCovered')
     throw new GameClientError('INVALID_HISTORY_RESULT', '历史结果不包含可关联的任务决定。');

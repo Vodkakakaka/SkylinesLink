@@ -32,11 +32,16 @@ function frame(document) {
   return Buffer.concat([payload, hash(payload)]);
 }
 async function publish(f, document = f.checkpoint) { await writeFile(join(f.connection, 'operations.history'), frame(document)); }
-function request(f, extra = {}) { return { formatVersion: 1, environmentId: f.environment, profileId: 'Reader.With_Id', expectedAuthorityEpoch: null, expectedGrantEpoch: null, selector: clone(selector), ...extra }; }
+function request(f, { selector: selected = selector, ...extra } = {}) {
+  const expectedProfileInstanceId = extra.expectedAuthorityEpoch === undefined ? null : f.authorization.profiles[0].profileInstanceId;
+  return { formatVersion: 3, environmentId: f.environment, profileId: 'Reader.With_Id',
+    expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId,
+    query: { kind: 'operation', selector: clone(selected) }, ...extra };
+}
 function cleanup(f) { execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(import.meta.dirname, 'remove-owned-probe.ps1'), '-ProbeRoot', f.directory], { windowsHide: true, stdio: 'pipe' }); }
 function acl(f, object, mode) { execFileSync(probe, ['history-acl', f.environment, object, mode], { windowsHide: true, stdio: 'pipe', timeout: 5000 }); }
 
-function startNative(value, { pipeMode = 'overlapped', endInput = true, env, mode = '--read-history' } = {}) {
+function startNative(value, { pipeMode = 'overlapped', endInput = true, env, mode = '--capture-history' } = {}) {
   const child = spawn(launcher, [mode], { windowsHide: true, stdio: [pipeMode, pipeMode, 'pipe'], ...(env ? { env } : {}) });
   const outputs = []; let bytes = 0, errors = 0, forced = false;
   const closed = ['stdin', 'stdout', 'stderr'].map(name => new Promise(resolveClose => child[name].once('close', resolveClose)));
@@ -74,27 +79,19 @@ test('Native完整SLHC只选一条：Unicode key/ID、旧生产者、未覆盖�
     const raw = await readFile(join(f.connection, 'operations.history'));
     const found = await read(request(f));
     assert.equal(found.code, 0);
-    assert.deepEqual(found.value.record, f.checkpoint.records[0]);
-    assert.deepEqual(found.value.source, f.checkpoint.source);
+    assert.deepEqual(found.value.lookup.record, f.checkpoint.records[0]);
+    assert.deepEqual(found.value.source, { kind: 'legacy', checkpoint: f.checkpoint.source });
     assert.equal(found.value.authorityEpoch, 3); assert.equal(found.value.grantEpoch, 7);
     assert.equal(found.value.authorizationRecordRevision, 8);
     assert.equal(found.output.includes(f.authorization.profiles[0].internalToken), false);
     assert.equal(Object.hasOwn(found.value, 'records'), false);
-    const modern = { formatVersion: 3, environmentId: f.environment, profileId: 'Reader.With_Id',
-      expectedAuthorityEpoch: 3, expectedGrantEpoch: 7, expectedProfileInstanceId: f.authorization.profiles[0].profileInstanceId,
-      query: { kind: 'operation', selector: clone(selector) } };
-    const unified = await read(modern, { mode: '--read-operation-history' });
-    assert.equal(unified.code, 0);
-    const { record, source, ...subject } = found.value;
-    assert.deepEqual(unified.value, { ...subject, formatVersion: 2, profileInstanceId: modern.expectedProfileInstanceId,
-      selector: modern.query.selector, source: { kind: 'legacy', checkpoint: source },
-      lookup: { kind: 'found', record } });
-    const reusedName = await read({ ...modern, expectedProfileInstanceId: 'a'.repeat(32) }, { mode: '--read-operation-history' });
+    const reusedName = await read(request(f, { expectedAuthorityEpoch: 3, expectedGrantEpoch: 7,
+      expectedProfileInstanceId: 'a'.repeat(32) }));
     assert.equal(reusedName.code, 84); assert.equal(reusedName.output.length, 0);
     const byId = await read(request(f, { selector: { kind: 'operationId', operationId: f.checkpoint.records[0].operationId }, expectedAuthorityEpoch: 3, expectedGrantEpoch: 7 }));
-    assert.deepEqual(byId.value.record, found.value.record);
+    assert.deepEqual(byId.value.lookup.record, found.value.lookup.record);
     const missing = await read(request(f, { selector: { kind: 'operationId', operationId: 'missing' } }));
-    assert.equal(missing.code, 0); assert.equal(missing.value.record, null); assert.deepEqual(missing.value.source, found.value.source);
+    assert.equal(missing.code, 0); assert.deepEqual(missing.value.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' }); assert.deepEqual(missing.value.source, found.value.source);
     await rejected(f, 84, request(f, { expectedAuthorityEpoch: 2, expectedGrantEpoch: 7 }));
     await rejected(f, 83, request(f, { profileId: 'reader.with_id' }));
     await rejected(f, 80, request(f, { expectedAuthorityEpoch: 3 }));
@@ -110,9 +107,9 @@ test('Native全快照语义：命中首项也拒绝坏尾项，保留矛盾观�
   const f = await fixture();
   try {
     const different = clone(f.checkpoint); different.records[0].load.targetMatch = 'different';
-    await publish(f, different); assert.equal((await read(request(f))).value.record.load.historicalCompletionProven, true);
+    await publish(f, different); assert.equal((await read(request(f))).value.lookup.record.load.historicalCompletionProven, true);
     const negative = clone(f.checkpoint); negative.records[0].state = 'failed'; negative.records[0].load.loadReturnValue = false; negative.records[0].load.historicalCompletionProven = false;
-    await publish(f, negative); assert.deepEqual((await read(request(f))).value.record, negative.records[0]);
+    await publish(f, negative); assert.deepEqual((await read(request(f))).value.lookup.record, negative.records[0]);
     for (const mutation of ['duplicate-id', 'duplicate-key', 'duplicate-sequence', 'late-invalid', 'past-watermark', 'generation-leading-zero', 'current-history']) {
       const cp = clone(f.checkpoint); cp.source.throughSequence = 8;
       const other = clone(cp.records[0]); other.operationId = 'op-second'; other.terminalSequence = 8; other.submissionKey.requestId = 'second';
@@ -125,12 +122,7 @@ test('Native全快照语义：命中首项也拒绝坏尾项，保留矛盾观�
       if (mutation === 'generation-leading-zero') other.sourceContext.generation = '01';
       if (mutation === 'current-history') other.load.isObservationCurrent = true;
       await publish(f, cp); await rejected(f, 87);
-      if (mutation === 'late-invalid') {
-        const input = { formatVersion: 3, environmentId: f.environment, profileId: 'Reader.With_Id',
-          expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId: null, query: { kind: 'operation', selector } };
-        const result = await read(input, { mode: '--read-operation-history' });
-        assert.equal(result.code, 87); assert.equal(result.output.length, 0);
-      }
+
     }
   } finally { cleanup(f); }
 });
@@ -141,7 +133,7 @@ test('Native完整性/权限：损坏、旧格式、未激活授权、同token�
     const good = frame(f.checkpoint);
     const badDigest = Buffer.from(good); badDigest[badDigest.indexOf('0.0.9-old')] = 0x31;
     const reserved = Buffer.from(good); reserved[6] = 1;
-    const incompatible = Buffer.from(good); incompatible.writeUInt16LE(2, 4);
+    const incompatible = Buffer.from(good); incompatible.writeUInt16LE(65535, 4);
     const hugeLength = Buffer.from(good); hugeLength.writeUInt32LE(0xffffffff, 8);
     const badUtf8 = frame(Buffer.from([0xc3, 0x28]));
     for (const [bytes, code] of [[badDigest, 87], [reserved, 87], [incompatible, 86], [hugeLength, 87], [badUtf8, 87], [Buffer.concat([good, Buffer.from([0])]), 87], [Buffer.alloc(262145), 87]]) {

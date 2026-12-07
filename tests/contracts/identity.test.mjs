@@ -112,15 +112,14 @@ test('真实生成入口拒绝同$id改变原文，写出前保持全部身份�
 }));
 
 test('历史共享形状不能在新文档中漂移，真实入口写出前拒绝', () => withFixture(async root => {
-  const name = 'contracts/schemas/native-history-capture.json';
+  const name = 'contracts/schemas/native-task-capture.json';
   const original = await json(root, name);
   for (const change of [
-    document => { document.$defs.HistoryRecord.properties.operationId = { type: 'string', minLength: 1, maxLength: 127 }; },
+    document => { document.$defs.NativeHistoryQuery.oneOf[1].properties.taskId.maxLength = 127; },
     document => { document.$defs.HistorySource.properties.producerVersion.maxLength = 63; },
-    document => { document.$defs.HistoryContext.properties.generation = { type: 'integer', minimum: 0, maximum: 9007199254740991 }; },
+    document => { document.$defs.TaskHistoryGoalPage.oneOf[0].properties.text.maxLength = 511; },
   ]) {
-    // Use a deliberately unregistered revision: :2 is now a real contract.
-    const document = structuredClone(original); document.$id = 'urn:skylineslink:contract:native-history-capture:999';
+    const document = structuredClone(original); document.$id = 'urn:skylineslink:contract:native-task-capture:999';
     change(document); await put(root, name, document);
     await rejectedBeforeWrite(root, /共享契约形状漂移/);
   }

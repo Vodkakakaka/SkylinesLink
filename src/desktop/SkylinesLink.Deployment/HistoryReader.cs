@@ -15,45 +15,6 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 public static partial class HistoryReader
 {
-    public static NativeHistoryRequest ParseRequest(string json)
-    {
-        try
-        {
-            var request = DeploymentContract.ParseNativeHistoryRequest(json);
-            ValidateRequest(request);
-            return request;
-        }
-        catch (HistoryReadException) { throw; }
-        catch (Exception error) when (error is ArgumentException or FormatException or InvalidDataException)
-        { throw new HistoryReadException(HistoryReadCode.InvalidRequest); }
-    }
-
-    public static async Task<NativeHistoryCapture> CaptureAsync(NativeHistoryRequest request, CancellationToken cancellation)
-    {
-        ValidateRequest(request);
-        string environment = request.EnvironmentId, profile = request.ProfileId;
-        var captured = await CaptureProtectedAsync(environment, profile, request.ExpectedAuthorityEpoch, request.ExpectedGrantEpoch,
-            null, 1, (_, bytes) => HistoryCheckpoint.Select(bytes, environment, request.Selector), cancellation).ConfigureAwait(false);
-        return new NativeHistoryCapture { FormatVersion = 1, EnvironmentId = environment, ProfileId = profile,
-            AuthorizationRecordRevision = captured.Subject.Revision, AuthorityEpoch = captured.Subject.AuthorityEpoch, GrantEpoch = captured.Subject.GrantEpoch,
-            Source = captured.Selection.Source, Record = captured.Selection.Record };
-    }
-
-    private static void ValidateRequest(NativeHistoryRequest request)
-    {
-        if (request is null) throw new HistoryReadException(HistoryReadCode.InvalidRequest);
-        try
-        {
-            CorePackage.ValidateIdentifier(request.ProfileId);
-            if (CorePackage.NormalizeEnvironment(request.EnvironmentId) != request.EnvironmentId || request.FormatVersion != 1 ||
-                request.ExpectedAuthorityEpoch.HasValue != request.ExpectedGrantEpoch.HasValue ||
-                request.ExpectedAuthorityEpoch is < 1 or > 9007199254740991 || request.ExpectedGrantEpoch is < 1 or > 9007199254740991 ||
-                request.Selector is not (OperationSelectorOperationId or OperationSelectorSubmissionKey)) throw new InvalidDataException();
-        }
-        catch (Exception error) when (error is ArgumentException or InvalidDataException or NullReferenceException)
-        { throw new HistoryReadException(HistoryReadCode.InvalidRequest); }
-    }
-
     internal static Subject ReadSubject(byte[] bytes, string environment, string profileId, long? expectedAuthorityEpoch,
         long? expectedGrantEpoch, string? expectedProfileInstanceId = null, int requiredScope = 1, string? expectedInternalToken = null)
     {

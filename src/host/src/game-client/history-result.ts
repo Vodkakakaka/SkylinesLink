@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2, type NativeHistoryCapture,
+import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2,
   type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV33,
   type TransportLineFareCommand, type TransportLineFareReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
@@ -112,15 +112,6 @@ function validAdvanceFacts(target: SimulationAdvanceRecordTarget, receipt: Simul
   return submitted && advanced <= target.maximumFrames &&
     (receipt.reasonCode !== 'SIMULATION_FRAME_BUDGET' || advanced + 2 * target.speed > target.maximumFrames) &&
     (receipt.reasonCode !== 'SIMULATION_DEADLINE' || evidence.elapsedMilliseconds >= target.maximumMilliseconds);
-}
-
-export function requireCapture(value: unknown, selection: { environment: string; profile: string }, selector: OperationSelector): NativeHistoryCapture {
-  try { requireContract(schemaIds.NativeHistoryCapture, value); } catch { throw invalid(); }
-  const capture = value as NativeHistoryCapture;
-  if (capture.environmentId !== selection.environment || capture.profileId !== selection.profile
-    || capture.authorityEpoch > capture.authorizationRecordRevision || capture.grantEpoch > capture.authorizationRecordRevision) throw invalid();
-  requireHistorySelection(capture.source, capture.record, selector, selection.environment);
-  return capture;
 }
 
 export function historyAge(publishedAtUnixMs: number, now: number): number | null {

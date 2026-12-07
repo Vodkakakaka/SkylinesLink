@@ -1,5 +1,5 @@
 import { requireContract, schemaIds, type TaskStopSelector, type TaskStopResult, type TaskStopDecisionQuery,
-  type TaskStopDecisionLookup, type NativeHistoryCaptureV3 } from '@skylineslink/contracts';
+  type TaskStopDecisionLookup, type NativeTaskCapture } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { historyAge } from './history-result.ts';
 import { isDeploymentIdentifier } from '../shared/identifiers.ts';
@@ -66,7 +66,7 @@ function validateReceipt(query: TaskStopSelector, receipt: { taskId: string; dec
     || receipt.sequence !== undefined && (receipt.sequence <= 1 || receipt.sequence > maximumSequence)) throw invalid();
 }
 
-export function offlineStopLookup(query: TaskStopDecisionQuery, capture: NativeHistoryCaptureV3, now: number): TaskStopDecisionLookup {
+export function offlineStopLookup(query: TaskStopDecisionQuery, capture: NativeTaskCapture, now: number): TaskStopDecisionLookup {
   const selected = capture.result;
   if (selected.kind !== 'taskDecision' && selected.kind !== 'notCovered') throw invalid();
   return requireStopDecisionLookup(query, { selector: copyStopSelector(query), result: { kind: 'history', access: 'offlineLease',

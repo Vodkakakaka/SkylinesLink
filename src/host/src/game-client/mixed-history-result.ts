@@ -1,10 +1,9 @@
-import { requireContract, schemaIds, type NativeHistoryCaptureV2, type NativeHistoryRequestV2,
-  type NativeHistoryCaptureV3, type NativeHistoryRequestV3, type NativeHistoryQueryV3,
-  type TaskHistorySummary, type TaskHistoryDecisionReceipt } from '@skylineslink/contracts';
+import { requireContract, schemaIds, type NativeTaskCapture, type NativeHistoryRequestV3,
+  type NativeHistoryQueryV3, type TaskHistorySummary, type TaskHistoryDecisionReceipt } from '@skylineslink/contracts';
 import { isDeploymentIdentifier, canonicalEnvironment } from '../shared/identifiers.ts';
 import { isLowerHex256 } from './auth-proof.ts';
 import { GameClientError } from './game-client.ts';
-import { requireHistorySelection, requireMixedHistoryRange, sameSelector } from './history-result.ts';
+import { requireMixedHistoryRange } from './history-result.ts';
 import { isTaskGoalWindow, matchesTaskGoalPage, sameTaskGoalWindow } from './task-goal-window.ts';
 
 const invalid = () => new GameClientError('INVALID_HISTORY_RESULT', '历史来源或查询关联未满足契约。');
@@ -17,7 +16,7 @@ function sameKey(a: { writeContextId: string; requestId: string }, b: { writeCon
 
 function sameQuery(a: NativeHistoryQueryV3, b: NativeHistoryQueryV3): boolean {
   switch (a.kind) {
-    case 'operation': return b.kind === 'operation' && sameSelector(a.selector, b.selector);
+    case 'operation': return false;
     case 'task': return b.kind === 'task' && a.taskId === b.taskId;
     case 'taskDecision': return b.kind === 'taskDecision' && sameKey(a.submissionKey, b.submissionKey);
     case 'taskGoal': return b.kind === 'taskGoal' && sameTaskGoalWindow(a, b);
@@ -27,23 +26,13 @@ function sameQuery(a: NativeHistoryQueryV3, b: NativeHistoryQueryV3): boolean {
   }
 }
 
-/** Check one bounded Native selection; the Native owner validates the complete CP2. */
-export function requireCaptureV2(value: unknown, request: NativeHistoryRequestV2): NativeHistoryCaptureV2 {
-  try {
-    requireContract(schemaIds.NativeHistoryRequestV2, request);
-    requireContract(schemaIds.NativeHistoryCaptureV2, value);
-    if (canonicalEnvironment(request.environmentId) !== request.environmentId || !isDeploymentIdentifier(request.profileId)) throw invalid();
-  } catch { throw invalid(); }
-  return requireMixedSelection(value as NativeHistoryCaptureV2, request);
-}
-
-export function requireCaptureV3(value: unknown, request: NativeHistoryRequestV3): NativeHistoryCaptureV3 {
+export function requireTaskCapture(value: unknown, request: NativeHistoryRequestV3): NativeTaskCapture {
   try {
     requireContract(schemaIds.NativeHistoryRequestV3, request);
-    requireContract(schemaIds.NativeHistoryCaptureV3, value);
+    requireContract(schemaIds.NativeTaskCapture, value);
     if (canonicalEnvironment(request.environmentId) !== request.environmentId || !isDeploymentIdentifier(request.profileId)) throw invalid();
   } catch { throw invalid(); }
-  return requireMixedSelection(value as NativeHistoryCaptureV3, request);
+  return requireMixedSelection(value as NativeTaskCapture, request);
 }
 
 function requireSummary(summary: TaskHistorySummary, sequence: (number: number) => boolean): void {
@@ -63,8 +52,7 @@ export function requireHistoryDecisionReceipt(receipt: TaskHistoryDecisionReceip
     receipt.decisionKind === 'reviseGoal' && (receipt.goalRevision ?? 0) < 2) throw invalid();
 }
 
-function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryCaptureV3>(capture: T,
-  request: NativeHistoryRequestV2 | NativeHistoryRequestV3): T {
+function requireMixedSelection(capture: NativeTaskCapture, request: NativeHistoryRequestV3): NativeTaskCapture {
   const query = request.query;
   const expectations = [request.expectedAuthorityEpoch, request.expectedGrantEpoch, request.expectedProfileInstanceId];
   if (!(expectations.every(item => item === null) || expectations.every(item => item !== null)) ||
@@ -84,11 +72,6 @@ function requireMixedSelection<T extends NativeHistoryCaptureV2 | NativeHistoryC
   const result = capture.result;
   if (result.kind === 'notCovered') { if (query.kind === 'tasks') throw invalid(); return capture; }
   const sequence = (number: number): boolean => number > 1 && number <= source.throughSequence;
-  if (query.kind === 'operation' && result.kind === 'operation') {
-    if (!sequence(result.record.terminalSequence)) throw invalid();
-    requireHistorySelection(source, result.record, query.selector, request.environmentId);
-    return capture;
-  }
   if (query.kind === 'task' && result.kind === 'task') {
     const summary = result.summary;
     if (summary.taskId !== query.taskId) throw invalid();

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import type { NativeHistoryCaptureV3, NativeHistoryRequestV3, TaskStopDecisionLookup, TaskStopDecisionQuery } from '../../contracts/ts/index.ts';
+import type { NativeTaskCapture, NativeHistoryRequestV3, TaskStopDecisionLookup, TaskStopDecisionQuery } from '../../contracts/ts/index.ts';
 import { DiscoveredGameClient, type LiveGameConnection } from '../../src/host/src/game-client/discovered-game-client.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { offlineStopLookup, requireStopDecisionLookup } from '../../src/host/src/game-client/task-stop-result.ts';
-import { operationCapture, historyCaptureV3, historyQuery } from './history-values.ts';
+import { operationCapture, taskCapture, historyQuery } from './history-values.ts';
 
 const selection = { environment: 'fixture', profile: 'reader', coreManifestSha256: 'a'.repeat(64), userProfile: resolve('.') };
 const connection: PipeConnection = { environmentId: 'fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
@@ -15,7 +15,7 @@ const connection: PipeConnection = { environmentId: 'fixture', profileId: 'reade
 const query: TaskStopDecisionQuery = { taskId: 'task-1', expectedControlVersion: 1, source: 'history' };
 const waiting = () => new AbortController().signal;
 const code = (name: string) => (error: unknown) => error instanceof GameClientError && error.code === name;
-const capture = (request: NativeHistoryRequestV3): NativeHistoryCaptureV3 => ({ ...structuredClone(historyCaptureV3), query: request.query,
+const capture = (request: NativeHistoryRequestV3): NativeTaskCapture => ({ ...structuredClone(taskCapture), query: request.query,
   result: { kind: 'taskDecision', receipt: { taskId: query.taskId, decisionKind: 'stop', goalRevision: null,
     controlVersion: 2, sequence: 5, decision: { submissionKey: { writeContextId: 'old-context', requestId: 'original noncanonical stop' },
       commandHash: 'c'.repeat(64), source: { instanceId: 'origin', generation: '1', gameState: 'menu', cityId: null },
@@ -28,7 +28,7 @@ test('Stop来源只记录观察，ready未知城市仍可查询；非ready不能
   if (original.result.kind !== 'taskDecision') throw new Error('Expected decision selection.');
   const prior = original.result.receipt;
   const receipt = { ...prior, decision: { ...prior.decision, source: { ...prior.decision.source, gameState: 'ready' as const } } };
-  const value: NativeHistoryCaptureV3 = { ...original, result: { kind: 'taskDecision', receipt } };
+  const value: NativeTaskCapture = { ...original, result: { kind: 'taskDecision', receipt } };
   const historical = offlineStopLookup(query, value, 200);
   assert.equal(historical.result.kind, 'history');
   const liveReceipt = { taskId: receipt.taskId, decisionKind: 'stop' as const, goalRevision: null,
@@ -46,11 +46,11 @@ test('Stop来源只记录观察，ready未知城市仍可查询；非ready不能
       lookup: { kind: 'found', receipt: { ...liveReceipt, decision: invalidDecision } } } }), code('INVALID_GAME_RESULT'));
 });
 
-test('Stop显式离线history复用同一Native3 owner，保原停止键/生产者且不自动发现或回退', async () => {
+test('Stop显式离线history复用同一历史进程，保原停止键/生产者且不自动发现或回退', async () => {
   const requests: NativeHistoryRequestV3[] = []; let closed = 0, discoveries = 0;
   let fail: GameClientError | undefined;
   let changeForwardedTask = false;
-  const reader = { readV3: async (request: NativeHistoryRequestV3) => {
+  const reader = { read: async (request: NativeHistoryRequestV3) => {
     requests.push(structuredClone(request)); if (fail) throw fail;
     if (changeForwardedTask) {
       Object.assign(request.query, { taskId: 'changed-by-history-reader' });
@@ -65,14 +65,14 @@ test('Stop显式离线history复用同一Native3 owner，保原停止键/生产�
     assert.equal(result.result.kind, 'history');
     if (result.result.kind !== 'history' || result.result.lookup.kind !== 'found') throw new Error('Expected history selection.');
     assert.equal(result.result.access, 'offlineLease'); assert.equal(result.result.ageMs, 100);
-    assert.equal(result.result.source.producerInstanceId, historyCaptureV3.source.producerInstanceId);
+    assert.equal(result.result.source.producerInstanceId, taskCapture.source.producerInstanceId);
     assert.deepEqual(result.result.lookup.receipt.decision.submissionKey, { writeContextId: 'old-context', requestId: 'original noncanonical stop' });
     assert.deepEqual(requests[0], { formatVersion: 3, environmentId: 'fixture', profileId: 'reader', expectedAuthorityEpoch: null,
       expectedGrantEpoch: null, expectedProfileInstanceId: null, query: { kind: 'taskStopDecision', taskId: query.taskId, expectedControlVersion: 1 } });
     assert.equal(game.subject?.profileInstanceId, connection.profileInstanceId);
     fail = new GameClientError('HISTORY_AUTHORITY_BUSY', 'fixture');
     await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('HISTORY_AUTHORITY_BUSY'));
-    assert.equal(discoveries, 0, 'a busy Native3 selection does not switch route');
+    assert.equal(discoveries, 0, 'a busy history selection does not switch route');
     assert.equal(requests.at(-1)?.expectedProfileInstanceId, connection.profileInstanceId);
     fail = undefined; changeForwardedTask = true;
     await assert.rejects(game.call('tasks.stop.get', '1', query, waiting()), code('INVALID_HISTORY_RESULT'));
@@ -81,10 +81,11 @@ test('Stop显式离线history复用同一Native3 owner，保原停止键/生产�
 });
 
 test('操作历史绑定完整身份，停止历史同样用该身份执行lease/CAS', async () => {
-  let finish!: (value: NativeHistoryCaptureV3) => void;
+  let finish!: (value: NativeTaskCapture) => void;
   const requests: NativeHistoryRequestV3[] = [];
-  const reader = { readOperation: async () => structuredClone(operationCapture), readV3: (request: NativeHistoryRequestV3) => {
-    requests.push(structuredClone(request)); return new Promise<NativeHistoryCaptureV3>(resolve => { finish = resolve; });
+  const reader = { read: async (request: NativeHistoryRequestV3) => {
+    if (request.query.kind === "operation") return structuredClone(operationCapture);
+    requests.push(structuredClone(request)); return new Promise<NativeTaskCapture>(resolve => { finish = resolve; });
   }, close: async () => {} };
   const game = new DiscoveredGameClient(selection, { historyReader: reader });
   try {
@@ -103,7 +104,7 @@ test('操作历史绑定完整身份，停止历史同样用该身份执行lease
   } finally { await game.close(); }
 });
 
-test('Stop缺省仅live；已有live的显式history仍走同权威，失败不换Native3', async () => {
+test('Stop缺省仅live；已有live的显式history仍走同权威，失败不换离线历史', async () => {
   let diskReads = 0, changeForwardedTask = false;
   const calls: TaskStopDecisionQuery[] = [];
   const live: LiveGameConnection = { connection, usage: { closed: false }, close: async () => {}, call: async (id, _rev, args) => {
@@ -116,7 +117,7 @@ test('Stop缺省仅live；已有live的显式history仍走同权威，失败不�
       result: { kind: 'live', instanceId: connection.instanceId, lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } } };
   } };
   const game = new DiscoveredGameClient(selection, { discover: async () => connection, connect: async () => live,
-    historyReader: { readV3: async request => { diskReads++; return capture(request); }, close: async () => {} } });
+    historyReader: { read: async request => { diskReads++; return capture(request); }, close: async () => {} } });
   try {
     const result = await game.call('tasks.stop.get', '1', { taskId: query.taskId, expectedControlVersion: 1 }, waiting()) as TaskStopDecisionLookup;
     assert.equal(result.result.kind, 'live');

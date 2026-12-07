@@ -1496,7 +1496,7 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
     assert.equal(deniedOperation.isError, true);
     assert.equal(deniedOperation.structuredContent.error.code, 'UNAUTHORIZED');
     assert.deepEqual(deniedOperation.structuredContent.error.selector, operationId);
-    assert.deepEqual(await fingerprint(), deniedBaseline, 'Native3 denial neither repairs nor replays the original journal/history');
+    assert.deepEqual(await fingerprint(), deniedBaseline, 'History denial neither repairs nor replays the original journal/history');
   } finally {
     try {
       if (client) await client.close();
@@ -1898,7 +1898,7 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
     assert.deepEqual(missingGoal.structuredContent.result, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' });
     const actor = receipt.decision.actor;
     const native = async (version, query) => {
-      const reader = spawn(launcher, [`--read-history-v${version}`], {
+      const reader = spawn(launcher, ['--capture-history'], {
         windowsHide: true, stdio: ['overlapped', 'overlapped', 'ignore'],
       });
       const output = [];
@@ -1910,11 +1910,9 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
       try { return { status: (await within(closed, 7000))[0], stdout: Buffer.concat(output).toString('utf8') }; }
       finally { if (reader.exitCode === null && reader.signalCode === null) reader.kill(); }
     };
-    for (const [version, query] of [[2, { kind: 'task', taskId }], [3, { kind: 'tasks' }]]) {
-      const incompatible = await native(version, query);
-      assert.equal(incompatible.status, 86);
-      assert.equal(incompatible.stdout, '');
-    }
+    const retired = await native(2, { kind: 'task', taskId });
+    assert.equal(retired.status, 80);
+    assert.equal(retired.stdout, '');
     const goalPage = await native(3, { kind: 'taskGoal', taskId, goalRevision: 1, section: 'title', offset: 0, limit: 16 });
     assert.equal(goalPage.status, 0);
     assert.equal(JSON.parse(goalPage.stdout).result.page.text, 'Scoped goal');

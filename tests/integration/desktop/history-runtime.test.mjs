@@ -46,7 +46,7 @@ function owned(executable, args, { input = 'pipe', output = 'pipe', maximum = 65
 }
 
 async function nativeRead(request) {
-  const process = owned(launcher, ['--read-operation-history'], { input: 'overlapped', output: 'overlapped', maximum: 32768, deadline: 8000 });
+  const process = owned(launcher, ['--capture-history'], { input: 'overlapped', output: 'overlapped', maximum: 32768, deadline: 8000 });
   process.child.stdin.end(JSON.stringify(request));
   const result = await process.closed;
   return { code: result.code, value: result.code === 0 ? JSON.parse(result.bytes.toString('utf8')) : null, bytes: result.bytes };

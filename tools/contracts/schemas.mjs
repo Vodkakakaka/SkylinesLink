@@ -179,7 +179,7 @@ export function readContractSchemas(directory) {
 
   const operationLookup = schemas.get('operation-lookup-v33');
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
-  const taskCapture = schemas.get('native-history-capture-v3');
+  const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
     'environmentId', 'profileId', 'authorizationRecordRevision', 'authorityEpoch', 'grantEpoch', 'profileInstanceId',
   ].map(name => {

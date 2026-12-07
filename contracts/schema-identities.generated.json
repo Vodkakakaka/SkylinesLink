@@ -464,5 +464,6 @@
   "urn:skylineslink:contract:operation-history-checkpoint:28": "39ed8d65747b13e54aa3cf902f5072f06686f7e7adf86de436c4349542071a9c",
   "urn:skylineslink:contract:operation-journal-record:35": "b8140f9f4bcb210817004dce0acab4857f576bf55bb50ce5625def26e9ac70c1",
   "urn:skylineslink:contract:operation-lookup:33": "4f703d48439673a313bafcd9bf75e953daa9b21389406d5e2a4f86613b9c8845",
-  "urn:skylineslink:contract:transport-line-delete-query:1": "a80afe4a09cea96153206af620d5eca0543fa395f024e36032752ef1ed8856df"
+  "urn:skylineslink:contract:transport-line-delete-query:1": "a80afe4a09cea96153206af620d5eca0543fa395f024e36032752ef1ed8856df",
+  "urn:skylineslink:contract:native-task-capture:1": "6cd7d13ec513a29eb2661e64c7f640d4d24f91ff306d52c7b449118202b0df95"
 }
