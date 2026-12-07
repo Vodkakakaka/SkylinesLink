@@ -148,8 +148,8 @@ namespace SkylinesLink.RuntimeProbe
             using var installed = new InstalledCoreBindingTests.Fixture(complete: true);
             using var marketplace = new InstalledCoreBindingTests.Fixture(complete: true);
             File.Copy(installed.IndexPath, marketplace.IndexPath, overwrite: true);
-            string marketplaceHost = Path.Combine(marketplace.CoreRoot, "host", "host.mjs");
-            File.AppendAllText(marketplaceHost, " different Host bytes under the same managed identity");
+            string marketplaceHost = marketplace.HostPath;
+            File.WriteAllText(marketplaceHost, File.ReadAllText(marketplaceHost) + " different Host bytes under the same managed identity");
             marketplace.Publish();
             var origin = new ModBundleOrigin(marketplace.ModPath, false,
                 installed.Components.Single(item => item.Name == "SkylinesLink.Mod").ModuleId);
@@ -171,7 +171,7 @@ namespace SkylinesLink.RuntimeProbe
                 installed.CheckReleased();
                 marketplace.CheckReleased();
 
-                File.Copy(Path.Combine(installed.CoreRoot, "host", "host.mjs"), marketplaceHost, overwrite: true);
+                File.Copy(installed.HostPath, marketplaceHost, overwrite: true);
                 marketplace.Publish();
                 Check(marketplace.ManifestHash == installed.ManifestHash, "both artifact trees now have the same manifest");
                 root = new InstalledGameConnection(installed.EnvironmentId, installed.Components, "probe",

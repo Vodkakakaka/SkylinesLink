@@ -86,7 +86,7 @@ namespace SkylinesLink.RuntimeProbe
                     Check(cancelled, "startup cancellation does not open a new binding");
                     fixture.CheckReleased();
                 }
-                File.AppendAllText(fixture.PayloadPaths[0], "changed");
+                File.AppendAllText(fixture.ModPath, "changed");
                 Reject(() => InstalledCoreBinding.Open(fixture.EnvironmentId, fixture.Components)); fixture.CheckReleased();
             }
             using (var fixture = new Fixture())
@@ -114,18 +114,20 @@ namespace SkylinesLink.RuntimeProbe
         internal sealed class Fixture : IDisposable
         {
             internal const string Release = "0.1.0-probe";
+            private const string HostRelativePath = "host/host.cjs";
             internal readonly string EnvironmentId = "probe-" + Guid.NewGuid().ToString("N").Substring(0, 24);
             private readonly string root, releaseRoot, marker;
             internal readonly string IndexPath, ManifestPath, ActivationPath;
             internal readonly List<LoadedManagedComponent> Components = new List<LoadedManagedComponent>();
-            internal readonly List<string> PayloadPaths = new List<string>();
+            private readonly List<string> payloadPaths = new List<string>();
             internal string ManifestHash = "";
             internal string CoreRoot => releaseRoot;
             internal string ModPath => Path.Combine(releaseRoot, "mod", "SkylinesLink.Mod.dll");
             internal string SetupPath => Path.Combine(releaseRoot, "desktop", "setup", "SkylinesLink.Setup.exe");
+            internal string HostPath => Path.Combine(releaseRoot, HostRelativePath.Replace('/', Path.DirectorySeparatorChar));
             internal string StableLauncherPath => Path.Combine(root, "launcher", "SkylinesLink.Launcher.exe");
             private readonly List<string> additionalOwnedFiles = new List<string>();
-            internal IEnumerable<string> PinnedFiles => new[] { ActivationPath, ManifestPath, IndexPath }.Concat(PayloadPaths).Concat(additionalOwnedFiles);
+            internal IEnumerable<string> PinnedFiles => new[] { ActivationPath, ManifestPath, IndexPath }.Concat(payloadPaths).Concat(additionalOwnedFiles);
             internal void InstallFixtureLauncher()
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(StableLauncherPath)!);
@@ -147,7 +149,7 @@ namespace SkylinesLink.RuntimeProbe
                     // Synthetic identity facts exercise binding IO; these bytes are never loaded as assemblies.
                     var component = new LoadedManagedComponent(name, Guid.NewGuid(), new Version(0, 1, 0, 0), Release + "+" + new string('a', 40));
                     Components.Add(component);
-                    string path = Path.Combine(releaseRoot, "mod", name + ".dll"); PayloadPaths.Add(path);
+                    string path = Path.Combine(releaseRoot, "mod", name + ".dll"); payloadPaths.Add(path);
                     File.WriteAllText(path, "Synthetic known bytes for " + name, new UTF8Encoding(false));
                     entries.Add(new JObject { ["path"] = "mod/" + name + ".dll", ["moduleId"] = component.ModuleId.ToString("N") });
                 }
@@ -158,14 +160,14 @@ namespace SkylinesLink.RuntimeProbe
                     // File-set inputs only: none of these executable bytes is loaded or launched.
                     foreach (string relative in new[] {
                         "LICENSE", "SOURCE.txt", "runtime/node.exe", "runtime/Node.LICENSE.txt",
-                        "host/host.cjs", "host/host.cjs.LEGAL.txt", "host/host.THIRD_PARTY_NOTICES.txt",
+                        HostRelativePath, "host/host.cjs.LEGAL.txt", "host/host.THIRD_PARTY_NOTICES.txt",
                         "desktop/launcher/SkylinesLink.Launcher.exe", "desktop/setup/SkylinesLink.Setup.exe",
                         "desktop/DOTNET.LICENSE.txt", "desktop/DOTNET.THIRD-PARTY-NOTICES.txt" })
                     {
                         string path = Path.Combine(releaseRoot, relative.Replace('/', Path.DirectorySeparatorChar));
                         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                         File.WriteAllText(path, "Synthetic complete Core payload: " + relative, new UTF8Encoding(false));
-                        PayloadPaths.Add(path);
+                        payloadPaths.Add(path);
                     }
                 }
                 Publish();
@@ -173,7 +175,7 @@ namespace SkylinesLink.RuntimeProbe
             internal void Publish()
             {
                 var files = new JArray();
-                foreach (string path in PayloadPaths.Concat(File.Exists(IndexPath) ? new[] { IndexPath } : Array.Empty<string>()))
+                foreach (string path in payloadPaths.Concat(new[] { IndexPath }).Where(File.Exists))
                     files.Add(new JObject { ["path"] = path.Substring(releaseRoot.Length + 1).Replace(Path.DirectorySeparatorChar, '/'),
                         ["size"] = new FileInfo(path).Length, ["sha256"] = Hash(path) });
                 File.WriteAllText(ManifestPath, new JObject { ["productId"] = "skylineslink", ["version"] = Release,

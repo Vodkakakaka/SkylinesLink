@@ -118,8 +118,6 @@ namespace SkylinesLink.RuntimeProbe
             using (var fixture = new InstalledCoreBindingTests.Fixture(complete: true))
             {
                 File.Delete(fixture.SetupPath);
-                Directory.Delete(Path.GetDirectoryName(fixture.SetupPath)!);
-                fixture.PayloadPaths.Remove(fixture.SetupPath);
                 fixture.Publish();
                 Refuse<InvalidDataException>(() => BundledCoreBinding.Open(Origin(fixture), fixture.Components),
                     "a self-consistent manifest with no Setup cannot claim a complete executable bundle");
