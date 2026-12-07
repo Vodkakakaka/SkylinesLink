@@ -35,19 +35,23 @@ export async function startRuntimeFixture(options: { operationProbe?: boolean; n
   await mkdir(dirname(environmentRoot), { recursive: true });
   await mkdir(environmentRoot);
   const token = randomBytes(32).toString('hex'); const coreManifestSha256 = 'a'.repeat(64);
-  const child = spawn(resolve('../../artifacts/dotnet/bin/SkylinesLink.RuntimeProbe/debug/SkylinesLink.RuntimeProbe.exe'), ['--serve'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(resolve('../../artifacts/dotnet/bin/SkylinesLink.RuntimeProbe/debug/SkylinesLink.RuntimeProbe.exe'), ['--serve', '--trace-startup'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => { child.kill(); });
   let stderr = ''; child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); if (stderr.length > 8192) child.kill(); });
   const lines = createInterface({ input: child.stdout }); const iterator = lines[Symbol.asyncIterator]();
   const exit = new Promise<number | null>((done) => { child.once('exit', done); child.once('error', () => done(null)); });
   const closed = new Promise<void>((done) => child.once('close', () => done()));
   const failureStages = () => stderr.split(/\r?\n/).filter(line =>
-    /^Runtime probe failed: [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$|^Stage method: [A-Za-z0-9_.-]+$|^IO HRESULT: 0x[0-9A-F]{8}$/.test(line)).join('; ');
+    /^Probe startup: (?:entry|serve-[a-z-]+)$|^Runtime probe failed: [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$|^Stage method: [A-Za-z0-9_.-]+$|^IO HRESULT: 0x[0-9A-F]{8}$/.test(line)).join('; ');
   const next = async (phase: 'ready' | 'response' | 'shutdown', timeout = 5000): Promise<Record<string, unknown>> => {
     let timer: NodeJS.Timeout | undefined;
     try {
       const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { child.kill(); reject(new Error(`Runtime fixture timed out during ${phase}.`)); }, timeout);
+        timer = setTimeout(() => {
+          const diagnostic = failureStages();
+          child.kill();
+          reject(new Error('Runtime fixture timed out during ' + phase + '. ' + (diagnostic || 'No probe startup stage was emitted.')));
+        }, timeout);
       });
       const line = await Promise.race([iterator.next(), deadline]);
       if (line.done) {

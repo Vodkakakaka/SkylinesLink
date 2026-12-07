@@ -22,13 +22,15 @@ namespace SkylinesLink.RuntimeProbe
         private static int Main(string[] args)
         {
             if (args.Length == 3 && args[0] == "initialize-core") return SetupChildFixture.Run(args);
-            return RunRuntimeAsync(args).GetAwaiter().GetResult();
+            bool traceServeStartup = args.Length == 2 && args[0] == "--serve" && args[1] == "--trace-startup";
+            if (traceServeStartup) Console.Error.WriteLine("Probe startup: entry");
+            return RunRuntimeAsync(args, traceServeStartup).GetAwaiter().GetResult();
         }
 
         // Keep the copied Setup fixture's BCL-only entry independent of the
         // normal probe's async state machine and external project dependencies.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static async Task<int> RunRuntimeAsync(string[] args)
+        private static async Task<int> RunRuntimeAsync(string[] args, bool traceServeStartup)
         {
             try
             {
@@ -75,7 +77,7 @@ namespace SkylinesLink.RuntimeProbe
                     return 0;
                 }
                 if (args.Length == 1 && args[0] == "--mixed-history-probe") return await MixedHistoryProcessProbe.RunAsync();
-                if (args.Length == 1 && args[0] == "--serve") return await Serve();
+                if (traceServeStartup || args.Length == 1 && args[0] == "--serve") return await Serve(traceServeStartup);
                 if (args.Length == 1 && args[0] == "--unknown-close-probe") { await DurableOperationProcessProbe.RunAsync(); return 0; }
                 if (args.Length == 1 && args[0] == "--recovery-lifetime-probe") { await RecoveryLifetimeProcessProbe.RunAsync(); return 0; }
                 // 本轮不提供普通用户模拟或 Shell 启动入口。
@@ -98,10 +100,17 @@ namespace SkylinesLink.RuntimeProbe
         }
         internal static PipeLimits Limits(int milliseconds = 1500) => new PipeLimits(4, 65536, 32, 8192,
             TimeSpan.FromMilliseconds(milliseconds), TimeSpan.FromMilliseconds(milliseconds), TimeSpan.FromMilliseconds(milliseconds));
-        private static async Task<int> Serve()
+        private static async Task<int> Serve(bool traceStartup)
         {
-            Stage = "serve-config";
+            void Trace(string value)
+            {
+                Stage = value;
+                if (traceStartup) Console.Error.WriteLine("Probe startup: " + value);
+            }
+
+            Trace("serve-config");
             string? line = Console.ReadLine();
+            Trace("serve-decode");
             if (line == null || line.Length > 8192) throw new InvalidOperationException("Probe configuration missing.");
             if (line.Length > 0 && line[0] == '\uFEFF') Stage = "serve-config-unexpected-bom";
             JObject config;
@@ -125,16 +134,19 @@ namespace SkylinesLink.RuntimeProbe
             string? exitOperation = null;
             bool gameQuitting = false;
             var context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
-            Stage = "serve-owner";
+            Trace("serve-owner");
             var owner = await ConnectionAuthorityOwner.CreateAsync(directory, environment, coreHash, ProductVersion, Limits((int?)config["deadlineMilliseconds"] ?? 1500),
                 context, (operations, tracker, version) => new SnapshotCapabilityDispatcher(tracker, version, operations, enableSaves: exitProbe), initialize);
             if (owner == null) { Emit(new JObject { ["kind"] = "busy" }); return 0; }
             try
             {
+                Trace("serve-grant");
                 var authorization = owner.Authority.State;
                 if (initialize && authorization.RecordRevision == 2 && authorization.AuthorityEpoch == 1 && authorization.Profiles.Count == 0)
                     await owner.Authority.UpdateAsync(profile, operationProbe ? GrantScope.Read | GrantScope.Control : GrantScope.Read, token, http);
+                Trace("serve-activate");
                 await owner.ActivateAsync();
+                Trace("serve-ready-response");
                 var ready = (JObject)ContractCodec.EncodeEnvironmentDiscovery(owner.Discovery);
                 ready["kind"] = "ready"; ready["grantEpoch"] = owner.Authority.State.Find(profile)?.GrantEpoch;
                 ready["runtime"] = "Windows .NET Framework 4.8"; ready["isElevated"] = StandardUserProbe.IsElevated();

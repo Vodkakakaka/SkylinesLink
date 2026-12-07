@@ -1957,21 +1957,31 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
 test('完整MCP保留：真实退休→官方SDK两种selector新reason，原false与显式history不混源', { timeout: 45000 }, async t => {
   const f = await fixture(true);
   const token = randomBytes(32).toString('hex');
-  const probe = spawn(runtimeProbe, ['--serve'], { windowsHide: true, stdio: 'pipe' });
+  const probe = spawn(runtimeProbe, ['--serve', '--trace-startup'], { windowsHide: true, stdio: 'pipe' });
   const streams = [probe.stdin, probe.stdout, probe.stderr];
   const streamClose = streams.map(stream => new Promise(resolveClose => stream.once('close', resolveClose)));
   const probeClose = new Promise(resolveClose => probe.once('close', (code, signal) => resolveClose({ code, signal })));
   const allClosed = Promise.all([probeClose, ...streamClose]);
   const lines = createInterface({ input: probe.stdout, crlfDelay: Infinity });
   const iterator = lines[Symbol.asyncIterator]();
-  let runtimeFailure, stdoutBytes = 0, stderrBytes = 0, stopped = false, client, transport;
+  let runtimeFailure, stdoutBytes = 0, stderrBytes = 0, stderr = '', stopped = false, client, transport;
   const fail = error => { runtimeFailure ??= error; if (probe.exitCode === null && probe.signalCode === null) probe.kill(); };
   for (const stream of streams) stream.on('error', () => fail(new Error('Runtime retention fixture stream failed.')));
   probe.on('error', () => fail(new Error('Runtime retention fixture failed to start.')));
   probe.stdout.on('data', chunk => { stdoutBytes += chunk.length; if (stdoutBytes > 65536) fail(new Error('Runtime retention output bound exceeded.')); });
-  probe.stderr.on('data', chunk => { stderrBytes += chunk.length; if (stderrBytes > 4096) fail(new Error('Runtime retention diagnostic bound exceeded.')); });
+  probe.stderr.on('data', chunk => {
+    stderrBytes += chunk.length;
+    if (stderrBytes > 4096) fail(new Error('Runtime retention diagnostic bound exceeded.'));
+    else stderr += chunk.toString('utf8');
+  });
+  const startup = /^Probe startup: (?:entry|serve-[a-z-]+)$/;
   const read = async (stage, deadline = 8000) => {
-    const line = await within(iterator.next(), deadline, `net48 保留夹具 ${stage}`);
+    let line;
+    try { line = await within(iterator.next(), deadline, 'net48 保留夹具 ' + stage); }
+    catch (error) {
+      const observed = stderr.split(/\r?\n/).filter(value => startup.test(value)).at(-1);
+      throw new Error(observed ?? 'No probe startup stage was emitted.', { cause: error });
+    }
     if (runtimeFailure) throw runtimeFailure;
     if (line.done || line.value.includes(token)) throw new Error('Runtime retention response unavailable or exposed a synthetic credential.');
     return JSON.parse(line.value);
@@ -2050,7 +2060,10 @@ test('完整MCP保留：真实退休→官方SDK两种selector新reason，原fal
   assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
   const [exit] = await within(allClosed, 8000, 'net48 保留夹具退出并关闭流');
   if (runtimeFailure) throw runtimeFailure;
-  assert.equal(exit.code, 0); assert.equal(exit.signal, null); assert.equal(stderrBytes, 0); stopped = true;
+  assert.equal(exit.code, 0); assert.equal(exit.signal, null);
+  assert.equal(stderr.includes(token), false, 'fixture diagnostics must not disclose credentials');
+  assert.equal(stderr.split(/\r?\n/).every(line => line === '' || startup.test(line)), true);
+  stopped = true;
 });
 
 test('启动器在创建Node前拒绝不支持的内部Core契约', { timeout: 20000 }, async () => {
