@@ -307,7 +307,7 @@ namespace SkylinesLink.RuntimeProbe
         {
             Program.Stage = "presentation release uses the live Control pipe";
             var limits = Program.Limits();
-            const string release = "game.launch.release", observe = "game.launch.presentation.get", revision = "1";
+            const string release = "game.launch.release", observe = "game.launch.presentation.get", releaseRevision = "1", observeRevision = "2";
             foreach (var scope in new[] { GrantScope.Read, GrantScope.Read | GrantScope.Control })
             using (var fixture = new Fixture())
             {
@@ -330,6 +330,7 @@ namespace SkylinesLink.RuntimeProbe
                     await owner.ActivateAsync();
                     foreach (string capability in new[] { release, observe })
                     {
+                        string revision = capability == release ? releaseRevision : observeRevision;
                         using var client = new NamedPipeClientStream(".", owner.Discovery.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
                         await Authenticate(client, owner, fixture.Token, limits);
                         foreach (Guid id in new[] { original, Guid.NewGuid() })

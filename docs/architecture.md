@@ -41,7 +41,7 @@ On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could
 
 For a save workflow, first call `skylines_context`. At the main menu, read `saves.continue.get` to inspect the native Continue candidate, `saves.list` to find a particular save, or `game.maps.list` to find a new-game map. Choose the matching operation based on the requested outcome and the returned facts. Read the original operation receipt to verify native completion and the target city becoming ready. Then refresh `skylines_context` before referring to city objects. Use the receipt state to track the operation and the current loading generation to scope object references. For an original submission key, describe `operations.get` and pass its `submissionKey` selector. `game.launch.get` queries a launch request by its original ID.
 
-If the original receipt records a visible startup window while the process is still running, keep that request ID. After connection, `game.launch.presentation.get` reads the current window and presentation state. Use `game.launch.release` on the same ID when the player asks to take over.
+If the original receipt records a visible startup window while the process is still running, keep that request ID. After connection, `game.launch.presentation.get` reads the current window and presentation state, including any attachment issue the game observed. Use `game.launch.release` on the same ID when the player asks to take over.
 
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` means the Launcher could not verify native hidden startup for the installed Unity player, so it recorded the request before creating a game process. A verified fatal startup dialog can be closed by the Launcher. Use the original receipt to check the resulting process state.
 
@@ -190,7 +190,7 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 
 处理存档时先调用 `skylines_context`。在主菜单，用 `saves.continue.get` 确认原版“继续”候选，用 `saves.list` 查指定档案，或用 `game.maps.list` 查新游戏地图。按玩家要求及返回的事实选择对应动作。按原操作回执核对原生加载结果和目标就绪，再重新读取 `skylines_context`。用操作状态判断进度，用当前加载代次定位城市对象。按原提交键查操作时，用 `describe operations.get` 查看 `submissionKey` 选择器的形状。启动请求用 `game.launch.get` 按原请求 ID 查询。
 
-如果原回执记有启动露窗且进程仍在运行，沿用原请求 ID。连上游戏后用 `game.launch.presentation.get` 读取当前窗口和呈现状态。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
+如果原回执记有启动露窗且进程仍在运行，沿用原请求 ID。连上游戏后用 `game.launch.presentation.get` 读取当前窗口、呈现状态和游戏已观察到的挂接失败阶段。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
 
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` 表示无法确认当前 Unity 播放器支持原生隐藏启动，原请求记录为尚未创建游戏进程。Launcher 可对本次启动中已确认归属的致命错误弹窗请求正常关闭。用原回执查询进程结果。
 

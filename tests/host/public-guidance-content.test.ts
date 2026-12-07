@@ -43,7 +43,7 @@ test('随包公共内容字段与标量长度有限，所有引用绑定当前�
     ['game.launch', '1'],
     ['game.launch.get', '3'],
     ['game.launch.release', '1'],
-    ['game.launch.presentation.get', '1'],
+    ['game.launch.presentation.get', '2'],
     ['game.exit', '1'],
     ['saves.overwrite', '2'],
     ['saves.overwrite.recover', '1'],

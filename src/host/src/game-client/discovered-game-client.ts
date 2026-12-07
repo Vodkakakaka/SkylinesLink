@@ -1,7 +1,7 @@
 import { discoverConnection, type DiscoverySelection } from './discovery.ts';
 import { NamedPipeGameClient, type PipeConnection } from './named-pipe-client.ts';
 import { GameClientError, type GameClient, type GameClosing } from './game-client.ts';
-import { requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, type TaskGoalReviseQuery, type TaskStopDecisionQuery,
+import { capabilities, requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, type TaskGoalReviseQuery, type TaskStopDecisionQuery,
   type TaskStopSelector, type NativeHistoryRequestV3, type NativeHistoryQueryV3, type ModuleRuntimeQuery, type TaskSubmissionDecisionQuery,
   type GameExitQuery, type GameLaunchQuery, type GameLaunchReceiptQuery,
   } from '@skylineslink/contracts';
@@ -32,6 +32,8 @@ import { isTaskGoalWindow } from './task-goal-window.ts';
 import { isMenuScopedRead, requireMenuReadScope } from './read-scope.ts';
 import type { ExitProcessWatch } from './exit-process-watch.ts';
 import type { GameLaunchClient } from './game-launch-client.ts';
+
+const launchPresentation = capabilities.find(capability => capability.id === 'game.launch.presentation.get')!;
 
 export interface LiveGameConnection extends GameClient {
   readonly connection: Readonly<Omit<PipeConnection, 'token'>>;
@@ -111,7 +113,8 @@ export class DiscoveredGameClient implements GameClient {
         throw new GameClientError('LAUNCH_LOOKUP_UNAVAILABLE', '当前 Launcher 未提供启动回执通道。');
       return this.dependencies.launch.lookup((args as GameLaunchReceiptQuery).requestId, combined, this.dependencies.httpGrant ?? this.#subject);
     }
-    if ((id === 'game.launch.release' || id === 'game.launch.presentation.get') && revision === '1') {
+    if (id === 'game.launch.release' && revision === '1' ||
+        id === launchPresentation.id && revision === launchPresentation.schemaRevision) {
       requireContract(schemaIds.GameLaunchReceiptQuery, args);
       const { requestId } = args as GameLaunchReceiptQuery;
       const game = await this.#live(combined); this.#checkOpen(combined);

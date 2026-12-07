@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:game-launch-presentation-result:1",
+  "$id": "urn:skylineslink:contract:game-launch-presentation-result:2",
   "description": "按原启动身份读取该进程的覆盖生命周期及游戏线程的本次采样。数值与布尔值为 null 时无当前证据。",
   "type": "object",
   "properties": {
@@ -8,6 +8,10 @@
     "stage": {
       "type": "string",
       "enum": ["unavailable", "not-requested", "attaching", "holding", "restoring", "released", "restore-incomplete", "outcome-unknown"]
+    },
+    "attachmentIssue": {
+      "type": ["string", "null"], "minLength": 1, "maxLength": 64,
+      "description": "游戏实际观察到的隐藏挂接失败阶段。尚无此类观测时为空。"
     },
     "hideWindowRequested": { "type": ["boolean", "null"] },
     "lowPowerRequested": { "type": ["boolean", "null"] },
@@ -27,7 +31,7 @@
     "ssrOff": { "type": ["boolean", "null"] }
   },
   "required": [
-    "requestId", "stage", "hideWindowRequested", "lowPowerRequested", "sampledAtUnixMs", "windowHidden",
+    "requestId", "stage", "attachmentIssue", "hideWindowRequested", "lowPowerRequested", "sampledAtUnixMs", "windowHidden",
     "listenerVolume", "runInBackground", "targetFrameRate", "vSyncCount", "cloudsOff", "cascadeShadowsOff",
     "ssaoOff", "ssgiOff", "ssrOff"
   ],

@@ -71,7 +71,7 @@ const planningRefs = [{ capabilityId: 'system.context', schemaRevision: '6' },
   { capabilityId: 'game.launch', schemaRevision: '1' },
   { capabilityId: 'game.launch.get', schemaRevision: '3' },
   { capabilityId: 'game.launch.release', schemaRevision: '1' },
-  { capabilityId: 'game.launch.presentation.get', schemaRevision: '1' },
+  { capabilityId: 'game.launch.presentation.get', schemaRevision: '2' },
   { capabilityId: 'game.exit', schemaRevision: '1' },
   { capabilityId: 'tasks.goal.get', schemaRevision: '1' }, { capabilityId: 'saves.reopen', schemaRevision: '5' },
   { capabilityId: 'saves.create', schemaRevision: '3' }, { capabilityId: 'saves.overwrite', schemaRevision: '2' }] as const;

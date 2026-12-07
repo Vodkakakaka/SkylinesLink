@@ -365,7 +365,7 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task HistoryPublishesNewStoreAfterOldInflight()
         {
             Program.Stage = "one real history publisher follows a smaller new store after its old in-flight publication";
-            using (var f = new Fixture())
+            using (var f = new Fixture(currentLayout: true))
             {
                 string context = f.Ops.IssueWriteContext(f.Subject, 1);
                 for (int i = 0; i < 3; i++) await f.Complete(new SubmissionKey(context, "history-" + i));
@@ -451,7 +451,7 @@ namespace SkylinesLink.RuntimeProbe
             private readonly string root = Path.Combine(Path.GetFullPath("artifacts"), "operation-retention-" + Guid.NewGuid().ToString("N"));
             private readonly PrivateConnectionStorage boundary;
             private readonly EnvironmentLease lease;
-            private readonly bool banked;
+            private readonly bool banked, currentLayout;
             internal long Now;
             internal InvalidOperationException? ClockFailure;
             internal readonly HostProof Host = new HostProof();
@@ -462,15 +462,16 @@ namespace SkylinesLink.RuntimeProbe
             internal GrantSnapshot Subject => Grants.Read("probe")!;
             internal HistoryPublisher? History { get; private set; }
             internal ControlledHistory? HistoryStore { get; private set; }
-            internal Fixture(IJournalDurability? flush = null, bool banked = true)
+            internal Fixture(IJournalDurability? flush = null, bool banked = true, bool currentLayout = false)
             {
                 this.banked = banked;
+                this.currentLayout = currentLayout;
                 Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
                 var authorization = new AtomicAuthorizationStore(boundary, lease, "probe"); authorization.InitializeEmpty();
                 var activated = authorization.Load().Activate(); authorization.Save(1, activated); Grants = new GrantAuthority(activated, authorization);
                 Grants.UpdateAsync("probe", GrantScope.Read | GrantScope.Control, new string('a', 64), null).GetAwaiter().GetResult();
-                Journal = new OperationJournal(boundary, lease, "probe", true, flush, banked);
+                Journal = OpenJournal(true, flush);
                 Context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
                 Ops = new OperationAuthority(Journal, Grants, Context, Host, ReadClock);
             }
@@ -499,11 +500,14 @@ namespace SkylinesLink.RuntimeProbe
             {
                 if (History != null) throw new InvalidOperationException("Fixture does not reopen an active publisher.");
                 await Program.MustComplete(Ops.CloseAsync());
-                Journal = new OperationJournal(boundary, lease, "probe", false, flush, banked);
+                Journal = OpenJournal(false, flush);
                 Context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
                 Ops = new OperationAuthority(Journal, Grants, Context, Host, ReadClock);
                 await Program.MustComplete(Ops.SealRecoveryAsync());
             }
+            private OperationJournal OpenJournal(bool initialize, IJournalDurability? flush) =>
+                currentLayout ? OperationJournal.OpenForAuthority(boundary, lease, "probe", initialize, flush)
+                    : new OperationJournal(boundary, lease, "probe", initialize, flush, banked);
             private long ReadClock()
             {
                 var failure = ClockFailure;

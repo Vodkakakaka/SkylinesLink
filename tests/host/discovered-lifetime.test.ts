@@ -88,22 +88,26 @@ test('同进程接管走当前认证连接，必须返回原启动 ID', async ()
 
 test('静默模式读取核对原启动 ID，保留音量零和未采到的数据', async () => {
   const requestId = 'b'.repeat(32);
-  const sample = { requestId, stage: 'holding', hideWindowRequested: true, lowPowerRequested: true,
+  const sample = { requestId, stage: 'holding', attachmentIssue: null, hideWindowRequested: true, lowPowerRequested: true,
     sampledAtUnixMs: 1700000000000, windowHidden: true, listenerVolume: 0, runInBackground: true,
     targetFrameRate: 30, vSyncCount: 0, cloudsOff: null, cascadeShadowsOff: null, ssaoOff: null, ssgiOff: null, ssrOff: null };
-  let receipt = { ...sample, requestId: 'c'.repeat(32) };
+  let receipt: unknown = { ...sample, requestId: 'c'.repeat(32) };
   const game = new DiscoveredGameClient(selection, {
     discover: async () => connection,
     connect: async () => ({ connection, usage: { closed: false }, async call(id, revision, args) {
-      assert.deepEqual([id, revision, args], ['game.launch.presentation.get', '1', { requestId }]);
+      assert.deepEqual([id, revision, args], ['game.launch.presentation.get', '2', { requestId }]);
       return receipt;
     }, async close() {} }),
   });
   try {
-    await assert.rejects(game.call('game.launch.presentation.get', '1', { requestId }, signal()),
+    await assert.rejects(game.call('game.launch.presentation.get', '2', { requestId }, signal()),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_RESPONSE' && !error.mayHaveApplied);
     receipt = sample;
-    assert.deepEqual(await game.call('game.launch.presentation.get', '1', { requestId }, signal()), sample);
+    assert.deepEqual(await game.call('game.launch.presentation.get', '2', { requestId }, signal()), sample);
+    const rejected = { ...sample, stage: 'unavailable', attachmentIssue: 'CandidateThreadMismatch', sampledAtUnixMs: null,
+      windowHidden: null, listenerVolume: null, runInBackground: null, targetFrameRate: null, vSyncCount: null };
+    receipt = rejected;
+    assert.deepEqual(await game.call('game.launch.presentation.get', '2', { requestId }, signal()), rejected);
   } finally { await game.close(); }
 });
 

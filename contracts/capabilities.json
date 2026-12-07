@@ -426,8 +426,8 @@
     {
       "id": "game.launch.presentation.get",
       "toolName": "skylines_game_launch_presentation_get",
-      "schemaRevision": "1",
-      "description": "需要 Control。用原启动 ID 读取当前游戏进程的静默与低功耗状态，以及本次采样的窗口、监听器音量、后台运行和渲染数据。目标帧率是设置值。null 表示该项当前无可确认事实。",
+      "schemaRevision": "2",
+      "description": "需要 Control。用原启动 ID 读取静默和低功耗状态、已知挂接失败阶段、窗口、音量、后台运行和渲染采样。目标帧率是设置值。null 表示该项当前无可确认事实。",
       "effect": "read",
       "input": "game-launch-receipt-query",
       "output": "game-launch-presentation-result"

@@ -477,5 +477,6 @@
   "urn:skylineslink:contract:native-operation-capture:4": "4af3bab273fd01242356c4253691a28c38ecd03580abaae4ef5fba7cab047e1d",
   "urn:skylineslink:contract:operation-lookup:35": "aee4b2237b64b2f78de16ee799c4e1a3c2529d40ed377eb37e3e9b4a175988f5",
   "urn:skylineslink:contract:transport-route-preflight-query:1": "390d0c0f52278421e43ca5ed6d6f0d23e17c87ce13fe103ccd46e9555c9c5594",
-  "urn:skylineslink:contract:transport-route-preflight-result:1": "2c786054de0a665910c4aa8946422e0e84ff2bb523e601d0e1194d61f2f7f6bc"
+  "urn:skylineslink:contract:transport-route-preflight-result:1": "2c786054de0a665910c4aa8946422e0e84ff2bb523e601d0e1194d61f2f7f6bc",
+  "urn:skylineslink:contract:game-launch-presentation-result:2": "2432a9f9db8d3035bfba230b4d9b2dbd31a253d4ef83bc74e067fd220a688a3c"
 }

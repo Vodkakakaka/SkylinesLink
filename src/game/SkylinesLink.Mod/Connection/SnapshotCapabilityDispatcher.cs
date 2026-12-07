@@ -35,6 +35,8 @@ namespace SkylinesLink.Mod.Connection
     {
         private static readonly CapabilityDeclaration OperationLookup =
             ContractCatalog.Capabilities.Single(capability => capability.Id == "operations.get");
+        private static readonly CapabilityDeclaration LaunchPresentation =
+            ContractCatalog.Capabilities.Single(capability => capability.Id == "game.launch.presentation.get");
         private readonly WorldContextTracker context;
         private readonly string productVersion;
         private readonly OperationAuthority? operations;
@@ -104,7 +106,7 @@ namespace SkylinesLink.Mod.Connection
 
         public DeferredCapabilityRead BeginRead(string capabilityId, string revision, JToken arguments, GrantSnapshot subject)
         {
-            if (capabilityId == "game.launch.presentation.get" && revision == "1")
+            if (capabilityId == LaunchPresentation.Id && revision == LaunchPresentation.SchemaRevision)
             {
                 Guid id = ReadLaunchRequestId(arguments);
                 return readPresentation?.Invoke(id) ?? Immediate(ContractCodec.EncodeGameLaunchPresentationResult(

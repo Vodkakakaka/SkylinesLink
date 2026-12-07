@@ -27,6 +27,7 @@ namespace SkylinesLink.Mod.Native
         private readonly Action<string>? report;
         private EventWaitHandle? decision;
         private QuietGameWindow? window;
+        private string? attachmentIssue;
         private readonly GamePresentationOverrides overrides;
         private PresentationRead? pendingRead;
         private volatile bool ended;
@@ -218,10 +219,12 @@ namespace SkylinesLink.Mod.Native
                     Report(report, "SkylinesLink hidden startup rejected: a game window was already visible.");
                 else if (window == null)
                     Report(report, "SkylinesLink attachment ended without a verified game window: " + rejection + ".");
+                if (window == null) attachmentIssue = rejection;
             }
             catch (Exception error)
             {
                 decision = null;
+                attachmentIssue = "AttachmentObservationFailed";
                 Report(report, "SkylinesLink quiet presentation unavailable: " + error.GetType().Name);
             }
             finally { if (decision == null) pending.Dispose(); }
@@ -287,6 +290,7 @@ namespace SkylinesLink.Mod.Native
         {
             RequestId = request.ToString("N"),
             Stage = stage,
+            AttachmentIssue = attachmentIssue,
             HideWindowRequested = overrides.Audio != null,
             LowPowerRequested = overrides.Graphics != null
         };

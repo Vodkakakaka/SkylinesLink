@@ -235,7 +235,7 @@ namespace SkylinesLink.Mod.Connection
             string revision = (string)request["schemaRevision"]!;
             bool isStop = capabilityId == ControlTransportProfile.CapabilityId && revision == ControlTransportProfile.SchemaRevision;
             bool isAdvanceCancellation = capabilityId == "simulation.advance.cancel" && revision == "1";
-            bool isPresentationRead = capabilityId == "game.launch.presentation.get" && revision == "1";
+            bool isPresentationRead = capabilityId == "game.launch.presentation.get";
             string? effect = ReadCapabilityEffect(capabilityId, revision);
             bool isWriteAdmission = effect == "write";
             GrantScope required = isStop || isWriteAdmission || isPresentationRead ? GrantScope.Control : GrantScope.Read;

@@ -113,7 +113,7 @@ export function createToolHandlers(options: HostOptions) {
       const isStopRead = capability.id === 'tasks.stop.get' && capability.schemaRevision === '1';
       const isTaskCreate = capability.id === 'tasks.create' && capability.schemaRevision === '1';
       const isLaunchReceipt = capability.id === 'game.launch.get' && capability.schemaRevision === '3';
-      const isPresentationRead = capability.id === 'game.launch.presentation.get' && capability.schemaRevision === '1';
+      const isPresentationRead = capability.id === 'game.launch.presentation.get';
       const simulationSpeed = capability.id === 'simulation.speed.set' && capability.schemaRevision === '1' ? args as SimulationSpeedQuery : undefined;
       const simulationAdvance = capability.id === 'simulation.advance' && capability.schemaRevision === '1' ? args as SimulationAdvanceQuery : undefined;
       const scopedWrite = capability.schemaRevision === '1' &&
