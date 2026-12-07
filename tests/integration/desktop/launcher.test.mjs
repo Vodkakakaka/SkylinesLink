@@ -1067,13 +1067,19 @@ function historyLauncherTransport(fixture) {
   return transport;
 }
 
-for (const scenario of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) test(`完整MCP混合历史：当前检查点经固定 Launcher 保留原查询（场景 ${scenario}）`, { timeout: 45000 }, async () => {
-  const includeSave = scenario >= 3, includeAutosave = scenario >= 4, includeSimulation = scenario >= 5,
-    includeAdvance = scenario >= 6, includeMilestone = scenario >= 7, includeDevelopment = scenario >= 8, includeLandPurchase = scenario >= 9;
-  const includeLoadReason = scenario >= 11, includeExit = scenario === 12, includeObjectName = scenario >= 13,
-    includeZonePaint = scenario === 14, includeRoadBuild = scenario >= 15,
-    includeFixedUpgrade = scenario >= 18, includeBuildingBuild = scenario === 16 || includeFixedUpgrade,
-    includeRoadSplit = scenario === 17, includeRoadZoning = scenario >= 19, includeRoadZoningSettlement = scenario === 20;
+const mixedHistoryScenarios = [
+  { name: '任务与加载原键', options: {} },
+  { name: '存档与模拟', options: { includeSave: true, includeAutosave: true, includeSimulation: true, includeAdvance: true,
+    includeMilestone: true, includeDevelopment: true, includeLandPurchase: true } },
+  { name: '退出身份与续接', options: { includeSave: true, includeLoadReason: true, includeResume: true, includeExit: true } },
+  { name: '路网拆分与部分结果', options: { includeRoadBuild: true, includeRoadSplit: true, includeRoadZoning: true } },
+  { name: '命名、分区、建筑与结算', options: { includeSave: true, includeObjectName: true, includeZonePaint: true,
+    includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true, includeRoadZoningSettlement: true } },
+];
+for (const { name, options } of mixedHistoryScenarios) test(`完整MCP混合历史：当前检查点经固定 Launcher 保留原查询（${name}）`, { timeout: 45000 }, async () => {
+  const { includeSave, includeAutosave, includeSimulation, includeAdvance, includeMilestone, includeDevelopment, includeLandPurchase,
+    includeLoadReason, includeExit, includeObjectName, includeZonePaint, includeRoadBuild, includeBuildingBuild, includeRoadSplit,
+    includeFixedUpgrade, includeRoadZoning, includeRoadZoningSettlement } = options;
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(process.env.USERPROFILE, '.skylineslink', 'environments', environment);
   const token = randomBytes(32).toString('hex');
@@ -1089,10 +1095,7 @@ for (const scenario of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 
       exitHost = JSON.parse((await within(exitProbeLines.next())).value);
     }
     const probe = await runHistoryProbe(runtimeProbe, ['--mixed-history-probe'], {
-      environmentId: environment, profileId: 'History.FullChain', internalToken: token,
-      includeSave, includeAutosave, includeSimulation, includeAdvance, includeMilestone, includeDevelopment, includeLandPurchase,
-      includeLoadReason, includeResume: includeLoadReason, includeExit, exitHost, includeObjectName, includeZonePaint, includeRoadBuild,
-      includeBuildingBuild, includeRoadSplit, includeFixedUpgrade, includeRoadZoning, includeRoadZoningSettlement,
+      environmentId: environment, profileId: 'History.FullChain', internalToken: token, ...options, exitHost,
     }, { maximum: 16384, secret: token });
     assert.equal(probe.code, 0);
     const ready = probe.value;

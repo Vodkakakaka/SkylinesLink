@@ -93,9 +93,10 @@ namespace SkylinesLink.RuntimeProbe
                 Check(ReferenceEquals(byId.Record, terminal) && ReferenceEquals(byKey.Record, terminal) &&
                     ReferenceEquals(byId.Source, decoded.Source) && byId.Source.FormatVersion == 2 &&
                     decoded.Select("missing").Record == null, "shared operation selection preserves the actual mixed source and original record");
-                Check(bytes[4] == 2 && decoded.TaskRecords.Count == 3 && decoded.Tasks.Single().GoalHistory.Count == 2 &&
+                Check(bytes[4] == Contracts.PrivateHistoryLimits.CurrentMixedRevision && decoded.TaskRecords.Count == 3 &&
+                    decoded.Tasks.Single().GoalHistory.Count == 2 &&
                     decoded.Records.Single().Load.LoadReturnValue == false && decoded.Source.ThroughBytes == prefix.ThroughBytes,
-                    "actual SLHC2 frame roundtrip preserves both halves of the complete mixed checkpoint");
+                    "the current SLHC frame roundtrip preserves both halves of the complete mixed checkpoint");
                 Reject(() => HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId, "0.1.0", "producer", new string('c', 64), 1),
                     "unchanged CP1 factory refuses a real family3 source");
                 Reject(() => projection.ToContract(), "mixed projection cannot silently become the old CP1 DTO");
