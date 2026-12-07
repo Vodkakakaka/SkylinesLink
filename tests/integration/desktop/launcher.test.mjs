@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { readContractSchemas } from '../../../tools/contracts/schemas.mjs';
 import { nodeRuntimeExecutable, verifyNodeRuntime } from '../../../tools/release/runtime-inputs.mjs';
+import { runHistoryProbe } from './history-probe.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const productCapabilities = JSON.parse(await readFile(join(root, 'contracts/capabilities.json'), 'utf8')).capabilities;
@@ -1034,12 +1035,14 @@ for (const frameVersion of [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 
       exitProbeLines = createInterface({ input: exitProbe.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
       exitHost = JSON.parse((await within(exitProbeLines.next())).value);
     }
-    const ready = JSON.parse(execFileSync(runtimeProbe,
-      ['--mixed-history-probe'], { input: JSON.stringify({ environmentId: environment, profileId: 'History.FullChain', internalToken: token,
-        includeSave, includeAutosave, includeSimulation, includeAdvance, includeMilestone, includeDevelopment, includeLandPurchase,
-        includeLoadReason, includeResume: includeLoadReason, includeExit, exitHost, includeObjectName, includeZonePaint, includeRoadBuild, includeBuildingBuild,
-        includeRoadSplit, includeFixedUpgrade, includeRoadZoning, includeRoadZoningSettlement }),
-        windowsHide: true, encoding: 'utf8', timeout: 20000, maxBuffer: 16384 }));
+    const probe = await runHistoryProbe(runtimeProbe, ['--mixed-history-probe'], {
+      environmentId: environment, profileId: 'History.FullChain', internalToken: token,
+      includeSave, includeAutosave, includeSimulation, includeAdvance, includeMilestone, includeDevelopment, includeLandPurchase,
+      includeLoadReason, includeResume: includeLoadReason, includeExit, exitHost, includeObjectName, includeZonePaint, includeRoadBuild,
+      includeBuildingBuild, includeRoadSplit, includeFixedUpgrade, includeRoadZoning, includeRoadZoningSettlement,
+    }, { maximum: 16384, secret: token });
+    assert.equal(probe.code, 0);
+    const ready = probe.value;
     assert.equal(ready.kind, 'mixed-history-ready'); assert.equal(ready.fixture, 'synthetic-known-facts-no-game');
     assert.equal(await readFile(join(directory, '.owned-probe'), 'utf8'), environment);
     const f = await fixture(true, environment);

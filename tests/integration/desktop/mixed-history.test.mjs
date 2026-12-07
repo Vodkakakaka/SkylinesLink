@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { runHistoryProbe } from './history-probe.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const managedLauncher = join(root, 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.exe');
@@ -13,56 +14,6 @@ const runtime = join(root, 'artifacts/dotnet/bin/SkylinesLink.RuntimeProbe/debug
 const processProbe = join(root, 'artifacts/dotnet/bin/SkylinesLink.ProcessProbe/debug/SkylinesLink.ProcessProbe.exe');
 const digest = bytes => createHash('sha256').update(bytes).digest();
 
-// The reader enforces its own 5s protocol deadline after CLR startup. The
-// parent also owns process setup and pipe drain; it must not kill at that same 5s.
-// Writer fixtures perform multiple separately bounded durable appends, rather
-// than one read request. Their complete setup has a separate finite budget.
-// A forced parent timeout remains a failure, never a normal close.
-async function owned(executable, args, input, { maximum = 32768, overlapped = false, secret = '' } = {}) {
-  const deadlineMilliseconds = executable === runtime ? 30000 : 10000;
-  const startedAt = performance.now();
-  const pipe = overlapped ? 'overlapped' : 'pipe';
-  const child = spawn(executable, args, { windowsHide: true, stdio: [pipe, pipe, 'pipe'] });
-  let failure, exited = false, inputBytes = 0, outputBytes = 0, errorBytes = 0;
-  const chunks = [], streams = [child.stdin, child.stdout, child.stderr];
-  const role = executable === runtime ? 'runtime' : executable === launcher ? 'launcher' : executable === processProbe ? 'processProbe' : 'unknown';
-  const mode = ['--mixed-history-probe', '--read-history', '--read-history-v2', '--read-history-v3', '--read-operation-history',
-    '--read-operation-history-v3', 'task-rules'].includes(args[0]) ? args[0] : 'unknown';
-  const diagnostic = () => JSON.stringify({ role, mode, deadlineMilliseconds,
-    elapsedMilliseconds: Math.round(performance.now() - startedAt), exitObserved: exited,
-    stdinClosed: child.stdin.closed, stdinEnded: child.stdin.writableEnded, stdinFinished: child.stdin.writableFinished,
-    stdoutClosed: child.stdout.closed, stdoutEnded: child.stdout.readableEnded,
-    stderrClosed: child.stderr.closed, stderrEnded: child.stderr.readableEnded,
-    inputBytes, stdoutBytes: outputBytes, stderrBytes: errorBytes });
-  const fail = message => {
-    // Freeze only bounded state before our kill/destroy changes the evidence.
-    failure ??= new Error(`${message} ${diagnostic()}`);
-    if (!exited) child.kill();
-    for (const stream of streams) stream.destroy();
-  };
-  const closed = streams.map(stream => new Promise(done => stream.once('close', done)));
-  for (const stream of streams) stream.on('error', () => fail('Mixed history owned pipe failed.'));
-  child.on('error', () => fail('Mixed history owned process failed.'));
-  child.stdout.on('data', chunk => {
-    outputBytes += chunk.length;
-    if (outputBytes > maximum) fail('Mixed history output exceeded its bound.'); else chunks.push(chunk);
-  });
-  child.stderr.on('data', chunk => { errorBytes += chunk.length; if (errorBytes > 256) fail('Mixed history diagnostics exceeded their bound.'); });
-  const exit = new Promise(done => child.once('close', (code, signal) => done({ code, signal })));
-  child.once('exit', () => { exited = true; if (!child.stdin.writableEnded) child.stdin.end(); });
-  const timer = setTimeout(() => fail('Mixed history owned deadline exceeded.'), deadlineMilliseconds);
-  const payload = typeof input === 'string' ? input : JSON.stringify(input);
-  inputBytes = typeof payload === 'string' ? Buffer.byteLength(payload) : 0;
-  child.stdin.end(payload);
-  try {
-    const [result] = await Promise.all([exit, ...closed]);
-    if (failure) throw failure;
-    assert.equal(result.signal, null); assert.equal(errorBytes, 0, 'reader must not expose diagnostics');
-    const bytes = Buffer.concat(chunks);
-    assert.ok(!secret || !bytes.includes(secret), 'owned output must not expose the synthetic credential');
-    return { code: result.code, bytes, value: result.code === 0 ? JSON.parse(bytes.toString('utf8')) : null };
-  } finally { clearTimeout(timer); }
-}
 function frame(document, revision = 2) {
   const body = Buffer.from(JSON.stringify(document));
   const head = Buffer.alloc(12); head.write('SLHC'); head.writeUInt16LE(revision, 4); head.writeUInt32LE(body.length, 8);
@@ -74,7 +25,7 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeSave: true, includeAutosave: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
@@ -90,7 +41,7 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
     const read = (selector, mode = '--read-operation-history-v3') =>
-      owned(launcher, [mode], request(selector), { overlapped: true, secret: token });
+      runHistoryProbe(launcher, [mode], request(selector), { overlapped: true, secret: token });
     const key = { kind: 'submissionKey', submissionKey: verified.submissionKey };
     const id = { kind: 'operationId', operationId: verified.operationId };
     const [byKey, byId] = [await read(key), await read(id)];
@@ -136,7 +87,7 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeFixedUpgradeRefund: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
@@ -149,7 +100,7 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
     assert.equal(legacy.receipt.charge, 230);
     assert.equal(refund.target.quote.cost, -100);
     assert.equal(refund.receipt.charge, -40);
-    const read = (record, mode = '--read-operation-history-v20') => owned(launcher, [mode], {
+    const read = (record, mode = '--read-operation-history-v20') => runHistoryProbe(launcher, [mode], {
       formatVersion: 3, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch, expectedProfileInstanceId: ready.profileInstanceId,
       query: { kind: 'operation', selector: { kind: 'submissionKey', submissionKey: record.submissionKey } },
@@ -193,7 +144,7 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
       includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
       includeServicePolicy: true, includeRoadZoningSettlement: true,
@@ -212,7 +163,7 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query: { kind: 'operation', selector } });
     const read = (selector, mode = '--read-operation-history-v19') =>
-      owned(launcher, [mode], request(selector), { overlapped: true, secret: token });
+      runHistoryProbe(launcher, [mode], request(selector), { overlapped: true, secret: token });
     const key = { kind: 'submissionKey', submissionKey: record.submissionKey };
     const id = { kind: 'operationId', operationId: record.operationId };
     const [service] = checkpoint.transportLineServiceRecords;
@@ -321,7 +272,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], {
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token, includeResume: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
@@ -334,7 +285,7 @@ test('离线任务历史保留跨读档修订并校验来源', { timeout: 40000 
     assert.equal(checkpoint.taskResumeProofs.length, 1);
     assert.equal(proof.source.operationId, checkpoint.saveRecords[0].operationId);
 
-    const read = query => owned(launcher, ['--read-history-v3'], { formatVersion: 3, environmentId: environment,
+    const read = query => runHistoryProbe(launcher, ['--read-history-v3'], { formatVersion: 3, environmentId: environment,
       profileId: ready.profileId, expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query }, { overlapped: true, secret: token });
     const revised = await read({ kind: 'taskDecision', submissionKey: ready.reviseKey });
@@ -364,7 +315,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], { environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token },
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], { environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token },
       { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
@@ -384,7 +335,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       expectedProfileInstanceId: ready.profileInstanceId, query });
     const read = async (query, extra = {}) => {
-      const result = await owned(launcher, ['--read-history-v2'], { ...request(query), ...extra }, { overlapped: true, secret: token });
+      const result = await runHistoryProbe(launcher, ['--read-history-v2'], { ...request(query), ...extra }, { overlapped: true, secret: token });
       if (result.code === 0) {
         assert.equal(result.value.formatVersion, 2); assert.deepEqual(result.value.source, ready.source);
         assert.deepEqual(result.value.query, query); assert.equal(result.value.profileInstanceId, ready.profileInstanceId);
@@ -396,7 +347,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     const byId = await found({ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } });
     const byKey = await found({ kind: 'operation', selector: { kind: 'submissionKey', submissionKey: ready.operationKey } });
     assert.deepEqual(byKey, byId); assert.equal(byId.kind, 'operation');
-    const readOperation = query => owned(launcher, ['--read-operation-history'], { ...request(query), formatVersion: 3 },
+    const readOperation = query => runHistoryProbe(launcher, ['--read-operation-history'], { ...request(query), formatVersion: 3 },
       { overlapped: true, maximum: 32768, secret: token });
     const selectedKey = { kind: 'submissionKey', submissionKey: ready.operationKey };
     const fromMixed = await readOperation({ kind: 'operation', selector: selectedKey });
@@ -454,7 +405,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
       [{ kind: 'taskDecision', submissionKey: ready.stopKey }, stopped],
       [goalQuery(1, 'constraintsText', 4, 4), listEnd],
     ]) {
-      const result = await owned(launcher, ['--read-history-v3'], { ...request(query), formatVersion: 3 },
+      const result = await runHistoryProbe(launcher, ['--read-history-v3'], { ...request(query), formatVersion: 3 },
         { maximum: 49152, overlapped: true, secret: token });
       assert.equal(result.code, 0); assert.equal(result.value.formatVersion, 3);
       assert.deepEqual(result.value.source, ready.source); assert.deepEqual(result.value.query, query);
@@ -465,7 +416,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
       { kind: 'operation', selector: { kind: 'operationId', operationId: 'not-covered' } }]) {
       assert.deepEqual(await found(query), { kind: 'notCovered' });
     }
-    const old = await owned(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
+    const old = await runHistoryProbe(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       selector: { kind: 'operationId', operationId: ready.operationId } }, { overlapped: true, secret: token });
     assert.equal(old.code, 86); assert.equal(old.bytes.length, 0, 'old format cannot silently downgrade complete CP2');
@@ -497,7 +448,7 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     await writeFile(authPath, JSON.stringify(replacement));
     const replacementBefore = await fingerprint(directory);
     assert.equal((await read(summaryQuery)).code, 84, 'the old incarnation remains invalid');
-    const replacementRead = await owned(launcher, ['--read-history-v2'], {
+    const replacementRead = await runHistoryProbe(launcher, ['--read-history-v2'], {
       ...request(summaryQuery), expectedProfileInstanceId: wrongIdentity,
       expectedGrantEpoch: replacement.profiles[0].grantEpoch,
     }, { overlapped: true, secret: token });
@@ -525,7 +476,7 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
-    const fixture = await owned(runtime, ['--mixed-history-probe'], { environmentId: environment, profileId: 'Large.History.Reader', internalToken: token, large: true },
+    const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], { environmentId: environment, profileId: 'Large.History.Reader', internalToken: token, large: true },
       { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
@@ -549,7 +500,7 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
     assert.ok(position < journal.length);
     const before = await fingerprint(directory);
     const read = async query => {
-      const result = await owned(launcher, ['--read-history-v2'], { formatVersion: 2, environmentId: environment, profileId: ready.profileId,
+      const result = await runHistoryProbe(launcher, ['--read-history-v2'], { formatVersion: 2, environmentId: environment, profileId: ready.profileId,
         expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
         expectedProfileInstanceId: ready.profileInstanceId, query }, { overlapped: true, secret: token });
       assert.equal(result.code, 0); assert.deepEqual(result.value.source, ready.source); assert.deepEqual(result.value.query, query);
@@ -564,7 +515,7 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
     assert.deepEqual(items.page.items, Array(4).fill('\u0085'.repeat(256))); assert.equal(items.page.nextOffset, 4);
     const operation = await read({ kind: 'operation', selector: { kind: 'operationId', operationId: ready.operationId } });
     assert.equal(operation.record.load.loadReturnValue, false); assert.equal(operation.record.state, 'failed');
-    const legacy = await owned(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
+    const legacy = await runHistoryProbe(launcher, ['--read-history'], { formatVersion: 1, environmentId: environment, profileId: ready.profileId,
       expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
       selector: { kind: 'operationId', operationId: ready.operationId } }, { overlapped: true, secret: token });
     assert.equal(legacy.code, 86); assert.equal(legacy.bytes.length, 0, 'legacy CLI refuses the CP2 header instead of silently interpreting a large CP1');
@@ -573,7 +524,7 @@ test('Native2实际读取真实publisher出版的超1MiB完整CP2，仍只返回
 });
 
 test('CP2消费者沿用实际Deployment BCL依赖闭包，不Compile旁路规则副本', { timeout: 15000 }, async () => {
-  const result = await owned(processProbe, ['task-rules', join(root, 'contracts/fixtures/task-rules-vectors.json')], '', { maximum: 8192 });
+  const result = await runHistoryProbe(processProbe, ['task-rules', join(root, 'contracts/fixtures/task-rules-vectors.json')], '', { maximum: 8192 });
   assert.equal(result.code, 0); assert.equal(result.value.ruleAssembly, 'SkylinesLink.Deployment'); assert.equal(result.value.managed, true);
   const forbidden = name => /^(?:SkylinesLink\.(?:Application|Contracts|Infrastructure)|Newtonsoft\.Json)$/.test(name);
   assert.ok(!result.value.references.some(forbidden)); assert.ok(!result.value.consumerReferences.some(forbidden));
@@ -590,7 +541,7 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
     const directory = join(homedir(), '.skylineslink/environments', environment);
     const token = randomBytes(32).toString('hex');
     try {
-      const fixture = await owned(runtime, ['--mixed-history-probe'], { environmentId: environment,
+      const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], { environmentId: environment,
         profileId: 'Discovery.Reader.'.padEnd(64, 'a'), internalToken: token, taskCount }, { maximum: 4096, secret: token });
       assert.equal(fixture.code, 0);
       const ready = fixture.value;
@@ -604,7 +555,7 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
         expectedAuthorityEpoch: ready.authorityEpoch, expectedGrantEpoch: ready.grantEpoch,
         expectedProfileInstanceId: ready.profileInstanceId, query });
       const read = async (query, extra = {}, version = 3) => {
-        const result = await owned(launcher, [version === 2 ? '--read-history-v2' : '--read-history-v3'],
+        const result = await runHistoryProbe(launcher, [version === 2 ? '--read-history-v2' : '--read-history-v3'],
           { ...request(query), formatVersion: version, ...extra }, { maximum: version === 3 ? 49152 : 32768, overlapped: true, secret: token });
         if (result.code === 0) {
           assert.equal(result.value.formatVersion, version); assert.deepEqual(result.value.query, query);
@@ -699,7 +650,7 @@ test('Native3真实publisher完整0/8任务发现、原Stop身份与独立48KiB�
       replacement.profiles[0].profileInstanceId = newInstance;
       await writeFile(authPath, JSON.stringify(replacement));
       assert.equal((await read({ kind: 'tasks' })).code, 84, 'same profile name cannot erase the fixed reader incarnation');
-      const newRead = await owned(launcher, ['--read-history-v3'], { ...request({ kind: 'tasks' }),
+      const newRead = await runHistoryProbe(launcher, ['--read-history-v3'], { ...request({ kind: 'tasks' }),
         expectedGrantEpoch: replacement.profiles[0].grantEpoch, expectedProfileInstanceId: newInstance },
         { maximum: 49152, overlapped: true, secret: token });
       assert.equal(newRead.code, 0); assert.equal(newRead.value.profileInstanceId, newInstance);
