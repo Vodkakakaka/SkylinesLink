@@ -22,7 +22,7 @@ const entries=documents.map(({name,schema})=>({name,schema,model:compileSchema(s
 // The finite profile deliberately permits local refs only. These self-contained
 // documents share wire values; reject drift before generating either consumer.
 const schemaNamed=name=>documents.find(e=>e.name===name)?.schema;
-const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3','native-operation-history-capture','native-operation-history-capture-v2']);
+const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3']);
 historyNames.add('native-operation-capture');
 const checkpointSchema=schemaNamed('operation-history-checkpoint');
 if (!checkpointSchema || [...historyNames].some(name=>!schemaNamed(name))) throw new Error('历史契约子集不完整');
@@ -74,12 +74,9 @@ saveReceiptSchema.required=saveReceiptSchema.required.filter(key=>Object.hasOwn(
 sameShape(checkpoint3Schema.$defs.SaveHistoryReceipt,saveReceiptSchema,'SaveHistory/receipt');
 const checkpoint4Schema=schemaNamed('operation-history-checkpoint-v4');
 const autosaveJournal=schemaNamed('operation-journal-record-v5');
-const nativeOperationCapture3=schemaNamed('native-operation-history-capture-v3');
 historyNames.add('operation-history-checkpoint-v4');
-historyNames.add('native-operation-history-capture-v3');
 historyNames.add('operation-lookup-v7');
 historyNames.add('operation-history-checkpoint-v5');
-historyNames.add('native-operation-history-capture-v4');
 historyNames.add('operation-lookup-v8');
 historyNames.add('operation-history-checkpoint-v6');
 historyNames.add('operation-history-checkpoint-v7');
@@ -87,77 +84,57 @@ historyNames.add('operation-history-checkpoint-v8');
 historyNames.add('operation-history-checkpoint-v9');
 historyNames.add('operation-history-checkpoint-v10');
 historyNames.add('operation-history-checkpoint-v11');
-historyNames.add('native-operation-history-capture-v5');
 historyNames.add('operation-lookup-v9');
-historyNames.add('native-operation-history-capture-v6');
 historyNames.add('operation-lookup-v10');
-historyNames.add('native-operation-history-capture-v7');
 historyNames.add('operation-lookup-v11');
-historyNames.add('native-operation-history-capture-v8');
-historyNames.add('native-operation-history-capture-v9');
 historyNames.add('operation-lookup-v12');
 historyNames.add('operation-lookup-v13');
 historyNames.add('operation-lookup-v14');
 historyNames.add('operation-lookup-v15');
 historyNames.add('operation-lookup-v16');
 historyNames.add('operation-history-checkpoint-v12');
-historyNames.add('native-operation-history-capture-v10');
 historyNames.add('operation-lookup-v17');
-historyNames.add('native-operation-history-capture-v11');
 historyNames.add('operation-history-checkpoint-v13');
 historyNames.add('operation-lookup-v18');
-historyNames.add('native-operation-history-capture-v12');
 historyNames.add('operation-history-checkpoint-v14');
-historyNames.add('native-operation-history-capture-v13');
 historyNames.add('operation-lookup-v19');
 historyNames.add('operation-history-checkpoint-v15');
-historyNames.add('native-operation-history-capture-v14');
 historyNames.add('operation-lookup-v20');
 historyNames.add('operation-history-checkpoint-v16');
-historyNames.add('native-operation-history-capture-v15');
 historyNames.add('operation-lookup-v21');
 historyNames.add('operation-history-checkpoint-v17');
-historyNames.add('native-operation-history-capture-v16');
 historyNames.add('operation-lookup-v22');
 historyNames.add('operation-history-checkpoint-v18');
-historyNames.add('native-operation-history-capture-v17');
 historyNames.add('fixed-upgrade-install-query');
 historyNames.add('operation-lookup-v23');
 historyNames.add('fixed-upgrade-install-command');
 historyNames.add('operation-history-checkpoint-v19');
 historyNames.add('operation-history-checkpoint-v20');
-historyNames.add('native-operation-history-capture-v18');
-historyNames.add('native-operation-history-capture-v19');
 historyNames.add('operation-lookup-v24');
 historyNames.add('operation-lookup-v25');
 historyNames.add('road-zoning-preflight-query');
 historyNames.add('road-zoning-commit-query');
 historyNames.add('road-zoning-commit-query-v2');
 historyNames.add('operation-history-checkpoint-v21');
-historyNames.add('native-operation-history-capture-v20');
 historyNames.add('operation-lookup-v26');
 historyNames.add('operation-history-checkpoint-v22');
-historyNames.add('native-operation-history-capture-v21');
 historyNames.add('operation-lookup-v27');
 historyNames.add('operation-history-checkpoint-v23');
-historyNames.add('native-operation-history-capture-v22');
 historyNames.add('operation-lookup-v28');
 historyNames.add('operation-history-checkpoint-v24');
-historyNames.add('native-operation-history-capture-v23');
 historyNames.add('operation-lookup-v29');
-for (const name of ['operation-history-checkpoint-v25','native-operation-history-capture-v24',
+for (const name of ['operation-history-checkpoint-v25',
   'operation-lookup-v30','transport-line-vehicle-selection-set-query',
-  'operation-history-checkpoint-v26','native-operation-history-capture-v25',
+  'operation-history-checkpoint-v26',
   'operation-lookup-v31','transport-line-service-set-query', 'operation-journal-record-v34',
-  'operation-history-checkpoint-v27', 'native-operation-history-capture-v26',
+  'operation-history-checkpoint-v27',
   'operation-lookup-v32', 'transport-line-vehicle-count-set-query']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
 const nameCheckpoint=schemaNamed('operation-history-checkpoint-v13');
-for (const consumer of ['operation-lookup-v18','native-operation-history-capture-v12'])
-  for (const type of ['ObjectNameChangeRecord','ObjectNameChangeRecordTarget','ObjectNameChangeRecordReceipt','ObjectNameReadback'])
-    sameShape(schemaNamed(consumer).$defs[type],nameCheckpoint.$defs[type],consumer+'/'+type);
+for (const type of ['ObjectNameChangeRecord','ObjectNameChangeRecordTarget','ObjectNameChangeRecordReceipt','ObjectNameReadback'])
+  sameShape(schemaNamed('operation-lookup-v18').$defs[type],nameCheckpoint.$defs[type],'operation-lookup-v18'+'/'+type);
 sameShape(nameCheckpoint.$defs.ObjectNameChangeRecordTarget,nameJournal.$defs.ObjectNameChangeTarget,'ObjectNameChange/target');
 sameShape(nameCheckpoint.$defs.ObjectNameReadback,nameJournal.$defs.ObjectNameReadback,'ObjectNameChange/readback');
 sameShape(schemaNamed('object-name-change-query').properties.name,nameJournal.$defs.ObjectNameChangeTarget.properties.name,'ObjectNameChange/name');
@@ -189,17 +166,11 @@ lookupWithExit.$defs.LiveLookup.oneOf=lookupWithExit.$defs.LiveLookup.oneOf.filt
 lookupWithExit.$id=schemaNamed('operation-lookup-v14').$id;
 sameShape(compileSchema(lookupWithExit),compileSchema(schemaNamed('operation-lookup-v14')),'GameExitLookup/base');
 const gameExitCheckpoint=schemaNamed('operation-history-checkpoint-v12');
-const gameExitCapture=schemaNamed('native-operation-history-capture-v10');
 const gameExitLookup=schemaNamed('operation-lookup-v16');
 const newExitRecord=gameExitCheckpoint.$defs.GameExitRecord;
 const exitCommit=exitJournal.properties.entry.oneOf.find(branch=>branch.properties.kind.const==='commitIntent');
 sameShape(newExitRecord.properties.nativeHost.anyOf[0],exitCommit.properties.nativeHost,'GameExitHistory/nativeHost');
-for (const schema of [gameExitCapture,gameExitLookup])
-  sameShape(schema.$defs.GameExitRecord,newExitRecord,'GameExitHistory/record');
-const publishedExitModel=compileSchema(gameExitCheckpoint).properties.gameExitRecords.items;
-const {nullable: exitCaptureNullable, ...capturedExitModel}=compileSchema(gameExitCapture).properties.gameExitRecord;
-sameShape(exitCaptureNullable,true,'GameExitHistory/captureNullable');
-sameShape(capturedExitModel,publishedExitModel,'GameExitHistory/captureShape');
+sameShape(gameExitLookup.$defs.GameExitRecord,newExitRecord,'GameExitHistory/record');
 sameShape(gameExitCheckpoint.$defs.GameExitLookupReceipt.properties,
   {submissionKnowledge:exitTerminal.properties.submissionKnowledge,reasonCode:exitTerminal.properties.reasonCode},'GameExitHistory/receipt');
 sameShape(gameExitCheckpoint.$defs.GameExitLookupTarget,exitJournal.$defs.GameExitTarget,'GameExitHistory/target');
@@ -210,27 +181,9 @@ sameShape(compileSchema(lookupWithoutExitHistory),compileSchema(schemaNamed('ope
 const lookupWithObservation=structuredClone(schemaNamed('operation-lookup-v17'));
 const observedExit=lookupWithObservation.properties.result.oneOf.find(branch=>branch.properties.kind.const==='history')
   .properties.lookup.oneOf.find(branch=>branch.properties.kind.const==='gameExitFound');
-const captureWithObservation=structuredClone(schemaNamed('native-operation-history-capture-v11'));
-sameShape(observedExit.properties.processObservation,captureWithObservation.properties.processObservation.anyOf[0],'GameExitObservation/shape');
 delete observedExit.properties.processObservation;
 lookupWithObservation.$id=gameExitLookup.$id;
 sameShape(lookupWithObservation,gameExitLookup,'GameExitObservation/lookupBase');
-delete captureWithObservation.properties.processObservation;
-captureWithObservation.required=captureWithObservation.required.filter(property=>property!=='processObservation');
-captureWithObservation.properties.formatVersion=gameExitCapture.properties.formatVersion;
-captureWithObservation.$id=gameExitCapture.$id;
-captureWithObservation.description=gameExitCapture.description;
-sameShape(captureWithObservation,gameExitCapture,'GameExitObservation/captureBase');
-const historyCaptureWithReason=structuredClone(schemaNamed('native-operation-history-capture-v9'));
-const oldCapture=schemaNamed('native-operation-history-capture-v8');
-sameShape(historyCaptureWithReason.properties.loadReasonCode,{...loadTerminal.properties.reasonCode,type:['string','null']},'NativeLoadLookup/reason');
-sameShape(historyCaptureWithReason.properties.formatVersion,{type:'integer',minimum:12,maximum:12},'NativeLoadLookup/version');
-delete historyCaptureWithReason.properties.loadReasonCode;
-historyCaptureWithReason.required=historyCaptureWithReason.required.filter(property=>property!=='loadReasonCode');
-historyCaptureWithReason.properties.formatVersion=oldCapture.properties.formatVersion;
-historyCaptureWithReason.$id=oldCapture.$id;
-historyCaptureWithReason.description=oldCapture.description;
-sameShape(historyCaptureWithReason,oldCapture,'NativeLoadLookup/base');
 for(const [key,value] of Object.entries(checkpoint3Schema.$defs))
   sameShape(checkpoint4Schema.$defs[key],value,'AutosaveHistory/'+key);
 for(const key of ['AutosaveChange','AutosaveValues'])
@@ -240,16 +193,12 @@ delete autosaveReceiptSchema.properties.kind;
 delete autosaveReceiptSchema.properties.operationId;
 autosaveReceiptSchema.required=autosaveReceiptSchema.required.filter(key=>Object.hasOwn(autosaveReceiptSchema.properties,key));
 sameShape(checkpoint4Schema.$defs.AutosaveHistoryReceipt,autosaveReceiptSchema,'AutosaveHistory/receipt');
-for(const key of ['AutosaveHistoryRecord','AutosaveHistoryReceipt','AutosaveChange','AutosaveValues'])
-  sameShape(nativeOperationCapture3.$defs[key],checkpoint4Schema.$defs[key],'AutosaveHistory/native/'+key);
 const checkpoint5Schema=schemaNamed('operation-history-checkpoint-v5');
-for(const consumer of ['native-operation-history-capture-v4','operation-lookup-v8'])
-  for(const key of ['Speed','SpeedTarget','SimulationSpeedReceipt','SimulationSpeedRecord'])
-    sameShape(schemaNamed(consumer).$defs[key],checkpoint5Schema.$defs[key],'SimulationHistory/'+consumer+'/'+key);
+for(const key of ['Speed','SpeedTarget','SimulationSpeedReceipt','SimulationSpeedRecord'])
+  sameShape(schemaNamed('operation-lookup-v8').$defs[key],checkpoint5Schema.$defs[key],'SimulationHistory/'+'operation-lookup-v8'+'/'+key);
 const checkpoint6Schema=schemaNamed('operation-history-checkpoint-v6');
-for(const consumer of ['native-operation-history-capture-v5','operation-lookup-v9'])
-  for(const key of ['SimulationAdvanceRecord','SimulationAdvanceTarget','SimulationAdvanceEvidence','SimulationAdvanceReceipt','Frame'])
-    sameShape(schemaNamed(consumer).$defs[key],checkpoint6Schema.$defs[key],'AdvanceHistory/'+consumer+'/'+key);
+for(const key of ['SimulationAdvanceRecord','SimulationAdvanceTarget','SimulationAdvanceEvidence','SimulationAdvanceReceipt','Frame'])
+  sameShape(schemaNamed('operation-lookup-v9').$defs[key],checkpoint6Schema.$defs[key],'AdvanceHistory/'+'operation-lookup-v9'+'/'+key);
 const advanceJournal=schemaNamed('operation-journal-record-v11');
 sameShape(checkpoint6Schema.$defs.SimulationAdvanceTarget,advanceJournal.$defs.AdvanceTarget,'AdvanceJournal/target');
 sameShape(checkpoint6Schema.$defs.SimulationAdvanceEvidence,advanceJournal.$defs.AdvanceEvidence,'AdvanceJournal/evidence');
@@ -267,9 +216,8 @@ delete milestoneReceipt.properties.kind;
 delete milestoneReceipt.properties.operationId;
 milestoneReceipt.required=milestoneReceipt.required.filter(key=>Object.hasOwn(milestoneReceipt.properties,key));
 sameShape(checkpoint7Schema.$defs.MilestoneCloseReceipt,milestoneReceipt,'MilestoneHistory/receipt');
-for(const consumer of ['native-operation-history-capture-v6','operation-lookup-v10'])
-  for(const key of ['MilestoneCloseRecord','MilestoneTarget','MilestoneCloseReceipt'])
-    sameShape(schemaNamed(consumer).$defs[key],checkpoint7Schema.$defs[key],'MilestoneHistory/'+consumer+'/'+key);
+for(const key of ['MilestoneCloseRecord','MilestoneTarget','MilestoneCloseReceipt'])
+  sameShape(schemaNamed('operation-lookup-v10').$defs[key],checkpoint7Schema.$defs[key],'MilestoneHistory/'+'operation-lookup-v10'+'/'+key);
 const { submissionKey: milestoneKey, scope: milestoneScope, ...milestoneParameters }=schemaNamed('milestone-close-query').properties;
 sameShape(milestoneScope,schemaNamed('milestone-state').oneOf[0].properties.scope,'MilestoneClose/scope');
 sameShape(milestoneParameters,milestoneIdentity,'MilestoneClose/target');
@@ -284,9 +232,8 @@ delete developmentReceipt.properties.kind;
 delete developmentReceipt.properties.operationId;
 developmentReceipt.required=developmentReceipt.required.filter(key=>Object.hasOwn(developmentReceipt.properties,key));
 sameShape(checkpoint8Schema.$defs.DevelopmentUnlockReceipt,developmentReceipt,'DevelopmentHistory/receipt');
-for(const consumer of ['native-operation-history-capture-v7','operation-lookup-v11'])
-  for(const key of ['DevelopmentUnlockRecord','DevelopmentTarget','DevelopmentPointReadback','DevelopmentUnlockReceipt'])
-    sameShape(schemaNamed(consumer).$defs[key],checkpoint8Schema.$defs[key],'DevelopmentHistory/'+consumer+'/'+key);
+for(const key of ['DevelopmentUnlockRecord','DevelopmentTarget','DevelopmentPointReadback','DevelopmentUnlockReceipt'])
+  sameShape(schemaNamed('operation-lookup-v11').$defs[key],checkpoint8Schema.$defs[key],'DevelopmentHistory/'+'operation-lookup-v11'+'/'+key);
 const { submissionKey: developmentKey, scope: developmentScope, ...developmentParameters }=schemaNamed('development-unlock-query').properties;
 sameShape(developmentScope,milestoneScope,'DevelopmentUnlock/scope');
 sameShape(developmentParameters,checkpoint8Schema.$defs.DevelopmentTarget.properties,'DevelopmentUnlock/target');
@@ -315,9 +262,8 @@ delete landPurchaseReceipt.properties.kind;
 delete landPurchaseReceipt.properties.operationId;
 landPurchaseReceipt.required=landPurchaseReceipt.required.filter(key=>Object.hasOwn(landPurchaseReceipt.properties,key));
 sameShape(checkpoint9Schema.$defs.LandPurchaseReceipt,landPurchaseReceipt,'LandPurchaseHistory/receipt');
-for(const consumer of ['native-operation-history-capture-v8','operation-lookup-v12'])
-  for(const key of ['LandPurchaseRecord','LandPurchaseTarget','LandPurchaseEvidence','LandPurchaseReceipt'])
-    sameShape(schemaNamed(consumer).$defs[key],checkpoint9Schema.$defs[key],consumer+'/'+key);
+for(const key of ['LandPurchaseRecord','LandPurchaseTarget','LandPurchaseEvidence','LandPurchaseReceipt'])
+  sameShape(schemaNamed('operation-lookup-v12').$defs[key],checkpoint9Schema.$defs[key],'operation-lookup-v12'+'/'+key);
 const { submissionKey: landPurchaseKey, scope: landPurchaseScope, ...landPurchaseParameters }=schemaNamed('land-purchase-query').properties;
 sameShape(landPurchaseScope,developmentScope,'LandPurchase/scope');
 sameShape(landPurchaseParameters,landPurchaseJournal.$defs.LandPurchaseTarget.properties,'LandPurchase/target');
@@ -377,22 +323,16 @@ sameShape(buildingRelocationWriteQuery.properties.command,{...buildingBuildComma
 for(const kind of ['accepted','commitIntent'])
   sameShape(buildingBuildJournal.find(branch=>branch.properties.kind.const===kind).properties.target,
     buildingBuildCommand,'BuildingBuild/'+kind);
-for (const name of ['native-operation-history-capture-v15','operation-lookup-v21']) {
-  const schema=schemaNamed(name);
-  const checkpoint=schemaNamed('operation-history-checkpoint-v16');
-  for (const key of ['BuildingBuildCommand','BuildingBuildQuote','BuildingRelocationSource','BuiltBuilding','BuildingBuildRecordReceipt','BuildingBuildRecord'])
-    sameShape(schema.$defs[key],checkpoint.$defs[key],name+'/'+key);
-}
+for (const key of ['BuildingBuildCommand','BuildingBuildQuote','BuildingRelocationSource','BuiltBuilding','BuildingBuildRecordReceipt','BuildingBuildRecord'])
+  sameShape(schemaNamed('operation-lookup-v21').$defs[key],schemaNamed('operation-history-checkpoint-v16').$defs[key],'BuildingBuild/lookup/'+key);
 sameShape(roadBuildIntent.properties.query,roadDefinitionQuery.model,'RoadBuild/query');
 sameShape(roadBuildQuery.model.properties.candidate,roadDefinitionQuery.model,'RoadBuild/candidate');
 sameShape(roadBuildQuery.model.properties.candidateVersion,roadBuildIntent.properties.candidateVersion,'RoadBuild/candidate-version');
-for(const consumer of ['native-operation-history-capture-v13','operation-lookup-v19'])
-  for(const [name,definition] of Object.entries(schemaNamed('operation-history-checkpoint-v14').$defs))
-    if(name.startsWith('ZonePaint'))sameShape(schemaNamed(consumer).$defs[name],definition,consumer+'/'+name);
-for(const consumer of ['native-operation-history-capture-v14','operation-lookup-v20'])
-  for(const [name,definition] of Object.entries(schemaNamed('operation-history-checkpoint-v15').$defs))
-    if(name.startsWith('RoadBuild') || name.startsWith('RoadQuery') || name==='BuiltEdge')
-      sameShape(schemaNamed(consumer).$defs[name],definition,consumer+'/'+name);
+for(const [name,definition] of Object.entries(schemaNamed('operation-history-checkpoint-v14').$defs))
+  if(name.startsWith('ZonePaint'))sameShape(schemaNamed('operation-lookup-v19').$defs[name],definition,'operation-lookup-v19'+'/'+name);
+for(const [name,definition] of Object.entries(schemaNamed('operation-history-checkpoint-v15').$defs))
+  if(name.startsWith('RoadBuild') || name.startsWith('RoadQuery') || name==='BuiltEdge')
+    sameShape(schemaNamed('operation-lookup-v20').$defs[name],definition,'operation-lookup-v20'+'/'+name);
 // One private-document envelope for TS, managed game IO and the BCL desktop
 // consumer. The 3x expansion plus fixed allowance is the reviewed CP2 proof.
 const historyLimits={LegacyMaximumFileBytes:262144,
@@ -423,25 +363,13 @@ sameShape(schemaNamed('native-history-request-v3').$defs.NativeHistoryQuery,
   schemaNamed('native-history-capture-v3').$defs.NativeHistoryQuery,'DiscoveryNative/query');
 const native2QuerySchema=schemaNamed('native-history-request-v2').$defs.NativeHistoryQuery;
 const native3QuerySchema=schemaNamed('native-history-request-v3').$defs.NativeHistoryQuery;
-const nativeOperationCapture=schemaNamed('native-operation-history-capture');
-if (!nativeOperationCapture) throw new Error('操作历史捕获契约缺失');
-for (const field of ['Identity','HistorySource','HistoryContext','HistoryLoad','HistoryRecord'])
-  sameShape(nativeOperationCapture.$defs[field],checkpointSchema.$defs[field],'OperationHistory/'+field);
-sameShape(nativeOperationCapture.$defs.HistorySourceV2,checkpoint2Schema.$defs.HistorySource,'OperationHistory/HistorySourceV2');
-for (const field of ['OperationSelector','SubmissionKey'])
-  sameShape(nativeOperationCapture.$defs[field],schemaNamed('native-history-request').$defs[field],'OperationHistory/'+field);
 const operationLookup5=schemaNamed('operation-lookup-v5');
 const priorOperationLookup=schemaNamed('operation-lookup-v4');
 for (const [field,definition] of Object.entries(priorOperationLookup.$defs))
   sameShape(operationLookup5.$defs[field],definition,'OperationLookup/'+field);
-for (const field of ['OperationHistorySource','HistorySourceV2'])
-  sameShape(operationLookup5.$defs[field],nativeOperationCapture.$defs[field],'OperationLookup/'+field);
 const revisedOperationLookup=structuredClone(priorOperationLookup.properties);
 revisedOperationLookup.result.oneOf.find(branch=>branch.properties.kind.const==='history').properties.source.$ref='#/$defs/OperationHistorySource';
 sameShape(operationLookup5.properties,revisedOperationLookup,'OperationLookup/result');
-const nativeOperationCapture2=schemaNamed('native-operation-history-capture-v2');
-for(const field of ['SaveHistoryRecord','SaveHistoryReceipt','SaveTarget','SaveArtifact','AssetId','Sha256','PositiveSafeInteger','SubmissionKey'])
-  sameShape(nativeOperationCapture2.$defs[field],checkpoint3Schema.$defs[field],'OperationSave/'+field);
 // Compare the actual finite value domains after resolving local references.
 // String bounds on enums and constants are redundant once compilation verifies each literal.
 const finiteWireShape=value=>JSON.parse(JSON.stringify(value,(_,node)=>{
@@ -489,10 +417,6 @@ sameShape(priorAdvanceLookup,lookup8Model,'AdvanceHistory/priorLookup');
 sameShape(finiteWireShape(retainedAutosaveModel),finiteWireShape(entries.find(entry=>entry.name==='operation-history-checkpoint-v4')
   .model.properties.autosaveRecords.items),'OperationAutosave/published');
 sameShape(schemaNamed('autosave-settings-query').$defs.AutosaveValues,autosaveJournal.$defs.AutosaveValues,'OperationAutosave/input');
-const previousNativeFields=structuredClone(nativeOperationCapture2.properties);
-delete previousNativeFields.saveRecord;
-previousNativeFields.formatVersion=nativeOperationCapture.properties.formatVersion;
-sameShape(previousNativeFields,nativeOperationCapture.properties,'OperationSave/priorCapture');
 sameShape(native3QuerySchema.oneOf.slice(0,native2QuerySchema.oneOf.length),native2QuerySchema.oneOf,'DiscoveryNative/priorQueries');
 for(const [key,value] of Object.entries(schemaNamed('native-history-capture-v2').$defs)) {
   if(key==='NativeHistoryQuery'||key==='NativeHistoryResult')continue;
@@ -632,25 +556,24 @@ const buildingBuildHistoryModel=entries.find(e=>e.name==='operation-history-chec
 const roadBuildHistoryV2=entries.find(e=>e.name==='operation-history-checkpoint-v17').model.properties.roadBuildRecords.items;
 const roadBuildReceiptV2=roadBuildHistoryV2.properties.receipt;
 const roadReplacement=roadBuildReceiptV2.properties.replacements.items;
-for (const name of ['native-operation-history-capture-v16','operation-lookup-v22','operation-journal-record-v24'])
+for (const name of ['operation-lookup-v22','operation-journal-record-v24'])
   for (const key of ['RoadBuildEntityRef','RoadBuildReplacement'])
     sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v17').$defs[key],name+'/'+key);
 sameShape(buildingBuildHistoryModel.properties.target,buildingBuildCommand,'BuildingBuild/history-target');
 const fixedUpgradeHistoryModel=entries.find(e=>e.name==='operation-history-checkpoint-v18').model.properties.fixedUpgradeRecords.items;
 const fixedUpgradeCommandModel=entries.find(e=>e.name==='fixed-upgrade-install-command').model;
 sameShape(fixedUpgradeHistoryModel.properties.target,fixedUpgradeCommandModel,'FixedUpgrade/history-target');
-for (const name of ['operation-journal-record-v25','operation-lookup-v23','native-operation-history-capture-v17','fixed-upgrade-install-query'])
+for (const name of ['operation-journal-record-v25','operation-lookup-v23','fixed-upgrade-install-query'])
   for (const key of ['FixedUpgradeInstallCommand','BuiltBuilding','BuildingBuildQuote'])
     sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v18').$defs[key],name+'/'+key);
 const signedUpgradeHistory=entries.find(e=>e.name==='operation-history-checkpoint-v21').model.properties.fixedUpgradeRecords.items;
 const signedUpgradeCommand=entries.find(e=>e.name==='fixed-upgrade-install-command-v2').model;
 sameShape(signedUpgradeHistory.properties.target,signedUpgradeCommand,'FixedUpgrade/signed-history-target');
-for (const name of ['fixed-upgrade-install-query-v2','operation-journal-record-v28','native-operation-history-capture-v20','operation-lookup-v26'])
+for (const name of ['fixed-upgrade-install-query-v2','operation-journal-record-v28','operation-lookup-v26'])
   for (const key of ['FixedUpgradeInstallCommandV2','FixedUpgradeQuoteV2'])
     sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v21').$defs[key],name+'/'+key);
-for (const name of ['native-operation-history-capture-v20','operation-lookup-v26'])
-  for (const key of ['FixedUpgradeRecordV2','FixedUpgradeRecordReceiptV2'])
-    sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v21').$defs[key],name+'/'+key);
+for (const key of ['FixedUpgradeRecordV2','FixedUpgradeRecordReceiptV2'])
+  sameShape(schemaNamed('operation-lookup-v26').$defs[key],schemaNamed('operation-history-checkpoint-v21').$defs[key],'operation-lookup-v26'+'/'+key);
 sameShape(schemaNamed('operation-journal-record-v28').properties.entry.oneOf.find(branch=>branch.properties.kind.const==='fixedUpgradeTerminal').properties.charge,
   schemaNamed('operation-history-checkpoint-v21').$defs.FixedUpgradeRecordReceiptV2.properties.charge,'FixedUpgrade/journal-settlement');
 const zoningHistory=entries.find(e=>e.name==='operation-history-checkpoint-v19').model.properties.roadZoningRecords.items;
@@ -660,16 +583,14 @@ sameShape(entries.find(e=>e.name==='road-zoning-commit-query').model.properties.
 sameShape(entries.find(e=>e.name==='road-zoning-commit-query-v2').model.properties.candidate,zoningQuery,'RoadZoning/commit-query-v2');
 sameShape(schemaNamed('operation-journal-record-v26').$defs.RoadZoningCommand,
   schemaNamed('operation-history-checkpoint-v19').$defs.RoadZoningCommand,'RoadZoning/journal-target');
-for (const name of ['operation-lookup-v24','native-operation-history-capture-v18'])
-  for (const key of ['RoadZoningCommand','RoadZoningRecord','RoadZoningRecordReceipt'])
-    sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v19').$defs[key],name+'/'+key);
+for (const key of ['RoadZoningCommand','RoadZoningRecord','RoadZoningRecordReceipt'])
+  sameShape(schemaNamed('operation-lookup-v24').$defs[key],schemaNamed('operation-history-checkpoint-v19').$defs[key],'operation-lookup-v24'+'/'+key);
 const settledZoningHistory=entries.find(e=>e.name==='operation-history-checkpoint-v20').model.properties.roadZoningRecords.items;
 sameShape(settledZoningHistory.properties.target.properties.query,zoningQuery,'RoadZoning/settlement-history-query');
 sameShape(schemaNamed('operation-journal-record-v27').$defs.RoadZoningCommand,
   schemaNamed('operation-history-checkpoint-v20').$defs.RoadZoningCommand,'RoadZoning/settlement-journal-target');
-for (const name of ['native-operation-history-capture-v19','operation-lookup-v25'])
-  for (const key of ['RoadZoningCommand','RoadZoningRecord','RoadZoningRecordReceipt'])
-    sameShape(schemaNamed(name).$defs[key],schemaNamed('operation-history-checkpoint-v20').$defs[key],name+'/'+key);
+for (const key of ['RoadZoningCommand','RoadZoningRecord','RoadZoningRecordReceipt'])
+  sameShape(schemaNamed('operation-lookup-v25').$defs[key],schemaNamed('operation-history-checkpoint-v20').$defs[key],'operation-lookup-v25'+'/'+key);
 const developmentHistoryModel=entries.find(e=>e.name==='operation-history-checkpoint-v8').model.properties.developmentRecords.items;
 const native2QueryModel=entries.find(e=>e.name==='native-history-request-v2').model.properties.query;
 const native2ResultModel=entries.find(e=>e.name==='native-history-capture-v2').model.properties.result;
@@ -698,6 +619,15 @@ const lineFareRecord=entries.find(e=>e.name==='operation-history-checkpoint-v24'
 const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpoint-v25').model.properties.transportVehicleSelectionRecords.items;
 const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
 const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpoint-v27').model.properties.transportLineVehicleCountRecords.items;
+const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
+const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v27').model;
+const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
+  .filter(field => field.type === 'array');
+const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));
+for (const branch of operationCaptureModel.properties.lookup.branches) {
+  if (branch.properties.record && !operationRecordShapes.has(modelShape(branch.properties.record)))
+    throw new Error('操作原键回查与检查点记录不一致：' + branch.properties.kind.const);
+}
 const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord:checkpointModel.properties.records.items,
   TransportLineServiceCommand:lineServiceRecord.properties.target,
   TransportLineServiceRecord:lineServiceRecord,
@@ -755,7 +685,8 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   RoadZoningCommandV2:settledZoningHistory.properties.target,
   RoadZoningRecordV2:settledZoningHistory,
   RoadZoningRecordReceiptV2:settledZoningHistory.properties.receipt,
-  GameExitProcessObservation:entries.find(e=>e.name==='native-operation-history-capture-v11').model.properties.processObservation,
+  GameExitProcessObservation:operationCaptureModel.properties.lookup.branches
+    .find(branch=>branch.properties.kind.const==='gameExitFound').properties.processObservation,
   SaveHistoryRecordTarget:checkpoint3Model.properties.saveRecords.items.properties.target,
   SaveHistoryRecordReceipt:checkpoint3Model.properties.saveRecords.items.properties.receipt,
   AutosaveHistoryRecord:autosaveHistoryModel,
@@ -781,8 +712,8 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   DevelopmentUnlockRecordReceipt:developmentHistoryModel.properties.receipt,
   DevelopmentUnlockRecordPoints:developmentHistoryModel.properties.receipt.properties.points,
   HistorySourceV2:checkpoint2Model.properties.source,TaskMetadataRow:checkpoint2Model.properties.taskRecords.items,
-  OperationHistorySource:entries.find(e=>e.name==='native-operation-history-capture').model.properties.source,
-  OperationHistoryLookup:entries.find(e=>e.name==='native-operation-capture').model.properties.lookup,
+  OperationHistorySource:operationCaptureModel.properties.source,
+  OperationHistoryLookup:operationCaptureModel.properties.lookup,
   TaskMetadataEntry:checkpoint2Model.properties.taskRecords.items.properties.entry,
   NativeHistoryQuery:native2QueryModel,
   NativeHistoryQueryV3:native3QueryModel,
