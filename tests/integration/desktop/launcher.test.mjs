@@ -1573,6 +1573,7 @@ test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交�
     assert.equal(stopped.kind, 'stopped'); assert.equal(stopped.authenticated, 0);
     assert.equal(stopped.ownedPayloadCount, 0); assert.equal(stopped.ownedPayloadCapacity, 0);
     assert.deepEqual(await within(first.closed), [23, null]); assert.equal(first.errors, 0);
+    assert.equal(stopped.exitInPublishedHistory, true, `Exit checkpoint sequence ${stopped.publishedThroughSequence}, failures ${stopped.publicationFailures}, last ${stopped.publicationFailureCode}`);
     const selector = { kind: 'submissionKey', submissionKey };
     const history = await client.callTool({ name: 'skylines_operation_get', arguments: { selector, source: 'history' } });
     assert.notEqual(history.isError, true);
@@ -1584,7 +1585,7 @@ test('正式 Launcher 固定 HTTP 端口及退出回查，原端点收尾后交�
       arguments: { requestId: launchId, hideWindow: false, lowPower: true } });
     assert.equal(launchDuringDrain.structuredContent.error.code, 'HOST_DRAINING');
     assert.equal(resolved.access, 'offlineLease');
-    assert.equal(resolved.lookup.kind, 'gameExitFound');
+    assert.equal(resolved.lookup.kind, 'gameExitFound', `Offline lookup reason ${resolved.lookup.reason ?? 'none'}`);
     assert.equal(resolved.lookup.record.operationId, accepted.structuredContent.operationId);
     assert.deepEqual(resolved.lookup.processObservation, { state: 'exited', exitCode: 23 });
     stage = 'same-port handoff';

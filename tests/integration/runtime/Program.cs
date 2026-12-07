@@ -122,6 +122,7 @@ namespace SkylinesLink.RuntimeProbe
             bool operationProbe = (bool?)config["operationProbe"] ?? false;
             bool exitProbe = operationProbe && (bool?)config["exitProbe"] == true;
             bool exitRequested = false;
+            string? exitOperation = null;
             bool gameQuitting = false;
             var context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
             Stage = "serve-owner";
@@ -197,6 +198,10 @@ namespace SkylinesLink.RuntimeProbe
                                 await MustComplete(owner.Operations.DrainAsync(operation));
                             }
                             if (!exitRequested) throw new InvalidOperationException("Fixture native exit was not requested.");
+                            var exit = owner.Operations.Lookup(operation, subject);
+                            Assert(exit.Durability == "durable" && exit.GameExit is { Submission: SubmissionKnowledge.Submitted },
+                                "serve-game-exit-terminal");
+                            exitOperation = operation;
                             break;
                         }
                         if (command == "context") Emit(new JObject { ["kind"] = "write-context", ["writeContextId"] = owner.Operations.IssueWriteContext(subject) });
@@ -229,8 +234,17 @@ namespace SkylinesLink.RuntimeProbe
                 }
             }
             finally { await owner.CloseAsync(gameQuitting || exitRequested); }
-            Emit(new JObject { ["kind"] = "stopped", ["connected"] = owner.Server.ConnectedCount, ["authenticated"] = owner.Server.AuthenticatedCount,
-                ["ownedPayloadCount"] = owner.Server.OwnedPayloadUsage.Count, ["ownedPayloadCapacity"] = owner.Server.OwnedPayloadUsage.Capacity });
+            var stopped = new JObject { ["kind"] = "stopped", ["connected"] = owner.Server.ConnectedCount, ["authenticated"] = owner.Server.AuthenticatedCount,
+                ["ownedPayloadCount"] = owner.Server.OwnedPayloadUsage.Count, ["ownedPayloadCapacity"] = owner.Server.OwnedPayloadUsage.Capacity };
+            if (exitOperation != null)
+            {
+                var publication = owner.History.Read();
+                stopped["exitInPublishedHistory"] = owner.History.Current?.Select(exitOperation).GameExit != null;
+                stopped["publishedThroughSequence"] = publication.PublishedThroughSequence;
+                stopped["publicationFailures"] = publication.FailureCount;
+                stopped["publicationFailureCode"] = publication.LastFailureCode;
+            }
+            Emit(stopped);
             return exitRequested ? 23 : 0;
         }
         internal static async Task MustComplete(Task work, int timeout = 5000)
