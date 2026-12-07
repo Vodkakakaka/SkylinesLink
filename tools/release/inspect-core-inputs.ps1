@@ -66,6 +66,4 @@ $native = @(
     (Read-Image (Join-Path $LauncherDirectory 'SkylinesLink.Launcher.exe') $false $false),
     (Read-Image (Join-Path $SetupDirectory 'SkylinesLink.Setup.exe') $false $false)
 )
-$burst = Join-Path $ModDirectory 'SkylinesLink.Mod_win_x86_64.dll'
-if (Test-Path -LiteralPath $burst) { $native += Read-Image $burst $false $false }
-[ordered]@{ assemblies = $assemblies; native = $native; windowsBurstPresent = (Test-Path -LiteralPath $burst) } | ConvertTo-Json -Depth 8 -Compress
+[ordered]@{ assemblies = $assemblies; native = $native } | ConvertTo-Json -Depth 8 -Compress

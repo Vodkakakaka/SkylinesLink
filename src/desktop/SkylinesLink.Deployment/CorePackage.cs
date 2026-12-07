@@ -95,7 +95,7 @@ public sealed class CorePackage : IDisposable
         RequireSupportedContract();
         foreach (var path in CorePayloadFiles.RequiredPaths())
             if (RequireRuntimePin(path).Length == 0) throw new InvalidDataException("核心必要文件为空");
-        if (!CorePayloadFiles.HasExpectedFileCount(filePins.Count, filePins.ContainsKey))
+        if (filePins.Count != CorePayloadFiles.FileCount)
             throw new InvalidDataException("核心清单包含玩家无需的文件");
     }
 

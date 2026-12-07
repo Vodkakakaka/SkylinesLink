@@ -239,7 +239,6 @@ export async function buildCore() {
     [join(launcher, 'SkylinesLink.Launcher.exe'), 'desktop/launcher/SkylinesLink.Launcher.exe'],
     [join(setup, 'SkylinesLink.Setup.exe'), 'desktop/setup/SkylinesLink.Setup.exe'],
   ];
-  if (images.windowsBurstPresent) sources.push([join(mod, 'SkylinesLink.Mod_win_x86_64.dll'), 'mod/SkylinesLink.Mod_win_x86_64.dll']);
   for (const file of ['DOTNET.LICENSE.txt', 'DOTNET.THIRD-PARTY-NOTICES.txt']) {
     const launcherNotice = join(launcher, file);
     const setupNotice = join(setup, file);

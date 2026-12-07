@@ -8,7 +8,7 @@
 
 组装只消费本轮固定输出路径。构建前后还核对实际 MSBuild `Compile/EmbeddedResource/AdditionalFiles` 项与 Git 文件集合，并拒绝源码目录中未跟踪的编译/脚本输入；Mod 的 `Library` 仅作为工程明确排除的官方生成状态，不能靠 Git 忽略规则获得编译资格。外部 SDK、游戏程序集和锁定包仍属于明确工具链依赖，这不是整个机器的密闭构建证明。
 
-`inspect-core-inputs.ps1` 使用 BCL PEReader/MetadataReader 检查程序集身份、AssemblyRef、正式 BuildMode 属性与 CodeView，不反射加载或执行游戏 DLL。完整 informational version 必须对应本次产品版本及准确 commit；它不会仅凭数值 AssemblyVersion 把不同 prerelease 混为一版。元数据与 SHA-256/大小在同一个只读句柄下取得，后续复制字节必须一致。四个自有托管程序集的实际依赖必须符合当前有限关系；游戏、Unity 和 Newtonsoft.Json 仍由游戏提供，不复制进候选。IntegrationProbe、未知 DLL 或文件、错版程序集、实际本机 PDB 路径均拒绝。普通 Mod 构建可能产生三平台 Burst 文件，当前 win-x64 候选只纳入实际存在且通过核验的 Windows DLL；没有该文件时明确记录缺省，不制造占位文件。PDB、macOS/Linux 输出和 SDK 工具不随包。nvm 的受管 Node 入口仅在最开始解析为真实版本 exe，再按固定官方 SHA/许可核验与复制；其他路径的重解析限制不放宽。
+`inspect-core-inputs.ps1` 使用 BCL PEReader/MetadataReader 检查程序集身份、AssemblyRef、正式 BuildMode 属性与 CodeView，不反射加载或执行游戏 DLL。完整 informational version 必须对应本次产品版本及准确 commit；它不会仅凭数值 AssemblyVersion 把不同 prerelease 混为一版。元数据与 SHA-256/大小在同一个只读句柄下取得，后续复制字节必须一致。四个自有托管程序集的实际依赖必须符合当前有限关系；游戏、Unity 和 Newtonsoft.Json 仍由游戏提供，不复制进候选。IntegrationProbe、未知 DLL 或文件、错版程序集、实际本机 PDB 路径均拒绝。当前普通 Mod 的 Burst 后处理没有编译自有方法，生成的空 Burst 产物和 PDB 留在开发构建目录。玩家包只纳入实际使用的模组程序集、运行文件和许可。nvm 的受管 Node 入口仅在最开始解析为真实版本 exe，再按固定官方 SHA/许可核验与复制；其他路径的重解析限制不放宽。
 
 候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host、精确官方 Node 及其许可、两个 NativeAOT 入口、一份经两端核对的 .NET 许可与通知、项目 LICENSE 和 `SOURCE.txt`。`SOURCE.txt` 链接 GitHub 和 Gitee 的准确源码提交。准备发行时先确认两边的源码可以公开获取。`git archive` 的源码文件集合及各文件实际解压内容的 Git blob hash 均与准确提交树逐项核对，源码总量与 ZIP 在读取和展开前均有限额。构建报告保留归档哈希。构建还检查私有路径、文件类型和 PE 调试路径，发布前沿原流程核对实际公开内容。
 

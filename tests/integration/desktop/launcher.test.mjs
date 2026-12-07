@@ -2279,12 +2279,6 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
     await writeFile(join(userData, 'Logs', 'FileSystem.log'),
       `[2026-01-01 00:00:00,000] [INFO]  Storage info:\n  User data path: ${userData}\n  Game data path: ${gameData}\n`);
     const manifest = JSON.parse(f.manifest.toString());
-    const burstPath = 'mod/SkylinesLink.Mod_win_x86_64.dll';
-    const burst = Buffer.from('Synthetic Windows Burst payload');
-    await writeFile(join(f.source, burstPath), burst);
-    manifest.files.push({ path: burstPath, size: burst.length, sha256: hash(burst) });
-    f.manifest = Buffer.from(JSON.stringify(manifest));
-    await writeFile(join(f.source, 'core-manifest.json'), f.manifest);
 
     await mkdir(destination, { recursive: true });
     const existing = join(destination, 'other.txt');

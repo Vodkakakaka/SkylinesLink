@@ -7,7 +7,6 @@ namespace SkylinesLink.Shared.Installation
     internal static class CorePayloadFiles
     {
         internal const string HostEntry = "host/host.cjs";
-        private const string WindowsBurst = "mod/SkylinesLink.Mod_win_x86_64.dll";
         private static readonly string[] NativeModules = {
             "mod/SkylinesLink.Contracts.dll", "mod/SkylinesLink.Application.dll",
             "mod/SkylinesLink.Infrastructure.dll", "mod/SkylinesLink.Mod.dll"
@@ -27,11 +26,13 @@ namespace SkylinesLink.Shared.Installation
             foreach (string path in NativeModules) yield return path;
         }
 
-        internal static bool HasExpectedFileCount(int count, Func<string, bool> contains) =>
-            count == Required.Length + NativeModules.Length + (contains(WindowsBurst) ? 1 : 0);
+        internal static int FileCount => Required.Length + NativeModules.Length;
 
-        internal static bool IsWindowsGameAsset(string path) =>
-            Array.Exists(NativeModules, entry => entry.Equals(path, StringComparison.OrdinalIgnoreCase)) ||
-            path.Equals(WindowsBurst, StringComparison.OrdinalIgnoreCase);
+        internal static bool IsWindowsGameAsset(string path)
+        {
+            foreach (var entry in NativeModules)
+                if (entry.Equals(path, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
     }
 }
