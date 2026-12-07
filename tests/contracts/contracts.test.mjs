@@ -143,6 +143,19 @@ test('引用及判别联合须可静态解析且无重叠',()=>{
   assert.throws(()=>compileSchema({...base,oneOf:[nullable,branch('b')]}),/kind常量/);
   assert.throws(()=>compileSchema({...base,anyOf:[branch('a'),branch('b')]}),/null/);
 });
+test('共享字段在生成时等价展开，仍拒绝覆盖和开放对象', () => {
+  const base = { $schema: simple.$schema, $id: simple.$id, type: 'object' };
+  const common = { properties: { id: { type: 'string', maxLength: 64 } }, required: ['id'] };
+  const detail = { properties: { verified: { type: 'boolean' } }, required: ['verified'] };
+  const reference = { $ref: '#/$defs/ReceiptIdentity' };
+  const composed = { ...base, $defs: { ReceiptIdentity: common }, allOf: [reference, detail], unevaluatedProperties: false };
+  const flat = { ...base, properties: { ...common.properties, ...detail.properties },
+    required: ['id', 'verified'], additionalProperties: false };
+  assert.deepEqual(compileSchema(composed), compileSchema(flat));
+  assert.throws(() => compileSchema({ ...composed, allOf: [reference, common] }), /重复声明/);
+  assert.throws(() => compileSchema({ ...composed, unevaluatedProperties: true }), /闭合/);
+  assert.throws(() => compileSchema({ $schema: base.$schema, $id: base.$id, $defs: composed.$defs, ...reference }), /未知或缺少type/);
+});
 test('描述及原schema冻结，默认注解不变成隐式填充值',()=>{
   assert(Object.isFrozen(contracts.schemaById));
   const first=contracts.capabilities[0];

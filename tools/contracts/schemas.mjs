@@ -9,6 +9,30 @@ const closedObject = properties => ({
 const byte = { type: 'integer', minimum: 0, maximum: 255 };
 const lineColor = closedObject({ red: byte, green: byte, blue: byte, alpha: byte });
 
+// Keep the full receipt schemas portable and their accepted objects identical.
+// The repeated fields are consecutive so generated field order is preserved.
+function shareReceiptFields(schema, receipts, name, fields, template) {
+  const group = entries => ({ properties: Object.fromEntries(entries), required: entries.map(([field]) => field) });
+  const common = group(fields.map(field => [field, template.properties[field]]));
+  schema.$defs[name] = common;
+  for (const [key, receipt] of Object.entries(receipts)) {
+    if (receipt.type !== 'object' || receipt.additionalProperties !== false ||
+        Object.keys(receipt).length !== 4) continue;
+    const properties = Object.entries(receipt.properties);
+    const keys = properties.map(([field]) => field);
+    const start = keys.indexOf(fields[0]);
+    if (start < 0 || !fields.every((field, i) => keys[start + i] === field) ||
+        keys.join() !== receipt.required.join()) continue;
+    if (JSON.stringify(common) !== JSON.stringify(group(properties.slice(start, start + fields.length)))) continue;
+    const before = properties.slice(0, start), after = properties.slice(start + fields.length);
+    if (before.length === 0 && after.length === 0) throw new Error('A receipt must have its own fields.');
+    receipts[key] = {
+      type: 'object', allOf: [...(before.length ? [group(before)] : []), ref(name), ...(after.length ? [group(after)] : [])],
+      unevaluatedProperties: false,
+    };
+  }
+}
+
 // The checkpoint and public lookup share the durable mutation definitions.
 function mutationHistory(schemas, journal, stem, previous, label, previousRecords, definitionsFromCommand = ['ServiceBuilding']) {
   const type = stem[0].toUpperCase() + stem.slice(1);
@@ -231,6 +255,11 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-history-checkpoint-v30', schema: currentCheckpoint });
 
   const operationLookup = schemas.get('operation-lookup-v34');
+  const colorLookup = operationLookup.$defs.LiveLookup.oneOf.at(-1);
+  shareReceiptFields(operationLookup, operationLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
+    ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'], colorLookup);
+  shareReceiptFields(operationLookup, operationLookup.$defs, 'HistoryReceiptIdentity',
+    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], operationLookup.$defs.TransportLineColorRecord);
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([

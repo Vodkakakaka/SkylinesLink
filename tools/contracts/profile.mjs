@@ -21,7 +21,7 @@ export function modelTypeShape(model) {
   })));
 }
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-const allowed = new Set(['$schema','$id','$defs','$ref','title','description','default','examples','type','properties','required','additionalProperties','maxProperties','items','minItems','maxItems','minLength','maxLength','enum','const','pattern','minimum','maximum','oneOf','anyOf']);
+const allowed = new Set(['$schema','$id','$defs','$ref','title','description','default','examples','type','properties','required','additionalProperties','maxProperties','items','minItems','maxItems','minLength','maxLength','enum','const','pattern','minimum','maximum','oneOf','anyOf','allOf','unevaluatedProperties']);
 const stringPatterns=new Map([
   ['^[0-9a-f]{32}$','hex32Lower'],
   ['^[0-9]+(?:\\.[0-9]+){0,3}$(?![\\s\\S])','assemblyVersion']
@@ -42,6 +42,10 @@ const safe = Number.MAX_SAFE_INTEGER;
 const fail = (where,message) => { throw new Error(where + ': ' + message); };
 const integer = (v, where, min=0) => { if (!Number.isSafeInteger(v) || v < min || v > 2147483647) fail(where,'必须是有限的安全整数'); return v; };
 const escape = s => s.replaceAll('~','~0').replaceAll('/','~1');
+
+const propertyGroup = value => value && Object.keys(value).length === 2 &&
+  value.properties && typeof value.properties === 'object' && !Array.isArray(value.properties) &&
+  Array.isArray(value.required);
 
 export function compileSchema(document, { boundaries = [], decimalFields = [] } = {}) {
   if (document.$schema !== 'https://json-schema.org/draft/2020-12/schema') fail('$schema','只接受已选定2020-12方言');
@@ -69,7 +73,10 @@ export function compileSchema(document, { boundaries = [], decimalFields = [] } 
     for (const annotation of ['title','description']) if (own(s,annotation) && typeof s[annotation] !== 'string') fail(path,'注解必须为字符串');
     if (own(s,'examples') && !Array.isArray(s.examples)) fail(path,'examples必须为数组');
     if (own(s,'$defs') && (!s.$defs || typeof s.$defs!=='object'||Array.isArray(s.$defs))) fail(path,'$defs须是对象');
-    for (const [name,def] of Object.entries(s.$defs??{})) compile(def,path+'/$defs/'+escape(name),stack);
+    for (const [name,def] of Object.entries(s.$defs??{})) {
+      const definition = path === '' && propertyGroup(def) ? { ...def, type: 'object', additionalProperties: false } : def;
+      compile(definition,path+'/$defs/'+escape(name),stack);
+    }
 
     const relevant=Object.keys(s).filter(k=>!annotations.has(k));
     const only=keys=>{for(const k of relevant) if(!keys.includes(k)) fail(path,'该结构不能包含 '+k);};
@@ -77,6 +84,36 @@ export function compileSchema(document, { boundaries = [], decimalFields = [] } 
       only(['$ref']);
       if(typeof s.$ref!=='string'||stack.includes(s.$ref)) fail(path,'禁止远程或递归引用');
       return compile(resolve(s.$ref),s.$ref.slice(1),[...stack,s.$ref]);
+    }
+    // Reuse one group of fields in a closed object. Flatten at generation so the
+    // runtime still uses its ordinary strict object validator on the same fields.
+    if (own(s,'allOf')) {
+      only(['type','allOf','unevaluatedProperties']);
+      if (s.type !== 'object' || s.unevaluatedProperties !== false ||
+          !Array.isArray(s.allOf) || s.allOf.length < 2 || s.allOf.length > 3)
+        fail(path,'只支持合并字段后继续闭合的对象');
+      const fields = new Map();
+      const required = [];
+      let reference;
+      for (const part of s.allOf) {
+        let group = part;
+        if (part && Object.keys(part).length === 1 && typeof part.$ref === 'string') {
+          if (reference || !/^#\/\$defs\/[A-Za-z][A-Za-z0-9]*$/.test(part.$ref) || stack.includes(part.$ref))
+            fail(path,'对象字段组必须引用一个本地定义');
+          reference = part.$ref;
+          group = resolve(reference);
+        }
+        if (!propertyGroup(group) || group.required.some(key => !own(group.properties,key)))
+          fail(path,'对象字段组只能声明本组字段及其必需条件');
+        for (const [key,value] of Object.entries(group.properties)) {
+          if (fields.has(key)) fail(path,'对象字段组不能重复声明 '+key);
+          fields.set(key,value);
+        }
+        required.push(...group.required);
+      }
+      if (!reference) fail(path,'对象字段组缺少本地引用');
+      return compile({ type:'object', properties:Object.fromEntries(fields), required, additionalProperties:false },
+        path, [...stack, reference]);
     }
     if (own(s,'anyOf')) {
       only(['anyOf']);

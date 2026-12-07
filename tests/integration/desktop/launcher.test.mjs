@@ -512,9 +512,13 @@ test('静默启动并发：不同工作进程在同一会话互斥，释放后�
   execFileSync(processProbe, ['steam-game-creation-slot'], { windowsHide: true, timeout: 12000 });
 });
 
-async function within(promise, milliseconds = 8000) {
+async function within(promise, milliseconds = 8000, stage = '离线端到端探针') {
   let timer;
-  try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('离线端到端探针超过截止时间')), milliseconds); })]); }
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${stage}超过 ${milliseconds} ms`)), milliseconds);
+    })]);
+  }
   finally { clearTimeout(timer); }
 }
 
@@ -942,17 +946,21 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'} 
   } finally { await client.close(); cleanup(f); }
 });
 
-test('完整离线链路：SDK → 启动器 → 产品Host → 私有发现 → net48，撤权立即拒绝', { timeout: 30000 }, async () => {
+test('完整离线链路：SDK → 启动器 → 产品Host → 私有发现 → net48，撤权立即拒绝', { timeout: 45000 }, async t => {
   const f = await fixture(true);
   const probePath = runtimeProbe;
   const probe = spawn(probePath, ['--serve'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  const exit = once(probe, 'exit');
+  const closed = once(probe, 'close');
+  // The fixture owns the child even when startup fails before the first response.
+  closed.catch(() => {});
   const lines = createInterface({ input: probe.stdout });
   const iterator = lines[Symbol.asyncIterator]();
-  const read = async () => {
-    const line = await within(iterator.next());
-    if (line.done) throw new Error('离线端点在预期回复前退出');
-    return JSON.parse(line.value);
+  const read = async (expected, deadline) => {
+    const line = await within(iterator.next(), deadline, `net48 探针等待 ${expected}`);
+    if (line.done) throw new Error(`net48 探针在 ${expected} 回复前退出`);
+    const response = JSON.parse(line.value);
+    assert.equal(response.kind, expected);
+    return response;
   };
   let diagnostics = '';
   probe.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk.toString()).slice(-4096); });
@@ -960,57 +968,58 @@ test('完整离线链路：SDK → 启动器 → 产品Host → 私有发现 →
   const externalHttpToken = randomBytes(32).toString('hex');
   const transport = new StdioClientTransport({ command: launcher, args: ['--profile', 'Probe.With_Id', '--environment', f.environment.toUpperCase()], stderr: 'pipe' });
   const client = new Client({ name: 'offline-full-chain', version: '0.1.0' }, { capabilities: {}, versionNegotiation: { mode: { pin: '2026-07-28' } } });
-  try {
-    probe.stdin.write(JSON.stringify({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
-      coreManifestSha256: f.manifestSha256, profileId: 'Probe.With_Id', internalToken, externalHttpToken, initialize: true, deadlineMilliseconds: 5000 }) + '\n');
-    const ready = await read();
-    assert.equal(ready.kind, 'ready');
-    if (JSON.stringify(ready).includes(internalToken) || JSON.stringify(ready).includes(externalHttpToken)) throw new Error('探针公开状态泄露测试凭据');
-    const discoveryPath = join(f.directory, 'connection', 'discovery.json');
-    assert.equal(resolve(await realpath(discoveryPath)).toLowerCase(), resolve(discoveryPath).toLowerCase(), '统一连接文件不得进入客户端私有重定向目录');
-    await client.connect(transport);
-    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), productToolNames);
-    const result = await client.callTool({ name: 'skylines_context', arguments: {} });
-    if (result.isError) {
-      const code = result.structuredContent?.error?.code;
-      throw new Error(typeof code === 'string' && /^[A-Z_]+$/.test(code) ? `完整离线连接失败：${code}` : '完整离线连接失败');
-    }
-    assert.equal(result.structuredContent.instanceId, ready.instanceId);
-    assert.equal(result.structuredContent.contractVersion, '6');
-    assert.equal(result.structuredContent.menuGeneration, '0');
-    assert.equal(result.structuredContent.gameState, 'menu');
-    assert.equal(result.structuredContent.world, null);
-    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-    probe.stdin.write('load-known-city\n');
-    const loaded = await read();
-    assert.equal(loaded.kind, 'loaded');
-    const loadedContext = await client.callTool({ name: 'skylines_context', arguments: {} });
-    assert.notEqual(loadedContext.isError, true);
-    assert.deepEqual(loadedContext.structuredContent.world,
-      { generation: String(loaded.generation), cityId: 'fixture-city', sourceSaveAssetId: 'a'.repeat(32),
-        sourceSaveProviderId: 'local', sourceSaveFingerprint: null });
-    const lookup = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'operationId', operationId: 'missing' } } });
-    assert.notEqual(lookup.isError, true);
-    assert.deepEqual(lookup.structuredContent, { selector: { kind: 'operationId', operationId: 'missing' },
-      result: { kind: 'live', instanceId: ready.instanceId, lookup: { kind: 'absent' } } });
-    probe.stdin.write('revoke\n');
-    assert.equal((await read()).kind, 'revoked');
-    const denied = await client.callTool({ name: 'skylines_context', arguments: {} });
-    assert.equal(denied.isError, true);
-    assert.equal(denied.structuredContent.error.code, 'UNAUTHORIZED');
-    if (diagnostics.includes(internalToken) || diagnostics.includes(externalHttpToken)) throw new Error('探针诊断泄露测试凭据');
-  } finally {
-    try { await client.close(); }
+  t.after(async () => {
+    try { await within(client.close(), 8000, 'MCP SDK 关闭连接'); }
     finally {
       try {
+        if (probe.exitCode === null && probe.signalCode === null) probe.stdin.end('stop\n');
+        assert.deepEqual(await within(closed, 8000, 'net48 探针正常退出'), [0, null]);
+      } catch (error) {
         if (probe.exitCode === null && probe.signalCode === null) {
-          probe.stdin.end('stop\n');
-          try { await within(exit, 5000); }
-          catch { probe.kill(); await within(exit, 5000); }
+          probe.kill();
+          await within(closed, 5000, 'net48 探针强制清理');
         }
+        throw error;
       } finally { lines.close(); cleanup(f); }
     }
+  });
+  const call = (name, args, stage) => within(client.callTool({ name, arguments: args }), 8000, stage);
+  probe.stdin.write(JSON.stringify({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
+    coreManifestSha256: f.manifestSha256, profileId: 'Probe.With_Id', internalToken, externalHttpToken, initialize: true, deadlineMilliseconds: 5000 }) + '\n');
+  const ready = await read('ready', 12000);
+  if (JSON.stringify(ready).includes(internalToken) || JSON.stringify(ready).includes(externalHttpToken)) throw new Error('探针公开状态泄露测试凭据');
+  const discoveryPath = join(f.directory, 'connection', 'discovery.json');
+  assert.equal(resolve(await realpath(discoveryPath)).toLowerCase(), resolve(discoveryPath).toLowerCase(), '统一连接文件不得进入客户端私有重定向目录');
+  await within(client.connect(transport), 12000, 'MCP SDK 初始化');
+  assert.deepEqual((await within(client.listTools(), 8000, 'MCP SDK 列出工具')).tools.map(tool => tool.name).sort(), productToolNames);
+  const result = await call('skylines_context', {}, 'MCP SDK 读取菜单上下文');
+  if (result.isError) {
+    const code = result.structuredContent?.error?.code;
+    throw new Error(typeof code === 'string' && /^[A-Z_]+$/.test(code) ? `完整离线连接失败：${code}` : '完整离线连接失败');
   }
+  assert.equal(result.structuredContent.instanceId, ready.instanceId);
+  assert.equal(result.structuredContent.contractVersion, '6');
+  assert.equal(result.structuredContent.menuGeneration, '0');
+  assert.equal(result.structuredContent.gameState, 'menu');
+  assert.equal(result.structuredContent.world, null);
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  probe.stdin.write('load-known-city\n');
+  const loaded = await read('loaded');
+  const loadedContext = await call('skylines_context', {}, 'MCP SDK 读取已加载城市上下文');
+  assert.notEqual(loadedContext.isError, true);
+  assert.deepEqual(loadedContext.structuredContent.world,
+    { generation: String(loaded.generation), cityId: 'fixture-city', sourceSaveAssetId: 'a'.repeat(32),
+      sourceSaveProviderId: 'local', sourceSaveFingerprint: null });
+  const lookup = await call('skylines_operation_get', { selector: { kind: 'operationId', operationId: 'missing' } }, 'MCP SDK 查询操作回执');
+  assert.notEqual(lookup.isError, true);
+  assert.deepEqual(lookup.structuredContent, { selector: { kind: 'operationId', operationId: 'missing' },
+    result: { kind: 'live', instanceId: ready.instanceId, lookup: { kind: 'absent' } } });
+  probe.stdin.write('revoke\n');
+  await read('revoked');
+  const denied = await call('skylines_context', {}, 'MCP SDK 复验撤权结果');
+  assert.equal(denied.isError, true);
+  assert.equal(denied.structuredContent.error.code, 'UNAUTHORIZED');
+  if (diagnostics.includes(internalToken) || diagnostics.includes(externalHttpToken)) throw new Error('探针诊断泄露测试凭据');
 });
 
 // Public SDK transport contract, with directly owned Launcher stdio so graceful

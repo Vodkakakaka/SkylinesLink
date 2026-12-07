@@ -670,7 +670,7 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     var published = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, "probe",
                         Program.ProductVersion, world.InstanceId, new string('c', 64), 123);
-                    var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV11(
+                    var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV30(
                         ContractCodec.EncodeOperationHistoryCheckpointV30(published.ToCurrentContract())));
                     Check(reopened.Records.Single().ReasonCode == reason, "native save loading preserves its original terminal reason in published history");
                 }
