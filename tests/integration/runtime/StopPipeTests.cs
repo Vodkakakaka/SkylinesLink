@@ -243,12 +243,13 @@ namespace SkylinesLink.RuntimeProbe
 
             var missing = f.Ops.BeginScheduledOperation(new SubmissionKey(f.Ops.IssueWriteContext(subject), "missing-simulation"),
                 new SimulationSpeedTarget(1), subject);
-            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
+            string missingId = missing.OperationId ?? throw new InvalidOperationException("The simulation request was not admitted.");
+            await Program.MustComplete(f.Ops.DrainAsync(missingId));
             f.Ops.AdvanceScheduledOperation(noSave);
-            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
+            await Program.MustComplete(f.Ops.DrainAsync(missingId));
             f.Ops.AdvanceScheduledOperation(noSave);
-            await Program.MustComplete(f.Ops.DrainAsync(missing.OperationId));
-            var unavailable = f.Ops.Lookup(missing.OperationId, subject);
+            await Program.MustComplete(f.Ops.DrainAsync(missingId));
+            var unavailable = f.Ops.Lookup(missingId, subject);
             Check(unavailable.State == "failed" && unavailable.Durability == "durable" &&
                 unavailable.Simulation?.ReasonCode == "SIMULATION_UNAVAILABLE" && !unavailable.MayHaveApplied && calls == 1,
                 "an unavailable scheduled executor records a durable failure without calling another action");
