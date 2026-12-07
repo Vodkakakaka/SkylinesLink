@@ -273,7 +273,21 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
   } satisfies TransportLineVehiclesResult;
   const registered = readEntityQuery('transportLineVehicles', { ...request, view: 'registered' });
   assert.deepEqual(requireEntityReadResult(registered, fleet, request.scope.instanceId), fleet);
+  const loadRequest = readEntityQuery('transportLineVehicles', { ...request, view: 'load' });
+  const load = { ...fleet, entries: [
+    { ...fleet.entries[0]!, load: { kind: 'observed', unit: 'resourceUnits', onboard: 0, capacity: 240 } },
+    fleet.entries[1]!,
+  ] } satisfies TransportLineVehiclesResult;
+  assert.deepEqual(requireEntityReadResult(loadRequest, load, request.scope.instanceId), load);
+  const busy = { ...fleet, entries: [
+    { ...fleet.entries[0]!, load: { kind: 'unavailable', reason: 'SOURCE_BUSY' } },
+    fleet.entries[1]!,
+  ] } satisfies TransportLineVehiclesResult;
+  assert.deepEqual(requireEntityReadResult(loadRequest, busy, request.scope.instanceId), busy);
+  assert.throws(() => requireEntityReadResult(loadRequest, fleet, request.scope.instanceId),
+    (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
+    load,
     selection,
     { ...fleet, line: { ...fleet.line, version: 4 } },
     { ...fleet, entries: [{ ...fleet.entries[0], model: unset }, fleet.entries[1]] },

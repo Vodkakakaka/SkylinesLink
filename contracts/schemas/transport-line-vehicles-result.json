@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-line-vehicles-result:1",
+  "$id": "urn:skylineslink:contract:transport-line-vehicles-result:2",
   "description": "当前线路的独立车型选择槽，或通过车辆当前线路复核的登记槽。保留未知值和原版槽位。",
   "oneOf": [
     {
@@ -92,11 +92,38 @@
         "model": { "anyOf": [{ "$ref": "#/$defs/Model" }, { "type": "null" }] },
         "passengerActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
         "cargoActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
+        "load": { "$ref": "#/$defs/Load" },
         "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
       },
       "required": ["slot", "vehicle", "model", "passengerActivity", "cargoActivity", "reason"],
       "additionalProperties": false
     },
+    "Load": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "observed" },
+            "unit": { "type": "string", "enum": ["passengers", "resourceUnits"] },
+            "onboard": { "$ref": "#/$defs/LoadAmount" },
+            "capacity": { "$ref": "#/$defs/LoadAmount" }
+          },
+          "required": ["kind", "unit", "onboard", "capacity"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "reason": { "type": "string", "enum": ["SOURCE_BUSY", "LINE_MODE_UNAVAILABLE",
+              "LAYOUT_UNAVAILABLE", "LOAD_UNAVAILABLE", "LOAD_WORK_LIMIT"] }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LoadAmount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
     "Activity": {
       "type": "object",
       "properties": {

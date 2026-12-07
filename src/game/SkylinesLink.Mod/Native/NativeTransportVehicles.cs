@@ -75,8 +75,19 @@ namespace SkylinesLink.Mod.Native
             if (offset > roster.Length) return Unavailable("TRANSPORT_VEHICLE_WINDOW_CHANGED");
             int end = offset + Math.Min(EntityReadBroker.WindowSize, roster.Length - offset);
             var entries = new List<FleetEntry>(end - offset);
+            bool includeLoad = request.TransportView == "load";
+            bool cargo = false;
+            int loadBudget = NativeTransportVehicleLoads.PageWorkLimit;
+            string? loadBlocked = includeLoad && offset < end ? NativeTransportVehicleLoads.Prepare(entities, line, out cargo) : null;
             for (int slot = offset; slot < end; slot++)
-                entries.Add(ReadVehicle(entities, prefabs, line, roster[slot].m_Vehicle, slot));
+            {
+                Entity vehicle = roster[slot].m_Vehicle;
+                var entry = ReadVehicle(entities, prefabs, line, vehicle, slot);
+                if (includeLoad && entry.Vehicle != null)
+                    entry.Load = new(loadBlocked != null ? NativeTransportVehicleLoads.Unavailable(loadBlocked)
+                        : NativeTransportVehicleLoads.Capture(entities, vehicle, cargo, ref loadBudget));
+                entries.Add(entry);
+            }
             return new TransportLineVehiclesResultTransportVehicles {
                 Kind = "transportVehicles", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 Line = new() { Index = line.Index, Version = line.Version }, SimulationFrame = frame, Offset = offset,

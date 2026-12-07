@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-line-vehicles-query:1",
+  "$id": "urn:skylineslink:contract:transport-line-vehicles-query:2",
   "description": "按当前城市的确切线路读取车型选择或已登记车辆。从 vehicleOffset 0 开始，沿 nextOffset 续读。",
   "type": "object",
   "properties": {
@@ -22,7 +22,8 @@
       "required": ["index", "version"],
       "additionalProperties": false
     },
-    "view": { "type": "string", "enum": ["selection", "registered"] },
+    "view": { "type": "string", "enum": ["selection", "registered", "load"],
+      "description": "selection 读取两栏选车，registered 查询当前线路车辆及活动，load 另读取这些车辆的完整编组载荷。" },
     "vehicleOffset": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
   },
   "required": ["scope", "line", "view", "vehicleOffset"],

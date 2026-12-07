@@ -1552,7 +1552,7 @@ namespace SkylinesLink.RuntimeProbe
             const string capability = "transport.line.vehicles.get";
             var scope = f.Context.Read();
             var broker = f.EntityReads!;
-            foreach (string view in new[] { "selection", "registered" })
+            foreach (string view in new[] { "selection", "registered", "load" })
             {
                 bool selection = view == "selection";
                 var query = new JObject {
@@ -1564,6 +1564,18 @@ namespace SkylinesLink.RuntimeProbe
                     ["scope"] = query["scope"]!.DeepClone(), ["line"] = query["line"]!.DeepClone(),
                     ["simulationFrame"] = 213, ["offset"] = 0, ["totalSlots"] = 0, ["nextOffset"] = null, ["entries"] = new JArray()
                 };
+                if (!selection)
+                {
+                    var row = new JObject {
+                        ["slot"] = 0, ["vehicle"] = new JObject { ["index"] = 45, ["version"] = 4 },
+                        ["model"] = new JObject { ["state"] = "unresolved", ["prefab"] = null, ["nativeId"] = null },
+                        ["passengerActivity"] = null, ["cargoActivity"] = null, ["reason"] = null
+                    };
+                    if (view == "load")
+                        row["load"] = new JObject { ["kind"] = "observed", ["unit"] = "passengers", ["onboard"] = 0, ["capacity"] = 84 };
+                    sample["entries"] = new JArray(row);
+                    sample["totalSlots"] = 1;
+                }
                 await Send(observer, f.Limits, "transport-vehicles-" + view, capability, query);
                 EntityReadBroker.CaptureWork? work = null;
                 await WaitUntil(() => broker.TryClaim(out work));
@@ -1611,7 +1623,7 @@ namespace SkylinesLink.RuntimeProbe
                 ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
                 ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["view"] = "registered", ["vehicleOffset"] = 0
             };
-            using var pending = f.Dispatcher.BeginRead(capability, "1", arguments, f.Observer);
+            using var pending = f.Dispatcher.BeginRead(capability, CurrentRevision(capability), arguments, f.Observer);
             EntityReadBroker.CaptureWork? negative = null;
             await WaitUntil(() => broker.TryClaim(out negative));
             broker.Complete(negative!, new EntityReadCapture(scope, new TransportLineVehiclesResultUnavailable {
