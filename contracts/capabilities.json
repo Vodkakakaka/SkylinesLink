@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "33",
-      "description": "按原键或操作 ID 查活动或已发布的回执。包含线路启停、时段、车型、配车、票价，设施政策，以及固定升级和道路分区的实际结算。",
+      "schemaRevision": "34",
+      "description": "按原键或操作 ID 查活动或已发布的回执。包含删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v32"
+      "output": "operation-lookup-v33"
     },
     {
       "id": "simulation.speed.set",
@@ -925,6 +925,15 @@
       "description": "需要 Control。先用 transport.line.settings.get 请求配车信息，再按当前配置和可调范围提交指定线路的目标车辆数。原键回执确认线路配置，登记车辆和实际派遣独立查询。",
       "effect": "write",
       "input": "transport-line-vehicle-count-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.delete",
+      "toolName": "skylines_transport_line_delete",
+      "schemaRevision": "1",
+      "description": "需要 Control。从当前线路列表取得加载范围及实体引用，明确删除该线路。站点和其他线路保留。用原提交键核对原生删除和清理结果。",
+      "effect": "write",
+      "input": "transport-line-delete-query",
       "output": "save-create-result"
     },
     {

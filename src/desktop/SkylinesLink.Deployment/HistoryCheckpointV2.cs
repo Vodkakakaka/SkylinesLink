@@ -16,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = 27;
+    internal const int MaximumRevision = 28;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -67,7 +67,8 @@ internal static partial class HistoryCheckpointV2
             24 => DeploymentContract.ParseHistoryCheckpointV24(json),
             25 => DeploymentContract.ParseHistoryCheckpointV25(json),
             26 => DeploymentContract.ParseHistoryCheckpointV26(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV27(json)
+            27 => DeploymentContract.ParseHistoryCheckpointV27(json),
+            _ => DeploymentContract.ParseHistoryCheckpointV28(json)
         };
         try
         {
@@ -255,7 +256,28 @@ internal static partial class HistoryCheckpointV2
             if (revision >= 25) CheckVehicleSelectionRows(document.RootElement.GetProperty("transportVehicleSelectionRecords"));
             if (revision >= 26) CheckSettingRows(document.RootElement.GetProperty("transportLineServiceRecords"));
             if (revision >= 27) CheckSettingRows(document.RootElement.GetProperty("transportLineVehicleCountRecords"), ("expectedCount", "desiredCount"));
+            if (revision >= 28) CheckLineDeletions(document.RootElement.GetProperty("transportLineDeleteRecords"));
             if (operationCount > 32) throw Corrupt();
+
+            void CheckLineDeletions(JsonElement deletions)
+            {
+                operationCount += deletions.GetArrayLength();
+                foreach (var record in deletions.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var context = record.GetProperty("sourceContext");
+                    if (ReadSource(context).State != "ready" || Text(context, "generation") == "0") throw Corrupt();
+                    var receipt = record.GetProperty("receipt");
+                    var observed = receipt.GetProperty("observed");
+                    bool hasObservation = observed.ValueKind != JsonValueKind.Null;
+                    bool verified = hasObservation && observed.GetProperty("lineRemoved").GetBoolean() &&
+                        Number(observed, "waypointsRemaining") == 0 && Number(observed, "segmentsRemaining") == 0 &&
+                        Number(observed, "stopsMissing") == 0 && Number(observed, "lineLinksRemaining") == 0 &&
+                        Number(observed, "otherLinksMissing") == 0;
+                    if (hasObservation && Text(receipt, "submissionKnowledge") != "submitted" ||
+                        verified != (Text(receipt, "reasonCode") == "TRANSPORT_LINE_DELETE_VERIFIED")) throw Corrupt();
+                }
+            }
 
             void CheckVehicleSelectionRows(JsonElement records)
             {

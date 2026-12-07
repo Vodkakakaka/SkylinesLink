@@ -149,6 +149,13 @@ internal static partial class HistoryCheckpointV2
             if (row.HasValue)
                 return (source, new OperationHistoryLookupTransportLineVehicleCountFound { Kind = "transportLineVehicleCountFound", Record = DeploymentContract.DecodeTransportLineVehicleCountRecord(row.Value) });
         }
+        if (document.RootElement.TryGetProperty("transportLineDeleteRecords", out var deletions))
+        {
+            var row = SelectOperationRow(deletions, selector);
+            if (row.HasValue)
+                return (source, new OperationHistoryLookupTransportLineDeleteFound {
+                    Kind = "transportLineDeleteFound", Record = DeploymentContract.DecodeTransportLineDeleteRecord(row.Value) });
+        }
         if (document.RootElement.TryGetProperty("transportLineServiceRecords", out var services))
         {
             var row = SelectOperationRow(services, selector);

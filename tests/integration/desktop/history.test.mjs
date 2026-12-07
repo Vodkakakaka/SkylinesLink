@@ -86,7 +86,7 @@ test('Native完整SLHC只选一条：Unicode key/ID、旧生产者、未覆盖�
     const unified = await read(modern, { mode: '--read-operation-history' });
     assert.equal(unified.code, 0);
     const { record, source, ...subject } = found.value;
-    assert.deepEqual(unified.value, { ...subject, formatVersion: 1, profileInstanceId: modern.expectedProfileInstanceId,
+    assert.deepEqual(unified.value, { ...subject, formatVersion: 2, profileInstanceId: modern.expectedProfileInstanceId,
       selector: modern.query.selector, source: { kind: 'legacy', checkpoint: source },
       lookup: { kind: 'found', record } });
     const reusedName = await read({ ...modern, expectedProfileInstanceId: 'a'.repeat(32) }, { mode: '--read-operation-history' });

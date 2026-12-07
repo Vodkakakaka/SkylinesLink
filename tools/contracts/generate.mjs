@@ -128,7 +128,8 @@ for (const name of ['operation-history-checkpoint-v25',
   'operation-history-checkpoint-v26',
   'operation-lookup-v31','transport-line-service-set-query', 'operation-journal-record-v34',
   'operation-history-checkpoint-v27',
-  'operation-lookup-v32', 'transport-line-vehicle-count-set-query']) historyNames.add(name);
+  'operation-lookup-v32', 'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
+  'operation-history-checkpoint-v28', 'operation-lookup-v33', 'transport-line-delete-query']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -619,8 +620,9 @@ const lineFareRecord=entries.find(e=>e.name==='operation-history-checkpoint-v24'
 const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpoint-v25').model.properties.transportVehicleSelectionRecords.items;
 const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
 const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpoint-v27').model.properties.transportLineVehicleCountRecords.items;
+const lineDeleteRecord=entries.find(e=>e.name==='operation-history-checkpoint-v28').model.properties.transportLineDeleteRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
-const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v27').model;
+const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v28').model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
 const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));
@@ -634,6 +636,10 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   TransportLineServiceReceipt:lineServiceRecord.properties.receipt,
   TransportLineVehicleCountCommand:lineVehicleCountRecord.properties.target,
   TransportLineVehicleCountRecord:lineVehicleCountRecord,
+  TransportLineDeleteRecord:lineDeleteRecord,
+  TransportLineDeleteCommand:lineDeleteRecord.properties.target,
+  TransportLineDeleteReceipt:lineDeleteRecord.properties.receipt,
+  LineDeleteObservation:lineDeleteRecord.properties.receipt.properties.observed,
   TransportLineVehicleCountReceipt:lineVehicleCountRecord.properties.receipt,
   TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
   TransportVehicleSelectionRecord:vehicleSelectionRecord,

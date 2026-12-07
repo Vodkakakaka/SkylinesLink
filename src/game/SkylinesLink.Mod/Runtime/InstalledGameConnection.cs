@@ -129,9 +129,10 @@ namespace SkylinesLink.Mod.Runtime
             ObjectNameChangeExecutor objectName, ZonePaintExecutor zonePaint, RoadBuildExecutor roadBuild, BuildingBuildExecutor buildingBuild,
             RoadZoningExecutor roadZoning, BuildingServicePolicyExecutor servicePolicy, BuildingServiceDistrictExecutor serviceDistrict,
             TransportLineFareExecutor lineFare, TransportVehicleSelectionExecutor vehicleSelection, TransportLineServiceExecutor lineService,
-            TransportLineVehicleCountExecutor lineVehicleCount)
+            TransportLineVehicleCountExecutor lineVehicleCount, TransportLineDeleteExecutor lineDelete)
             => lifecycle.Owner?.Operations.AdvanceScheduledOperation(save, load, autosave, recoverSave, simulation, simulationAdvance,
-                milestoneClose, developmentUnlock, landPurchase, gameExit, objectName, zonePaint, roadBuild, buildingBuild, roadZoning, servicePolicy, serviceDistrict, lineFare, vehicleSelection, lineService, lineVehicleCount);
+                milestoneClose, developmentUnlock, landPurchase, gameExit, objectName, zonePaint, roadBuild, buildingBuild, roadZoning,
+                servicePolicy, serviceDistrict, lineFare, vehicleSelection, lineService, lineVehicleCount, lineDelete);
         public string? ProductVersion { get { lock (sync) return version; } }
         internal VerifiedGameLaunch? Launch => lifecycle.Owner?.Launch;
         internal SetupInitializationSnapshot? ReadPreparation()

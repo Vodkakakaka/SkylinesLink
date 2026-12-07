@@ -177,6 +177,7 @@ namespace SkylinesLink.Application.Operations
             BuildingServiceDistrictTarget districtA when b is BuildingServiceDistrictTarget districtB => districtA.SameIntent(districtB),
             TransportLineFareTarget fareA when b is TransportLineFareTarget fareB => fareA.SameIntent(fareB),
             TransportLineVehicleCountTarget countA when b is TransportLineVehicleCountTarget countB => countA.SameIntent(countB),
+            TransportLineDeleteTarget deletionA when b is TransportLineDeleteTarget deletionB => deletionA.SameIntent(deletionB),
             TransportVehicleSelectionTarget selectionA when b is TransportVehicleSelectionTarget selectionB => selectionA.SameIntent(selectionB),
             TransportLineServiceTarget serviceA when b is TransportLineServiceTarget serviceB => serviceA.SameIntent(serviceB),
             ZonePaintTarget paintA when b is ZonePaintTarget paintB => paintA.SameIntent(paintB),

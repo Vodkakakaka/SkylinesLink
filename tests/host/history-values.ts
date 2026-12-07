@@ -1,4 +1,4 @@
-import type { NativeHistoryCapture, NativeHistoryCaptureV2, NativeHistoryRequestV2, NativeHistoryCaptureV3, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV32 } from '../../contracts/ts/index.ts';
+import type { NativeHistoryCapture, NativeHistoryCaptureV2, NativeHistoryRequestV2, NativeHistoryCaptureV3, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV33 } from '../../contracts/ts/index.ts';
 
 export const historyCapture: NativeHistoryCapture = {
   formatVersion: 1, environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
@@ -27,7 +27,7 @@ export const historyRequestV2: NativeHistoryRequestV2 = { formatVersion: 2, envi
 export const historyCaptureV3: NativeHistoryCaptureV3 = { ...historyCaptureV2, formatVersion: 3, query: { kind: 'tasks' }, result: { kind: 'tasks', tasks: [] } };
 export const historyRequestV3: NativeHistoryRequestV3 = { ...historyRequestV2, formatVersion: 3, query: historyCaptureV3.query };
 export const operationCapture = {
-  formatVersion: 1, environmentId: historyCapture.environmentId, profileId: historyCapture.profileId,
+  formatVersion: 2, environmentId: historyCapture.environmentId, profileId: historyCapture.profileId,
   authorizationRecordRevision: historyCapture.authorizationRecordRevision,
   authorityEpoch: historyCapture.authorityEpoch, grantEpoch: historyCapture.grantEpoch,
   profileInstanceId: historyCaptureV2.profileInstanceId, selector: historyQuery.selector,
@@ -35,7 +35,7 @@ export const operationCapture = {
   lookup: { kind: 'found', record: historyCapture.record! },
 } satisfies NativeOperationCapture;
 
-export function activeLookup(query: OperationQueryV3): OperationLookupV32 {
+export function activeLookup(query: OperationQueryV3): OperationLookupV33 {
   return query.source === 'history' ? { selector: query.selector, result: { kind: 'history', access: 'activeAuthority', source: operationCapture.source,
     ageMs: 100, integrity: 'sha256Verified', lookup: { kind: 'found', record: historyCapture.record! } } }
     : { selector: query.selector, result: { kind: 'live', instanceId: 'live-instance', lookup: { kind: 'absent' } } };

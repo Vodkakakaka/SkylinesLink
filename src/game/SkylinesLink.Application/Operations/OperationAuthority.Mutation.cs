@@ -51,6 +51,8 @@ namespace SkylinesLink.Application.Operations
         TransportLineFareTarget target, Action<Action> applyIfCurrent);
     public delegate Task<TransportLineVehicleCountFinished> TransportLineVehicleCountExecutor(string operationId, WorldContextSnapshot source,
         TransportLineVehicleCountTarget target, Action<Action> applyIfCurrent);
+    public delegate Task<TransportLineDeleteFinished> TransportLineDeleteExecutor(string operationId, WorldContextSnapshot source,
+        TransportLineDeleteTarget target, Action<Action> applyIfCurrent);
     public delegate Task<TransportLineServiceFinished> TransportLineServiceExecutor(string operationId, WorldContextSnapshot source,
         TransportLineServiceTarget target, Action<Action> applyIfCurrent);
     public delegate TransportVehicleSelectionFinished TransportVehicleSelectionExecutor(string operationId, WorldContextSnapshot source,
@@ -166,6 +168,10 @@ namespace SkylinesLink.Application.Operations
 
         private bool TryCommitTransportLineVehicleCountAtSafePoint(Entry expected, TransportLineVehicleCountExecutor execute) =>
             TryCommitMutationAtSafePoint<TransportLineVehicleCountTarget, TransportLineVehicleCountFinished>(expected.Intent.OperationId, expected,
+                (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target, invoke => InvokeMutationIfCurrent(entry, invoke)));
+
+        private bool TryCommitTransportLineDeleteAtSafePoint(Entry expected, TransportLineDeleteExecutor execute) =>
+            TryCommitMutationAtSafePoint<TransportLineDeleteTarget, TransportLineDeleteFinished>(expected.Intent.OperationId, expected,
                 (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target, invoke => InvokeMutationIfCurrent(entry, invoke)));
 
         private bool TryCommitTransportLineServiceAtSafePoint(Entry expected, TransportLineServiceExecutor execute) =>
@@ -295,6 +301,7 @@ namespace SkylinesLink.Application.Operations
                             BuildingServiceDistrictTarget => "SERVICE_DISTRICT_UNCONFIRMED",
                             TransportLineFareTarget => "TRANSPORT_FARE_UNCONFIRMED",
                             TransportLineVehicleCountTarget => "TRANSPORT_LINE_VEHICLE_COUNT_UNCONFIRMED",
+                            TransportLineDeleteTarget => "TRANSPORT_LINE_DELETE_UNCONFIRMED",
                             TransportVehicleSelectionTarget => "TRANSPORT_VEHICLE_SELECTION_UNCONFIRMED",
                             TransportLineServiceTarget => "TRANSPORT_LINE_SERVICE_UNCONFIRMED",
                             ZonePaintTarget => "ZONE_PAINT_UNCONFIRMED",
@@ -322,6 +329,7 @@ namespace SkylinesLink.Application.Operations
                 BuildingServiceDistrictTarget => new BuildingServiceDistrictFinished(entry.Intent.OperationId, submission, reason),
                 TransportLineFareTarget => new TransportLineFareFinished(entry.Intent.OperationId, submission, reason),
                 TransportLineVehicleCountTarget => new TransportLineVehicleCountFinished(entry.Intent.OperationId, submission, reason),
+                TransportLineDeleteTarget => new TransportLineDeleteFinished(entry.Intent.OperationId, submission, reason),
                 TransportVehicleSelectionTarget => new TransportVehicleSelectionFinished(entry.Intent.OperationId, submission, reason),
                 TransportLineServiceTarget => new TransportLineServiceFinished(entry.Intent.OperationId, submission, reason),
                 ZonePaintTarget => new ZonePaintFinished(entry.Intent.OperationId, submission, reason),

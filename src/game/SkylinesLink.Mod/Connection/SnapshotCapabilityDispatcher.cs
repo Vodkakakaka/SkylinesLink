@@ -470,7 +470,7 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision == "33")
+            if (capabilityId == "operations.get" && revision == "34")
             {
                 try
                 {
@@ -619,6 +619,16 @@ namespace SkylinesLink.Mod.Connection
                     (int)query.Target.ExpectedCount, (int)query.Target.DesiredCount);
                 var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
                 return WriteAcceptance(key, operations.BeginTransportLineVehicleCount(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "transport.line.delete")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_LINE_DELETE_UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineDeleteQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new TransportLineDeleteTarget((int)query.Target.Line.Index, (int)query.Target.Line.Version);
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginTransportLineDelete(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
             }
             if (capabilityId == "transport.line.service.set")

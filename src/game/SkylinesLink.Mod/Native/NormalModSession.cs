@@ -49,6 +49,8 @@ namespace SkylinesLink.Mod.Native
         private readonly TransportVehicleSelectionExecutor transportVehicleSelectionExecutor;
         private readonly TransportLineServiceExecutor transportLineServiceExecutor;
         private readonly TransportLineVehicleCountExecutor transportLineVehicleCountExecutor;
+        private readonly NativeLineDeletion lineDeletion;
+        private readonly TransportLineDeleteExecutor transportLineDeleteExecutor;
         private readonly BuildingServiceDistrictExecutor buildingServiceDistrictExecutor;
         private readonly LandPurchaseExecutor landPurchaseExecutor;
         private readonly ZonePaintExecutor zonePaintExecutor;
@@ -113,6 +115,8 @@ namespace SkylinesLink.Mod.Native
             transportLineFareExecutor = policyChanges.SetFareAsync;
             transportLineServiceExecutor = policyChanges.SetLineServiceAsync;
             transportLineVehicleCountExecutor = policyChanges.SetVehicleCountAsync;
+            lineDeletion = new NativeLineDeletion(updateSystem);
+            transportLineDeleteExecutor = lineDeletion.RunAsync;
             transportVehicleSelectionExecutor = (id, scope, target, apply) =>
                 NativeTransportVehicleOptions.ReplaceSelection(this.updateSystem, id, scope, target, apply);
             landPurchaseExecutor = (id, scope, target, applyIfCurrent) =>
@@ -326,6 +330,7 @@ namespace SkylinesLink.Mod.Native
                 developmentUnlock.Observe(connection?.Context);
                 objectNameChanges.Observe(connection?.Context);
                 policyChanges.Observe(connection?.Context);
+                lineDeletion.Observe(connection?.Context);
                 definitionCollector.ObserveUpgradeRegistration(connection?.Context);
                 roadDefinitionCollector.ObserveRoadCommit();
                 roadDefinitionCollector.ObserveZoningReadback(connection?.Context);
@@ -337,7 +342,7 @@ namespace SkylinesLink.Mod.Native
                 connection?.AdvanceScheduledOperation(saveExecutor, loadExecutor, AutosaveExecutor, simulationExecutor, simulationAdvanceExecutor,
                     milestoneCloseExecutor, developmentUnlockExecutor, landPurchaseExecutor, GameExit, objectNameChangeExecutor,
                     zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor, transportLineFareExecutor, transportVehicleSelectionExecutor,
-                    transportLineServiceExecutor, transportLineVehicleCountExecutor);
+                    transportLineServiceExecutor, transportLineVehicleCountExecutor, transportLineDeleteExecutor);
                 connection?.SimulationProgress.Observe(sampleSimulation);
                 CaptureModules();
                 CaptureCityOverview();
@@ -363,6 +368,7 @@ namespace SkylinesLink.Mod.Native
                 developmentUnlock.Stop();
                 objectNameChanges.Stop();
                 policyChanges.Stop();
+                lineDeletion.Stop();
                 definitionCollector.StopUpgradeRegistration();
                 roadDefinitionCollector.StopRoadCommit();
                 roadDefinitionCollector.StopZoningReadback();
@@ -736,6 +742,7 @@ namespace SkylinesLink.Mod.Native
             developmentUnlock.Stop();
             objectNameChanges.Stop();
             policyChanges.Stop();
+            lineDeletion.Stop();
             definitionCollector.StopUpgradeRegistration();
             roadDefinitionCollector.StopRoadCommit();
             roadDefinitionCollector.StopZoningReadback();

@@ -6,8 +6,11 @@ using Colossal.Core;
 using Colossal.UI.Binding;
 using Game;
 using Game.SceneFlow;
+using Game.UI;
+using Game.UI.InGame;
 using Game.UI.Menu;
 using SkylinesLink.Application.Context;
+using Unity.Entities;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -33,6 +36,19 @@ namespace SkylinesLink.Mod.Native
         // A fatal startup error can leave the phase at WorldReady with the world loop disabled.
         internal static bool IsWorldReady(GameManager manager) =>
             manager.state == GameManager.State.WorldReady && manager.shouldUpdateWorld && !manager.isGameLoading;
+
+        internal static string? ReadCityMutationContext(UpdateSystem update, WorldContextSnapshot scope,
+            out World world, out GameManager manager)
+        {
+            world = update.World;
+            manager = ReadyManager(scope)!;
+            if (manager == null || world is not { IsCreated: true } || !ReferenceEquals(world.GetExistingSystemManaged<UpdateSystem>(), update))
+                return "CONTEXT_UNAVAILABLE";
+            if (world.GetExistingSystemManaged<GameScreenUISystem>()?.activeScreen != GameScreenUISystem.GameScreen.Main ||
+                manager.userInterface?.overlayBindings?.currentlyActiveScreen != OverlayScreen.None)
+                return "UI_BARRIER";
+            return Colossal.TaskManager.instance.Complete(SaveHelpers.kSaveLoadTaskName).IsCompleted ? null : "SAVE_LOAD_BUSY";
+        }
 
         internal static ValueBinding<T>? Find<T>(GameManager manager, string name) =>
             manager.userInterface?.bindings.bindings.OfType<ValueBinding<T>>()

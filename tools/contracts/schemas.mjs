@@ -146,7 +146,38 @@ export function readContractSchemas(directory) {
     { checkpoint: 26, lookup: 31 }, '线路配车', 'transportLineServiceRecords',
     ['VehicleCountLine', 'VehicleCount']).forEach(register);
 
-  const operationLookup = schemas.get('operation-lookup-v32');
+  const deleteQuery = schemas.get('transport-line-delete-query');
+  const deleteJournal = structuredClone(policyJournal);
+  deleteJournal.$id = 'urn:skylineslink:contract:operation-journal-record:35';
+  deleteJournal.description = '记录明确删线的受理、提交意图及清理回执。';
+  delete deleteJournal.$defs.BuildingServicePolicyCommand;
+  delete deleteJournal.$defs.ServiceBuilding;
+  const deletionCount = { type: 'integer', minimum: 0, maximum: 8192 };
+  Object.assign(deleteJournal.$defs, {
+    LineToDelete: deleteQuery.$defs.LineToDelete,
+    TransportLineDeleteCommand: deleteQuery.$defs.TransportLineDeleteCommand,
+    LineDeleteObservation: closedObject({
+      lineRemoved: { type: 'boolean' },
+      waypointsRemaining: deletionCount,
+      segmentsRemaining: deletionCount,
+      stopsMissing: deletionCount,
+      lineLinksRemaining: deletionCount,
+      otherLinksMissing: deletionCount,
+    }),
+  });
+  for (const entry of deleteJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('TransportLineDeleteCommand');
+    else {
+      entry.properties.kind.const = 'transportLineDeleteTerminal';
+      entry.properties.observed = nullable(ref('LineDeleteObservation'));
+    }
+  }
+  register({ name: 'operation-journal-record-v35', schema: deleteJournal });
+  mutationHistory(schemas, deleteJournal, 'transportLineDelete',
+    { checkpoint: 27, lookup: 32 }, '删线', 'transportLineVehicleCountRecords',
+    ['LineToDelete', 'LineDeleteObservation']).forEach(register);
+
+  const operationLookup = schemas.get('operation-lookup-v33');
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-history-capture-v3');
   const capturedIdentity = Object.fromEntries([
@@ -157,10 +188,10 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:1',
+    $id: 'urn:skylineslink:contract:native-operation-capture:2',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
-      formatVersion: { type: 'integer', minimum: 1, maximum: 1 },
+      formatVersion: { type: 'integer', minimum: 2, maximum: 2 },
       ...capturedIdentity,
       selector: operationLookup.properties.selector,
       source: historicalOperation.properties.source,

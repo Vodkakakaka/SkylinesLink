@@ -46,6 +46,15 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case TransportLineDeleteFinished deletion:
+                    body = new JObject { ["kind"] = "transportLineDeleteTerminal", ["operationId"] = deletion.OperationId,
+                        ["submissionKnowledge"] = Word(deletion.Submission), ["reasonCode"] = deletion.ReasonCode,
+                        ["observed"] = deletion.Observed is { } proof ? new JObject {
+                            ["lineRemoved"] = proof.LineRemoved, ["waypointsRemaining"] = proof.WaypointsRemaining,
+                            ["segmentsRemaining"] = proof.SegmentsRemaining, ["stopsMissing"] = proof.StopsMissing,
+                            ["lineLinksRemaining"] = proof.LineLinksRemaining, ["otherLinksMissing"] = proof.OtherLinksMissing
+                        } : JValue.CreateNull() };
+                    break;
                 case TransportLineServiceFinished service:
                     body = new JObject { ["kind"] = "transportLineServiceTerminal", ["operationId"] = service.OperationId,
                         ["submissionKnowledge"] = Word(service.Submission), ["reasonCode"] = service.ReasonCode,
@@ -199,6 +208,13 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "transportLineDeleteTerminal":
+                    entry = new TransportLineDeleteFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["observed"] is JObject proof ? new TransportLineDeleteEvidence((bool)proof["lineRemoved"]!,
+                            (int)proof["waypointsRemaining"]!, (int)proof["segmentsRemaining"]!, (int)proof["stopsMissing"]!,
+                            (int)proof["lineLinksRemaining"]!, (int)proof["otherLinksMissing"]!) : null);
                     break;
                 case "transportLineServiceTerminal":
                     entry = new TransportLineServiceFinished((string)body["operationId"]!,

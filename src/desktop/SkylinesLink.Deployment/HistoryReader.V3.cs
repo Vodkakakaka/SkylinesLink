@@ -47,7 +47,7 @@ public static partial class HistoryReader
         if (lookup is OperationHistoryLookupGameExitFound exit)
             exit.ProcessObservation = ObserveExitProcess(exit.Record);
         return new NativeOperationCapture {
-            FormatVersion = 1, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+            FormatVersion = 2, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
             ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = source, Lookup = lookup,
         };

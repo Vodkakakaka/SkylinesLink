@@ -120,15 +120,10 @@ namespace SkylinesLink.Mod.Native
 
         private string? OpenContext(WorldContextSnapshot scope, out World world, out GameManager manager)
         {
-            world = update.World;
-            manager = NativeMenuBindings.ReadyManager(scope)!;
-            if (active != null) return "BUSY";
-            if (manager == null || world is not { IsCreated: true } || !ReferenceEquals(world.GetExistingSystemManaged<UpdateSystem>(), update))
-                return "CONTEXT_UNAVAILABLE";
-            if (world.GetExistingSystemManaged<GameScreenUISystem>()?.activeScreen != GameScreenUISystem.GameScreen.Main ||
-                manager.userInterface?.overlayBindings?.currentlyActiveScreen != OverlayScreen.None)
-                return "UI_BARRIER";
-            return Colossal.TaskManager.instance.Complete(SaveHelpers.kSaveLoadTaskName).IsCompleted ? null : "SAVE_LOAD_BUSY";
+            if (active == null) return NativeMenuBindings.ReadCityMutationContext(update, scope, out world, out manager);
+            world = null!;
+            manager = null!;
+            return "BUSY";
         }
 
         private Task<PolicyResult> Submit(WorldContextSnapshot scope, World world, GameManager manager, Entity target, Entity policy,

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2, type NativeHistoryCapture,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV32,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV33,
   type TransportLineFareCommand, type TransportLineFareReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceReceipt,
+  type TransportLineDeleteReceipt,
   type TransportVehicleSelectionCommand, type TransportVehicleSelectionReceipt,
   type BuildingServicePolicyCommand, type BuildingServicePolicyReceipt,
   type RoadZoningCommandV2, type RoadZoningRecordReceiptV2,
@@ -284,6 +285,18 @@ function observedSetting(receipt: SettingReceipt | null, expected: number | bool
     (receipt.submissionKnowledge === 'submitted' || receipt.submissionKnowledge === 'notSubmitted' && expected === desired);
 }
 
+function deletionVerified(receipt: TransportLineDeleteReceipt): boolean {
+  const observed = receipt.observed;
+  return observed !== null && observed.lineRemoved && observed.waypointsRemaining === 0 &&
+    observed.segmentsRemaining === 0 && observed.stopsMissing === 0 && observed.lineLinksRemaining === 0 &&
+    observed.otherLinksMissing === 0;
+}
+
+function validDeletionReceipt(receipt: TransportLineDeleteReceipt): boolean {
+  return (receipt.observed === null || receipt.submissionKnowledge === 'submitted') &&
+    deletionVerified(receipt) === (receipt.reasonCode === 'TRANSPORT_LINE_DELETE_VERIFIED');
+}
+
 function requireHistoricalLookup(source: OperationHistorySource, lookup: OperationCapture['lookup'],
   selector: OperationSelector, environment: string | undefined, offline: boolean): void {
   if (source.kind === 'mixed') requireMixedHistoryRange(source.checkpoint);
@@ -340,6 +353,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = validFixedUpgradeFacts(record.target, scope, record.receipt); break;
     case 'roadZoningFound':
       valid = validRoadZoningFacts(record.target, scope, record.receipt); break;
+    case 'transportLineDeleteFound':
+      valid = playing && validDeletionReceipt(record.receipt); break;
     case 'buildingServicePolicyFound':
     case 'buildingServiceDistrictFound':
     case 'transportLineFareFound':
@@ -351,7 +366,7 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
   if (!valid) throw invalid();
 }
 
-export const operationLookupRevision = '33';
+export const operationLookupRevision = '34';
 export type OperationCapture = NativeOperationCapture;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {
@@ -379,11 +394,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV32 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV33 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV32, value); }
+  try { requireContract(schemaIds.OperationLookupV33, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV32;
+  const result = value as OperationLookupV33;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -394,6 +409,19 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
+    if (lookup.kind === 'transportLineDeleteFound') {
+      const { receipt, sourceContext: scope } = lookup;
+      if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
+          scope.generation === '0' || !generation(scope.generation)) throw invalidLookup();
+      if (receipt === null) {
+        if (lookup.state === 'succeeded') throw invalidLookup();
+      } else {
+        if (!validDeletionReceipt(receipt)) throw invalidLookup();
+        const mayHaveApplied = receipt.submissionKnowledge !== 'notSubmitted';
+        const state = deletionVerified(receipt) ? 'succeeded' : mayHaveApplied ? 'unknown' : 'failed';
+        if (lookup.state !== state || lookup.mayHaveApplied !== mayHaveApplied) throw invalidLookup();
+      }
+    }
     if (lookup.kind === 'buildingServicePolicyFound' || lookup.kind === 'buildingServiceDistrictFound' ||
         lookup.kind === 'transportLineFareFound' || lookup.kind === 'transportVehicleSelectionFound' ||
         lookup.kind === 'transportLineServiceFound' || lookup.kind === 'transportLineVehicleCountFound') {

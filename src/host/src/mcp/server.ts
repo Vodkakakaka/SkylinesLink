@@ -123,7 +123,8 @@ export function createToolHandlers(options: HostOptions) {
         ? copyObjectNameChangeQuery(args) : undefined;
       const settingChange = (capability.id === 'buildings.service-policy.set' || capability.id === 'buildings.service-district.set' ||
           capability.id === 'transport.line.fare.set' || capability.id === 'transport.line.vehicle-selection.set' ||
-          capability.id === 'transport.line.service.set' || capability.id === 'transport.line.vehicle-count.set') &&
+          capability.id === 'transport.line.service.set' || capability.id === 'transport.line.vehicle-count.set' ||
+          capability.id === 'transport.line.delete') &&
           capability.schemaRevision === '1'
         ? structuredClone(args as import('@skylineslink/contracts').BuildingServicePolicySetQuery |
             import('@skylineslink/contracts').BuildingServiceDistrictSetQuery |
