@@ -30,45 +30,19 @@ namespace SkylinesLink.Mod.Native
             Entity policy, PolicySliderData limits, out Snapshot settings)
         {
             settings = default;
-            using var facts = entities.CreateEntityQuery(ComponentType.ReadOnly<RouteWaypoint>(), ComponentType.ReadOnly<RouteSegment>(),
-                ComponentType.ReadOnly<Waypoint>(), ComponentType.ReadOnly<Segment>(), ComponentType.ReadOnly<Owner>(),
-                ComponentType.ReadOnly<Position>(), ComponentType.ReadOnly<PathTargets>(), ComponentType.ReadOnly<PathInformation>(),
-                ComponentType.ReadOnly<VehicleTiming>(), ComponentType.ReadOnly<RouteModifier>(), ComponentType.ReadOnly<RouteModifierData>(),
+            using var facts = entities.CreateEntityQuery(ComponentType.ReadOnly<RouteModifier>(), ComponentType.ReadOnly<RouteModifierData>(),
                 ComponentType.ReadOnly<PolicySliderData>());
             var writers = facts.GetDependency();
             if (!writers.IsCompleted) return "SOURCE_BUSY";
             writers.Complete();
-            if (!entities.TryGetBuffer<RouteWaypoint>(line, true, out var waypoints) ||
-                !entities.TryGetBuffer<RouteSegment>(line, true, out var segments) || waypoints.Length < 2 ||
-                waypoints.Length != segments.Length)
-                return "ROUTE_UNAVAILABLE";
-            if (waypoints.Length > MaximumWaypoints) return "ROUTE_TOO_LARGE";
             if (!entities.TryGetBuffer<RouteModifier>(line, true, out var modifiers) ||
                 !entities.TryGetBuffer<RouteModifierData>(policy, true, out var policyModifiers) ||
                 !math.isfinite(asset.m_DefaultVehicleInterval) || asset.m_DefaultVehicleInterval <= 0f ||
                 !math.isfinite(asset.m_StopDuration) || asset.m_StopDuration < 0f)
                 return "POLICY_UNAVAILABLE";
-
-            // Accumulate in the stock panel's cyclic order, starting at its first timed waypoint.
-            int first = 0;
-            for (int slot = 0; slot < waypoints.Length; slot++)
-                if (entities.HasComponent<VehicleTiming>(waypoints[slot].m_Waypoint)) { first = slot; break; }
-
-            float duration = 0f;
-            int index = first;
-            for (int slot = 0; slot < waypoints.Length; slot++)
-            {
-                if (NativeTransportLines.ReadCurrentDuration(entities, line, segments[index].m_Segment, waypoints, index) is not float travel)
-                    return "ROUTE_PATH_UNCONFIRMED";
-                duration += travel;
-                index = index + 1 == waypoints.Length ? 0 : index + 1;
-                if (entities.HasComponent<VehicleTiming>(waypoints[index].m_Waypoint)) duration += asset.m_StopDuration;
-            }
-            if (!math.isfinite(duration) || duration <= 0f) return "ROUTE_TIMING_UNAVAILABLE";
-
-            float interval = asset.m_DefaultVehicleInterval;
-            RouteUtils.ApplyModifier(ref interval, modifiers, RouteModifierType.VehicleInterval);
-            if (VehicleCount(interval, duration) is not int configured) return "ROUTE_TIMING_UNAVAILABLE";
+            if (ReadDuration(entities, line, asset.m_StopDuration, out float duration) is { } reason) return reason;
+            if (ConfiguredCount(modifiers, asset.m_DefaultVehicleInterval, duration) is not int configured)
+                return "ROUTE_TIMING_UNAVAILABLE";
             foreach (var modifier in policyModifiers)
             {
                 if (modifier.m_Type != RouteModifierType.VehicleInterval) continue;
@@ -89,6 +63,49 @@ namespace SkylinesLink.Mod.Native
                 ModifierData.AddModifierData(ref value, modifier, delta);
                 return VehicleCount(ApplyInterval(asset.m_DefaultVehicleInterval, value), duration);
             }
+        }
+
+        internal static string? ReadDuration(EntityManager entities, Entity line, float stopDuration, out float duration)
+        {
+            duration = 0f;
+            if (!math.isfinite(stopDuration) || stopDuration < 0f) return "ROUTE_TIMING_UNAVAILABLE";
+            using var facts = entities.CreateEntityQuery(ComponentType.ReadOnly<RouteWaypoint>(), ComponentType.ReadOnly<RouteSegment>(),
+                ComponentType.ReadOnly<Waypoint>(), ComponentType.ReadOnly<Segment>(), ComponentType.ReadOnly<Owner>(),
+                ComponentType.ReadOnly<Position>(), ComponentType.ReadOnly<PathTargets>(), ComponentType.ReadOnly<PathInformation>(),
+                ComponentType.ReadOnly<VehicleTiming>());
+            var writers = facts.GetDependency();
+            if (!writers.IsCompleted) return "SOURCE_BUSY";
+            writers.Complete();
+            if (!entities.TryGetBuffer<RouteWaypoint>(line, true, out var waypoints) ||
+                !entities.TryGetBuffer<RouteSegment>(line, true, out var segments) || waypoints.Length < 2 ||
+                waypoints.Length != segments.Length)
+                return "ROUTE_UNAVAILABLE";
+            if (waypoints.Length > MaximumWaypoints) return "ROUTE_TOO_LARGE";
+
+            // Accumulate in the stock panel's cyclic order, starting at its first timed waypoint.
+            int first = 0;
+            for (int slot = 0; slot < waypoints.Length; slot++)
+                if (entities.HasComponent<VehicleTiming>(waypoints[slot].m_Waypoint)) { first = slot; break; }
+
+            int index = first;
+            for (int slot = 0; slot < waypoints.Length; slot++)
+            {
+                if (NativeTransportLines.ReadCurrentDuration(entities, line, segments[index].m_Segment, waypoints, index) is not float travel)
+                    return "ROUTE_PATH_UNCONFIRMED";
+                duration += travel;
+                index = index + 1 == waypoints.Length ? 0 : index + 1;
+                if (entities.HasComponent<VehicleTiming>(waypoints[index].m_Waypoint)) duration += stopDuration;
+            }
+            if (!math.isfinite(duration) || duration <= 0f) return "ROUTE_TIMING_UNAVAILABLE";
+            return null;
+        }
+
+        internal static int? ConfiguredCount(DynamicBuffer<RouteModifier> modifiers, float defaultInterval, float duration)
+        {
+            if (!math.isfinite(defaultInterval) || defaultInterval <= 0f) return null;
+            float interval = defaultInterval;
+            RouteUtils.ApplyModifier(ref interval, modifiers, RouteModifierType.VehicleInterval);
+            return VehicleCount(interval, duration);
         }
 
         internal readonly struct Snapshot
@@ -138,12 +155,8 @@ namespace SkylinesLink.Mod.Native
                 return VehicleCount(ApplyInterval(DefaultInterval, projected), Duration) == desired ? adjustment : (float?)null;
             }
 
-            internal bool Matches(DynamicBuffer<RouteModifier> modifiers, int desired)
-            {
-                float interval = DefaultInterval;
-                RouteUtils.ApplyModifier(ref interval, modifiers, RouteModifierType.VehicleInterval);
-                return VehicleCount(interval, Duration) == desired;
-            }
+            internal bool MatchesRequestedModifier(DynamicBuffer<RouteModifier> modifiers, int desired) =>
+                ConfiguredCount(modifiers, DefaultInterval, Duration) == desired;
         }
 
         private static RouteModifier ReadIntervalModifier(DynamicBuffer<RouteModifier> modifiers) =>

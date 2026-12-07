@@ -3101,8 +3101,8 @@ namespace SkylinesLink.RuntimeProbe
             using var fixture = new Fixture(withSaves: true);
             using var writer = await fixture.Connect();
             var scope = fixture.Context.Read();
-            var key = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
-                ["requestId"] = "increase-count" };
+            var subject = fixture.Grants.Read("probe")!;
+            var key = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(subject), ["requestId"] = "increase-count" };
             var args = new JObject {
                 ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
                 ["submissionKey"] = key,
@@ -3133,14 +3133,28 @@ namespace SkylinesLink.RuntimeProbe
             const string reason = "TRANSPORT_LINE_VEHICLE_COUNT_STATE_CHANGED";
             var rejected = await Apply(stale, (id, _, _, _) => Task.FromResult(
                 new TransportLineVehicleCountFinished(id, SubmissionKnowledge.NotSubmitted, reason)));
+
+            var changedRoute = (JObject)args.DeepClone();
+            changedRoute["submissionKey"]!["requestId"] = "changed-route";
+            const string changedReason = "TRANSPORT_LINE_VEHICLE_COUNT_ROUTE_STATE_CHANGED";
+            var uncertain = await Apply(changedRoute, (id, _, _, apply) => {
+                apply(() => writes++);
+                return Task.FromResult(new TransportLineVehicleCountFinished(id, SubmissionKnowledge.Submitted, changedReason));
+            });
+            var liveUncertain = fixture.Ops.Lookup(uncertain, subject);
+            Check(writes == 2 && liveUncertain.State == "unknown" && liveUncertain.MayHaveApplied &&
+                liveUncertain.Durability == "durable", "route drift after submission stays uncertain and durable");
+
             var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame))
                 .ToContractV27().TransportLineVehicleCountRecords;
             Check(frame[4] == 27 && records.Single(row => row.OperationId == accepted).Receipt.Observed == 2 &&
-                records.Single(row => row.OperationId == rejected).Receipt is { ReasonCode: reason, Observed: null },
-                "recovery retains applied count and the unsubmitted stale value");
+                records.Single(row => row.OperationId == rejected).Receipt is { ReasonCode: reason, Observed: null } &&
+                records.Single(row => row.OperationId == uncertain).Receipt is {
+                    SubmissionKnowledge: "submitted", ReasonCode: changedReason, Observed: null },
+                "recovery preserves applied, unsubmitted and uncertain allocations separately");
 
             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() };
             using var reader = await fixture.Connect("observer", fixture.ObserverToken);

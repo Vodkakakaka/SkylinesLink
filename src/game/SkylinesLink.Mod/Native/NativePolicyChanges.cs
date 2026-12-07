@@ -20,6 +20,7 @@ namespace SkylinesLink.Mod.Native
         private const string Fare = "TRANSPORT_FARE_";
         private const string LineService = "TRANSPORT_LINE_SERVICE_";
         private const string VehicleCount = "TRANSPORT_LINE_VEHICLE_COUNT_";
+        private const string Applied = "APPLIED";
         private readonly UpdateSystem update;
         private Attempt? active;
 
@@ -44,7 +45,7 @@ namespace SkylinesLink.Mod.Native
             if (current == change.Desired) return new(id, SubmissionKnowledge.NotSubmitted, "SERVICE_POLICY_UNCHANGED", current);
 
             var result = await Submit(scope, world, manager, target, choice.Asset, change.Desired, null, applyIfCurrent,
-                observed => ReadBuilding(observed, target, choice.Asset, option) == change.Desired).ConfigureAwait(false);
+                observed => ReadBuilding(observed, target, choice.Asset, option) == change.Desired ? Applied : null).ConfigureAwait(false);
             return new(id, result.Submission, BuildingReason + result.Reason, result.Verified ? change.Desired : (bool?)null);
 
             BuildingServicePolicyFinished Reject(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
@@ -64,7 +65,7 @@ namespace SkylinesLink.Mod.Native
                 return Reject("PLAYER_SELECTION");
 
             var result = await Submit(scope, world, manager, target, setting.Policy, change.DesiredAmount > 0, adjustment, applyIfCurrent,
-                observed => NativeTransportLineSettings.ObserveFare(observed, target, setting.Policy) == change.DesiredAmount).ConfigureAwait(false);
+                observed => NativeTransportLineSettings.ObserveFare(observed, target, setting.Policy) == change.DesiredAmount ? Applied : null).ConfigureAwait(false);
             return new(id, result.Submission, Fare + result.Reason, result.Verified ? change.DesiredAmount : (int?)null);
 
             TransportLineFareFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, Fare + code);
@@ -86,7 +87,7 @@ namespace SkylinesLink.Mod.Native
 
             var result = await Submit(scope, world, manager, target, setting.First,
                 schedule ? change.Desired == "night" : change.Desired == "inactive", 0f, applyIfCurrent,
-                entities => NativeTransportLineSettings.ObserveService(entities, target, setting.First, setting.Second) == change.Desired,
+                entities => NativeTransportLineSettings.ObserveService(entities, target, setting.First, setting.Second) == change.Desired ? Applied : null,
                 schedule ? (setting.Second, change.Desired == "day") : ((Entity, bool)?)null).ConfigureAwait(false);
             return new(id, result.Submission, LineService + result.Reason, result.Verified ? change.Desired : null);
 
@@ -106,8 +107,12 @@ namespace SkylinesLink.Mod.Native
                 return Reject("PLAYER_SELECTION");
 
             var result = await Submit(scope, world, manager, target, setting.Policy, true, setting.Adjustment, applyIfCurrent,
-                entities => NativeTransportLineSettings.VerifyAllocation(entities, target, setting.Policy, setting.Adjustment,
-                    setting.Snapshot, change.DesiredCount)).ConfigureAwait(false);
+                entities =>
+                {
+                    if (NativeTransportLineSettings.ObserveAppliedCount(entities, target, setting.Policy, setting.Adjustment,
+                        setting.Snapshot, change.DesiredCount) is not int actual) return null;
+                    return actual == change.DesiredCount ? Applied : "ROUTE_STATE_CHANGED";
+                }).ConfigureAwait(false);
             return new(id, result.Submission, VehicleCount + result.Reason, result.Verified ? change.DesiredCount : (int?)null);
 
             TransportLineVehicleCountFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, VehicleCount + code);
@@ -127,7 +132,7 @@ namespace SkylinesLink.Mod.Native
         }
 
         private Task<PolicyResult> Submit(WorldContextSnapshot scope, World world, GameManager manager, Entity target, Entity policy,
-            bool enabled, float? adjustment, Action<Action> applyIfCurrent, Func<EntityManager, bool> verify,
+            bool enabled, float? adjustment, Action<Action> applyIfCurrent, Func<EntityManager, string?> observe,
             (Entity Policy, bool Enabled)? secondPolicy = null)
         {
             if (world.GetExistingSystemManaged<PoliciesUISystem>() is not { Enabled: true } policies ||
@@ -150,7 +155,7 @@ namespace SkylinesLink.Mod.Native
                 if (!invoked) return Task.FromResult(new PolicyResult(SubmissionKnowledge.NotSubmitted, "COMMIT_GUARD_REJECTED"));
                 if (NativeEndFrame.PendingCount(world, barrier) != (long)before + (secondPolicy.HasValue ? 2 : 1))
                     return Task.FromResult(new PolicyResult(SubmissionKnowledge.Unknown, "UNCONFIRMED"));
-                active = new Attempt(scope, world, manager, barrier, target, policy, frame, verify);
+                active = new Attempt(scope, world, manager, barrier, target, policy, frame, observe);
                 return active.Completion.Task;
             }
             catch (Exception)
@@ -175,9 +180,9 @@ namespace SkylinesLink.Mod.Native
                     var entities = attempt.World.EntityManager;
                     if (!NativeEntityRead.Published(entities, attempt.Target) || !NativeEntityRead.Published(entities, attempt.Policy))
                     { Stop(); return; }
-                    if (attempt.Verify(entities))
+                    if (attempt.Observe(entities) is { } reason)
                     {
-                        Finish(new PolicyResult(SubmissionKnowledge.Submitted, "APPLIED", verified: true));
+                        Finish(new PolicyResult(SubmissionKnowledge.Submitted, reason, verified: reason == Applied));
                         return;
                     }
                 }
@@ -228,10 +233,10 @@ namespace SkylinesLink.Mod.Native
         private sealed class Attempt
         {
             internal Attempt(WorldContextSnapshot scope, World world, GameManager manager, EndFrameBarrier barrier,
-                Entity target, Entity policy, NativeFrameProgress frame, Func<EntityManager, bool> verify)
+                Entity target, Entity policy, NativeFrameProgress frame, Func<EntityManager, string?> observe)
             {
-                (Scope, World, Manager, Barrier, Target, Policy, Frame, Verify) =
-                    (scope, world, manager, barrier, target, policy, frame, verify);
+                (Scope, World, Manager, Barrier, Target, Policy, Frame, Observe) =
+                    (scope, world, manager, barrier, target, policy, frame, observe);
             }
 
             internal readonly WorldContextSnapshot Scope;
@@ -240,7 +245,7 @@ namespace SkylinesLink.Mod.Native
             internal readonly EndFrameBarrier Barrier;
             internal readonly Entity Target, Policy;
             internal readonly NativeFrameProgress Frame;
-            internal readonly Func<EntityManager, bool> Verify;
+            internal readonly Func<EntityManager, string?> Observe;
             internal readonly long StartedAt = Stopwatch.GetTimestamp();
             internal readonly TaskCompletionSource<PolicyResult> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

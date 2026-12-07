@@ -170,17 +170,27 @@ namespace SkylinesLink.Mod.Native
             return null;
         }
 
-        internal static bool VerifyAllocation(EntityManager entities, Entity line, Entity policy, float adjustment,
+        internal static int? ObserveAppliedCount(EntityManager entities, Entity line, Entity policy, float adjustment,
             NativeTransportLineAllocation.Snapshot snapshot, int desired)
         {
-            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>(), ComponentType.ReadOnly<RouteModifier>());
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>(), ComponentType.ReadOnly<RouteModifier>(),
+                ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<TransportLineData>());
             var writers = source.GetDependency();
-            if (!writers.IsCompleted) return false;
+            if (!writers.IsCompleted) return null;
             writers.Complete();
-            return NativeTransportLines.IsTransportLine(entities, line) &&
-                entities.TryGetBuffer<Policy>(line, true, out var policies) && policies.Length <= MaximumPolicies &&
-                ReadSetting(policies, policy) is { Active: true, Adjustment: double observed } && observed == adjustment &&
-                entities.TryGetBuffer<RouteModifier>(line, true, out var modifiers) && snapshot.Matches(modifiers, desired);
+            if (!NativeTransportLines.IsTransportLine(entities, line) ||
+                !entities.TryGetBuffer<Policy>(line, true, out var policies) || policies.Length > MaximumPolicies ||
+                ReadSetting(policies, policy) is not { Active: true, Adjustment: double observed } || observed != adjustment ||
+                !entities.TryGetBuffer<RouteModifier>(line, true, out var modifiers) || !snapshot.MatchesRequestedModifier(modifiers, desired))
+                return null;
+
+            // The old duration gates modifier publication. The receipt uses the
+            // current line and path, which can change before the native update.
+            if (!entities.TryGetComponent<PrefabRef>(line, out var prefab) || !NativeEntityRead.Published(entities, prefab.m_Prefab) ||
+                !entities.TryGetComponent<TransportLineData>(prefab.m_Prefab, out var asset) ||
+                NativeTransportLineAllocation.ReadDuration(entities, line, asset.m_StopDuration, out float duration) != null)
+                return null;
+            return NativeTransportLineAllocation.ConfiguredCount(modifiers, asset.m_DefaultVehicleInterval, duration);
         }
 
         internal static int? ObserveFare(EntityManager entities, Entity line, Entity policy)
