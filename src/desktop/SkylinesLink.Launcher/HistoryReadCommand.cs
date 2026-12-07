@@ -79,7 +79,7 @@ internal static class HistoryReadCommand
                     switch (version)
                     {
                         case 4:
-                            DeploymentContract.WriteNativeOperationHistoryCaptureV26(writer,
+                            DeploymentContract.WriteNativeOperationCapture(writer,
                                 await HistoryReader.CaptureOperationAsync(requestV3!, deadline.Token).ConfigureAwait(false));
                             break;
                         case 3:

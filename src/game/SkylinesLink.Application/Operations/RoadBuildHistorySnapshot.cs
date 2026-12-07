@@ -77,8 +77,6 @@ namespace SkylinesLink.Application.Operations
 
         private static RoadBuiltEdge ReadEdge(long index, long version) => new(checked((int)index), checked((int)version));
 
-        internal JArray WriteReplacementRows() => WriteReplacementRows(receipt);
-
         public static JArray WriteReplacementRows(RoadBuildFinished result)
         {
             return new JArray(result.Replacements.Select(split => new JObject {

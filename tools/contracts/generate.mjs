@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonical, compileSchema } from './profile.mjs';
+import { canonical, compileSchema, modelTypeShape as modelShape } from './profile.mjs';
 import { deriveContractIdentities, reconcileContractIdentities } from './identity.mjs';
 import { generateDeployment } from './deployment.mjs';
 import { requireControlTransportProfile } from './control-profile.mjs';
@@ -23,6 +23,7 @@ const entries=documents.map(({name,schema})=>({name,schema,model:compileSchema(s
 // documents share wire values; reject drift before generating either consumer.
 const schemaNamed=name=>documents.find(e=>e.name===name)?.schema;
 const historyNames=new Set(['operation-query-v3','operation-lookup-v3','operation-lookup-v4','operation-lookup-v5','operation-lookup-v6','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3','native-operation-history-capture','native-operation-history-capture-v2']);
+historyNames.add('native-operation-capture');
 const checkpointSchema=schemaNamed('operation-history-checkpoint');
 if (!checkpointSchema || [...historyNames].some(name=>!schemaNamed(name))) throw new Error('历史契约子集不完整');
 const sameShape=(a,b,label)=>{if(canonical(a)!==canonical(b))throw new Error('共享契约形状漂移：'+label);};
@@ -781,6 +782,7 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   DevelopmentUnlockRecordPoints:developmentHistoryModel.properties.receipt.properties.points,
   HistorySourceV2:checkpoint2Model.properties.source,TaskMetadataRow:checkpoint2Model.properties.taskRecords.items,
   OperationHistorySource:entries.find(e=>e.name==='native-operation-history-capture').model.properties.source,
+  OperationHistoryLookup:entries.find(e=>e.name==='native-operation-capture').model.properties.lookup,
   TaskMetadataEntry:checkpoint2Model.properties.taskRecords.items.properties.entry,
   NativeHistoryQuery:native2QueryModel,
   NativeHistoryQueryV3:native3QueryModel,
@@ -810,7 +812,6 @@ const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord
   ModuleRuntimeRow:modulePage.properties.entries.items,
   ModuleRuntimeFieldIssue:modulePage.properties.entries.items.properties.fieldIssues.items};
 // Names are a code-generation convenience, never an immutable schema identity.
-const modelShape=s=>canonical(JSON.parse(JSON.stringify({...s,nullable:undefined},(key,value)=>['csName','deployName'].includes(key)?undefined:value)));
 const sharedTypeNames=new Map(Object.entries(sharedTypes).map(([name,model])=>[modelShape(model),name]));
 sharedTypeNames.set(modelShape(roadDefinitionQuery.model),'RoadDefinitionQueryV14');
 sharedTypeNames.set(modelShape(buildingBuildQuery.properties.command),'BuildingBuildCommand');

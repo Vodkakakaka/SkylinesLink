@@ -135,7 +135,7 @@ test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取�
     assert.equal(record.load.isObservationCurrent, false); assert.equal(record.load.historicalCompletionProven, false);
     assert.ok(record.terminalSequence <= checkpoint.source.throughSequence);
     const byKey = await nativeRead(request); assert.equal(byKey.code, 0);
-    assert.deepEqual(byKey.value.source, { kind: 'mixed', checkpoint: checkpoint.source }); assert.deepEqual(byKey.value.record, record);
+    assert.deepEqual(byKey.value.source, { kind: 'mixed', checkpoint: checkpoint.source }); assert.deepEqual(byKey.value.lookup, { kind: 'found', record });
     assert.deepEqual(byKey.value.selector, selector); assert.equal(byKey.value.profileInstanceId, profileInstanceId);
     assert.equal(byKey.value.authorityEpoch, ready.authorityEpoch); assert.equal(byKey.value.grantEpoch, ready.grantEpoch);
     const idSelector = { kind: 'operationId', operationId: accepted.operationId };

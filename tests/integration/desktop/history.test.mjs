@@ -85,13 +85,10 @@ test('Native完整SLHC只选一条：Unicode key/ID、旧生产者、未覆盖�
       query: { kind: 'operation', selector: clone(selector) } };
     const unified = await read(modern, { mode: '--read-operation-history' });
     assert.equal(unified.code, 0);
-    assert.deepEqual(unified.value, { ...found.value, formatVersion: 29, profileInstanceId: modern.expectedProfileInstanceId,
-      selector: modern.query.selector, source: { kind: 'legacy', checkpoint: found.value.source },
-      saveRecord: null, autosaveRecord: null, simulationRecord: null, advanceRecord: null, milestoneRecord: null,
-      developmentRecord: null, landPurchaseRecord: null, loadReasonCode: null, gameExitRecord: null, processObservation: null,
-      objectNameRecord: null, zonePaintRecord: null, roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null,
-      roadZoningRecord: null, buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: null,
-      transportVehicleSelectionRecord: null, transportLineServiceRecord: null, transportLineVehicleCountRecord: null });
+    const { record, source, ...subject } = found.value;
+    assert.deepEqual(unified.value, { ...subject, formatVersion: 1, profileInstanceId: modern.expectedProfileInstanceId,
+      selector: modern.query.selector, source: { kind: 'legacy', checkpoint: source },
+      lookup: { kind: 'found', record } });
     const reusedName = await read({ ...modern, expectedProfileInstanceId: 'a'.repeat(32) }, { mode: '--read-operation-history' });
     assert.equal(reusedName.code, 84); assert.equal(reusedName.output.length, 0);
     const byId = await read(request(f, { selector: { kind: 'operationId', operationId: f.checkpoint.records[0].operationId }, expectedAuthorityEpoch: 3, expectedGrantEpoch: 7 }));

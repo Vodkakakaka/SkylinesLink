@@ -38,36 +38,7 @@ internal static partial class HistoryCheckpointV2
             { Kind = "operation", Record = DeploymentContract.DecodeHistoryRecord(record.Value) } : NotCovered();
     }
 
-    internal sealed class OperationSelection
-    {
-        internal OperationSelection(OperationHistorySource source) => Source = source;
-
-        internal OperationHistorySource Source { get; }
-        internal HistoryRecord? Record { get; init; }
-        internal string? LoadReasonCode { get; init; }
-        internal SaveHistoryRecord? Save { get; init; }
-        internal AutosaveHistoryRecord? Autosave { get; init; }
-        internal SimulationSpeedRecord? Simulation { get; init; }
-        internal SimulationAdvanceRecord? Advance { get; init; }
-        internal MilestoneCloseRecord? Milestone { get; init; }
-        internal DevelopmentUnlockRecord? Development { get; init; }
-        internal LandPurchaseRecord? LandPurchase { get; init; }
-        internal GameExitRecord? GameExit { get; init; }
-        internal ObjectNameChangeRecord? ObjectName { get; init; }
-        internal ZonePaintRecord? ZonePaint { get; init; }
-        internal RoadBuildRecordV2? RoadBuild { get; init; }
-        internal BuildingBuildRecord? BuildingBuild { get; init; }
-        internal FixedUpgradeRecordV2? FixedUpgrade { get; init; }
-        internal RoadZoningRecordV2? RoadZoning { get; init; }
-        internal BuildingServicePolicyRecord? BuildingServicePolicy { get; init; }
-        internal BuildingServiceDistrictRecord? BuildingServiceDistrict { get; init; }
-        internal TransportLineFareRecord? LineFare { get; init; }
-        internal TransportVehicleSelectionRecord? VehicleSelection { get; init; }
-        internal TransportLineServiceRecord? LineService { get; init; }
-        internal TransportLineVehicleCountRecord? LineVehicleCount { get; init; }
-    }
-
-    internal static OperationSelection SelectOperationHistory(
+    internal static (OperationHistorySource Source, OperationHistoryLookup Lookup) SelectOperationHistory(
         byte[] frame, string environment, OperationSelector selector)
     {
         using var document = ValidateDocument(frame, environment, out var loadReasons);
@@ -79,118 +50,118 @@ internal static partial class HistoryCheckpointV2
             var record = DeploymentContract.DecodeHistoryRecord(load.Value);
             string? reason = null;
             loadReasons?.TryGetValue(record.TerminalSequence, out reason);
-            return new OperationSelection(source) { Record = record, LoadReasonCode = reason };
+            return (source, new OperationHistoryLookupFound { Kind = "found", Record = record, ReasonCode = reason });
         }
         if (document.RootElement.TryGetProperty("saveRecords", out var saves))
         {
             var save = SelectOperationRow(saves, selector);
-            if (save.HasValue) return new OperationSelection(source) { Save = DeploymentContract.DecodeSaveHistoryRecord(save.Value) };
+            if (save.HasValue) return (source, new OperationHistoryLookupSaveFound { Kind = "saveFound", Record = DeploymentContract.DecodeSaveHistoryRecord(save.Value) });
         }
         if (document.RootElement.TryGetProperty("autosaveRecords", out var autosaves))
         {
             var autosave = SelectOperationRow(autosaves, selector);
-            if (autosave.HasValue) return new OperationSelection(source) { Autosave = DeploymentContract.DecodeAutosaveHistoryRecord(autosave.Value) };
+            if (autosave.HasValue) return (source, new OperationHistoryLookupAutosaveFound { Kind = "autosaveFound", Record = DeploymentContract.DecodeAutosaveHistoryRecord(autosave.Value) });
         }
         if (document.RootElement.TryGetProperty("simulationRecords", out var simulations))
         {
             var simulation = SelectOperationRow(simulations, selector);
-            if (simulation.HasValue) return new OperationSelection(source) { Simulation = DeploymentContract.DecodeSimulationSpeedRecord(simulation.Value) };
+            if (simulation.HasValue) return (source, new OperationHistoryLookupSimulationFound { Kind = "simulationFound", Record = DeploymentContract.DecodeSimulationSpeedRecord(simulation.Value) });
         }
         if (document.RootElement.TryGetProperty("advanceRecords", out var advances))
         {
             var advance = SelectOperationRow(advances, selector);
-            if (advance.HasValue) return new OperationSelection(source) { Advance = DeploymentContract.DecodeSimulationAdvanceRecord(advance.Value) };
+            if (advance.HasValue) return (source, new OperationHistoryLookupSimulationAdvanceFound { Kind = "simulationAdvanceFound", Record = DeploymentContract.DecodeSimulationAdvanceRecord(advance.Value) });
         }
         if (document.RootElement.TryGetProperty("milestoneRecords", out var milestones))
         {
             var milestone = SelectOperationRow(milestones, selector);
-            if (milestone.HasValue) return new OperationSelection(source) { Milestone = DeploymentContract.DecodeMilestoneCloseRecord(milestone.Value) };
+            if (milestone.HasValue) return (source, new OperationHistoryLookupMilestoneCloseFound { Kind = "milestoneCloseFound", Record = DeploymentContract.DecodeMilestoneCloseRecord(milestone.Value) });
         }
         if (document.RootElement.TryGetProperty("developmentRecords", out var developments))
         {
             var development = SelectOperationRow(developments, selector);
-            if (development.HasValue) return new OperationSelection(source) { Development = DeploymentContract.DecodeDevelopmentUnlockRecord(development.Value) };
+            if (development.HasValue) return (source, new OperationHistoryLookupDevelopmentUnlockFound { Kind = "developmentUnlockFound", Record = DeploymentContract.DecodeDevelopmentUnlockRecord(development.Value) });
         }
         if (document.RootElement.TryGetProperty("landPurchaseRecords", out var purchases))
         {
             var purchase = SelectOperationRow(purchases, selector);
-            if (purchase.HasValue) return new OperationSelection(source) { LandPurchase = DeploymentContract.DecodeLandPurchaseRecord(purchase.Value) };
+            if (purchase.HasValue) return (source, new OperationHistoryLookupLandPurchaseFound { Kind = "landPurchaseFound", Record = DeploymentContract.DecodeLandPurchaseRecord(purchase.Value) });
         }
         if (document.RootElement.TryGetProperty("gameExitRecords", out var exits))
         {
             var exit = SelectOperationRow(exits, selector);
-            if (exit.HasValue) return new OperationSelection(source) { GameExit = DeploymentContract.DecodeGameExitRecord(exit.Value) };
+            if (exit.HasValue) return (source, new OperationHistoryLookupGameExitFound { Kind = "gameExitFound", Record = DeploymentContract.DecodeGameExitRecord(exit.Value) });
         }
         if (document.RootElement.TryGetProperty("objectNameRecords", out var names))
         {
             var name = SelectOperationRow(names, selector);
-            if (name.HasValue) return new OperationSelection(source) { ObjectName = DeploymentContract.DecodeObjectNameChangeRecord(name.Value) };
+            if (name.HasValue) return (source, new OperationHistoryLookupObjectNameFound { Kind = "objectNameFound", Record = DeploymentContract.DecodeObjectNameChangeRecord(name.Value) });
         }
         if (document.RootElement.TryGetProperty("zonePaintRecords", out var paint))
         {
             var row = SelectOperationRow(paint, selector);
-            if (row.HasValue) return new OperationSelection(source) { ZonePaint = DeploymentContract.DecodeZonePaintRecord(row.Value) };
+            if (row.HasValue) return (source, new OperationHistoryLookupZonePaintFound { Kind = "zonePaintFound", Record = DeploymentContract.DecodeZonePaintRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("roadBuildRecords", out var roads))
         {
             var row = SelectOperationRow(roads, selector);
-            if (row.HasValue) return new OperationSelection(source) { RoadBuild = DeploymentContract.DecodeRoadBuildRecordV2(row.Value) };
+            if (row.HasValue) return (source, new OperationHistoryLookupRoadBuildFound { Kind = "roadBuildFound", Record = DeploymentContract.DecodeRoadBuildRecordV2(row.Value) });
         }
         if (document.RootElement.TryGetProperty("buildingBuildRecords", out var buildings))
         {
             var row = SelectOperationRow(buildings, selector);
-            if (row.HasValue) return new OperationSelection(source) { BuildingBuild = DeploymentContract.DecodeBuildingBuildRecord(row.Value) };
+            if (row.HasValue) return (source, new OperationHistoryLookupBuildingBuildFound { Kind = "buildingBuildFound", Record = DeploymentContract.DecodeBuildingBuildRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("fixedUpgradeRecords", out var upgrades))
         {
             var row = SelectOperationRow(upgrades, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { FixedUpgrade = DeploymentContract.DecodeFixedUpgradeRecordV2(row.Value) };
+                return (source, new OperationHistoryLookupFixedUpgradeFound { Kind = "fixedUpgradeFound", Record = DeploymentContract.DecodeFixedUpgradeRecordV2(row.Value) });
         }
         if (document.RootElement.TryGetProperty("roadZoningRecords", out var zoning))
         {
             var row = SelectOperationRow(zoning, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { RoadZoning = row.Value.GetProperty("target").TryGetProperty("expectedNetAmount", out _)
-                    ? DeploymentContract.DecodeRoadZoningRecordV2(row.Value) : ExpandRoadZoning(DeploymentContract.DecodeRoadZoningRecord(row.Value)) };
+                return (source, new OperationHistoryLookupRoadZoningFound { Kind = "roadZoningFound", Record = row.Value.GetProperty("target").TryGetProperty("expectedNetAmount", out _)
+                    ? DeploymentContract.DecodeRoadZoningRecordV2(row.Value) : ExpandRoadZoning(DeploymentContract.DecodeRoadZoningRecord(row.Value)) });
         }
         if (document.RootElement.TryGetProperty("buildingServicePolicyRecords", out var policies))
         {
             var row = SelectOperationRow(policies, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { BuildingServicePolicy = DeploymentContract.DecodeBuildingServicePolicyRecord(row.Value) };
+                return (source, new OperationHistoryLookupBuildingServicePolicyFound { Kind = "buildingServicePolicyFound", Record = DeploymentContract.DecodeBuildingServicePolicyRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("buildingServiceDistrictRecords", out var districts))
         {
             var row = SelectOperationRow(districts, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { BuildingServiceDistrict = DeploymentContract.DecodeBuildingServiceDistrictRecord(row.Value) };
+                return (source, new OperationHistoryLookupBuildingServiceDistrictFound { Kind = "buildingServiceDistrictFound", Record = DeploymentContract.DecodeBuildingServiceDistrictRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("transportLineFareRecords", out var fares))
         {
             var row = SelectOperationRow(fares, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { LineFare = DeploymentContract.DecodeTransportLineFareRecord(row.Value) };
+                return (source, new OperationHistoryLookupTransportLineFareFound { Kind = "transportLineFareFound", Record = DeploymentContract.DecodeTransportLineFareRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("transportLineVehicleCountRecords", out var counts))
         {
             var row = SelectOperationRow(counts, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { LineVehicleCount = DeploymentContract.DecodeTransportLineVehicleCountRecord(row.Value) };
+                return (source, new OperationHistoryLookupTransportLineVehicleCountFound { Kind = "transportLineVehicleCountFound", Record = DeploymentContract.DecodeTransportLineVehicleCountRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("transportLineServiceRecords", out var services))
         {
             var row = SelectOperationRow(services, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { LineService = DeploymentContract.DecodeTransportLineServiceRecord(row.Value) };
+                return (source, new OperationHistoryLookupTransportLineServiceFound { Kind = "transportLineServiceFound", Record = DeploymentContract.DecodeTransportLineServiceRecord(row.Value) });
         }
         if (document.RootElement.TryGetProperty("transportVehicleSelectionRecords", out var selections))
         {
             var row = SelectOperationRow(selections, selector);
             if (row.HasValue)
-                return new OperationSelection(source) { VehicleSelection = DeploymentContract.DecodeTransportVehicleSelectionRecord(row.Value) };
+                return (source, new OperationHistoryLookupTransportVehicleSelectionFound { Kind = "transportVehicleSelectionFound", Record = DeploymentContract.DecodeTransportVehicleSelectionRecord(row.Value) });
         }
-        return new OperationSelection(source);
+        return (source, new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" });
     }
 
     private static RoadZoningRecordV2 ExpandRoadZoning(RoadZoningRecord record) => new() {

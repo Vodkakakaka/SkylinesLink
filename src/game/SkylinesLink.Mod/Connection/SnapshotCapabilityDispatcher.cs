@@ -470,13 +470,12 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29" or "30" or "31" or "32" or "33")
+            if (capabilityId == "operations.get" && revision == "33")
             {
                 try
                 {
-                    int lookupVersion = int.Parse(revision, System.Globalization.CultureInfo.InvariantCulture);
                     return OperationQueryService.Execute(operations, arguments, subject,
-                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lookupVersion);
+                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 }
                 catch (OperationRejectedException error)
                 {
@@ -484,7 +483,6 @@ namespace SkylinesLink.Mod.Connection
                     if (error.Code == "UNAUTHORIZED") throw new CapabilityFailure(error.Code, "当前读取授权已失效。");
                     if (error.Code == "HISTORY_UNAVAILABLE") throw new CapabilityFailure(error.Code, "尚无可核验的历史检查点。");
                     if (error.Code == "COMMAND_KIND_MISMATCH") throw new CapabilityFailure(error.Code, "此请求标识不属于操作查询。");
-                    if (error.Code == "LOOKUP_REVISION_UNAVAILABLE") throw new CapabilityFailure(error.Code, "请使用支持该操作查询的契约修订。");
                     throw;
                 }
             }

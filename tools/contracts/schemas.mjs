@@ -153,6 +153,26 @@ export function readContractSchemas(directory) {
     { checkpoint: 26, capture: 25, lookup: 31 }, '线路配车', 'transportLineServiceRecords',
     ['VehicleCountLine', 'VehicleCount']).forEach(register);
 
+  const operationLookup = schemas.get('operation-lookup-v32');
+  const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
+  const operationCapture = schemas.get('native-operation-history-capture-v26');
+  const capturedIdentity = Object.fromEntries([
+    'environmentId', 'profileId', 'authorizationRecordRevision', 'authorityEpoch', 'grantEpoch', 'profileInstanceId',
+  ].map(name => [name, operationCapture.properties[name]]));
+  register({ name: 'native-operation-capture', schema: {
+    $schema: operationLookup.$schema,
+    $id: 'urn:skylineslink:contract:native-operation-capture:1',
+    description: '固定启动器从已发布历史读取一条原操作结果。',
+    ...closedObject({
+      formatVersion: { type: 'integer', minimum: 1, maximum: 1 },
+      ...capturedIdentity,
+      selector: operationLookup.properties.selector,
+      source: historicalOperation.properties.source,
+      lookup: historicalOperation.properties.lookup,
+    }),
+    $defs: operationLookup.$defs,
+  } });
+
   const options = structuredClone(schemas.get('transport-line-vehicle-options-result'));
   options.$id = 'urn:skylineslink:contract:transport-line-vehicle-options-result:2';
   options.description = '当前线路指定栏的原生车型选项及显式选择版本，供单栏配置复核。';

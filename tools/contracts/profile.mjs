@@ -6,6 +6,20 @@ export function canonical(value) {
   return JSON.stringify(value);
 }
 export const schemaHash = value => createHash('sha256').update(canonical(value)).digest('hex');
+
+// DTO sharing may ignore a lower bound already implied by every permitted
+// literal. Schema identities and runtime validators still use the original model.
+export function modelTypeShape(model) {
+  return canonical(JSON.parse(JSON.stringify({ ...model, nullable: undefined }, (key, value) => {
+    if (key === 'csName' || key === 'deployName') return undefined;
+    if (value?.type === 'string' && value.minLength > 0) {
+      const literals = value.const === undefined ? value.enum : [value.const];
+      if (literals?.every(text => [...text].length >= value.minLength))
+        return { ...value, minLength: 0 };
+    }
+    return value;
+  })));
+}
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const allowed = new Set(['$schema','$id','$defs','$ref','title','description','default','examples','type','properties','required','additionalProperties','maxProperties','items','minItems','maxItems','minLength','maxLength','enum','const','pattern','minimum','maximum','oneOf','anyOf']);
 const stringPatterns=new Map([

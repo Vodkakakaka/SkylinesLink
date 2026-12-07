@@ -33,7 +33,7 @@ public static partial class HistoryReader
             Source = selected.Source, Query = frozen.Query, Result = selected.Result };
     }
 
-    public static async Task<NativeOperationHistoryCaptureV26> CaptureOperationAsync(NativeHistoryRequestV3 request, CancellationToken cancellation)
+    public static async Task<NativeOperationCapture> CaptureOperationAsync(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
         var frozen = FreezeRequestV3(request);
         if (frozen.Query is not NativeHistoryQueryV3Operation operation) throw InvalidRequest();
@@ -42,19 +42,15 @@ public static partial class HistoryReader
             frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, null,
             (format, bytes) => SelectOperationCheckpoint(format, bytes, frozen.EnvironmentId, selector),
             cancellation).ConfigureAwait(false);
-        var (subject, selected) = captured;
+        var (subject, (source, lookup)) = captured;
         cancellation.ThrowIfCancellationRequested();
-        return new NativeOperationHistoryCaptureV26 { FormatVersion = 29, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+        if (lookup is OperationHistoryLookupGameExitFound exit)
+            exit.ProcessObservation = ObserveExitProcess(exit.Record);
+        return new NativeOperationCapture {
+            FormatVersion = 1, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
-            ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = selected.Source, Record = selected.Record,
-            SaveRecord = selected.Save, AutosaveRecord = selected.Autosave, SimulationRecord = selected.Simulation, AdvanceRecord = selected.Advance,
-            MilestoneRecord = selected.Milestone, DevelopmentRecord = selected.Development, LandPurchaseRecord = selected.LandPurchase,
-            LoadReasonCode = selected.LoadReasonCode, GameExitRecord = selected.GameExit, ProcessObservation = ObserveExitProcess(selected.GameExit),
-            ObjectNameRecord = selected.ObjectName, ZonePaintRecord = selected.ZonePaint, RoadBuildRecord = selected.RoadBuild,
-            BuildingBuildRecord = selected.BuildingBuild, FixedUpgradeRecord = selected.FixedUpgrade, RoadZoningRecord = selected.RoadZoning,
-            BuildingServicePolicyRecord = selected.BuildingServicePolicy, BuildingServiceDistrictRecord = selected.BuildingServiceDistrict,
-            TransportLineFareRecord = selected.LineFare, TransportVehicleSelectionRecord = selected.VehicleSelection,
-            TransportLineServiceRecord = selected.LineService, TransportLineVehicleCountRecord = selected.LineVehicleCount };
+            ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = source, Lookup = lookup,
+        };
     }
 
     private static GameExitProcessObservation? ObserveExitProcess(GameExitRecord? exit)
@@ -73,14 +69,15 @@ public static partial class HistoryReader
         };
     }
 
-    private static HistoryCheckpointV2.OperationSelection SelectOperationCheckpoint(
+    private static (OperationHistorySource Source, OperationHistoryLookup Lookup) SelectOperationCheckpoint(
         int format, byte[] bytes, string environment, OperationSelector selector)
     {
         if (format == 1)
         {
             var legacy = HistoryCheckpoint.Select(bytes, environment, selector);
-            return new HistoryCheckpointV2.OperationSelection(new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = legacy.Source }) {
-                Record = legacy.Record };
+            return (new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = legacy.Source }, legacy.Record is { } record
+                ? new OperationHistoryLookupFound { Kind = "found", Record = record }
+                : new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" });
         }
         return HistoryCheckpointV2.SelectOperationHistory(bytes, environment, selector);
     }

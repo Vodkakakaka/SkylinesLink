@@ -1,4 +1,4 @@
-import { canonical } from './profile.mjs';
+import { modelTypeShape as shape } from './profile.mjs';
 
 // Emit only models consumed by desktop code; no game or reflection dependency.
 export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
@@ -7,13 +7,12 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
     'native-history-request', 'native-history-capture',
     'native-history-request-v2', 'native-history-capture-v2',
     'native-history-request-v3', 'native-history-capture-v3',
-    'native-operation-history-capture-v26',
+    'native-operation-capture',
   ];
   const selected = entries.filter(entry => names.includes(entry.name) || /^operation-history-checkpoint(?:-v\d+)?$/.test(entry.name));
   if (names.some(name => !selected.some(entry => entry.name === name))) throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
   const quote=s=>'@"'+s.replaceAll('"','""')+'"';
-  const shape=s=>canonical(JSON.parse(JSON.stringify({...s,nullable:undefined},(k,v)=>['csName','deployName'].includes(k)?undefined:v)));
   const sharedNames=new Map(Object.entries(sharedTypes).map(([name,model])=>[shape(model),name]));
   const classes=[],methods=[],registered=new Set();
   function type(s) {

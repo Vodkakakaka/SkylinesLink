@@ -7,437 +7,231 @@ namespace SkylinesLink.Application.Operations
     public static class OperationQueryService
     {
         public static JToken Execute(OperationAuthority? authority, JToken arguments, GrantSnapshot subject,
-            string instanceId, long nowUnixMs, int revision = 13)
+            string instanceId, long nowUnixMs)
         {
             var query = ContractCodec.DecodeOperationQueryV3(arguments);
+            OperationLookupV32Result result;
             if (query.Source.HasValue && query.Source.Value == "history")
             {
                 var selected = ReadHistory(authority, query.Selector, subject);
-                OperationHistorySource source = selected.Source.FormatVersion == 1
-                    ? (OperationHistorySource)new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = selected.Source.ToContract() }
-                    : new OperationHistorySourceMixed { Kind = "mixed", Checkpoint = selected.Source.ToContractV2() };
-                if (selected.LineVehicleCount is { } countHistory)
-                {
-                    if (revision < 33) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV32(new OperationLookupV32 { Selector = query.Selector,
-                        Result = new OperationLookupV32ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV32ResultHistoryLookupTransportLineVehicleCountFound {
-                                Kind = "transportLineVehicleCountFound", Record = countHistory.ToContract() } } });
-                }
-                if (selected.LineService is { } serviceHistory)
-                {
-                    if (revision < 32) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV31(new OperationLookupV31 { Selector = query.Selector,
-                        Result = new OperationLookupV31ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV31ResultHistoryLookupTransportLineServiceFound {
-                                Kind = "transportLineServiceFound", Record = serviceHistory.ToContract() } } });
-                }
-                if (selected.VehicleSelection is { } selectionHistory)
-                {
-                    if (revision < 31) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV30(new OperationLookupV30 { Selector = query.Selector,
-                        Result = new OperationLookupV30ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV30ResultHistoryLookupTransportVehicleSelectionFound {
-                                Kind = "transportVehicleSelectionFound", Record = selectionHistory.ToContract() } } });
-                }
-                if (selected.LineFare is { } fareHistory)
-                {
-                    if (revision < 30) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV29(new OperationLookupV29 { Selector = query.Selector,
-                        Result = new OperationLookupV29ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV29ResultHistoryLookupTransportLineFareFound {
-                                Kind = "transportLineFareFound", Record = fareHistory.ToContract() } } });
-                }
-                if (selected.BuildingServiceDistrict is { } districtHistory)
-                {
-                    if (revision < 29) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV28(new OperationLookupV28 { Selector = query.Selector,
-                        Result = new OperationLookupV28ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV28ResultHistoryLookupBuildingServiceDistrictFound {
-                                Kind = "buildingServiceDistrictFound", Record = districtHistory.ToContract() } } });
-                }
-                if (selected.BuildingServicePolicy is { } policyHistory)
-                {
-                    if (revision < 28) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV27(new OperationLookupV27 { Selector = query.Selector,
-                        Result = new OperationLookupV27ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV27ResultHistoryLookupBuildingServicePolicyFound {
-                                Kind = "buildingServicePolicyFound", Record = policyHistory.ToContract() } } });
-                }
-                if (selected.RoadZoning is { } zoningHistory)
-                {
-                    if (revision >= 26)
-                        return ContractCodec.EncodeOperationLookupV25(new OperationLookupV25 { Selector = query.Selector,
-                            Result = new OperationLookupV25ResultHistory { Kind = "history", Access = "activeAuthority",
-                                Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                                Lookup = new OperationLookupV25ResultHistoryLookupRoadZoningFound {
-                                    Kind = "roadZoningFound", Record = zoningHistory.ToContractV2() } } });
-                    if (revision < 25) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV24(new OperationLookupV24 { Selector = query.Selector,
-                        Result = new OperationLookupV24ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV24ResultHistoryLookupRoadZoningFound {
-                                Kind = "roadZoningFound", Record = zoningHistory.ToContract() } } });
-                }
-                if (selected.BuildingBuild is { } buildingHistory)
-                {
-                    if (buildingHistory.IsFixedUpgrade)
+                result = new OperationLookupV32ResultHistory {
+                    Kind = "history", Access = "activeAuthority", Source = selected.Source.FormatVersion == 1
+                        ? new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = selected.Source.ToContract() }
+                        : new OperationHistorySourceMixed { Kind = "mixed", Checkpoint = selected.Source.ToContractV2() },
+                    AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified", Lookup = HistoryLookup(selected),
+                };
+            }
+            else
+            {
+                var selected = authority == null ? new OperationLookupSnapshot("unavailable", reason: "JOURNAL_UNAVAILABLE")
+                    : query.Selector switch
                     {
-                        if (revision >= 27)
-                            return ContractCodec.EncodeOperationLookupV26(new OperationLookupV26 { Selector = query.Selector,
-                                Result = new OperationLookupV26ResultHistory { Kind = "history", Access = "activeAuthority",
-                                    Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                                    Lookup = new OperationLookupV26ResultHistoryLookupFixedUpgradeFound {
-                                        Kind = "fixedUpgradeFound", Record = buildingHistory.ToFixedContractV2() } } });
-                        if (revision < 24 || buildingHistory.HasSignedQuote)
-                            throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                        return ContractCodec.EncodeOperationLookupV23(new OperationLookupV23 { Selector = query.Selector,
-                            Result = new OperationLookupV23ResultHistory { Kind = "history", Access = "activeAuthority",
-                                Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                                Lookup = new OperationLookupV23ResultHistoryLookupFixedUpgradeFound {
-                                    Kind = "fixedUpgradeFound", Record = buildingHistory.ToFixedContract() } } });
-                    }
-                    if (revision < 22) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV21(new OperationLookupV21 { Selector = query.Selector,
-                        Result = new OperationLookupV21ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV21ResultHistoryLookupBuildingBuildFound {
-                                Kind = "buildingBuildFound", Record = buildingHistory.ToContract() } } });
-                }
-                if (selected.RoadBuild is { } roadHistory)
-                {
-                    if (revision < 21) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    var roadResult = ContractCodec.EncodeOperationLookupV20(new OperationLookupV20 { Selector = query.Selector,
-                        Result = new OperationLookupV20ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV20ResultHistoryLookupRoadBuildFound { Kind = "roadBuildFound", Record = roadHistory.ToContract() } } });
-                    if (revision >= 23 && roadHistory.HasReplacements)
-                        roadResult["result"]!["lookup"]!["record"]!["receipt"]!["replacements"] = roadHistory.WriteReplacementRows();
-                    return roadResult;
-                }
-                if (selected.ZonePaint is { } paintHistory)
-                {
-                    if (revision < 20) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV19(new OperationLookupV19 { Selector = query.Selector,
-                        Result = new OperationLookupV19ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV19ResultHistoryLookupZonePaintFound { Kind = "zonePaintFound", Record = paintHistory.ToContract() } } });
-                }
-                if (selected.ObjectName is { } nameHistory)
-                {
-                    if (revision < 19) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV18(new OperationLookupV18 { Selector = query.Selector,
-                        Result = new OperationLookupV18ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV18ResultHistoryLookupObjectNameFound { Kind = "objectNameFound", Record = nameHistory.ToContract() } } });
-                }
-                if (revision >= 17 && selected.GameExit is { } exitHistory)
-                    return ContractCodec.EncodeOperationLookupV16(new OperationLookupV16 { Selector = query.Selector,
-                        Result = new OperationLookupV16ResultHistory { Kind = "history", Access = "activeAuthority",
-                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                            Lookup = new OperationLookupV16ResultHistoryLookupGameExitFound { Kind = "gameExitFound", Record = exitHistory.ToContract() } } });
-                OperationLookupV12ResultHistoryLookup lookup;
-                if (selected.LandPurchase != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupLandPurchaseFound { Kind = "landPurchaseFound", Record = selected.LandPurchase.ToContract() };
-                else if (selected.Development != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupDevelopmentUnlockFound { Kind = "developmentUnlockFound", Record = selected.Development.ToContract() };
-                else if (selected.Milestone != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupMilestoneCloseFound { Kind = "milestoneCloseFound", Record = selected.Milestone.ToContract() };
-                else if (selected.Advance != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupSimulationAdvanceFound { Kind = "simulationAdvanceFound", Record = selected.Advance.ToContract() };
-                else if (selected.Simulation != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupSimulationFound { Kind = "simulationFound", Record = selected.Simulation.ToContract() };
-                else if (selected.Autosave != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupAutosaveFound { Kind = "autosaveFound", Record = selected.Autosave.ToContract() };
-                else if (selected.Save != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupSaveFound { Kind = "saveFound", Record = selected.Save.ToContract() };
-                else if (selected.Record != null)
-                    lookup = new OperationLookupV12ResultHistoryLookupFound { Kind = "found", Record = selected.Record.ToContract() };
-                else
-                    lookup = new OperationLookupV12ResultHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" };
-                var document = ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultHistory { Kind = "history", Access = "activeAuthority",
-                        Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
-                        Lookup = lookup } });
-                if (revision >= 15 && selected.Record?.ReasonCode is string reason)
-                    document["result"]!["lookup"]!["reasonCode"] = reason;
-                return document;
+                        OperationSelectorOperationId id => authority.Lookup(id.OperationId, subject),
+                        OperationSelectorSubmissionKey key =>
+                            authority.Lookup(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject),
+                        _ => throw new InvalidOperationException("Unsupported operation selector."),
+                    };
+                result = new OperationLookupV32ResultLive { Kind = "live", InstanceId = instanceId, Lookup = LiveLookup(selected) };
             }
+            return ContractCodec.EncodeOperationLookupV32(new OperationLookupV32 { Selector = query.Selector, Result = result });
+        }
 
-            OperationLookupSnapshot result;
-            if (authority == null) result = new OperationLookupSnapshot("unavailable", reason: "JOURNAL_UNAVAILABLE");
-            else if (query.Selector is OperationSelectorOperationId id) result = authority.Lookup(id.OperationId, subject);
-            else if (query.Selector is OperationSelectorSubmissionKey key)
-                result = authority.Lookup(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject);
-            else throw new InvalidOperationException("Unsupported operation selector.");
-            if (result.LineVehicleCount is { } count)
+        private static OperationHistoryLookup HistoryLookup(HistorySelection selected) => selected switch
+        {
+            { LineVehicleCount: { } row } => new OperationHistoryLookupTransportLineVehicleCountFound {
+                Kind = "transportLineVehicleCountFound", Record = row.ToContract() },
+            { LineService: { } row } => new OperationHistoryLookupTransportLineServiceFound {
+                Kind = "transportLineServiceFound", Record = row.ToContract() },
+            { VehicleSelection: { } row } => new OperationHistoryLookupTransportVehicleSelectionFound {
+                Kind = "transportVehicleSelectionFound", Record = row.ToContract() },
+            { LineFare: { } row } => new OperationHistoryLookupTransportLineFareFound {
+                Kind = "transportLineFareFound", Record = row.ToContract() },
+            { BuildingServiceDistrict: { } row } => new OperationHistoryLookupBuildingServiceDistrictFound {
+                Kind = "buildingServiceDistrictFound", Record = row.ToContract() },
+            { BuildingServicePolicy: { } row } => new OperationHistoryLookupBuildingServicePolicyFound {
+                Kind = "buildingServicePolicyFound", Record = row.ToContract() },
+            { RoadZoning: { } row } => new OperationHistoryLookupRoadZoningFound {
+                Kind = "roadZoningFound", Record = row.ToContractV2() },
+            { BuildingBuild: { IsFixedUpgrade: true } row } => new OperationHistoryLookupFixedUpgradeFound {
+                Kind = "fixedUpgradeFound", Record = row.ToFixedContractV2() },
+            { BuildingBuild: { } row } => new OperationHistoryLookupBuildingBuildFound {
+                Kind = "buildingBuildFound", Record = row.ToContract() },
+            { RoadBuild: { } row } => new OperationHistoryLookupRoadBuildFound {
+                Kind = "roadBuildFound", Record = row.ToContractV2() },
+            { ZonePaint: { } row } => new OperationHistoryLookupZonePaintFound {
+                Kind = "zonePaintFound", Record = row.ToContract() },
+            { ObjectName: { } row } => new OperationHistoryLookupObjectNameFound {
+                Kind = "objectNameFound", Record = row.ToContract() },
+            { GameExit: { } row } => new OperationHistoryLookupGameExitFound {
+                Kind = "gameExitFound", Record = row.ToContract() },
+            { LandPurchase: { } row } => new OperationHistoryLookupLandPurchaseFound {
+                Kind = "landPurchaseFound", Record = row.ToContract() },
+            { Development: { } row } => new OperationHistoryLookupDevelopmentUnlockFound {
+                Kind = "developmentUnlockFound", Record = row.ToContract() },
+            { Milestone: { } row } => new OperationHistoryLookupMilestoneCloseFound {
+                Kind = "milestoneCloseFound", Record = row.ToContract() },
+            { Advance: { } row } => new OperationHistoryLookupSimulationAdvanceFound {
+                Kind = "simulationAdvanceFound", Record = row.ToContract() },
+            { Simulation: { } row } => new OperationHistoryLookupSimulationFound {
+                Kind = "simulationFound", Record = row.ToContract() },
+            { Autosave: { } row } => new OperationHistoryLookupAutosaveFound {
+                Kind = "autosaveFound", Record = row.ToContract() },
+            { Save: { } row } => new OperationHistoryLookupSaveFound {
+                Kind = "saveFound", Record = row.ToContract() },
+            { Record: { } row } => new OperationHistoryLookupFound {
+                Kind = "found", Record = row.ToContract(),
+                ReasonCode = row.ReasonCode is { } reason ? new Optional<string>(reason) : default },
+            _ => new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" },
+        };
+
+        private static OperationLookupV32ResultLiveLookup LiveLookup(OperationLookupSnapshot result)
+        {
+            string operationId = result.OperationId!, origin = result.OriginInstanceId!;
+            string state = result.State!, durability = result.Durability!;
+            return result switch
             {
-                if (revision < 33) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV32(new OperationLookupV32 { Selector = query.Selector,
-                    Result = new OperationLookupV32ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV32ResultLiveLookupTransportLineVehicleCountFound {
-                            Kind = "transportLineVehicleCountFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(count.Source),
-                            Target = count.Target.ToContract(), Receipt = count.Receipt?.ToContract() } } });
-            }
-            if (result.LineService is { } service)
-            {
-                if (revision < 32) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV31(new OperationLookupV31 { Selector = query.Selector,
-                    Result = new OperationLookupV31ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV31ResultLiveLookupTransportLineServiceFound {
-                            Kind = "transportLineServiceFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(service.Source),
-                            Target = service.Target.ToContract(), Receipt = service.Receipt?.ToContract() } } });
-            }
-            if (result.VehicleSelection is { } selection)
-            {
-                if (revision < 31) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV30(new OperationLookupV30 { Selector = query.Selector,
-                    Result = new OperationLookupV30ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV30ResultLiveLookupTransportVehicleSelectionFound {
-                            Kind = "transportVehicleSelectionFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(selection.Source),
-                            Target = selection.Target.ToContract(), Receipt = selection.Receipt?.ToContract() } } });
-            }
-            if (result.LineFare is { } fare)
-            {
-                if (revision < 30) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV29(new OperationLookupV29 { Selector = query.Selector,
-                    Result = new OperationLookupV29ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV29ResultLiveLookupTransportLineFareFound { Kind = "transportLineFareFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!, State = result.State!,
-                            MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(fare.Source),
-                            Target = fare.Target.ToContract(), Receipt = fare.Receipt?.ToContract() } } });
-            }
-            if (result.ServiceDistrict is { } district)
-            {
-                if (revision < 29) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV28(new OperationLookupV28 { Selector = query.Selector,
-                    Result = new OperationLookupV28ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV28ResultLiveLookupBuildingServiceDistrictFound { Kind = "buildingServiceDistrictFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!, State = result.State!,
-                            MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(district.Source),
-                            Target = district.Target.ToContract(), Receipt = district.Receipt?.ToContract() } } });
-            }
-            if (result.ServicePolicy is { } policy)
-            {
-                if (revision < 28) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV27(new OperationLookupV27 { Selector = query.Selector,
-                    Result = new OperationLookupV27ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV27ResultLiveLookupBuildingServicePolicyFound { Kind = "buildingServicePolicyFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!, State = result.State!,
-                            MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(policy.Source),
-                            Target = policy.Target.ToContract(), Receipt = policy.Receipt?.ToContract() } } });
-            }
-            if (result.RoadZoning is { } zoning)
-            {
-                if (revision >= 26)
-                    return ContractCodec.EncodeOperationLookupV25(new OperationLookupV25 { Selector = query.Selector,
-                        Result = new OperationLookupV25ResultLive { Kind = "live", InstanceId = instanceId,
-                            Lookup = new OperationLookupV25ResultLiveLookupRoadZoningFound { Kind = "roadZoningFound",
-                                OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                                SourceContext = HistoryRecordSnapshot.WriteContext(zoning.Source),
-                                State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                                Target = RoadZoningHistorySnapshot.WriteTargetV2(zoning.Target),
-                                Receipt = zoning.Receipt is { } settled ? RoadZoningHistorySnapshot.WriteReceiptV2(settled) : null } } });
-                if (revision < 25) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV24(new OperationLookupV24 { Selector = query.Selector,
-                    Result = new OperationLookupV24ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV24ResultLiveLookupRoadZoningFound { Kind = "roadZoningFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(zoning.Source),
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = RoadZoningHistorySnapshot.WriteTarget(zoning.Target),
-                            Receipt = zoning.Receipt is { } receipt ? RoadZoningHistorySnapshot.WriteReceipt(receipt) : null } } });
-            }
-            if (result.BuildingBuildTarget is { } building)
-            {
-                if (building.IsFixedUpgrade)
-                {
-                    if (revision >= 27)
-                        return ContractCodec.EncodeOperationLookupV26(new OperationLookupV26 { Selector = query.Selector,
-                            Result = new OperationLookupV26ResultLive { Kind = "live", InstanceId = instanceId,
-                                Lookup = new OperationLookupV26ResultLiveLookupFixedUpgradeFound { Kind = "fixedUpgradeFound",
-                                    OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                                    SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
-                                    State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                                    Target = building.ToFixedUpgradeV2(),
-                                    Receipt = result.BuildingBuild is { } fixedResult ? BuildingBuildHistorySnapshot.WriteFixedReceiptV2(fixedResult) : null } } });
-                    if (revision < 24 || building.ExpectedCost < 0)
-                        throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                    return ContractCodec.EncodeOperationLookupV23(new OperationLookupV23 { Selector = query.Selector,
-                        Result = new OperationLookupV23ResultLive { Kind = "live", InstanceId = instanceId,
-                            Lookup = new OperationLookupV23ResultLiveLookupFixedUpgradeFound { Kind = "fixedUpgradeFound",
-                                OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                                SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
-                                State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                                Target = building.ToFixedUpgrade(),
-                                Receipt = result.BuildingBuild is { } fixedReceipt ? BuildingBuildHistorySnapshot.WriteFixedReceipt(fixedReceipt) : null } } });
-                }
-                if (revision < 22) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV21(new OperationLookupV21 { Selector = query.Selector,
-                    Result = new OperationLookupV21ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV21ResultLiveLookupBuildingBuildFound { Kind = "buildingBuildFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = building.ToCommand(),
-                            Receipt = result.BuildingBuild is { } receipt ? BuildingBuildHistorySnapshot.WriteReceipt(receipt) : null } } });
-            }
-            if (result.RoadBuildTarget is { } road)
-            {
-                if (revision < 21) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                var roadResult = ContractCodec.EncodeOperationLookupV20(new OperationLookupV20 { Selector = query.Selector,
-                    Result = new OperationLookupV20ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV20ResultLiveLookupRoadBuildFound { Kind = "roadBuildFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(result.RoadBuildSource!),
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = RoadBuildHistorySnapshot.WriteTarget(road),
-                            Receipt = result.RoadBuild is { } receipt ? RoadBuildHistorySnapshot.WriteReceipt(receipt) : null } } });
-                if (revision >= 23 && result.RoadBuild is { Replacements: { Count: > 0 } } splitResult)
-                    roadResult["result"]!["lookup"]!["receipt"]!["replacements"] = RoadBuildHistorySnapshot.WriteReplacementRows(splitResult);
-                return roadResult;
-            }
-            if (result.ZonePaintTarget is { } paint)
-            {
-                if (revision < 20) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV19(new OperationLookupV19 { Selector = query.Selector,
-                    Result = new OperationLookupV19ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV19ResultLiveLookupZonePaintFound { Kind = "zonePaintFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(result.ZonePaintSource!),
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = ZonePaintHistorySnapshot.WriteTarget(paint),
-                            Receipt = result.ZonePaint is { } receipt ? ZonePaintHistorySnapshot.WriteReceipt(receipt) : null } } });
-            }
-            if (result.ObjectNameTarget is { } naming)
-            {
-                if (revision < 19) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV18(new OperationLookupV18 { Selector = query.Selector,
-                    Result = new OperationLookupV18ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV18ResultLiveLookupObjectNameFound { Kind = "objectNameFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            SourceContext = HistoryRecordSnapshot.WriteContext(result.ObjectNameSource!),
-                            Target = ObjectNameHistorySnapshot.WriteTarget(naming),
-                            Receipt = result.ObjectName == null ? null : ObjectNameHistorySnapshot.WriteReceipt(result.ObjectName) } } });
-            }
-            if (result.GameExitTarget is GameExitTarget exit)
-            {
-                if (revision < 16) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
-                return ContractCodec.EncodeOperationLookupV15(new OperationLookupV15 { Selector = query.Selector,
-                    Result = new OperationLookupV15ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV15ResultLiveLookupGameExitFound { Kind = "gameExitFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = new GameExitRecordTarget { SaveOperationId = exit.SaveOperationId },
-                            Receipt = result.GameExit is not { } receipt ? null : new GameExitRecordReceipt {
-                                SubmissionKnowledge = Word(receipt.Submission), ReasonCode = receipt.ReasonCode } } } });
-            }
-            if (result.LandPurchaseTarget is LandPurchaseTarget land)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupLandPurchaseFound { Kind = "landPurchaseFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = LandPurchaseHistorySnapshot.WriteTarget(land),
-                            Receipt = result.LandPurchase == null ? null : LandPurchaseHistorySnapshot.WriteReceipt(result.LandPurchase) } } });
-            if (result.DevelopmentTarget is DevelopmentUnlockTarget development)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupDevelopmentUnlockFound { Kind = "developmentUnlockFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = DevelopmentUnlockHistorySnapshot.WriteTarget(development),
-                            Receipt = result.Development == null ? null : DevelopmentUnlockHistorySnapshot.WriteReceipt(result.Development) } } });
-            if (result.MilestoneTarget is MilestoneCloseTarget milestone)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupMilestoneCloseFound { Kind = "milestoneCloseFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = MilestoneCloseHistorySnapshot.WriteTarget(milestone),
-                            Receipt = result.Milestone == null ? null : MilestoneCloseHistorySnapshot.WriteReceipt(result.Milestone) } } });
-            if (result.AdvanceTarget is SimulationAdvanceTarget advance)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupSimulationAdvanceFound { Kind = "simulationAdvanceFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = SimulationAdvanceHistorySnapshot.WriteTarget(advance),
-                            Receipt = result.Advance == null ? null : SimulationAdvanceHistorySnapshot.WriteReceipt(result.Advance) } } });
-            if (result.SimulationTarget is SimulationSpeedTarget speed)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupSimulationFound { Kind = "simulationFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = new SimulationSpeedRecordTarget { Speed = speed.Speed },
-                            Receipt = result.Simulation == null ? null : SimulationSpeedHistorySnapshot.WriteReceipt(result.Simulation) } } });
-            if (result.AutosaveTarget is AutosaveSettingsChangeTarget autosave)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupAutosaveFound { Kind = "autosaveFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = AutosaveHistoryRecordSnapshot.WriteTarget(autosave),
-                            Receipt = result.Autosave == null ? null : AutosaveHistoryRecordSnapshot.WriteReceipt(result.Autosave) } } });
-            if (result.SaveTarget is LocalSaveTarget target)
-                return ContractCodec.EncodeOperationLookupV12(new OperationLookupV12 { Selector = query.Selector,
-                    Result = new OperationLookupV12ResultLive { Kind = "live", InstanceId = instanceId,
-                        Lookup = new OperationLookupV12ResultLiveLookupSaveFound { Kind = "saveFound",
-                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
-                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
-                            Target = SaveHistoryRecordSnapshot.WriteTarget(target),
-                            Receipt = result.Save == null ? null : SaveHistoryRecordSnapshot.WriteReceipt(result.Save) } } });
-            var output = new JObject { ["selector"] = arguments["selector"]!.DeepClone(), ["result"] = new JObject {
-                ["kind"] = "live", ["instanceId"] = instanceId, ["lookup"] = LookupObject(result, revision >= 14) } };
-            return output;
+                { LineVehicleCount: { } count } => new OperationLookupV32ResultLiveLookupTransportLineVehicleCountFound {
+                    Kind = "transportLineVehicleCountFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(count.Source),
+                    Target = count.Target.ToContract(),
+                    Receipt = count.Receipt?.ToContract() },
+                { LineService: { } service } => new OperationLookupV32ResultLiveLookupTransportLineServiceFound {
+                    Kind = "transportLineServiceFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(service.Source),
+                    Target = service.Target.ToContract(),
+                    Receipt = service.Receipt?.ToContract() },
+                { VehicleSelection: { } selection } => new OperationLookupV32ResultLiveLookupTransportVehicleSelectionFound {
+                    Kind = "transportVehicleSelectionFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(selection.Source),
+                    Target = selection.Target.ToContract(),
+                    Receipt = selection.Receipt?.ToContract() },
+                { LineFare: { } fare } => new OperationLookupV32ResultLiveLookupTransportLineFareFound {
+                    Kind = "transportLineFareFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(fare.Source),
+                    Target = fare.Target.ToContract(),
+                    Receipt = fare.Receipt?.ToContract() },
+                { ServiceDistrict: { } district } => new OperationLookupV32ResultLiveLookupBuildingServiceDistrictFound {
+                    Kind = "buildingServiceDistrictFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(district.Source),
+                    Target = district.Target.ToContract(),
+                    Receipt = district.Receipt?.ToContract() },
+                { ServicePolicy: { } policy } => new OperationLookupV32ResultLiveLookupBuildingServicePolicyFound {
+                    Kind = "buildingServicePolicyFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(policy.Source),
+                    Target = policy.Target.ToContract(),
+                    Receipt = policy.Receipt?.ToContract() },
+                { RoadZoning: { } zoning } => new OperationLookupV32ResultLiveLookupRoadZoningFound {
+                    Kind = "roadZoningFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(zoning.Source),
+                    Target = RoadZoningHistorySnapshot.WriteTargetV2(zoning.Target),
+                    Receipt = zoning.Receipt is { } settled ? RoadZoningHistorySnapshot.WriteReceiptV2(settled) : null },
+                { BuildingBuildTarget: { IsFixedUpgrade: true } fixedUpgrade } => new OperationLookupV32ResultLiveLookupFixedUpgradeFound {
+                    Kind = "fixedUpgradeFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
+                    Target = fixedUpgrade.ToFixedUpgradeV2(),
+                    Receipt = result.BuildingBuild is { } fixedResult ? BuildingBuildHistorySnapshot.WriteFixedReceiptV2(fixedResult) : null },
+                { BuildingBuildTarget: { } building } => new OperationLookupV32ResultLiveLookupBuildingBuildFound {
+                    Kind = "buildingBuildFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
+                    Target = building.ToCommand(),
+                    Receipt = result.BuildingBuild is { } built ? BuildingBuildHistorySnapshot.WriteReceipt(built) : null },
+                { RoadBuildTarget: { } road } => new OperationLookupV32ResultLiveLookupRoadBuildFound {
+                    Kind = "roadBuildFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(result.RoadBuildSource!),
+                    Target = RoadBuildHistorySnapshot.WriteTarget(road),
+                    Receipt = result.RoadBuild is { } builtRoad ? RoadBuildHistorySnapshot.WriteReceiptV2(builtRoad) : null },
+                { ZonePaintTarget: { } paint } => new OperationLookupV32ResultLiveLookupZonePaintFound {
+                    Kind = "zonePaintFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(result.ZonePaintSource!),
+                    Target = ZonePaintHistorySnapshot.WriteTarget(paint),
+                    Receipt = result.ZonePaint is { } painted ? ZonePaintHistorySnapshot.WriteReceipt(painted) : null },
+                { ObjectNameTarget: { } naming } => new OperationLookupV32ResultLiveLookupObjectNameFound {
+                    Kind = "objectNameFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    SourceContext = HistoryRecordSnapshot.WriteContext(result.ObjectNameSource!),
+                    Target = ObjectNameHistorySnapshot.WriteTarget(naming),
+                    Receipt = result.ObjectName is { } renamed ? ObjectNameHistorySnapshot.WriteReceipt(renamed) : null },
+                { GameExitTarget: { } exit } => new OperationLookupV32ResultLiveLookupGameExitFound {
+                    Kind = "gameExitFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = new GameExitRecordTarget { SaveOperationId = exit.SaveOperationId },
+                    Receipt = result.GameExit is { } exited ? new GameExitRecordReceipt {
+                        SubmissionKnowledge = HistoryRecordSnapshot.Lower(exited.Submission), ReasonCode = exited.ReasonCode } : null },
+                { LandPurchaseTarget: { } land } => new OperationLookupV32ResultLiveLookupLandPurchaseFound {
+                    Kind = "landPurchaseFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = LandPurchaseHistorySnapshot.WriteTarget(land),
+                    Receipt = result.LandPurchase is { } purchased ? LandPurchaseHistorySnapshot.WriteReceipt(purchased) : null },
+                { DevelopmentTarget: { } development } => new OperationLookupV32ResultLiveLookupDevelopmentUnlockFound {
+                    Kind = "developmentUnlockFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = DevelopmentUnlockHistorySnapshot.WriteTarget(development),
+                    Receipt = result.Development is { } unlocked ? DevelopmentUnlockHistorySnapshot.WriteReceipt(unlocked) : null },
+                { MilestoneTarget: { } milestone } => new OperationLookupV32ResultLiveLookupMilestoneCloseFound {
+                    Kind = "milestoneCloseFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = MilestoneCloseHistorySnapshot.WriteTarget(milestone),
+                    Receipt = result.Milestone is { } closed ? MilestoneCloseHistorySnapshot.WriteReceipt(closed) : null },
+                { AdvanceTarget: { } advance } => new OperationLookupV32ResultLiveLookupSimulationAdvanceFound {
+                    Kind = "simulationAdvanceFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = SimulationAdvanceHistorySnapshot.WriteTarget(advance),
+                    Receipt = result.Advance is { } advanced ? SimulationAdvanceHistorySnapshot.WriteReceipt(advanced) : null },
+                { SimulationTarget: { } speed } => new OperationLookupV32ResultLiveLookupSimulationFound {
+                    Kind = "simulationFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = new SimulationSpeedRecordTarget { Speed = speed.Speed },
+                    Receipt = result.Simulation is { } changed ? SimulationSpeedHistorySnapshot.WriteReceipt(changed) : null },
+                { AutosaveTarget: { } autosave } => new OperationLookupV32ResultLiveLookupAutosaveFound {
+                    Kind = "autosaveFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = AutosaveHistoryRecordSnapshot.WriteTarget(autosave),
+                    Receipt = result.Autosave is { } settings ? AutosaveHistoryRecordSnapshot.WriteReceipt(settings) : null },
+                { SaveTarget: { } save } => new OperationLookupV32ResultLiveLookupSaveFound {
+                    Kind = "saveFound", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    Target = SaveHistoryRecordSnapshot.WriteTarget(save),
+                    Receipt = result.Save is { } saved ? SaveHistoryRecordSnapshot.WriteReceipt(saved) : null },
+                { Kind: "found" } => new OperationLookupV32ResultLiveLookupFound {
+                    Kind = "found", OperationId = operationId, OriginInstanceId = origin,
+                    State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
+                    ReasonCode = result.Reason is { } reason ? new Optional<string>(reason) : default,
+                    Load = result.Load is { } load ? new Optional<OperationLookupV32ResultLiveLookupFoundLoad>(new() {
+                        PhysicalTaskState = HistoryRecordSnapshot.Lower(load.PhysicalTaskState),
+                        TargetMatch = HistoryRecordSnapshot.Lower(load.TargetMatch), LoadReturnValue = load.LoadReturnValue,
+                        IsObservationCurrent = result.IsObservationCurrent, CorrelatedTargetReady = load.CorrelatedTargetReady,
+                        HistoricalCompletionProven = load.HistoricalCompletionProven, ObservationEnd = HistoryRecordSnapshot.Lower(load.ObservationEnd),
+                    }) : default },
+                { Kind: "pending" } => new OperationLookupV32ResultLiveLookupPending {
+                    Kind = "pending", OperationId = operationId, OriginInstanceId = origin, Durability = durability },
+                { Kind: "absent" } => new OperationLookupV32ResultLiveLookupAbsent { Kind = "absent" },
+                { Kind: "expired" } => new OperationLookupV32ResultLiveLookupExpired { Kind = "expired" },
+                { Kind: "unavailable" } => new OperationLookupV32ResultLiveLookupUnavailable { Kind = "unavailable", Reason = result.Reason! },
+                _ => throw new InvalidOperationException("Unsupported operation state."),
+            };
         }
 
         private static HistorySelection ReadHistory(OperationAuthority? authority, OperationSelector selector, GrantSnapshot subject)
         {
             if (authority == null) throw new OperationRejectedException("HISTORY_UNAVAILABLE");
-            if (selector is OperationSelectorOperationId id) return authority.ReadHistory(id.OperationId, subject);
-            if (selector is OperationSelectorSubmissionKey key)
-                return authority.ReadHistory(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject);
-            throw new InvalidOperationException("Unsupported operation selector.");
-        }
-
-        private static JObject LookupObject(OperationLookupSnapshot value, bool includeLoadReason)
-        {
-            var lookup = new JObject { ["kind"] = value.Kind };
-            if (value.Kind == "found" || value.Kind == "pending")
+            return selector switch
             {
-                lookup["operationId"] = value.OperationId; lookup["originInstanceId"] = value.OriginInstanceId;
-                lookup["durability"] = value.Durability;
-            }
-            if (value.Kind == "unavailable") lookup["reason"] = value.Reason;
-            if (value.Kind == "found")
-            {
-                lookup["state"] = value.State; lookup["mayHaveApplied"] = value.MayHaveApplied;
-                if (includeLoadReason && value.Reason != null) lookup["reasonCode"] = value.Reason;
-                if (value.Load != null) lookup["load"] = new JObject { ["physicalTaskState"] = Word(value.Load.PhysicalTaskState), ["targetMatch"] = Word(value.Load.TargetMatch),
-                    ["loadReturnValue"] = value.Load.LoadReturnValue.HasValue ? new JValue(value.Load.LoadReturnValue.Value) : JValue.CreateNull(),
-                    ["isObservationCurrent"] = value.IsObservationCurrent, ["correlatedTargetReady"] = value.Load.CorrelatedTargetReady,
-                    ["historicalCompletionProven"] = value.Load.HistoricalCompletionProven, ["observationEnd"] = Word(value.Load.ObservationEnd) };
-            }
-            return lookup;
+                OperationSelectorOperationId id => authority.ReadHistory(id.OperationId, subject),
+                OperationSelectorSubmissionKey key =>
+                    authority.ReadHistory(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject),
+                _ => throw new InvalidOperationException("Unsupported operation selector."),
+            };
         }
-        private static string Word<T>(T value) => char.ToLowerInvariant(value!.ToString()![0]) + value.ToString()!.Substring(1);
     }
 }

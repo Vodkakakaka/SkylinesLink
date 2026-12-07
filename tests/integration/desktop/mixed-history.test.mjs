@@ -52,24 +52,22 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
     assert.ifError(retired.error);
     assert.equal(retired.status, 1);
     assert.equal(retired.stdout.length, 0);
-    assert.equal(byKey.value.formatVersion, 29);
-    assert.equal(byKey.value.record, null);
-    assert.equal(byKey.value.saveRecord, null);
-    assert.deepEqual(byKey.value.autosaveRecord, verified);
+    assert.equal(byKey.value.formatVersion, 1);
+    assert.deepEqual(byKey.value.lookup, { kind: 'autosaveFound', record: verified });
     assert.deepEqual(verified.receipt.persisted, { enabled: true, intervalSeconds: 300, retentionCount: 0 });
     const interrupted = await read({ kind: 'submissionKey', submissionKey: unknown.submissionKey });
     assert.equal(interrupted.code, 0);
-    assert.equal(interrupted.value.autosaveRecord.receipt.submissionKnowledge, 'unknown');
-    assert.equal(interrupted.value.autosaveRecord.receipt.persisted, null);
+    assert.equal(interrupted.value.lookup.record.receipt.submissionKnowledge, 'unknown');
+    assert.equal(interrupted.value.lookup.record.receipt.persisted, null);
 
     const oldLoad = { kind: 'submissionKey', submissionKey: ready.operationKey };
     const legacy = await read(oldLoad);
     assert.equal(legacy.code, 0);
-    assert.equal(legacy.value.record.load.loadReturnValue, false);
+    assert.equal(legacy.value.lookup.record.load.loadReturnValue, false);
     const saved = await read({ kind: 'operationId', operationId: checkpoint.saveRecords[0].operationId });
     assert.equal(saved.code, 0);
-    assert.equal(saved.value.saveRecord.receipt.artifact.bytes, 4096);
-    assert.equal(saved.value.saveRecord.receipt.reasonCode, 'SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW');
+    assert.equal(saved.value.lookup.record.receipt.artifact.bytes, 4096);
+    assert.equal(saved.value.lookup.record.receipt.reasonCode, 'SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW');
     assert.deepEqual(await readFile(history), raw);
 
     for (const change of [
@@ -110,11 +108,11 @@ test('Launcher 回查固定升级退款及同一检查点内的旧回执', { tim
     }, { overlapped: true, secret: token });
     const receipt = await read(refund);
     assert.equal(receipt.code, 0);
-    assert.equal(receipt.value.formatVersion, 29);
-    assert.deepEqual(receipt.value.fixedUpgradeRecord, refund);
+    assert.equal(receipt.value.formatVersion, 1);
+    assert.deepEqual(receipt.value.lookup, { kind: 'fixedUpgradeFound', record: refund });
     const compatible = await read(legacy);
     assert.equal(compatible.code, 0);
-    assert.deepEqual(compatible.value.fixedUpgradeRecord, legacy);
+    assert.deepEqual(compatible.value.lookup, { kind: 'fixedUpgradeFound', record: legacy });
 
     const forged = structuredClone(checkpoint);
     forged.fixedUpgradeRecords[1].receipt.charge = -101;
@@ -175,9 +173,9 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
     for (const selector of [serviceKey, { kind: 'operationId', operationId: service.operationId }]) {
       const answer = await read(selector);
       assert.equal(answer.code, 0);
-      assert.equal(answer.value.formatVersion, 29);
+      assert.equal(answer.value.formatVersion, 1);
       assert.deepEqual(answer.value.selector, selector);
-      assert.deepEqual(answer.value.transportLineServiceRecord, service);
+      assert.deepEqual(answer.value.lookup, { kind: 'transportLineServiceFound', record: service });
     }
     const [selection] = checkpoint.transportVehicleSelectionRecords;
     assert.equal(selection.target.column, 'secondary');
@@ -192,9 +190,9 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
     for (const selector of [selectionKey, { kind: 'operationId', operationId: selection.operationId }]) {
       const answer = await read(selector);
       assert.equal(answer.code, 0);
-      assert.equal(answer.value.formatVersion, 29);
+      assert.equal(answer.value.formatVersion, 1);
       assert.deepEqual(answer.value.selector, selector);
-      assert.deepEqual(answer.value.transportVehicleSelectionRecord, selection);
+      assert.deepEqual(answer.value.lookup, { kind: 'transportVehicleSelectionFound', record: selection });
     }
     const [fare] = checkpoint.transportLineFareRecords;
     assert.deepEqual(fare.target, { line: { index: 71, version: 2 }, expectedAmount: 5, desiredAmount: 0 });
@@ -203,9 +201,9 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
     for (const selector of [fareKey, { kind: 'operationId', operationId: fare.operationId }]) {
       const answer = await read(selector);
       assert.equal(answer.code, 0);
-      assert.equal(answer.value.formatVersion, 29);
+      assert.equal(answer.value.formatVersion, 1);
       assert.deepEqual(answer.value.selector, selector);
-      assert.deepEqual(answer.value.transportLineFareRecord, fare);
+      assert.deepEqual(answer.value.lookup, { kind: 'transportLineFareFound', record: fare });
     }
     const [district] = checkpoint.buildingServiceDistrictRecords;
     assert.deepEqual(district.target, { building: { index: 44, version: 3 }, district: { index: 18, version: 2 },
@@ -214,30 +212,30 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
     for (const selector of [{ kind: 'submissionKey', submissionKey: district.submissionKey }, { kind: 'operationId', operationId: district.operationId }]) {
       const answer = await read(selector);
       assert.equal(answer.code, 0);
-      assert.equal(answer.value.formatVersion, 29);
+      assert.equal(answer.value.formatVersion, 1);
       assert.deepEqual(answer.value.selector, selector);
-      assert.deepEqual(answer.value.buildingServiceDistrictRecord, district);
+      assert.deepEqual(answer.value.lookup, { kind: 'buildingServiceDistrictFound', record: district });
     }
     const [policy] = checkpoint.buildingServicePolicyRecords;
     assert.deepEqual(policy.target, { building: { index: 44, version: 3 }, policy: 'emptying', expected: false, desired: true });
     for (const selector of [{ kind: 'submissionKey', submissionKey: policy.submissionKey }, { kind: 'operationId', operationId: policy.operationId }]) {
       const answer = await read(selector);
       assert.equal(answer.code, 0);
-      assert.equal(answer.value.formatVersion, 29);
+      assert.equal(answer.value.formatVersion, 1);
       assert.deepEqual(answer.value.selector, selector);
-      assert.deepEqual(answer.value.buildingServicePolicyRecord, policy);
+      assert.deepEqual(answer.value.lookup, { kind: 'buildingServicePolicyFound', record: policy });
     }
     for (const selector of [key, id]) {
       const result = await read(selector);
       assert.equal(result.code, 0);
-      assert.equal(result.value.formatVersion, 29);
+      assert.equal(result.value.formatVersion, 1);
       assert.deepEqual(result.value.selector, selector);
-      assert.deepEqual(result.value.roadZoningRecord, record);
+      assert.deepEqual(result.value.lookup, { kind: 'roadZoningFound', record: record });
     }
     const oldLoad = { kind: 'submissionKey', submissionKey: ready.operationKey };
     const compatible = await read(oldLoad);
     assert.equal(compatible.code, 0);
-    assert.equal(compatible.value.record.load.loadReturnValue, false);
+    assert.equal(compatible.value.lookup.record.load.loadReturnValue, false);
     assert.deepEqual(await readFile(historyPath), raw);
 
     const forged = structuredClone(checkpoint);
@@ -258,8 +256,7 @@ test('Launcher 读回同一检查点的线路时段、车型选择、零票价�
     await writeFile(historyPath, frame(previousRevision, 24));
     const previous = await read(fareKey);
     assert.equal(previous.code, 0);
-    assert.deepEqual(previous.value.transportLineFareRecord, fare);
-    assert.equal(previous.value.transportVehicleSelectionRecord, null);
+    assert.deepEqual(previous.value.lookup, { kind: 'transportLineFareFound', record: fare });
   } finally { cleanup(directory); }
 });
 
@@ -348,12 +345,11 @@ test('CP2真实私有writer→publisher→Native2：完整Task/false、有限页
     const selectedKey = { kind: 'submissionKey', submissionKey: ready.operationKey };
     const fromMixed = await readOperation({ kind: 'operation', selector: selectedKey });
     assert.equal(fromMixed.code, 0);
-    assert.equal(fromMixed.value.formatVersion, 29); assert.equal(fromMixed.value.profileInstanceId, ready.profileInstanceId);
-    assert.equal(fromMixed.value.saveRecord, null);
+    assert.equal(fromMixed.value.formatVersion, 1); assert.equal(fromMixed.value.profileInstanceId, ready.profileInstanceId);
     assert.deepEqual(fromMixed.value.source, { kind: 'mixed', checkpoint: checkpoint.source });
-    assert.deepEqual(fromMixed.value.selector, selectedKey); assert.deepEqual(fromMixed.value.record, byId.record);
+    assert.deepEqual(fromMixed.value.selector, selectedKey); assert.deepEqual(fromMixed.value.lookup, { kind: 'found', record: byId.record });
     const noMatch = await readOperation({ kind: 'operation', selector: { kind: 'operationId', operationId: 'not-retained' } });
-    assert.equal(noMatch.code, 0); assert.equal(noMatch.value.record, null); assert.deepEqual(noMatch.value.source, fromMixed.value.source);
+    assert.equal(noMatch.code, 0); assert.deepEqual(noMatch.value.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' }); assert.deepEqual(noMatch.value.source, fromMixed.value.source);
     const otherQuery = await readOperation({ kind: 'task', taskId: ready.taskId });
     assert.equal(otherQuery.code, 80); assert.equal(otherQuery.bytes.length, 0);
     assert.equal(byId.record.state, 'failed'); assert.equal(byId.record.load.loadReturnValue, false);

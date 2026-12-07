@@ -1,25 +1,24 @@
 import { createHash } from 'node:crypto';
 import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2, type NativeHistoryCapture,
-  type NativeHistoryRequestV3, type NativeOperationHistoryCaptureV26, type OperationHistorySource, type OperationLookupV32,
-  type TransportLineFareCommand, type TransportLineFareRecord, type TransportLineFareReceipt,
-  type TransportLineVehicleCountCommand, type TransportLineVehicleCountRecord, type TransportLineVehicleCountReceipt,
-  type TransportLineServiceCommand, type TransportLineServiceRecord, type TransportLineServiceReceipt,
-  type TransportVehicleSelectionCommand, type TransportVehicleSelectionRecord, type TransportVehicleSelectionReceipt,
-  type BuildingServiceDistrictRecord, type BuildingServicePolicyRecord, type BuildingServicePolicyCommand, type BuildingServicePolicyReceipt,
-  type RoadZoningCommandV2, type RoadZoningRecordV2, type RoadZoningRecordReceiptV2,
-  type OperationQueryV3, type OperationSelector, type SaveHistoryRecord,
-  type AutosaveHistoryRecord, type AutosaveHistoryRecordTarget, type AutosaveHistoryRecordReceipt, type AutosaveHistoryValues,
-  type SimulationSpeedRecord, type SimulationSpeedRecordTarget, type SimulationSpeedRecordReceipt,
-  type SimulationAdvanceRecord, type SimulationAdvanceRecordTarget, type SimulationAdvanceRecordReceipt,
-  type LandPurchaseRecord, type LandPurchaseRecordTarget, type LandPurchaseRecordReceipt,
-  type GameExitRecord, type GameExitProcessObservation, type ObjectNameChangeRecord,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV32,
+  type TransportLineFareCommand, type TransportLineFareReceipt,
+  type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
+  type TransportLineServiceCommand, type TransportLineServiceReceipt,
+  type TransportVehicleSelectionCommand, type TransportVehicleSelectionReceipt,
+  type BuildingServicePolicyCommand, type BuildingServicePolicyReceipt,
+  type RoadZoningCommandV2, type RoadZoningRecordReceiptV2,
+  type OperationQueryV3, type OperationSelector,
+  type AutosaveHistoryRecordTarget, type AutosaveHistoryRecordReceipt, type AutosaveHistoryValues,
+  type SimulationSpeedRecordTarget, type SimulationSpeedRecordReceipt,
+  type SimulationAdvanceRecordTarget, type SimulationAdvanceRecordReceipt,
+  type LandPurchaseRecordTarget, type LandPurchaseRecordReceipt,
   type ObjectNameChangeRecordTarget, type ObjectNameChangeRecordReceipt, type HistoryContext,
-  type ZonePaintRecord, type ZonePaintRecordTarget, type ZonePaintRecordReceipt,
-  type RoadBuildRecordV2, type RoadBuildRecordTarget, type RoadBuildReceiptV2,
-  type BuildingBuildCommand, type BuildingBuildRecord, type BuildingBuildRecordReceipt,
-  type FixedUpgradeInstallCommandV2, type FixedUpgradeRecordV2, type FixedUpgradeRecordReceiptV2,
-  type DevelopmentUnlockRecord, type DevelopmentUnlockRecordTarget, type DevelopmentUnlockRecordReceipt,
-  type MilestoneCloseRecord, type MilestoneCloseRecordReceipt,
+  type ZonePaintRecordTarget, type ZonePaintRecordReceipt,
+  type RoadBuildRecordTarget, type RoadBuildReceiptV2,
+  type BuildingBuildCommand, type BuildingBuildRecordReceipt,
+  type FixedUpgradeInstallCommandV2, type FixedUpgradeRecordReceiptV2,
+  type DevelopmentUnlockRecordTarget, type DevelopmentUnlockRecordReceipt,
+  type MilestoneCloseRecordReceipt,
   type SaveHistoryRecordTarget, type SaveHistoryRecordReceipt } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { isLowerHex256 } from './auth-proof.ts';
@@ -285,98 +284,78 @@ function observedSetting(receipt: SettingReceipt | null, expected: number | bool
     (receipt.submissionKnowledge === 'submitted' || receipt.submissionKnowledge === 'notSubmitted' && expected === desired);
 }
 
-function requireOperationHistorySelection(source: OperationHistorySource, record: HistoryRecord | null, save: SaveHistoryRecord | null,
-  autosave: AutosaveHistoryRecord | null, simulation: SimulationSpeedRecord | null, advance: SimulationAdvanceRecord | null,
-  milestone: MilestoneCloseRecord | null, development: DevelopmentUnlockRecord | null, land: LandPurchaseRecord | null,
-  exit: GameExitRecord | null, naming: ObjectNameChangeRecord | null, paint: ZonePaintRecord | null,
-  road: RoadBuildRecordV2 | null, building: BuildingBuildRecord | null, selector: OperationSelector, environment: string | undefined,
-  fixedUpgrade: FixedUpgradeRecordV2 | null, zoning: RoadZoningRecordV2 | null,
-  setting: BuildingServicePolicyRecord | BuildingServiceDistrictRecord | TransportLineFareRecord |
-    TransportVehicleSelectionRecord | TransportLineServiceRecord | TransportLineVehicleCountRecord | null): void {
-  requireSingleRecord([record, save, autosave, simulation, advance, milestone, development, land, exit,
-    naming, paint, road, building, fixedUpgrade, zoning, setting]);
-  if (source.kind === 'mixed') {
-    requireMixedHistoryRange(source.checkpoint);
-    if (record && record.terminalSequence <= 1) throw invalid();
+function requireHistoricalLookup(source: OperationHistorySource, lookup: OperationCapture['lookup'],
+  selector: OperationSelector, environment: string | undefined, offline: boolean): void {
+  if (source.kind === 'mixed') requireMixedHistoryRange(source.checkpoint);
+  requireHistorySelection(source.checkpoint, lookup.kind === 'found' ? lookup.record : null, selector, environment);
+  if (lookup.kind === 'unavailable') return;
+  if (lookup.kind === 'found') {
+    if (source.kind === 'mixed' ? lookup.record.terminalSequence <= 1 : lookup.reasonCode !== undefined) throw invalid();
+    return;
   }
-  requireHistorySelection(source.checkpoint, record, selector, environment);
-  if (save && (source.kind !== 'mixed' || save.terminalSequence <= 1 || save.terminalSequence > source.checkpoint.throughSequence
-    || save.sourceContext.gameState !== 'ready' || !generation(save.sourceContext.generation)
-    || !matchesOperation(save, selector) || !validSaveFacts(save.target, save.receipt))) throw invalid();
-  if (autosave && (source.kind !== 'mixed' || autosave.terminalSequence <= 1
-    || autosave.terminalSequence > source.checkpoint.throughSequence || !generation(autosave.sourceContext.generation)
-    || !(autosave.sourceContext.gameState === 'ready' || autosave.sourceContext.gameState === 'menu' && autosave.sourceContext.cityId === null)
-    || !matchesOperation(autosave, selector) || !validAutosaveFacts(autosave.target, autosave.receipt))) throw invalid();
-  if (simulation && (source.kind !== 'mixed' || simulation.terminalSequence <= 1
-    || simulation.terminalSequence > source.checkpoint.throughSequence || simulation.sourceContext.gameState !== 'ready'
-    || !generation(simulation.sourceContext.generation) || !matchesOperation(simulation, selector)
-    || !validSimulationFacts(simulation.target, simulation.receipt))) throw invalid();
-  if (advance && (source.kind !== 'mixed' || advance.terminalSequence <= 1
-    || advance.terminalSequence > source.checkpoint.throughSequence || advance.sourceContext.gameState !== 'ready'
-    || advance.sourceContext.generation === '0' || !generation(advance.sourceContext.generation)
-    || !matchesOperation(advance, selector) || !validAdvanceFacts(advance.target, advance.receipt))) throw invalid();
-  if (milestone && (source.kind !== 'mixed' || milestone.terminalSequence <= 1
-    || milestone.terminalSequence > source.checkpoint.throughSequence || milestone.sourceContext.gameState !== 'ready'
-    || milestone.sourceContext.generation === '0' || !generation(milestone.sourceContext.generation)
-    || !matchesOperation(milestone, selector) || !validMilestoneClose(milestone.receipt))) throw invalid();
-  if (development && (source.kind !== 'mixed'
-    || development.terminalSequence <= 1 || development.terminalSequence > source.checkpoint.throughSequence
-    || development.sourceContext.gameState !== 'ready' || development.sourceContext.generation === '0'
-    || !generation(development.sourceContext.generation) || !matchesOperation(development, selector)
-    || !validDevelopmentUnlock(development.target, development.receipt))) throw invalid();
-  if (land && (source.kind !== 'mixed'
-    || land.terminalSequence <= 1 || land.terminalSequence > source.checkpoint.throughSequence || land.sourceContext.gameState !== 'ready'
-    || land.sourceContext.generation === '0' || !generation(land.sourceContext.generation) || !matchesOperation(land, selector)
-    || !validLandPurchase(land.target, land.receipt))) throw invalid();
-  if (exit) {
-    const scope = exit.sourceContext;
-    const host = exit.nativeHost;
-    if (source.kind !== 'mixed' ||
-        exit.terminalSequence <= 1 || exit.terminalSequence > source.checkpoint.throughSequence || !matchesOperation(exit, selector) ||
-        !generation(scope.generation) || !(scope.gameState === 'ready' ||
-          scope.gameState === 'menu' && scope.cityId === null && exit.target.saveOperationId === null) ||
-        (host ? !/^[1-9][0-9]{0,18}$/.test(host.creationTime) || BigInt(host.creationTime) > 9223372036854775807n
-          : exit.receipt.submissionKnowledge !== 'notSubmitted')) throw invalid();
-  }
-  if (naming && (source.kind !== 'mixed' || naming.terminalSequence <= 1 || naming.terminalSequence > source.checkpoint.throughSequence ||
-      naming.sourceContext.gameState !== 'ready' || naming.sourceContext.generation === '0' || !generation(naming.sourceContext.generation) ||
-      !matchesOperation(naming, selector) || !validNamingFacts(naming.target, naming.receipt))) throw invalid();
-  if (paint && (source.kind !== 'mixed' || paint.terminalSequence <= 1 || paint.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(paint, selector) || !validZonePaintFacts(paint.target, paint.sourceContext, paint.receipt))) throw invalid();
-  if (road && (source.kind !== 'mixed' || road.terminalSequence <= 1 || road.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(road, selector) || !validRoadBuildFacts(road.target, road.sourceContext, road.receipt))) throw invalid();
-  if (building && (source.kind !== 'mixed' || building.terminalSequence <= 1 || building.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(building, selector) || !validBuildingBuildFacts(building.target, building.sourceContext, building.receipt))) throw invalid();
-  if (fixedUpgrade && (source.kind !== 'mixed' || fixedUpgrade.terminalSequence <= 1 || fixedUpgrade.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(fixedUpgrade, selector) || !validFixedUpgradeFacts(fixedUpgrade.target, fixedUpgrade.sourceContext, fixedUpgrade.receipt)))
-    throw invalid();
-  if (zoning && (source.kind !== 'mixed' || zoning.terminalSequence <= 1 || zoning.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(zoning, selector) || !validRoadZoningFacts(zoning.target, zoning.sourceContext, zoning.receipt)))
-    throw invalid();
-  if (setting && (source.kind !== 'mixed' || setting.terminalSequence <= 1 || setting.terminalSequence > source.checkpoint.throughSequence ||
-      !matchesOperation(setting, selector) || !validSetting(setting.target, setting.sourceContext, setting.receipt))) throw invalid();
-}
 
-function requireSingleRecord(records: readonly (object | null)[]): void {
-  let found = false;
-  for (const record of records) {
-    if (record === null) continue;
-    if (found) throw invalid();
-    found = true;
+  const { kind, record } = lookup;
+  if (source.kind !== 'mixed' || record.terminalSequence <= 1 || record.terminalSequence > source.checkpoint.throughSequence ||
+      !matchesOperation(record, selector)) throw invalid();
+  const scope = record.sourceContext;
+  const ready = scope.gameState === 'ready' && generation(scope.generation);
+  const playing = ready && scope.generation !== '0';
+  let valid: boolean;
+  switch (kind) {
+    case 'saveFound':
+      valid = ready && validSaveFacts(record.target, record.receipt); break;
+    case 'autosaveFound':
+      valid = (ready || scope.gameState === 'menu' && scope.cityId === null && generation(scope.generation)) &&
+        validAutosaveFacts(record.target, record.receipt); break;
+    case 'simulationFound':
+      valid = ready && validSimulationFacts(record.target, record.receipt); break;
+    case 'simulationAdvanceFound':
+      valid = playing && validAdvanceFacts(record.target, record.receipt); break;
+    case 'milestoneCloseFound':
+      valid = playing && validMilestoneClose(record.receipt); break;
+    case 'developmentUnlockFound':
+      valid = playing && validDevelopmentUnlock(record.target, record.receipt); break;
+    case 'landPurchaseFound':
+      valid = playing && validLandPurchase(record.target, record.receipt); break;
+    case 'gameExitFound': {
+      const host = record.nativeHost;
+      const observation = lookup.processObservation;
+      const submitted = record.receipt.submissionKnowledge !== 'notSubmitted';
+      valid = (ready || scope.gameState === 'menu' && scope.cityId === null && record.target.saveOperationId === null &&
+        generation(scope.generation)) &&
+        (host ? /^[1-9][0-9]{0,18}$/.test(host.creationTime) && BigInt(host.creationTime) <= 9223372036854775807n : !submitted) &&
+        (offline && submitted) === (observation !== undefined) &&
+        (observation === undefined || observation.state === 'exited' || observation.exitCode === null);
+      break;
+    }
+    case 'objectNameFound':
+      valid = playing && validNamingFacts(record.target, record.receipt); break;
+    case 'zonePaintFound':
+      valid = validZonePaintFacts(record.target, scope, record.receipt); break;
+    case 'roadBuildFound':
+      valid = validRoadBuildFacts(record.target, scope, record.receipt); break;
+    case 'buildingBuildFound':
+      valid = validBuildingBuildFacts(record.target, scope, record.receipt); break;
+    case 'fixedUpgradeFound':
+      valid = validFixedUpgradeFacts(record.target, scope, record.receipt); break;
+    case 'roadZoningFound':
+      valid = validRoadZoningFacts(record.target, scope, record.receipt); break;
+    case 'buildingServicePolicyFound':
+    case 'buildingServiceDistrictFound':
+    case 'transportLineFareFound':
+    case 'transportVehicleSelectionFound':
+    case 'transportLineServiceFound':
+    case 'transportLineVehicleCountFound':
+      valid = validSetting(record.target, scope, record.receipt); break;
   }
-}
-
-function requireExitObservation(record: GameExitRecord | null, observation: GameExitProcessObservation | null, offline: boolean): void {
-  const required = offline && record !== null && record.receipt.submissionKnowledge !== 'notSubmitted';
-  if (required !== (observation !== null) || (observation && observation.state !== 'exited' && observation.exitCode !== null))
-    throw invalid();
+  if (!valid) throw invalid();
 }
 
 export const operationLookupRevision = '33';
-export type OperationCapture = NativeOperationHistoryCaptureV26;
+export type OperationCapture = NativeOperationCapture;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {
-  try { requireContract(schemaIds.NativeOperationHistoryCaptureV26, value); }
+  try { requireContract(schemaIds.NativeOperationCapture, value); }
   catch { throw invalid(); }
   const capture = value as OperationCapture;
   if (capture.environmentId !== request.environmentId || capture.profileId !== request.profileId
@@ -385,57 +364,13 @@ export function requireOperationCapture(value: unknown, request: OperationHistor
     || request.expectedAuthorityEpoch !== null && (capture.authorityEpoch !== request.expectedAuthorityEpoch
       || capture.grantEpoch !== request.expectedGrantEpoch || capture.profileInstanceId !== request.expectedProfileInstanceId)
     || !sameSelector(capture.selector, request.query.selector)) throw invalid();
-  const policy = capture.buildingServicePolicyRecord;
-  const district = capture.buildingServiceDistrictRecord;
-  const fare = capture.transportLineFareRecord;
-  const selection = capture.transportVehicleSelectionRecord;
-  const service = capture.transportLineServiceRecord;
-  const count = capture.transportLineVehicleCountRecord;
-  requireSingleRecord([policy, district, fare, selection, service, count]);
-  requireOperationHistorySelection(capture.source, capture.record, capture.saveRecord, capture.autosaveRecord,
-    capture.simulationRecord, capture.advanceRecord, capture.milestoneRecord, capture.developmentRecord, capture.landPurchaseRecord,
-    capture.gameExitRecord, capture.objectNameRecord, capture.zonePaintRecord,
-    capture.roadBuildRecord, capture.buildingBuildRecord,
-    request.query.selector, request.environmentId, capture.fixedUpgradeRecord,
-    capture.roadZoningRecord,
-    policy ?? district ?? fare ?? selection ?? service ?? count);
-  if (capture.loadReasonCode !== null && (capture.record === null || capture.source.kind !== 'mixed')) throw invalid();
-  requireExitObservation(capture.gameExitRecord, capture.processObservation, true);
+  requireHistoricalLookup(capture.source, capture.lookup, request.query.selector, request.environmentId, true);
   return capture;
 }
 
 export function offlineLookup(capture: OperationCapture, now: number) {
   return { selector: copySelector(capture.selector), result: { kind: 'history', access: 'offlineLease', source: capture.source,
-    ageMs: historyAge(capture.source.checkpoint.publishedAtUnixMs, now), integrity: 'sha256Verified',
-    lookup: capture.transportLineVehicleCountRecord
-      ? { kind: 'transportLineVehicleCountFound', record: capture.transportLineVehicleCountRecord } :
-      capture.transportLineServiceRecord
-      ? { kind: 'transportLineServiceFound', record: capture.transportLineServiceRecord } :
-      capture.transportVehicleSelectionRecord
-      ? { kind: 'transportVehicleSelectionFound', record: capture.transportVehicleSelectionRecord } :
-      capture.transportLineFareRecord
-      ? { kind: 'transportLineFareFound', record: capture.transportLineFareRecord } :
-      capture.buildingServiceDistrictRecord
-      ? { kind: 'buildingServiceDistrictFound', record: capture.buildingServiceDistrictRecord } :
-      capture.buildingServicePolicyRecord
-      ? { kind: 'buildingServicePolicyFound', record: capture.buildingServicePolicyRecord } :
-      capture.roadZoningRecord ? { kind: 'roadZoningFound', record: capture.roadZoningRecord } :
-      capture.fixedUpgradeRecord ? { kind: 'fixedUpgradeFound', record: capture.fixedUpgradeRecord } :
-      capture.buildingBuildRecord ? { kind: 'buildingBuildFound', record: capture.buildingBuildRecord } :
-      capture.roadBuildRecord ? { kind: 'roadBuildFound', record: capture.roadBuildRecord } :
-      capture.zonePaintRecord ? { kind: 'zonePaintFound', record: capture.zonePaintRecord } :
-      capture.objectNameRecord ? { kind: 'objectNameFound', record: capture.objectNameRecord } :
-      capture.gameExitRecord ? { kind: 'gameExitFound', record: capture.gameExitRecord,
-      ...(capture.processObservation === null ? {} : { processObservation: capture.processObservation }) } :
-      capture.landPurchaseRecord ? { kind: 'landPurchaseFound', record: capture.landPurchaseRecord } :
-      capture.developmentRecord ? { kind: 'developmentUnlockFound', record: capture.developmentRecord } :
-      capture.milestoneRecord ? { kind: 'milestoneCloseFound', record: capture.milestoneRecord } :
-      capture.advanceRecord ? { kind: 'simulationAdvanceFound', record: capture.advanceRecord } :
-      capture.simulationRecord ? { kind: 'simulationFound', record: capture.simulationRecord } :
-      capture.autosaveRecord ? { kind: 'autosaveFound', record: capture.autosaveRecord } :
-      capture.saveRecord ? { kind: 'saveFound', record: capture.saveRecord } : capture.record
-      ? { kind: 'found', record: capture.record, ...(capture.loadReasonCode === null ? {} : { reasonCode: capture.loadReasonCode }) }
-      : { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' } } } as const;
+    ageMs: historyAge(capture.source.checkpoint.publishedAtUnixMs, now), integrity: 'sha256Verified', lookup: capture.lookup } } as const;
 }
 
 interface LookupExpectation {
@@ -452,25 +387,8 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
-    const lookup = result.result.lookup;
-    if (lookup.kind === 'found' && lookup.reasonCode !== undefined && result.result.source.kind !== 'mixed') throw invalid();
-    requireOperationHistorySelection(result.result.source, lookup.kind === 'found' ? lookup.record : null,
-      lookup.kind === 'saveFound' ? lookup.record : null, lookup.kind === 'autosaveFound' ? lookup.record : null,
-      lookup.kind === 'simulationFound' ? lookup.record : null, lookup.kind === 'simulationAdvanceFound' ? lookup.record : null,
-      lookup.kind === 'milestoneCloseFound' ? lookup.record : null,
-      lookup.kind === 'developmentUnlockFound' ? lookup.record : null,
-      lookup.kind === 'landPurchaseFound' ? lookup.record : null,
-      lookup.kind === 'gameExitFound' ? lookup.record : null,
-      lookup.kind === 'objectNameFound' ? lookup.record : null,
-      lookup.kind === 'zonePaintFound' ? lookup.record : null,
-      lookup.kind === 'roadBuildFound' ? lookup.record : null, lookup.kind === 'buildingBuildFound' ? lookup.record : null,
-      query.selector, expected.environment, lookup.kind === 'fixedUpgradeFound' ? lookup.record : null,
-      lookup.kind === 'roadZoningFound' ? lookup.record : null,
-      lookup.kind === 'buildingServicePolicyFound' || lookup.kind === 'buildingServiceDistrictFound' ||
-      lookup.kind === 'transportLineFareFound' || lookup.kind === 'transportVehicleSelectionFound' ||
-      lookup.kind === 'transportLineServiceFound' || lookup.kind === 'transportLineVehicleCountFound' ? lookup.record : null);
-    if (lookup.kind === 'gameExitFound')
-      requireExitObservation(lookup.record, lookup.processObservation ?? null, result.result.access === 'offlineLease');
+    requireHistoricalLookup(result.result.source, result.result.lookup, query.selector, expected.environment,
+      result.result.access === 'offlineLease');
   } else {
     if (expected.instanceId !== undefined && result.result.instanceId !== expected.instanceId) throw invalidLookup();
     const lookup = result.result.lookup;

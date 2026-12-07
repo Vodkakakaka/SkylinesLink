@@ -329,9 +329,10 @@ export class DiscoveredGameClient implements GameClient {
       this.#checkOpen(waiting);
       const checked = requireOperationCapture(capture, request);
       this.#bind(checked);
-      const retained = this.#exitWatch && checked.gameExitRecord ? await this.#retainedExitObservation(checked, waiting) : undefined;
+      const exit = checked.lookup.kind === 'gameExitFound' ? checked.lookup : undefined;
+      const retained = this.#exitWatch && exit ? await this.#retainedExitObservation(exit, waiting) : undefined;
       this.#checkOpen(waiting);
-      return offlineLookup(retained ? { ...checked, processObservation: retained } : checked, (this.dependencies.now ?? Date.now)());
+      return offlineLookup(retained && exit ? { ...checked, lookup: { ...exit, processObservation: retained } } : checked, (this.dependencies.now ?? Date.now)());
     } catch (error) {
       if (timeout.signal.aborted && !combined.aborted) throw new GameClientError('HISTORY_TIMEOUT', '历史读取期限已到。');
       throw error;
@@ -370,15 +371,15 @@ export class DiscoveredGameClient implements GameClient {
     }
   }
 
-  async #retainedExitObservation(capture: OperationCapture, signal: AbortSignal) {
+  async #retainedExitObservation(lookup: Extract<OperationCapture['lookup'], { kind: 'gameExitFound' }>, signal: AbortSignal) {
     const owner = this.#exitWatch;
-    const exit = capture.gameExitRecord;
+    const exit = lookup.record;
     // Discovery supplies only a candidate PID. The authenticated, durable
     // operation supplies the instance and creation time that prove attribution.
     if (!owner || !exit?.nativeHost || exit.receipt.submissionKnowledge === 'notSubmitted' ||
         exit.sourceContext.instanceId !== owner.instanceId || exit.nativeHost.processId !== owner.processId ||
         exit.nativeHost.creationTime !== owner.watch.creationTime) return undefined;
-    const observedNow = capture.processObservation;
+    const observedNow = lookup.processObservation;
     if (observedNow?.state === 'exited' && observedNow.exitCode !== null) return undefined;
     if (!owner.watch.observation && observedNow?.state === 'gone' && !signal.aborted) {
       // The read-only handle can close just before its child-close event is
