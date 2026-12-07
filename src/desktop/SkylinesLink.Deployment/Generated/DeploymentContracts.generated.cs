@@ -1364,6 +1364,7 @@ public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(
 public static TransportLineFareRecord DecodeTransportLineFareRecord(JsonElement value) { ValidateTransportLineFareRecord(value); return ReadTransportLineFareRecord(value); }
 public static TransportVehicleSelectionRecord DecodeTransportVehicleSelectionRecord(JsonElement value) { ValidateTransportVehicleSelectionRecord(value); return ReadTransportVehicleSelectionRecord(value); }
 public static TransportLineVehicleCountRecord DecodeTransportLineVehicleCountRecord(JsonElement value) { ValidateTransportLineVehicleCountRecord(value); return ReadTransportLineVehicleCountRecord(value); }
+public static TransportLineDeleteRecord DecodeTransportLineDeleteRecord(JsonElement value) { ValidateTransportLineDeleteRecord(value); return ReadTransportLineDeleteRecord(value); }
 public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }
 public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }
 public static HistorySource DecodeHistorySource(JsonElement value) { ValidateHistorySource(value); return ReadHistorySource(value); }

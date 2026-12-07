@@ -129,6 +129,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   publicMethods.push('public static TransportLineFareRecord DecodeTransportLineFareRecord(JsonElement value) { ValidateTransportLineFareRecord(value); return ReadTransportLineFareRecord(value); }');
   publicMethods.push('public static TransportVehicleSelectionRecord DecodeTransportVehicleSelectionRecord(JsonElement value) { ValidateTransportVehicleSelectionRecord(value); return ReadTransportVehicleSelectionRecord(value); }');
   publicMethods.push('public static TransportLineVehicleCountRecord DecodeTransportLineVehicleCountRecord(JsonElement value) { ValidateTransportLineVehicleCountRecord(value); return ReadTransportLineVehicleCountRecord(value); }');
+  publicMethods.push('public static TransportLineDeleteRecord DecodeTransportLineDeleteRecord(JsonElement value) { ValidateTransportLineDeleteRecord(value); return ReadTransportLineDeleteRecord(value); }');
   publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   for(const part of ['Source','Record']) publicMethods.push('public static History'+part+' DecodeHistory'+part+'(JsonElement value) { ValidateHistory'+part+'(value); return ReadHistory'+part+'(value); }');
