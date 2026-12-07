@@ -18,7 +18,7 @@ import { requireContract, schemaIds, type BuildingInfrastructureQuery, type Buil
   type TransportStopLinesQuery, type TransportStopLinesResult,
   type TransportLineModesQueryV2, type TransportLineModesResultV2,
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
-  type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV2,
+  type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
@@ -80,7 +80,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV2 | TransportLineSettingsResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadKind(capability: string, revision: string): EntityReadKind | undefined {
   if (capability === 'network.asset.get' && revision === '1') return 'asset';
@@ -101,7 +101,7 @@ export function entityReadKind(capability: string, revision: string): EntityRead
   if (capability === 'transport.stop.lines.get' && revision === '1') return 'transportStopLines';
   if (capability === 'transport.line.modes.list' && revision === '2') return 'transportLineModes';
   if (capability === 'transport.line.vehicles.get' && revision === '1') return 'transportLineVehicles';
-  if (capability === 'transport.line.vehicle-options.get' && revision === '2') return 'transportLineVehicleOptions';
+  if (capability === 'transport.line.vehicle-options.get' && revision === '3') return 'transportLineVehicleOptions';
   if (capability === 'transport.line.settings.get' && revision === '2') return 'transportLineSettings';
   if (capability === 'transport.stops.list' && revision === '1') return 'transportStops';
   if (capability === 'transport.taxi.stands.list' && revision === '1') return 'transportTaxiStands';
@@ -165,7 +165,7 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     'routeOffset' in query ? schemaIds.TransportStopLinesResult :
     'modeOffset' in query ? schemaIds.TransportLineModesResultV2 :
     'vehicleOffset' in query ? schemaIds.TransportLineVehiclesResult :
-    'optionOffset' in query ? schemaIds.TransportLineVehicleOptionsResultV2 :
+    'optionOffset' in query ? schemaIds.TransportLineVehicleOptionsResultV3 :
     'stopOffset' in query ? schemaIds.TransportStopsResult :
     'standOffset' in query ? schemaIds.TransportTaxiStandsResult :
     'nativeId' in query ? schemaIds.PlacementAssetResolveResult :
@@ -329,8 +329,9 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     if (result.kind !== 'transportVehicleOptions' || result.column !== query.column || !/^[0-9a-f]{64}$/.test(result.selectionVersion) ||
         result.line.index !== query.line.index || result.line.version !== query.line.version ||
         result.matchingDepots === 0 && (result.depotFuel || result.depotElectricity) ||
-        result.entries.some(({ state, prefab, nativeId }) => state === 'unresolved'
-          ? prefab !== null || nativeId !== null : prefab === null)) throw invalidResult();
+        result.entries.some(({ state, prefab, nativeId, passengerCapacity, cargoCapacity }) => state === 'unresolved'
+          ? prefab !== null || nativeId !== null || passengerCapacity !== null || cargoCapacity !== null
+          : prefab === null)) throw invalidResult();
     requireCompleteWindow(result, query.optionOffset);
     return result;
   }

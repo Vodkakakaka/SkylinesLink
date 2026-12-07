@@ -456,7 +456,8 @@
     "urn:skylineslink:contract:operation-history-checkpoint:27": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-journal-record:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-lookup:32": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:transport-line-vehicle-count-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:transport-line-vehicle-count-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-options-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -900,7 +901,8 @@
     },
     "transport.line.vehicle-options.get": {
       "1": "f9d66d6e33f90d1e9c2a0de48934188f3c517a9ae3c2a9f6b2e7d6af07e6198d",
-      "2": "ab795f29160d2c5c6c714c71d74e4d46e2389d7444b9de1614d91d6f648df21f"
+      "2": "ab795f29160d2c5c6c714c71d74e4d46e2389d7444b9de1614d91d6f648df21f",
+      "3": "17476282434f5cde61bab987bb82f2d80b4022fc42b4bb9a1a06753e07473f2a"
     },
     "transport.line.vehicle-selection.set": {
       "1": "16a6676aa8740dcab92059048232fb8ecaf3006c57ab71effa6cb15e8fdbd0e6"

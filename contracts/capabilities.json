@@ -894,11 +894,11 @@
     {
       "id": "transport.line.vehicle-options.get",
       "toolName": "skylines_transport_line_vehicle_options_get",
-      "schemaRevision": "2",
-      "description": "按确切线路和车型栏查询原版可选车型、锁状态与对应车辆段的能源条件。selectionVersion 标识本栏当前显式选择。从 optionOffset 0 开始，每页 16 槽。用 transport.line.vehicles.get 查询已选车型或实车。",
+      "schemaRevision": "3",
+      "description": "按确切线路和车型栏查询原版可选车型、锁状态、单个车型预制件的载客和载货容量，以及对应车辆段的能源条件。selectionVersion 标识本栏当前显式选择。从 optionOffset 0 开始，每页 16 槽。用 transport.line.vehicles.get 查询已选车型或实车。",
       "effect": "read",
       "input": "transport-line-vehicle-options-query",
-      "output": "transport-line-vehicle-options-result-v2"
+      "output": "transport-line-vehicle-options-result-v3"
     },
     {
       "id": "transport.line.vehicle-selection.set",

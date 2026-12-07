@@ -120,26 +120,20 @@ public static partial class HistoryReader
     }
 
     private static async Task<(NativeHistoryRequestV3 Request, OperationSelector Selector, Subject Subject, HistoryCheckpointV2.OperationSelection Selection)>
-        ReadOperationAsync(NativeHistoryRequestV3 request, CancellationToken cancellation, bool includeZonePaint = false,
-            bool includeRoadBuild = false, bool includeBuildingBuild = false, bool includeFixedUpgrade = false,
-            bool includeRoadZoning = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
-            bool includeBuildingServiceDistrict = false, bool includeLineFare = false, bool includeVehicleSelection = false,
-            bool includeLineService = false, bool includeLineVehicleCount = false)
+        ReadOperationAsync(NativeHistoryRequestV3 request, CancellationToken cancellation, int captureRevision)
     {
         var frozen = FreezeRequestV3(request);
         if (frozen.Query is not NativeHistoryQueryV3Operation operation) throw InvalidRequest();
         var captured = await CaptureProtectedAsync(frozen.EnvironmentId, frozen.ProfileId, frozen.ExpectedAuthorityEpoch,
             frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, null,
-            (format, bytes) => SelectOperationCheckpoint(format, bytes, frozen.EnvironmentId, operation.Selector,
-                includeZonePaint, includeRoadBuild, includeBuildingBuild, includeFixedUpgrade, includeRoadZoning, includeSignedUpgrade,
-                includeBuildingServicePolicy, includeBuildingServiceDistrict, includeLineFare, includeVehicleSelection, includeLineService, includeLineVehicleCount),
+            (format, bytes) => SelectOperationCheckpoint(format, bytes, frozen.EnvironmentId, operation.Selector, captureRevision),
             cancellation).ConfigureAwait(false);
         return (frozen, operation.Selector, captured.Subject, captured.Selection);
     }
 
     public static async Task<NativeOperationHistoryCaptureV10> CaptureOperationV10Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 10).ConfigureAwait(false);
         if (selected.ObjectName != null) throw new HistoryReadException(HistoryReadCode.Incompatible);
         return new NativeOperationHistoryCaptureV10 { FormatVersion = 13, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -165,7 +159,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV12> CaptureOperationV12Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 12).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV12 { FormatVersion = 15, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -178,7 +172,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV13> CaptureOperationV13Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 13).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV13 { FormatVersion = 16, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -191,8 +185,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV14> CaptureOperationV14Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 14).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV14 { FormatVersion = 17, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -206,8 +199,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV15> CaptureOperationV15Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 15).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV15 { FormatVersion = 18, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -221,8 +213,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV16> CaptureOperationV16Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 16).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV16 { FormatVersion = 19, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -236,8 +227,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV17> CaptureOperationV17Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 17).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV17 { FormatVersion = 20, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -251,8 +241,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV18> CaptureOperationV18Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 18).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV18 { FormatVersion = 21, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -266,8 +255,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV19> CaptureOperationV19Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 19).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV19 { FormatVersion = 22, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -281,9 +269,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV20> CaptureOperationV20Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 20).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV20 { FormatVersion = 23, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -297,9 +283,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV21> CaptureOperationV21Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 21).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV21 { FormatVersion = 24, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -314,9 +298,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV22> CaptureOperationV22Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 22).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV22 { FormatVersion = 25, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -331,10 +313,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV23> CaptureOperationV23Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
-            includeLineFare: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 23).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV23 { FormatVersion = 26, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -350,10 +329,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV24> CaptureOperationV24Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
-            includeLineFare: true, includeVehicleSelection: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 24).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV24 { FormatVersion = 27, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -369,10 +345,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV25> CaptureOperationV25Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
-            includeLineFare: true, includeVehicleSelection: true, includeLineService: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 25).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV25 { FormatVersion = 28, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -389,10 +362,7 @@ public static partial class HistoryReader
 
     public static async Task<NativeOperationHistoryCaptureV26> CaptureOperationV26Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
     {
-        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
-            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
-            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
-            includeLineFare: true, includeVehicleSelection: true, includeLineService: true, includeLineVehicleCount: true).ConfigureAwait(false);
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, captureRevision: 26).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return new NativeOperationHistoryCaptureV26 { FormatVersion = 29, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
             AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
@@ -449,11 +419,7 @@ public static partial class HistoryReader
     }
 
     private static HistoryCheckpointV2.OperationSelection SelectOperationCheckpoint(
-        int format, byte[] bytes, string environment, OperationSelector selector,
-        bool includeZonePaint = false, bool includeRoadBuild = false, bool includeBuildingBuild = false, bool includeFixedUpgrade = false,
-        bool includeRoadZoning = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
-        bool includeBuildingServiceDistrict = false, bool includeLineFare = false, bool includeVehicleSelection = false,
-        bool includeLineService = false, bool includeLineVehicleCount = false)
+        int format, byte[] bytes, string environment, OperationSelector selector, int captureRevision)
     {
         if (format == 1)
         {
@@ -461,13 +427,13 @@ public static partial class HistoryReader
             return new HistoryCheckpointV2.OperationSelection(new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = legacy.Source }) {
                 Record = legacy.Record };
         }
-        var selection = HistoryCheckpointV2.SelectOperationHistory(bytes, environment, selector, includeSignedUpgrade);
-        if (!includeZonePaint && selection.ZonePaint != null || !includeRoadBuild && selection.RoadBuild != null ||
-            !includeBuildingBuild && selection.BuildingBuild != null || !includeFixedUpgrade && selection.FixedUpgrade != null ||
-            !includeRoadZoning && selection.RoadZoning != null || !includeBuildingServicePolicy && selection.BuildingServicePolicy != null ||
-            !includeBuildingServiceDistrict && selection.BuildingServiceDistrict != null || !includeLineFare && selection.LineFare != null ||
-            !includeVehicleSelection && selection.VehicleSelection != null || !includeLineService && selection.LineService != null ||
-            !includeLineVehicleCount && selection.LineVehicleCount != null)
+        var selection = HistoryCheckpointV2.SelectOperationHistory(bytes, environment, selector, captureRevision >= 20);
+        if (captureRevision < 13 && selection.ZonePaint != null || captureRevision < 14 && selection.RoadBuild != null ||
+            captureRevision < 15 && selection.BuildingBuild != null || captureRevision < 17 && selection.FixedUpgrade != null ||
+            captureRevision < 18 && selection.RoadZoning != null || captureRevision < 21 && selection.BuildingServicePolicy != null ||
+            captureRevision < 22 && selection.BuildingServiceDistrict != null || captureRevision < 23 && selection.LineFare != null ||
+            captureRevision < 24 && selection.VehicleSelection != null || captureRevision < 25 && selection.LineService != null ||
+            captureRevision < 26 && selection.LineVehicleCount != null)
             throw new HistoryReadException(HistoryReadCode.Incompatible);
         return selection;
     }

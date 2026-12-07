@@ -17,7 +17,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportStopLinesQuery, TransportStopLinesResult,
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
-  TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV2,
+  TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
   TransportLineSettingsQueryV2, TransportLineSettingsResultV2,
   TransportTaxiStandsQuery, TransportTaxiStandsResult,
   PlacementAssetResolveQuery, PlacementAssetResolveResult,
@@ -293,10 +293,11 @@ test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留�
     kind: 'transportVehicleOptions', scope: request.scope, line: request.line, column: request.column,
     mode: 'Train', service: 'cargo', simulationFrame: 123, matchingDepots: 2, depotFuel: true,
     depotElectricity: false, offset: 16, totalSlots: 18, nextOffset: null, selectionVersion: 'a'.repeat(64), entries: [
-      { slot: 16, state: 'locked', prefab: { index: 5, version: 1 }, nativeId: 'TrainPrefab/Carriage' },
-      { slot: 17, state: 'unresolved', prefab: null, nativeId: null },
+      { slot: 16, state: 'locked', prefab: { index: 5, version: 1 }, nativeId: 'TrainPrefab/Carriage',
+        passengerCapacity: 0, cargoCapacity: 64 },
+      { slot: 17, state: 'unresolved', prefab: null, nativeId: null, passengerCapacity: null, cargoCapacity: null },
     ],
-  } satisfies TransportLineVehicleOptionsResultV2;
+  } satisfies TransportLineVehicleOptionsResultV3;
   assert.deepEqual(requireEntityReadResult(accepted, page, request.scope.instanceId), page);
   const empty = { ...page, matchingDepots: 0, depotFuel: false, offset: 0, totalSlots: 0, entries: [] };
   assert.deepEqual(requireEntityReadResult({ ...request, optionOffset: 0 }, empty, request.scope.instanceId), empty);
@@ -307,6 +308,8 @@ test('车型资格绑定确切线路、栏位与页，缺少车辆段时保留�
     { ...page, matchingDepots: 0 },
     { ...page, selectionVersion: 'g'.repeat(64) },
     { ...page, entries: [page.entries[0], { ...page.entries[1], state: 'available' }] },
+    { ...page, entries: [page.entries[0], { ...page.entries[1], passengerCapacity: 0 }] },
+    { ...page, entries: [{ ...page.entries[0], cargoCapacity: -1 }, page.entries[1]] },
   ]) {
     assert.throws(() => requireEntityReadResult(accepted, invalid, request.scope.instanceId),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');

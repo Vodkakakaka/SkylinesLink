@@ -1589,7 +1589,7 @@ namespace SkylinesLink.RuntimeProbe
                 options.Query.MatchesScope(scope), "vehicle options retain exact line, page, and column");
             var secondaryQuery = (JObject)primaryQuery.DeepClone();
             secondaryQuery["column"] = "secondary";
-            using (var secondary = f.Dispatcher.BeginRead(optionCapability, "2", secondaryQuery, f.Observer))
+            using (var secondary = f.Dispatcher.BeginRead(optionCapability, "3", secondaryQuery, f.Observer))
                 Check((string?)(await secondary.Completion)["reason"] == "BUSY", "different columns never share a response");
             var page = new JObject {
                 ["kind"] = "transportVehicleOptions", ["scope"] = primaryQuery["scope"]!.DeepClone(),
@@ -1598,12 +1598,12 @@ namespace SkylinesLink.RuntimeProbe
                 ["depotFuel"] = true, ["depotElectricity"] = false, ["selectionVersion"] = new string('a', 64),
                 ["entries"] = new JArray(new JObject {
                     ["slot"] = 16, ["state"] = "available", ["prefab"] = new JObject { ["index"] = 71, ["version"] = 3 },
-                    ["nativeId"] = "TrainPrefab/Freight Engine"
+                    ["nativeId"] = "TrainPrefab/Freight Engine", ["passengerCapacity"] = null, ["cargoCapacity"] = 64
                 })
             };
-            broker.Complete(options, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineVehicleOptionsResultV2(page)));
+            broker.Complete(options, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineVehicleOptionsResultV3(page)));
             Check(JToken.DeepEquals((await Read(observer, f.Limits, optionCapability))["result"], page),
-                "the authenticated response preserves native eligibility and depot facts");
+                "the authenticated response preserves native eligibility, prefab capacity, and depot facts");
             await Program.MustComplete(broker.WhenIdle);
 
             Program.Stage = "a negative transport result must not describe a city loaded after the response was encoded";

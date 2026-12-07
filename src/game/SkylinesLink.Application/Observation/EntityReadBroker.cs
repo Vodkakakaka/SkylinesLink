@@ -213,7 +213,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, TransportStopLinesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineModesResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehiclesResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehicleOptionsResultV2 result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehicleOptionsResultV3 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineSettingsResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportStopsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportTaxiStandsResult result) : this(scope, (object)result) { }
@@ -313,7 +313,7 @@ namespace SkylinesLink.Application.Observation
                 TransportStopLinesResultUnavailable _ => query.Kind == EntityReadKind.TransportStopLines,
                 TransportLineModesResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineModes,
                 TransportLineVehiclesResultUnavailable _ => query.Kind == EntityReadKind.TransportLineVehicles,
-                TransportLineVehicleOptionsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineVehicleOptions,
+                TransportLineVehicleOptionsResultV3Unavailable _ => query.Kind == EntityReadKind.TransportLineVehicleOptions,
                 TransportLineSettingsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineSettings,
                 TransportStopsResultUnavailable _ => query.Kind == EntityReadKind.TransportStops,
                 TransportTaxiStandsResultUnavailable _ => query.Kind == EntityReadKind.TransportTaxiStands,
@@ -383,7 +383,7 @@ namespace SkylinesLink.Application.Observation
                 TransportLineVehiclesResultTransportVehicles vehicles => query.Kind == EntityReadKind.TransportLineVehicles &&
                     query.TransportView == "registered" && vehicles.Offset == query.PageOffset && query.MatchesReference(vehicles.Scope.InstanceId,
                         vehicles.Scope.Generation, vehicles.Line.Index, vehicles.Line.Version),
-                TransportLineVehicleOptionsResultV2TransportVehicleOptions options => query.Kind == EntityReadKind.TransportLineVehicleOptions &&
+                TransportLineVehicleOptionsResultV3TransportVehicleOptions options => query.Kind == EntityReadKind.TransportLineVehicleOptions &&
                     options.Column == query.TransportView && options.Offset == query.PageOffset && query.MatchesReference(options.Scope.InstanceId,
                         options.Scope.Generation, options.Line.Index, options.Line.Version),
                 TransportLineSettingsResultV2TransportLineSettings settings => query.Kind == EntityReadKind.TransportLineSettings &&
@@ -465,7 +465,7 @@ namespace SkylinesLink.Application.Observation
             TransportStopLinesResult stop => ContractCodec.EncodeTransportStopLinesResult(stop),
             TransportLineModesResultV2 modes => ContractCodec.EncodeTransportLineModesResultV2(modes),
             TransportLineVehiclesResult vehicles => ContractCodec.EncodeTransportLineVehiclesResult(vehicles),
-            TransportLineVehicleOptionsResultV2 options => ContractCodec.EncodeTransportLineVehicleOptionsResultV2(options),
+            TransportLineVehicleOptionsResultV3 options => ContractCodec.EncodeTransportLineVehicleOptionsResultV3(options),
             TransportLineSettingsResultV2 settings => ContractCodec.EncodeTransportLineSettingsResultV2(settings),
             TransportStopsResult stops => ContractCodec.EncodeTransportStopsResult(stops),
             TransportTaxiStandsResult stands => ContractCodec.EncodeTransportTaxiStandsResult(stands),

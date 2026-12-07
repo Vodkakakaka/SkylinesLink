@@ -1168,7 +1168,7 @@ namespace SkylinesLink.RuntimeProbe
                     State: "succeeded", Receipt: { Building: { Index: 28, Version: 6 }, Upgrade: { Index: 36 }, Registered: true, Charge: 230 } }
                 }, "current lookup distinguishes the original building and its registered child");
             RejectRead(() => OperationQueryService.Execute(f.Ops, installQuery, f.Subject, installScope.InstanceId, f.Now,
-                includeBuildingBuild: true), "LOOKUP_REVISION_UNAVAILABLE");
+                revision: 22), "LOOKUP_REVISION_UNAVAILABLE");
             Check(f.Ops.Lookup(unregisteredId, f.Subject) is { State: "unknown", MayHaveApplied: true, BuildingBuild: {
                 Registered: false, NotificationQueued: true, Upgrade: { Index: 37 }, Charge: 230 } },
                 "a native notification without confirmed registration retains possible application");
@@ -1214,7 +1214,7 @@ namespace SkylinesLink.RuntimeProbe
                     State: "succeeded", Target: { Quote: { Cost: -100 } }, Receipt: { Charge: -40, Registered: true } } },
                 "the current live lookup preserves the approved amount and actual refund");
             RejectRead(() => OperationQueryService.Execute(f.Ops, refundQuery, f.Subject, installScope.InstanceId, f.Now,
-                includeFixedUpgrade: true), "LOOKUP_REVISION_UNAVAILABLE");
+                revision: 24), "LOOKUP_REVISION_UNAVAILABLE");
 
             prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Count(row => row.SchemaRevision == 28) == 3,

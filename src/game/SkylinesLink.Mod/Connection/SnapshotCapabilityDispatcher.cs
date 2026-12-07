@@ -210,7 +210,7 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineModesQueryV2(arguments)));
                 case ("transport.line.vehicles.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineVehiclesQuery(arguments)));
-                case ("transport.line.vehicle-options.get", "2"):
+                case ("transport.line.vehicle-options.get", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineVehicleOptionsQuery(arguments)));
                 case ("transport.line.settings.get", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSettingsQueryV2(arguments)));
@@ -476,14 +476,7 @@ namespace SkylinesLink.Mod.Connection
                 {
                     int lookupVersion = int.Parse(revision, System.Globalization.CultureInfo.InvariantCulture);
                     return OperationQueryService.Execute(operations, arguments, subject,
-                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), includeLoadReason: lookupVersion >= 14,
-                        includeHistoryLoadReason: lookupVersion >= 15, includeGameExit: lookupVersion >= 16, includeGameExitHistory: lookupVersion >= 17,
-                        includeObjectName: lookupVersion >= 19, includeZonePaint: lookupVersion >= 20, includeRoadBuild: lookupVersion >= 21,
-                        includeBuildingBuild: lookupVersion >= 22, includeRoadReplacements: lookupVersion >= 23, includeFixedUpgrade: lookupVersion >= 24,
-                        includeRoadZoning: lookupVersion >= 25, includeRoadZoningSettlement: lookupVersion >= 26,
-                        includeSignedUpgrade: lookupVersion >= 27, includeBuildingServicePolicy: lookupVersion >= 28,
-                        includeBuildingServiceDistrict: lookupVersion >= 29, includeTransportLineFare: lookupVersion >= 30,
-                        includeVehicleSelection: lookupVersion >= 31, includeLineService: lookupVersion >= 32, includeLineVehicleCount: lookupVersion >= 33);
+                        context.Read().InstanceId, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lookupVersion);
                 }
                 catch (OperationRejectedException error)
                 {

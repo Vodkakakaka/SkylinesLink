@@ -160,6 +160,19 @@ export function readContractSchemas(directory) {
   optionsPage.properties.selectionVersion = { type: 'string', minLength: 64, maxLength: 64 };
   optionsPage.required.push('selectionVersion');
   register({ name: 'transport-line-vehicle-options-result-v2', schema: options });
+  const optionsWithCapacity = structuredClone(options);
+  optionsWithCapacity.$id = 'urn:skylineslink:contract:transport-line-vehicle-options-result:3';
+  optionsWithCapacity.description = '当前栏的原生车型资格、单个预制件容量及显式选择版本。';
+  const optionEntry = optionsWithCapacity.$defs.Entry;
+  const capacity = { type: 'integer', minimum: 0, maximum: 2147483647 };
+  optionEntry.properties.passengerCapacity = {
+    ...nullable(capacity), description: '单个预制件的原生载客容量。未取得时为空。',
+  };
+  optionEntry.properties.cargoCapacity = {
+    ...nullable(capacity), description: '单个预制件的原生货物容量。未取得时为空。',
+  };
+  optionEntry.required.push('passengerCapacity', 'cargoCapacity');
+  register({ name: 'transport-line-vehicle-options-result-v3', schema: optionsWithCapacity });
   const lines = structuredClone(schemas.get('transport-line-list-result'));
   lines.$id = 'urn:skylineslink:contract:transport-line-list-result:2';
   const channel = { type: 'integer', minimum: 0, maximum: 255 };

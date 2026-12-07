@@ -14,7 +14,7 @@ using SkylinesLink.Contracts;
 using SkylinesLink.Shared.Operations;
 using Unity.Collections;
 using Unity.Entities;
-using VehicleOption = SkylinesLink.Contracts.TransportLineVehicleOptionsResultV2TransportVehicleOptionsEntriesItem;
+using VehicleOption = SkylinesLink.Contracts.TransportLineVehicleOptionsResultV3TransportVehicleOptionsEntriesItem;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -24,7 +24,7 @@ namespace SkylinesLink.Mod.Native
         // source set before allocating or running a list for a large mod catalog.
         private const int MaximumSources = 4096;
 
-        internal static TransportLineVehicleOptionsResultV2 Capture(UpdateSystem update, World world, Entity line,
+        internal static TransportLineVehicleOptionsResultV3 Capture(UpdateSystem update, World world, Entity line,
             EntityReadQuery request, uint frame)
         {
             var entities = world.EntityManager;
@@ -51,11 +51,17 @@ namespace SkylinesLink.Mod.Native
                     State = model.Prefab == null ? "unresolved" :
                         entities.HasEnabledComponent<Locked>(candidate) ? "locked" : "available",
                     Prefab = model.Prefab is { } p ? new() { Index = p.Index, Version = p.Version } : null,
-                    NativeId = model.NativeId
+                    NativeId = model.NativeId,
+                    PassengerCapacity = model.Prefab != null &&
+                        entities.TryGetComponent<PublicTransportVehicleData>(candidate, out var passenger) &&
+                        passenger.m_PassengerCapacity >= 0 ? passenger.m_PassengerCapacity : (long?)null,
+                    CargoCapacity = model.Prefab != null &&
+                        entities.TryGetComponent<CargoTransportVehicleData>(candidate, out var cargo) &&
+                        cargo.m_CargoCapacity >= 0 ? cargo.m_CargoCapacity : (long?)null
                 });
             }
 
-            return new TransportLineVehicleOptionsResultV2TransportVehicleOptions {
+            return new TransportLineVehicleOptionsResultV3TransportVehicleOptions {
                 Kind = "transportVehicleOptions", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 Line = new() { Index = line.Index, Version = line.Version }, Column = request.TransportView!,
                 Mode = NativeTransportLines.ModeName(lineData.m_TransportType)!, Service = lineData.m_CargoTransport ? "cargo" : "passenger", SimulationFrame = frame,
@@ -169,7 +175,7 @@ namespace SkylinesLink.Mod.Native
             return (count, energy);
         }
 
-        internal static TransportLineVehicleOptionsResultV2Unavailable Unavailable(string reason) =>
+        internal static TransportLineVehicleOptionsResultV3Unavailable Unavailable(string reason) =>
             new() { Kind = "unavailable", Reason = reason };
     }
 }
