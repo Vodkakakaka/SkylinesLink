@@ -92,8 +92,7 @@ internal static partial class HistoryCheckpointV2
         {
             var row = SelectOperationRow(zoning, selector);
             if (row.HasValue)
-                return (source, new OperationHistoryLookupRoadZoningFound { Kind = "roadZoningFound", Record = row.Value.GetProperty("target").TryGetProperty("expectedNetAmount", out _)
-                    ? DeploymentContract.DecodeRoadZoningRecordV2(row.Value) : ExpandRoadZoning(DeploymentContract.DecodeRoadZoningRecord(row.Value)) });
+                return (source, new OperationHistoryLookupRoadZoningFound { Kind = "roadZoningFound", Record = DeploymentContract.DecodeRoadZoningRecordV2(row.Value) });
         }
         if (document.RootElement.TryGetProperty("buildingServicePolicyRecords", out var policies))
         {
@@ -147,17 +146,6 @@ internal static partial class HistoryCheckpointV2
         }
         return (source, new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" });
     }
-
-    private static RoadZoningRecordV2 ExpandRoadZoning(RoadZoningRecord record) => new() {
-        TerminalSequence = record.TerminalSequence, OperationId = record.OperationId, SubmissionKey = record.SubmissionKey,
-        SourceContext = record.SourceContext,
-        Target = new RoadZoningCommandV2 { Query = record.Target.Query, CandidateVersion = record.Target.CandidateVersion, ExpectedNetAmount = 0 },
-        Receipt = new RoadZoningRecordReceiptV2 {
-            SubmissionKnowledge = record.Receipt.SubmissionKnowledge, ReasonCode = record.Receipt.ReasonCode,
-            ObservedEnabledSides = record.Receipt.ObservedEnabledSides, CellsVerified = record.Receipt.CellsVerified,
-            EntrancesVerified = record.Receipt.EntrancesVerified, SettledNetAmount = null
-        }
-    };
 
     private static JsonElement? SelectOperationRow(JsonElement records, OperationSelector selector)
     {

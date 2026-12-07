@@ -60,9 +60,9 @@ namespace SkylinesLink.RuntimeProbe
         private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromMixedConfirmedPrefix(prefix,
             EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64), 123);
         private static JObject Json(HistoryProjection projection) =>
-            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV2(projection.ToCurrentContract().Base);
+            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV30(projection.ToCurrentContract());
         private static HistoryProjection Read(JObject value) => HistoryProjection.FromContract(
-            Contracts.ContractCodec.DecodeOperationHistoryCheckpointV2(value));
+            Contracts.ContractCodec.DecodeOperationHistoryCheckpointV30(value));
 
         private static async Task CompleteFactsAndSemanticRejections()
         {
@@ -112,20 +112,20 @@ namespace SkylinesLink.RuntimeProbe
                     "one extra raw input byte exceeds the source budget even though re-encoding would shrink the same document");
                 foreach (string mutation in new[] { "late-hash", "owner", "missing-create", "cross-key", "cross-sequence", "environment", "watermark" })
                 {
-                    var bad = (JObject)original.DeepClone(); var rows = (JArray)bad["taskRecords"]!;
+                    var bad = (JObject)original.DeepClone(); var rows = (JArray)bad["base"]!["taskRecords"]!;
                     if (mutation == "late-hash") rows[2]["entry"]!["decision"]!["commandHash"] = new string('0', 64);
                     if (mutation == "owner") rows[1]["entry"]!["decision"]!["actor"]!["profileInstanceId"] = new string('b', 32);
                     if (mutation == "missing-create") rows.RemoveAt(0);
-                    if (mutation == "cross-key") rows[0]["entry"]!["decision"]!["submissionKey"] = bad["records"]![0]!["submissionKey"]!.DeepClone();
-                    if (mutation == "cross-sequence") rows[2]["sequence"] = bad["records"]![0]!["terminalSequence"]!.DeepClone();
+                    if (mutation == "cross-key") rows[0]["entry"]!["decision"]!["submissionKey"] = bad["base"]!["records"]![0]!["submissionKey"]!.DeepClone();
+                    if (mutation == "cross-sequence") rows[2]["sequence"] = bad["base"]!["records"]![0]!["terminalSequence"]!.DeepClone();
                     if (mutation == "environment") rows[2]["environmentId"] = "another-environment";
                     if (mutation == "watermark") rows[2]["sequence"] = 9;
-                    Reject(() => Read(bad), "whole CP2 rejects " + mutation + " even when the requested first goal is otherwise intact");
+                    Reject(() => Read(bad), "whole current checkpoint rejects " + mutation + " even when the requested first goal is otherwise intact");
                 }
                 var mutable = projection.ToCurrentContract().Base; mutable.Source.StoreId = "changed";
                 ((Contracts.TaskMetadataEntryTaskCreated)mutable.TaskRecords[0].Entry).Goal.Title = "changed";
                 Check(projection.Source.StoreId != "changed" && projection.Tasks.Single().GoalHistory[0].Goal.Title == "Original 😀",
-                    "caller mutation of generated CP2 values does not alias the published ordinary facts");
+                    "caller mutation of generated checkpoint values does not alias the published ordinary facts");
                 using (var operation = f.Journal.TryReserveOperation()!)
                 {
                     var intent = f.Intent("bad-tail");
@@ -258,7 +258,7 @@ namespace SkylinesLink.RuntimeProbe
             byte[] payload = Utf8.GetBytes(document.ToString(Formatting.None));
             if (length < payload.Length + 44) throw new ArgumentException("Checkpoint padding would truncate its real payload.");
             var frame = new byte[length];
-            frame[0] = (byte)'S'; frame[1] = (byte)'L'; frame[2] = (byte)'H'; frame[3] = (byte)'C'; frame[4] = 2;
+            frame[0] = (byte)'S'; frame[1] = (byte)'L'; frame[2] = (byte)'H'; frame[3] = (byte)'C'; frame[4] = Contracts.PrivateHistoryLimits.CurrentMixedRevision;
             for (int i = 0; i < 4; i++) frame[8 + i] = (byte)((uint)(length - 44) >> (8 * i));
             Buffer.BlockCopy(payload, 0, frame, 12, payload.Length);
             for (int i = 12 + payload.Length; i < length - 32; i++) frame[i] = 32;

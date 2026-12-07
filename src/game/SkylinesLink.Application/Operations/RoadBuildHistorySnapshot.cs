@@ -13,13 +13,6 @@ namespace SkylinesLink.Application.Operations
         private readonly RoadBuildTarget target;
         private readonly RoadBuildFinished receipt;
 
-        internal RoadBuildHistorySnapshot(RoadBuildRecord record)
-            : this(record.TerminalSequence, new SubmissionKey(record.SubmissionKey.WriteContextId, record.SubmissionKey.RequestId),
-                HistoryRecordSnapshot.ReadContext(record.SourceContext), new RoadBuildTarget(ReadQuery(record.Target.Query), record.Target.CandidateVersion),
-                new RoadBuildFinished(record.OperationId, HistoryRecordSnapshot.Parse<SubmissionKnowledge>(record.Receipt.SubmissionKnowledge),
-                    record.Receipt.ReasonCode, record.Receipt.Edges.Select(edge => new RoadBuiltEdge((int)edge.Index, (int)edge.Version)).ToArray(),
-                    (int?)record.Receipt.Charge)) { }
-
         internal RoadBuildHistorySnapshot(RoadBuildRecordV2 record)
             : this(record.TerminalSequence, new SubmissionKey(record.SubmissionKey.WriteContextId, record.SubmissionKey.RequestId),
                 HistoryRecordSnapshot.ReadContext(record.SourceContext), new RoadBuildTarget(ReadQuery(record.Target.Query), record.Target.CandidateVersion),

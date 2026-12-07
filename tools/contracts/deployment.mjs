@@ -1,13 +1,13 @@
 import { modelTypeShape as shape } from './profile.mjs';
 
 // Emit only models consumed by desktop code; no game or reflection dependency.
-export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
+export function generateDeployment(entries, sharedTypes, historyLimitsCs, currentCheckpointName) {
   const names = [
     'core-manifest', 'activation-record', 'authorization-snapshot', 'authorization-snapshot-v2',
     'native-history-request-v3', 'native-task-capture',
-    'native-operation-capture',
+    'native-operation-capture', 'operation-history-checkpoint', currentCheckpointName,
   ];
-  const selected = entries.filter(entry => names.includes(entry.name) || /^operation-history-checkpoint(?:-v\d+)?$/.test(entry.name));
+  const selected = entries.filter(entry => names.includes(entry.name));
   if (names.some(name => !selected.some(entry => entry.name === name))) throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
   const quote=s=>'@"'+s.replaceAll('"','""')+'"';
@@ -94,16 +94,12 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   }
   selected.forEach(e=>register(e.model,title(e.name)));
   // Validate the whole document without materializing its records list.
-  const checkpoint=selected.find(e=>e.name==='operation-history-checkpoint');
   const publicMethods=selected.filter(e=>!e.name.startsWith('operation-history-checkpoint')).map(e=>'public static '+title(e.name)+' Parse'+title(e.name)+'(string json) { using var doc=ParseDocument(json); Validate'+title(e.name)+'(doc.RootElement); return Read'+title(e.name)+'(doc.RootElement); }');
   publicMethods.push('public static JsonDocument ParseHistoryCheckpoint(string json) { var doc=ParseDocument(json); try { ValidateOperationHistoryCheckpoint(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   const rootValidate=methods.findIndex(s=>s.startsWith('private static void ValidateOperationHistoryCheckpoint('));
   methods[rootValidate]=methods[rootValidate].replace('private static','public static');
-  for(const revision of selected.map(e=>e.name.match(/^operation-history-checkpoint-v(\d+)$/)?.[1]).filter(Boolean))
-    publicMethods.push('public static JsonDocument ParseHistoryCheckpointV'+revision+'(string json) => ParseMixedHistoryCheckpoint(json, ValidateOperationHistoryCheckpointV'+revision+');');
-  publicMethods.push('private static JsonDocument ParseMixedHistoryCheckpoint(string json, Action<JsonElement> validate) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { validate(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
-  const rootValidate2=methods.findIndex(s=>s.startsWith('private static void ValidateOperationHistoryCheckpointV2('));
-  methods[rootValidate2]=methods[rootValidate2].replace('private static','public static');
+  const currentCheckpointType = title(currentCheckpointName);
+  publicMethods.push('public static JsonDocument ParseCurrentHistoryCheckpoint(string json) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { Validate'+currentCheckpointType+'(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   publicMethods.push('public static HistorySourceV2 DecodeHistorySourceV2(JsonElement value) { ValidateHistorySourceV2(value); return ReadHistorySourceV2(value); }');
   publicMethods.push('public static SaveHistoryRecord DecodeSaveHistoryRecord(JsonElement value) { ValidateSaveHistoryRecord(value); return ReadSaveHistoryRecord(value); }');
   publicMethods.push('public static AutosaveHistoryRecord DecodeAutosaveHistoryRecord(JsonElement value) { ValidateAutosaveHistoryRecord(value); return ReadAutosaveHistoryRecord(value); }');
@@ -115,12 +111,9 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   publicMethods.push('public static GameExitRecord DecodeGameExitRecord(JsonElement value) { ValidateGameExitRecord(value); return ReadGameExitRecord(value); }');
   publicMethods.push('public static ObjectNameChangeRecord DecodeObjectNameChangeRecord(JsonElement value) { ValidateObjectNameChangeRecord(value); return ReadObjectNameChangeRecord(value); }');
   publicMethods.push('public static ZonePaintRecord DecodeZonePaintRecord(JsonElement value) { ValidateZonePaintRecord(value); return ReadZonePaintRecord(value); }');
-  publicMethods.push('public static RoadBuildRecord DecodeRoadBuildRecord(JsonElement value) { ValidateRoadBuildRecord(value); return ReadRoadBuildRecord(value); }');
   publicMethods.push('public static RoadBuildRecordV2 DecodeRoadBuildRecordV2(JsonElement value) { ValidateRoadBuildRecordV2(value); return ReadRoadBuildRecordV2(value); }');
   publicMethods.push('public static BuildingBuildRecord DecodeBuildingBuildRecord(JsonElement value) { ValidateBuildingBuildRecord(value); return ReadBuildingBuildRecord(value); }');
-  publicMethods.push('public static FixedUpgradeRecord DecodeFixedUpgradeRecord(JsonElement value) { ValidateFixedUpgradeRecord(value); return ReadFixedUpgradeRecord(value); }');
   publicMethods.push('public static FixedUpgradeRecordV2 DecodeFixedUpgradeRecordV2(JsonElement value) { ValidateFixedUpgradeRecordV2(value); return ReadFixedUpgradeRecordV2(value); }');
-  publicMethods.push('public static RoadZoningRecord DecodeRoadZoningRecord(JsonElement value) { ValidateRoadZoningRecord(value); return ReadRoadZoningRecord(value); }');
   publicMethods.push('public static RoadZoningRecordV2 DecodeRoadZoningRecordV2(JsonElement value) { ValidateRoadZoningRecordV2(value); return ReadRoadZoningRecordV2(value); }');
   publicMethods.push('public static BuildingServicePolicyRecord DecodeBuildingServicePolicyRecord(JsonElement value) { ValidateBuildingServicePolicyRecord(value); return ReadBuildingServicePolicyRecord(value); }');
   publicMethods.push('public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(JsonElement value) { ValidateBuildingServiceDistrictRecord(value); return ReadBuildingServiceDistrictRecord(value); }');

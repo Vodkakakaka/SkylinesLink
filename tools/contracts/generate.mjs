@@ -322,6 +322,7 @@ historyLimits.MaximumFileBytes=3*historyLimits.MaximumSourceBytes+historyLimits.
 historyLimits.MaximumTextBytes=historyLimits.MaximumFileBytes-44;
 historyLimits.CurrentMixedRevision = Math.max(...entries.map(entry =>
   Number(/^operation-history-checkpoint-v(\d+)$/.exec(entry.name)?.[1] ?? 0)));
+const currentCheckpointName = 'operation-history-checkpoint-v' + historyLimits.CurrentMixedRevision;
 const nativeHistoryLimits={MaximumRequestBytes:4096,OperationMaximumResponseBytes:32768,TaskMaximumResponseBytes:49152};
 const historyLimitsCs='public static class PrivateHistoryLimits { '+Object.entries(historyLimits)
   .map(([name,value])=>'public const int '+name+' = '+value+';').join(' ')+' }\npublic static class NativeHistoryLimits { '+Object.entries(nativeHistoryLimits)
@@ -590,7 +591,7 @@ const lineVehicleCountRecord=entries.find(e=>e.name==='operation-history-checkpo
 const lineDeleteRecord=entries.find(e=>e.name==='operation-history-checkpoint-v28').model.properties.transportLineDeleteRecords.items;
 const lineColorRecord=entries.find(e=>e.name==='operation-history-checkpoint-v29').model.properties.transportLineColorRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
-const operationCheckpoint = entries.find(entry => entry.name === 'operation-history-checkpoint-v' + historyLimits.CurrentMixedRevision).model;
+const operationCheckpoint = entries.find(entry => entry.name === currentCheckpointName).model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
 const operationRecordShapes = new Set(operationRows.map(field => modelShape(field.items)));
@@ -739,8 +740,9 @@ const declarations=currentIdentities.declarations;
 // result is a wire response, not a persisted checkpoint or journal record.
 const lookupOutputId = declarations.find(capability => capability.id === 'operations.get').outputId;
 historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name);
-const runtimeEntries = entries.filter(({ schema }) =>
-  !schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId);
+const runtimeEntries = entries.filter(({ name, schema }) =>
+  (!schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId) &&
+  (!name.startsWith('operation-history-checkpoint-v') || name === currentCheckpointName));
 // Public guides and schema descriptions are served by Host directly. The game
 // pipe cannot invoke them and its validator does not need any original schemas.
 const hostOnlyCatalog = new Set(['guidance.search', 'guidance.get', 'capabilities.describe']);
@@ -877,7 +879,7 @@ const catalogCs=[
   'public static IReadOnlyList<CapabilityDeclaration> Capabilities { get; } = Array.AsReadOnly(new CapabilityDeclaration[] { '+pipeDeclarations.map(d=>'new CapabilityDeclaration('+[d.id,d.schemaRevision,d.effect,d.inputId,d.outputId].map(csString).join(', ')+')').join(', ')+' });',
   'public static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding = null) => ContractValidator.Validate(id, value, binding, FindModel, Capabilities);',
   'public static JToken ParseAndValidate(string id, string json, RegisteredBinding? binding = null) { var value = '+
-    entries.filter(e=>e.name.startsWith('operation-history-checkpoint-v')).map(e=>'id == SchemaIds.'+pascal(e.name)).join(' || ')+
+    'id == SchemaIds.'+pascal(currentCheckpointName)+
     ' ? ContractJson.ParseMixedHistoryCheckpoint(json) : ContractJson.Parse(json); Require(id, value, binding); return value; }',
   'public static void Require(string id, JToken value, RegisteredBinding? binding = null) { var result = Validate(id, value, binding); if (!result.Valid) throw new ContractValidationException(result.Issues); }',
   ...['Source','Record'].map(part=>'internal static void RequireHistory'+part+'(JToken value) { var root=FindModel(SchemaIds.OperationHistoryCheckpoint)!; var model='+ (part==='Source'?'root.Properties["source"]':'root.Properties["records"].Items!')+'; var result=ContractValidator.Validate(SchemaIds.OperationHistoryCheckpoint,value,null,FindModel,Capabilities,model); if(!result.Valid) throw new ContractValidationException(result.Issues); }'),
@@ -923,6 +925,8 @@ for(const e of managedEntries) {
   codecCs.push('public static '+type+' Decode'+name+'(JToken value, RegisteredBinding? binding = null) { ContractCatalog.Require(SchemaIds.'+name+', value, binding); return '+decode(e.model,'value')+'; }');
   codecCs.push('public static JToken Encode'+name+'('+type+' value, RegisteredBinding? binding = null) { var token='+encode(e.model,'value')+'; ContractCatalog.Require(SchemaIds.'+name+', token, binding); return token; }');
 }
+const currentCheckpointType = pascal(currentCheckpointName);
+codecCs.push('public static '+currentCheckpointType+' DecodeCurrentHistoryCheckpoint(string json) => Decode'+currentCheckpointType+'(ContractJson.ParseMixedHistoryCheckpoint(json));');
 for(const part of ['Source','Record'])codecCs.push('public static History'+part+' DecodeHistory'+part+'(JToken value) { ContractCatalog.RequireHistory'+part+'(value); return ReadHistory'+part+'(value); }');
 codecCs.push('}','}','');
 const fixtureSchema=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures/profile-schema.json'),'utf8'));
@@ -948,7 +952,7 @@ const outputs=new Map([
   ['tests/contracts/FixtureContracts.generated.cs',fixtureCs],
   ['contracts/cs/SkylinesLink.Contracts/StrictJsonSyntax.generated.cs',syntaxTemplate.replace('__NAMESPACE__','SkylinesLink.Contracts')],
   ['src/desktop/SkylinesLink.Deployment/Generated/StrictJsonSyntax.generated.cs',syntaxTemplate.replace('__NAMESPACE__','SkylinesLink.Deployment.Generated')],
-  ['src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs',generateDeployment(entries,sharedTypes,historyLimitsCs)],
+  ['src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs',generateDeployment(runtimeEntries,sharedTypes,historyLimitsCs,currentCheckpointName)],
   ['contracts/ts/private-history-limits.generated.ts','// <auto-generated/>\nexport const privateHistoryLimits = Object.freeze('+JSON.stringify(historyLimits)+' as const);\n'],
   ['contracts/ts/index.ts',ts],
   ['contracts/ts/schema-documents.generated.ts',tsSchemaDocuments],

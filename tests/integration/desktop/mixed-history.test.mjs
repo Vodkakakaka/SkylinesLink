@@ -287,16 +287,10 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
     assert.equal(lineOnly.code, 0);
     assert.deepEqual(lineOnly.value.lookup, { kind: 'transportLineColorFound', record: partialColor.transportLineColorRecords[0] });
 
-    const previousFields = ['saveRecords', 'autosaveRecords', 'simulationRecords', 'advanceRecords', 'milestoneRecords',
-      'developmentRecords', 'landPurchaseRecords', 'taskResumeProofs', 'loadReasons', 'gameExitRecords', 'objectNameRecords',
-      'zonePaintRecords', 'roadBuildRecords', 'buildingBuildRecords', 'fixedUpgradeRecords', 'roadZoningRecords',
-      'buildingServicePolicyRecords', 'buildingServiceDistrictRecords', 'transportLineFareRecords'];
-    const previousRevision = { base: checkpoint.base,
-      ...Object.fromEntries(previousFields.map(field => [field, checkpoint[field] ?? []])) };
-    await writeFile(historyPath, frame(previousRevision, 24));
+    await writeFile(historyPath, frame(checkpoint, 24));
     const previous = await read(fareKey);
-    assert.equal(previous.code, 0);
-    assert.deepEqual(previous.value.lookup, { kind: 'transportLineFareFound', record: fare });
+    assert.equal(previous.code, 86);
+    assert.equal(previous.bytes.length, 0);
   } finally { cleanup(directory); }
 });
 

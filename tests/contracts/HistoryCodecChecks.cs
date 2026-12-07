@@ -14,13 +14,13 @@ internal static class HistoryCodecChecks
         foreach (var sample in samples)
         {
             string id = (string)sample["schemaId"]!, json = (string)sample["json"]!;
-            if (id != SchemaIds.OperationHistoryCheckpoint && id != SchemaIds.OperationHistoryCheckpointV2 &&
+            if (id != SchemaIds.OperationHistoryCheckpoint && id != SchemaIds.OperationHistoryCheckpointV30 &&
                 id != SchemaIds.NativeHistoryRequestV3 && id != SchemaIds.NativeOperationCapture && id != SchemaIds.NativeTaskCapture) continue;
             bool valid;
             try
             {
                 if (id == SchemaIds.OperationHistoryCheckpoint) { using var document = Desktop.DeploymentContract.ParseHistoryCheckpoint(json); }
-                else if (id == SchemaIds.OperationHistoryCheckpointV2) { using var document = Desktop.DeploymentContract.ParseHistoryCheckpointV2(json); }
+                else if (id == SchemaIds.OperationHistoryCheckpointV30) { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(json); }
                 else if (id == SchemaIds.NativeHistoryRequestV3) Desktop.DeploymentContract.ParseNativeHistoryRequestV3(json);
                 else if (id == SchemaIds.NativeTaskCapture) Desktop.DeploymentContract.ParseNativeTaskCapture(json);
                 else Desktop.DeploymentContract.ParseNativeOperationCapture(json);
@@ -31,22 +31,22 @@ internal static class HistoryCodecChecks
         }
         // This tests the private lexical envelope only. Real producer byte
         // provenance and complete Task replay have separate runtime/CLI tests.
-        var cp2Sample = samples.First(sample => (string)sample["schemaId"]! == SchemaIds.OperationHistoryCheckpointV2 && (bool)sample["valid"]!);
-        string largePrivateDocument = new string(' ', 1048576) + (string)cp2Sample["json"]!;
+        var checkpointSample = samples.First(sample => (string)sample["schemaId"]! == SchemaIds.OperationHistoryCheckpointV30 && (bool)sample["valid"]!);
+        string largePrivateDocument = new string(' ', 1048576) + (string)checkpointSample["json"]!;
         try
         {
-            ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV2, largePrivateDocument);
-            using var document = Desktop.DeploymentContract.ParseHistoryCheckpointV2(largePrivateDocument);
-            if (document.RootElement.GetProperty("source").GetProperty("formatVersion").GetInt32() != 2)
-                failures.Add("Private CP2 profile changed its source format.");
+            ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV30, largePrivateDocument);
+            using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(largePrivateDocument);
+            if (document.RootElement.GetProperty("base").GetProperty("source").GetProperty("formatVersion").GetInt32() != 2)
+                failures.Add("Private checkpoint profile changed its source format.");
         }
-        catch (Exception) { failures.Add("Private CP2 lexical profile rejected its explicit large envelope."); }
+        catch (Exception) { failures.Add("Private checkpoint lexical profile rejected its explicit large envelope."); }
         try { ContractJson.Parse(largePrivateDocument); failures.Add("Ordinary JSON inherited the private CP2 text limit."); }
         catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Ordinary JSON lost its lexical budget error."); }
-        try { using var document = Desktop.DeploymentContract.ParseHistoryCheckpoint(largePrivateDocument); failures.Add("Legacy Desktop history inherited the CP2 text limit."); }
+        try { using var document = Desktop.DeploymentContract.ParseHistoryCheckpoint(largePrivateDocument); failures.Add("Legacy Desktop history inherited the current checkpoint text limit."); }
         catch (FormatException) { }
-        try { ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV2, new string(' ', PrivateHistoryLimits.MaximumTextBytes + 1)); failures.Add("Private CP2 text envelope was unbounded."); }
-        catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Private CP2 text envelope lost its budget error."); }
+        try { ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV30, new string(' ', PrivateHistoryLimits.MaximumTextBytes + 1)); failures.Add("Private checkpoint text envelope was unbounded."); }
+        catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Private checkpoint text envelope lost its budget error."); }
         var baseCapture = JObject.Parse((string)samples.First(s => (string)s["name"]! == "操作历史单条结果")["json"]!);
         var checkpoint = new JObject { ["source"] = baseCapture["source"]!["checkpoint"]!.DeepClone(),
             ["records"] = new JArray(baseCapture["lookup"]!["record"]!.DeepClone()) };

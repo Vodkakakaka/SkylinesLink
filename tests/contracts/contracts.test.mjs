@@ -177,14 +177,14 @@ test('词法预算在重复键归并前生效，深度不会绕过边界',()=>{
   assert.throws(()=>contracts.parseContractJson('['.repeat(34)+'0'+']'.repeat(34)),e=>e.issues[0].code==='BUDGET');
 });
 
-test('只有私有CP2文档获得大文本profile，普通JSON与旧历史预算保持',()=>{
-  const sample=cases.find(sample=>sample.schemaId===contracts.schemaIds.OperationHistoryCheckpointV2&&sample.valid);
+test('当前私有检查点具备专用文本上限',()=>{
+  const sample=cases.find(sample=>sample.schemaId===contracts.schemaIds.OperationHistoryCheckpointV30&&sample.valid);
   const json=' '.repeat(1048576)+sample.json;
   assert.throws(()=>contracts.parseContractJson(json),error=>error.issues[0].code==='BUDGET');
   assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpoint,json,contracts.validateContract),error=>error.issues[0].code==='BUDGET');
-  const parsed=contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV2,json,contracts.validateContract);
-  assert.equal(parsed.source.formatVersion,2);
-  assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV2,' '.repeat(6557653),contracts.validateContract),error=>error.issues[0].code==='BUDGET');
+  const parsed=contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,json,contracts.validateContract);
+  assert.equal(parsed.base.source.formatVersion,2);
+  assert.throws(()=>contracts.parseAndValidateContract(contracts.schemaIds.OperationHistoryCheckpointV30,' '.repeat(6557653),contracts.validateContract),error=>error.issues[0].code==='BUDGET');
 });
 
 test('Stop与MCP初始化预算只有一份可信源并绑定正式写能力，调用方不能声明优先级',()=>{

@@ -16,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = PrivateHistoryLimits.CurrentMixedRevision;
+    internal const int CurrentRevision = PrivateHistoryLimits.CurrentMixedRevision;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -30,7 +30,7 @@ internal static partial class HistoryCheckpointV2
         loadReasons = null;
         if (frame is null || frame.Length < 45 || !frame.AsSpan(0, 4).SequenceEqual("SLHC"u8)) throw Corrupt();
         int revision = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(4, 2));
-        if (revision is < 2 or > MaximumRevision)
+        if (revision != CurrentRevision)
             throw new HistoryReadException(HistoryReadCode.Incompatible);
         if (frame.Length > MaximumFileBytes || BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(6, 2)) != 0) throw Corrupt();
         uint length = BinaryPrimitives.ReadUInt32LittleEndian(frame.AsSpan(8, 4));
@@ -40,38 +40,7 @@ internal static partial class HistoryCheckpointV2
         if (!CryptographicOperations.FixedTimeEquals(digest, frame.AsSpan(frame.Length - 32))) throw Corrupt();
 
         string json = Utf8.GetString(frame, 12, checked((int)length));
-        var document = revision switch
-        {
-            2 => DeploymentContract.ParseHistoryCheckpointV2(json),
-            3 => DeploymentContract.ParseHistoryCheckpointV3(json),
-            4 => DeploymentContract.ParseHistoryCheckpointV4(json),
-            5 => DeploymentContract.ParseHistoryCheckpointV5(json),
-            6 => DeploymentContract.ParseHistoryCheckpointV6(json),
-            7 => DeploymentContract.ParseHistoryCheckpointV7(json),
-            8 => DeploymentContract.ParseHistoryCheckpointV8(json),
-            9 => DeploymentContract.ParseHistoryCheckpointV9(json),
-            10 => DeploymentContract.ParseHistoryCheckpointV10(json),
-            11 => DeploymentContract.ParseHistoryCheckpointV11(json),
-            12 => DeploymentContract.ParseHistoryCheckpointV12(json),
-            13 => DeploymentContract.ParseHistoryCheckpointV13(json),
-            14 => DeploymentContract.ParseHistoryCheckpointV14(json),
-            15 => DeploymentContract.ParseHistoryCheckpointV15(json),
-            16 => DeploymentContract.ParseHistoryCheckpointV16(json),
-            17 => DeploymentContract.ParseHistoryCheckpointV17(json),
-            18 => DeploymentContract.ParseHistoryCheckpointV18(json),
-            19 => DeploymentContract.ParseHistoryCheckpointV19(json),
-            20 => DeploymentContract.ParseHistoryCheckpointV20(json),
-            21 => DeploymentContract.ParseHistoryCheckpointV21(json),
-            22 => DeploymentContract.ParseHistoryCheckpointV22(json),
-            23 => DeploymentContract.ParseHistoryCheckpointV23(json),
-            24 => DeploymentContract.ParseHistoryCheckpointV24(json),
-            25 => DeploymentContract.ParseHistoryCheckpointV25(json),
-            26 => DeploymentContract.ParseHistoryCheckpointV26(json),
-            27 => DeploymentContract.ParseHistoryCheckpointV27(json),
-            28 => DeploymentContract.ParseHistoryCheckpointV28(json),
-            29 => DeploymentContract.ParseHistoryCheckpointV29(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV30(json)
-        };
+        var document = DeploymentContract.ParseCurrentHistoryCheckpoint(json);
         try
         {
             var payload = document.RootElement;
@@ -219,25 +188,20 @@ internal static partial class HistoryCheckpointV2
             if (payload.TryGetProperty("fixedUpgradeRecords", out var upgrades))
             {
                 operationCount += upgrades.GetArrayLength();
-                bool hasSignedQuote = false;
                 foreach (var record in upgrades.EnumerateArray())
                 {
                     RequireOperationIdentity(record);
                     ValidateBuildingBuild(record, fixedUpgrade: true);
-                    hasSignedQuote |= Number(record.GetProperty("target").GetProperty("quote"), "cost") < 0;
                 }
-                if (revision == 21 && !hasSignedQuote) throw Corrupt();
             }
             if (payload.TryGetProperty("roadZoningRecords", out var zoning))
             {
                 operationCount += zoning.GetArrayLength();
-                bool hasSettlement = false;
                 foreach (var record in zoning.EnumerateArray())
                 {
                     RequireOperationIdentity(record);
-                    hasSettlement |= ValidateRoadZoning(record);
+                    ValidateRoadZoning(record);
                 }
-                if (revision == 20 && !hasSettlement) throw Corrupt();
             }
             if (payload.TryGetProperty("buildingServicePolicyRecords", out var buildingServicePolicyRecords)) CheckSettingRows(buildingServicePolicyRecords);
             if (payload.TryGetProperty("buildingServiceDistrictRecords", out var buildingServiceDistrictRecords)) CheckSettingRows(buildingServiceDistrictRecords);
@@ -426,7 +390,7 @@ internal static partial class HistoryCheckpointV2
     }
 
     private static JsonElement BaseDocument(JsonDocument document) =>
-        document.RootElement.TryGetProperty("base", out var history) ? history : document.RootElement;
+        document.RootElement.GetProperty("base");
 
     private static void ValidateBuildingBuild(JsonElement record, bool fixedUpgrade = false)
     {
@@ -513,7 +477,7 @@ internal static partial class HistoryCheckpointV2
         else if (edges.GetArrayLength() != 0 || hasCharge && submission == "notSubmitted" || receipt.TryGetProperty("replacements", out _)) throw Corrupt();
     }
 
-    private static bool ValidateRoadZoning(JsonElement record)
+    private static void ValidateRoadZoning(JsonElement record)
     {
         var source = record.GetProperty("sourceContext");
         var target = record.GetProperty("target");
@@ -529,14 +493,14 @@ internal static partial class HistoryCheckpointV2
         bool entrances = receipt.GetProperty("entrancesVerified").GetBoolean();
         bool succeeded = observed != null && cells && entrances;
         string submission = Text(receipt, "submissionKnowledge");
-        int expected = target.TryGetProperty("expectedNetAmount", out var price) ? price.GetInt32() : 0;
-        int? settled = receipt.TryGetProperty("settledNetAmount", out var payment) && payment.ValueKind != JsonValueKind.Null
+        int expected = target.GetProperty("expectedNetAmount").GetInt32();
+        var payment = receipt.GetProperty("settledNetAmount");
+        int? settled = payment.ValueKind != JsonValueKind.Null
             ? payment.GetInt32() : null;
         if (submission != "submitted" && (observed != null || cells || entrances) ||
             settled is int amount && (submission == "notSubmitted" ||
                 (expected >= 0 ? amount != expected : amount < expected || amount > 0)) ||
             succeeded && (observed != Text(query, "enabledSides") || expected != 0 && !settled.HasValue)) throw Corrupt();
-        return expected != 0 || settled.HasValue;
     }
 
     private static void ValidateZonePaint(JsonElement record)

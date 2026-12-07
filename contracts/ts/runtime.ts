@@ -257,8 +257,7 @@ function parseContractJsonWithin(text: string, maximumTextLength: number, wire?:
   try { return JSON.parse(text) as unknown; } catch { return invalid(); }
 }
 export function parseAndValidateContract(schemaId: string, text: string, validate: (id: string, value: unknown, binding?: RegisteredBinding) => ValidationResult, binding?: RegisteredBinding): unknown {
-  const value = schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:2' ||
-    schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:3'
+  const value = schemaId === 'urn:skylineslink:contract:operation-history-checkpoint:' + privateHistoryLimits.CurrentMixedRevision
     ? parseContractJsonWithin(text, privateHistoryLimits.MaximumTextBytes) : parseContractJson(text);
   const result = validate(schemaId, value, binding);
   if (!result.valid) throw new ContractValidationError(result.issues);

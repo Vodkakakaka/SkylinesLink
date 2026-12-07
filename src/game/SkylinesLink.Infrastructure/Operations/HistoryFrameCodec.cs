@@ -4,7 +4,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Operations;
 using SkylinesLink.Contracts;
 
@@ -33,7 +32,7 @@ namespace SkylinesLink.Infrastructure.Operations
             if (count < 12 || bytes.Length < count || bytes[0] != 83 || bytes[1] != 76 || bytes[2] != 72 || bytes[3] != 67 ||
                 bytes[5] != 0 || bytes[6] != 0 || bytes[7] != 0) throw new InvalidDataException("History frame header invalid.");
             if (bytes[4] == 1) return MaximumFileBytes;
-            if (bytes[4] >= 2 && bytes[4] <= PrivateHistoryLimits.CurrentMixedRevision) return MaximumMixedFileBytes;
+            if (bytes[4] == PrivateHistoryLimits.CurrentMixedRevision) return MaximumMixedFileBytes;
             throw new InvalidDataException("History frame format unsupported.");
         }
         // 调用方先取得整块容量，再分配/提供唯一 frame；不先物化完整 JSON 字符串。
@@ -73,75 +72,14 @@ namespace SkylinesLink.Infrastructure.Operations
                 for (int i = 0; i < digest.Length; i++) different |= digest[i] ^ frame[12 + (int)size + i];
                 if (different != 0) throw new InvalidDataException("History frame digest invalid.");
             }
-            string schema = frame[4] switch
-            {
-                1 => SchemaIds.OperationHistoryCheckpoint,
-                2 => SchemaIds.OperationHistoryCheckpointV2,
-                3 => SchemaIds.OperationHistoryCheckpointV3,
-                4 => SchemaIds.OperationHistoryCheckpointV4,
-                5 => SchemaIds.OperationHistoryCheckpointV5,
-                6 => SchemaIds.OperationHistoryCheckpointV6,
-                7 => SchemaIds.OperationHistoryCheckpointV7,
-                8 => SchemaIds.OperationHistoryCheckpointV8,
-                9 => SchemaIds.OperationHistoryCheckpointV9,
-                10 => SchemaIds.OperationHistoryCheckpointV10,
-                11 => SchemaIds.OperationHistoryCheckpointV11,
-                12 => SchemaIds.OperationHistoryCheckpointV12,
-                13 => SchemaIds.OperationHistoryCheckpointV13,
-                14 => SchemaIds.OperationHistoryCheckpointV14,
-                15 => SchemaIds.OperationHistoryCheckpointV15,
-                16 => SchemaIds.OperationHistoryCheckpointV16,
-                17 => SchemaIds.OperationHistoryCheckpointV17,
-                18 => SchemaIds.OperationHistoryCheckpointV18,
-                19 => SchemaIds.OperationHistoryCheckpointV19,
-                20 => SchemaIds.OperationHistoryCheckpointV20,
-                21 => SchemaIds.OperationHistoryCheckpointV21,
-                22 => SchemaIds.OperationHistoryCheckpointV22,
-                23 => SchemaIds.OperationHistoryCheckpointV23,
-                24 => SchemaIds.OperationHistoryCheckpointV24,
-                25 => SchemaIds.OperationHistoryCheckpointV25,
-                26 => SchemaIds.OperationHistoryCheckpointV26,
-                27 => SchemaIds.OperationHistoryCheckpointV27,
-                28 => SchemaIds.OperationHistoryCheckpointV28,
-                29 => SchemaIds.OperationHistoryCheckpointV29,
-                PrivateHistoryLimits.CurrentMixedRevision => SchemaIds.OperationHistoryCheckpointV30,
-                _ => throw new InvalidDataException("History frame format unsupported.")
-            };
-            var value = ContractCatalog.ParseAndValidate(schema, Utf8.GetString(frame, 12, checked((int)size)));
-            if (frame[4] == 1) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpoint(value));
-            var baseDocument = frame[4] >= 3 ? value["base"]! : value;
-            long throughBytes = checked((long)baseDocument["source"]!["throughBytes"]!.Value<double>());
-            if (length > MixedCapacity(throughBytes)) throw new InvalidDataException("History payload exceeds its actual-source budget.");
-            if (frame[4] == 3) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV3(value));
-            if (frame[4] == 4) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV4(value));
-            if (frame[4] == 5) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV5(value));
-            if (frame[4] == 6) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV6(value));
-            if (frame[4] == 7) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV7(value));
-            if (frame[4] == 8) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV8(value));
-            if (frame[4] == 9) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV9(value));
-            if (frame[4] == 10) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV10(value));
-            if (frame[4] == 11) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV11(value));
-            if (frame[4] == 12) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV12(value));
-            if (frame[4] == 13) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV13(value));
-            if (frame[4] == 14) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV14(value));
-            if (frame[4] == 15) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV15(value));
-            if (frame[4] == 16) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV16(value));
-            if (frame[4] == 17) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV17(value));
-            if (frame[4] == 18) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV18(value));
-            if (frame[4] == 19) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV19(value));
-            if (frame[4] == 20) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV20(value));
-            if (frame[4] == 21) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV21(value));
-            if (frame[4] == 22) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV22(value));
-            if (frame[4] == 23) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV23(value));
-            if (frame[4] == 24) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV24(value));
-            if (frame[4] == 25) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV25(value));
-            if (frame[4] == 26) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV26(value));
-            if (frame[4] == 27) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV27(value));
-            if (frame[4] == 28) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV28(value));
-            if (frame[4] == 29) return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV29(value));
-            if (frame[4] == PrivateHistoryLimits.CurrentMixedRevision)
-                return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV30(value));
-            return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV2(value));
+            string payload = Utf8.GetString(frame, 12, checked((int)size));
+            if (frame[4] == 1)
+                return HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpoint(ContractJson.Parse(payload)));
+
+            var value = ContractCodec.DecodeCurrentHistoryCheckpoint(payload);
+            if (length > MixedCapacity(value.Base.Source.ThroughBytes))
+                throw new InvalidDataException("History payload exceeds its actual-source budget.");
+            return HistoryProjection.FromContract(value);
         }
     }
 }

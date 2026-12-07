@@ -76,7 +76,7 @@ foreach (var entry in cases)
             SchemaIds.JournalControl => ContractCodec.EncodeJournalControl(ContractCodec.DecodeJournalControl(value!)),
             SchemaIds.JournalControlV2 => ContractCodec.EncodeJournalControlV2(ContractCodec.DecodeJournalControlV2(value!)),
             SchemaIds.OperationHistoryCheckpoint => ContractCodec.EncodeOperationHistoryCheckpoint(ContractCodec.DecodeOperationHistoryCheckpoint(value!)),
-            SchemaIds.OperationHistoryCheckpointV2 => ContractCodec.EncodeOperationHistoryCheckpointV2(ContractCodec.DecodeOperationHistoryCheckpointV2(value!)),
+            SchemaIds.OperationHistoryCheckpointV30 => ContractCodec.EncodeOperationHistoryCheckpointV30(ContractCodec.DecodeOperationHistoryCheckpointV30(value!)),
             SchemaIds.NativeHistoryRequestV3 => ContractCodec.EncodeNativeHistoryRequestV3(ContractCodec.DecodeNativeHistoryRequestV3(value!)),
             SchemaIds.NativeTaskCapture => ContractCodec.EncodeNativeTaskCapture(ContractCodec.DecodeNativeTaskCapture(value!)),
             SchemaIds.NativeOperationCapture => ContractCodec.EncodeNativeOperationCapture(ContractCodec.DecodeNativeOperationCapture(value!)),

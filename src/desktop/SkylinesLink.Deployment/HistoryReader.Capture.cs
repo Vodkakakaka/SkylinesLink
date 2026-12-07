@@ -201,8 +201,7 @@ public static partial class HistoryReader
             await file.ReadExactlyAsync(header.AsMemory(), cancellation).ConfigureAwait(false);
             if (!header.AsSpan(0, 4).SequenceEqual("SLHC"u8) || BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6, 2)) != 0) throw Corrupt();
             int format = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4, 2));
-            if (format is < 1 or > HistoryCheckpointV2.MaximumRevision ||
-                requireTaskCheckpoint && format == 1)
+            if (format != HistoryCheckpointV2.CurrentRevision && (format != 1 || requireTaskCheckpoint))
                 throw new HistoryReadException(HistoryReadCode.Incompatible);
             int maximum = format == 1 ? HistoryCheckpoint.MaximumFileBytes : HistoryCheckpointV2.MaximumFileBytes;
             if (file.Length > maximum) throw Corrupt();

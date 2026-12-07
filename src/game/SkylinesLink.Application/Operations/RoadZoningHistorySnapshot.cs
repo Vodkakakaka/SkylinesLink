@@ -6,12 +6,6 @@ namespace SkylinesLink.Application.Operations
 {
     public sealed class RoadZoningHistorySnapshot
     {
-        internal RoadZoningHistorySnapshot(RoadZoningRecord value)
-            : this(value.TerminalSequence, ReadKey(value.SubmissionKey), HistoryRecordSnapshot.ReadContext(value.SourceContext),
-                new RoadZoningTarget(value.Target.Query, value.Target.CandidateVersion),
-                new RoadZoningFinished(value.OperationId, HistoryRecordSnapshot.Parse<SubmissionKnowledge>(value.Receipt.SubmissionKnowledge),
-                    value.Receipt.ReasonCode, value.Receipt.ObservedEnabledSides, value.Receipt.CellsVerified, value.Receipt.EntrancesVerified)) { }
-
         internal RoadZoningHistorySnapshot(RoadZoningRecordV2 value)
             : this(value.TerminalSequence, ReadKey(value.SubmissionKey), HistoryRecordSnapshot.ReadContext(value.SourceContext),
                 new RoadZoningTarget(value.Target.Query, value.Target.CandidateVersion, checked((int)value.Target.ExpectedNetAmount)),
@@ -32,7 +26,6 @@ namespace SkylinesLink.Application.Operations
         private WorldContextSnapshot Source { get; }
         private RoadZoningTarget Target { get; }
         private RoadZoningFinished Receipt { get; }
-        internal bool HasSettlementEvidence => Target.ExpectedNetAmount != 0 || Receipt.SettledNetAmount.HasValue;
 
         internal RoadZoningRecordV2 ToContractV2() => new() {
             TerminalSequence = TerminalSequence, OperationId = OperationId, SubmissionKey = WriteKey(),

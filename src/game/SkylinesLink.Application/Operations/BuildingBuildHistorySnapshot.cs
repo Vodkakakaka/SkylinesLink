@@ -23,20 +23,6 @@ namespace SkylinesLink.Application.Operations
             RequireMatch();
         }
 
-        internal BuildingBuildHistorySnapshot(FixedUpgradeRecord record)
-        {
-            TerminalSequence = record.TerminalSequence;
-            Key = new SubmissionKey(record.SubmissionKey.WriteContextId, record.SubmissionKey.RequestId);
-            source = HistoryRecordSnapshot.ReadContext(record.SourceContext);
-            target = new BuildingBuildTarget(record.Target);
-            var native = record.Receipt;
-            receipt = BuildingBuildFinished.FixedUpgrade(record.OperationId, HistoryRecordSnapshot.Parse<SubmissionKnowledge>(native.SubmissionKnowledge),
-                native.ReasonCode, native.Building is { } parent ? ((int)parent.Index, (int)parent.Version) : null,
-                native.Upgrade is { } added ? ((int)added.Index, (int)added.Version) : null,
-                (int?)native.Charge, native.NotificationQueued, native.Registered);
-            RequireMatch();
-        }
-
         internal BuildingBuildHistorySnapshot(FixedUpgradeRecordV2 record) : this(
             record.TerminalSequence, new SubmissionKey(record.SubmissionKey.WriteContextId, record.SubmissionKey.RequestId),
             HistoryRecordSnapshot.ReadContext(record.SourceContext), new BuildingBuildTarget(record.Target),
@@ -71,7 +57,6 @@ namespace SkylinesLink.Application.Operations
         internal static BuildingBuildRecord FromOperationFacts(JournalOperationFacts facts) =>
             Create(facts.FinalSequence!.Value, facts.Intent.Key, facts.Intent.Source,
                 (BuildingBuildTarget)facts.Intent.Target, (BuildingBuildFinished)facts.MutationFinal!);
-        internal bool HasSignedQuote => target.IsFixedUpgrade && target.ExpectedCost < 0;
         internal static BuildingBuildHistorySnapshot FromFixedFacts(JournalOperationFacts facts) =>
             new BuildingBuildHistorySnapshot(facts.FinalSequence!.Value, facts.Intent.Key, facts.Intent.Source,
                 (BuildingBuildTarget)facts.Intent.Target, (BuildingBuildFinished)facts.MutationFinal!);
