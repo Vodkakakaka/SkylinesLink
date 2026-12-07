@@ -68,7 +68,7 @@ namespace SkylinesLink.Application.Observation
                 null, null, checked((int)query.SegmentOffset)) { }
         internal EntityReadQuery(TransportSegmentPathQuery query)
             : this(EntityReadKind.TransportSegmentPath, query.Scope.InstanceId, query.Scope.Generation, query.Segment.Index, query.Segment.Version,
-                null, null, checked((int)query.PathOffset)) { }
+                null, null, checked((int)(query.Page?.Offset ?? 0)), pageRevision: query.Page?.PathRevision) { }
         internal EntityReadQuery(TransportStopLinesQuery query)
             : this(EntityReadKind.TransportStopLines, query.Scope.InstanceId, query.Scope.Generation, query.Stop.Index, query.Stop.Version,
                 null, null, checked((int)query.RouteOffset)) { }
@@ -144,11 +144,11 @@ namespace SkylinesLink.Application.Observation
             EntitySearchBounds? bounds = null, int? zoneBlockOffset = null, string? zoningSides = null,
             bool includeStorage = false, bool visitingVehicles = false, string? buildingType = null, string? districtType = null,
             bool includeOccupancy = false, string? utilityService = null, string? resourceName = null, string? transportView = null,
-            int lineAssetOffset = 0, bool includeAllocation = false)
+            int lineAssetOffset = 0, bool includeAllocation = false, string? pageRevision = null)
         {
             Kind = kind; InstanceId = instanceId; Generation = generation;
             Index = checked((int)index); Version = checked((int)version); EdgeOffset = edgeOffset; LaneOffset = laneOffset;
-            PageOffset = pageOffset; RelatedEntity = relatedEntity; NativeAssetId = nativeAssetId; Bounds = bounds;
+            PageOffset = pageOffset; PageRevision = pageRevision; RelatedEntity = relatedEntity; NativeAssetId = nativeAssetId; Bounds = bounds;
             ZoneBlockOffset = zoneBlockOffset;
             ZoningSides = zoningSides;
             IncludeStorage = includeStorage;
@@ -176,6 +176,7 @@ namespace SkylinesLink.Application.Observation
         public bool IncludeOccupancy { get; }
         public bool VisitingVehicles { get; }
         public int PageOffset { get; }
+        public string? PageRevision { get; }
         public (int Index, int Version)? RelatedEntity { get; }
         public string? NativeAssetId { get; }
         public EntitySearchBounds? Bounds { get; }
@@ -285,7 +286,7 @@ namespace SkylinesLink.Application.Observation
             current.Kind == requested.Kind &&
             current.MatchesReference(requested.InstanceId, requested.Generation, requested.Index, requested.Version) &&
             current.EdgeOffset == requested.EdgeOffset && current.LaneOffset == requested.LaneOffset && current.ZoneBlockOffset == requested.ZoneBlockOffset &&
-            current.PageOffset == requested.PageOffset && current.RelatedEntity == requested.RelatedEntity &&
+            current.PageOffset == requested.PageOffset && current.PageRevision == requested.PageRevision && current.RelatedEntity == requested.RelatedEntity &&
             current.NativeAssetId == requested.NativeAssetId && current.ZoningSides == requested.ZoningSides &&
             current.IncludeStorage == requested.IncludeStorage && current.IncludeOccupancy == requested.IncludeOccupancy &&
             current.VisitingVehicles == requested.VisitingVehicles &&
@@ -369,7 +370,8 @@ namespace SkylinesLink.Application.Observation
                     segments.Offset == query.PageOffset && query.MatchesReference(segments.Scope.InstanceId, segments.Scope.Generation,
                         segments.Line.Index, segments.Line.Version),
                 TransportSegmentPathResultTransportSegmentPath path => query.Kind == EntityReadKind.TransportSegmentPath &&
-                    path.Offset == query.PageOffset && query.MatchesReference(path.Scope.InstanceId, path.Scope.Generation,
+                    path.Offset == query.PageOffset && (query.PageRevision == null || path.PathRevision == query.PageRevision) &&
+                    query.MatchesReference(path.Scope.InstanceId, path.Scope.Generation,
                         path.Segment.Index, path.Segment.Version),
                 TransportStopLinesResultTransportStopLines stop => query.Kind == EntityReadKind.TransportStopLines &&
                     stop.Offset == query.PageOffset && query.MatchesReference(stop.Scope.InstanceId, stop.Scope.Generation,

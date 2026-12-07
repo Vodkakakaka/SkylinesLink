@@ -202,13 +202,23 @@ namespace SkylinesLink.Mod.Native
                         m_ReadyStartPosition = from.m_Position, m_ReadyEndPosition = to.m_Position
                     });
                     entities.SetComponentData(segment, new PathInformation { m_State = PathFlags.Updated });
-                    entities.GetBuffer<PathElement>(segment).Add(new PathElement {
-                        m_Target = outgoing, m_TargetDelta = new float2(0, 1)
-                    });
-                    VerifyPath("available");
+                    var path = entities.GetBuffer<PathElement>(segment);
+                    for (int i = 0; i <= EntityReadBroker.WindowSize; i++)
+                        path.Add(new PathElement { m_Target = outgoing, m_TargetDelta = new float2(0, 1) });
+                    if (ReadPath(null) is not TransportSegmentPathResultTransportSegmentPath { PathState: "available", NextOffset: long next } first ||
+                        next != EntityReadBroker.WindowSize || first.Entries.Count != EntityReadBroker.WindowSize ||
+                        first.Entries[0].Target?.Index != outgoing.Index)
+                        throw Failure();
+                    var continuation = new TransportSegmentPathQueryPage { Offset = next, PathRevision = first.PathRevision };
+                    if (ReadPath(continuation) is not TransportSegmentPathResultTransportSegmentPath { NextOffset: null } last ||
+                        last.PathRevision != first.PathRevision || last.Entries.Count != 1 || last.Entries[0].Slot != next)
+                        throw Failure();
                     to.m_Position.x += 1;
                     entities.SetComponentData(destination, to);
-                    VerifyPath("stale");
+                    if (ReadPath(continuation) is not TransportSegmentPathResultUnavailable { Reason: "TRANSPORT_PATH_CHANGED" } ||
+                        ReadPath(null) is not TransportSegmentPathResultTransportSegmentPath { PathState: "stale" } updated ||
+                        updated.PathRevision == first.PathRevision)
+                        throw Failure();
                     using var segmentPage = broker.Capture(new TransportLineSegmentsQuery {
                         Scope = new() { InstanceId = scope.InstanceId, Generation = "1" },
                         Line = new() { Index = created.Index, Version = created.Version }, SegmentOffset = 0
@@ -218,22 +228,20 @@ namespace SkylinesLink.Mod.Native
                     broker.Complete(segmentWork, new EntityReadCapture(scope, observedSegments));
                     if (!broker.WhenIdle.Wait(TimeSpan.FromSeconds(1)) ||
                         observedSegments is not TransportLineSegmentsResultTransportLineSegments { Entries: { Count: 2 } observedEntries } ||
-                        observedEntries[0] is not { PathState: "stale", PathFlags: (long)PathFlags.Updated, PathSlots: 1 })
+                        observedEntries[0] is not { PathState: "stale", PathFlags: (long)PathFlags.Updated, PathSlots: EntityReadBroker.WindowSize + 1 })
                         throw Failure();
 
-                    void VerifyPath(string state)
+                    TransportSegmentPathResult ReadPath(TransportSegmentPathQueryPage? page)
                     {
                         using var pathPage = broker.Capture(new TransportSegmentPathQuery {
                             Scope = new() { InstanceId = scope.InstanceId, Generation = "1" },
-                            Segment = new() { Index = segment.Index, Version = segment.Version }, PathOffset = 0
+                            Segment = new() { Index = segment.Index, Version = segment.Version }, Page = page
                         });
                         if (!broker.TryClaim(out var pathWork)) throw Failure();
                         var observedPath = NativeTransportLines.CaptureSegmentPath(entities, segment, pathWork!.Query, 2);
                         broker.Complete(pathWork, new EntityReadCapture(scope, observedPath));
-                        if (!broker.WhenIdle.Wait(TimeSpan.FromSeconds(1)) || observedPath is not
-                            TransportSegmentPathResultTransportSegmentPath { TotalSlots: 1, Entries: { Count: 1 } elements } page ||
-                            page.PathState != state || elements[0].Target?.Index != outgoing.Index)
-                            throw Failure();
+                        if (!broker.WhenIdle.Wait(TimeSpan.FromSeconds(1))) throw Failure();
+                        return observedPath;
                     }
                 }
                 finally { broker.Stop(); }

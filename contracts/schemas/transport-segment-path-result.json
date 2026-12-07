@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-segment-path-result:1",
-  "description": "原版路径缓冲的有序页，保留反向、重复和缺失元素。检查 pathState 后再使用结果。",
+  "$id": "urn:skylineslink:contract:transport-segment-path-result:2",
+  "description": "当前路段路径缓冲的有序页，保留方向、重复和缺失元素。续读须使用同一路径版本；检查 pathState 后再使用结果。",
   "oneOf": [
     {
       "type": "object",
@@ -66,6 +66,12 @@
           "minimum": 0,
           "maximum": 65535,
           "description": "本次读取的原生 PathFlags 位值。"
+        },
+        "pathRevision": {
+          "type": "string",
+          "minLength": 80,
+          "maxLength": 80,
+          "description": "当前路段路径缓冲与就绪状态的版本。"
         }
       },
       "required": [
@@ -79,7 +85,8 @@
         "entries",
         "segment",
         "pathState",
-        "pathFlags"
+        "pathFlags",
+        "pathRevision"
       ],
       "additionalProperties": false
     },

@@ -168,12 +168,12 @@ test('线路路段保留闭环方向与原生寻路状态', () => {
 
 test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
   const binding = entityReadBinding('transport.segment.path.get')!;
-  const request: TransportSegmentPathQuery = { scope: query.scope, segment: { index: 94, version: 2 }, pathOffset: 0 };
+  const request: TransportSegmentPathQuery = { scope: query.scope, segment: { index: 94, version: 2 }, page: null };
   const accepted = readEntityQuery(binding, request);
   const lane = { index: 50, version: 4 };
   const page = {
     kind: 'transportSegmentPath', scope: request.scope, segment: request.segment, line: { index: 52, version: 3 },
-    simulationFrame: 123, pathState: 'stale', pathFlags: 4,
+    simulationFrame: 123, pathState: 'stale', pathFlags: 4, pathRevision: 'a'.repeat(80),
     offset: 0, totalSlots: 3, nextOffset: null, entries: [
       { slot: 0, target: lane, targetKind: 'lane', targetDelta: [0.875, 0.125], flags: 16 },
       { slot: 1, target: null, targetKind: 'unresolved', targetDelta: null, flags: 0 },
@@ -181,9 +181,15 @@ test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
     ],
   } satisfies TransportSegmentPathResult;
   assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
+  const next = readEntityQuery(binding, { ...request, page: { offset: 16, pathRevision: page.pathRevision } });
+  const last = { ...page, offset: 16, totalSlots: 19, entries: page.entries.map(row => ({ ...row, slot: row.slot + 16 })) };
+  assert.deepEqual(requireEntityReadResult(binding, next, last), last);
+  assert.throws(() => requireEntityReadResult(binding, next, { ...last, pathRevision: 'b'.repeat(80) }),
+    error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
   for (const invalid of [
     { ...page, segment: { ...page.segment, version: 3 } },
     { ...page, pathFlags: null },
+    { ...page, pathRevision: 'short' },
     { ...page, entries: [{ ...page.entries[0], target: null }, ...page.entries.slice(1)] },
     { ...page, entries: [page.entries[0], page.entries[2]] },
   ]) {

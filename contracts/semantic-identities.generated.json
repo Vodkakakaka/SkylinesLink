@@ -473,7 +473,9 @@
     "urn:skylineslink:contract:transport-line-color-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-history-checkpoint:30": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:native-operation-capture:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:operation-lookup:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:operation-lookup:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-segment-path-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-segment-path-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -889,7 +891,8 @@
       "1": "e67fc14560a178a63499a50a212c5d4048e76bab49b097e20226153d47a38de3"
     },
     "transport.segment.path.get": {
-      "1": "d9ebf9be8569436382c621f5770c3cb15b63925d9a9410c28f8d92a3b281ff71"
+      "1": "d9ebf9be8569436382c621f5770c3cb15b63925d9a9410c28f8d92a3b281ff71",
+      "2": "70828f593cf407b4985bfc5ce916fae141d23f1a27a7735849a34a944300a948"
     },
     "transport.stop.lines.get": {
       "1": "a49666b2e7018cf0907deec3f3a8642879f10523f192300596f607b191f1a10e"

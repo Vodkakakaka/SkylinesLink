@@ -471,5 +471,7 @@
   "urn:skylineslink:contract:transport-line-color-set-query:1": "1b19c563f9b62d5192eced91b2edf78640dd6ee8b453b59feabbb128f04a199d",
   "urn:skylineslink:contract:operation-history-checkpoint:30": "e85d3e13dc12da1a685374a004c8c03794f1cba5a223e8a1a5f50506212bd18a",
   "urn:skylineslink:contract:native-operation-capture:3": "82d055fac7ceb0385502b5699e2bc49469578fcf93720b384b068c9cab612066",
-  "urn:skylineslink:contract:operation-lookup:34": "327f0082ba2cfbee26d16edc96b221052075b641a5b4284196232b8963aca236"
+  "urn:skylineslink:contract:operation-lookup:34": "327f0082ba2cfbee26d16edc96b221052075b641a5b4284196232b8963aca236",
+  "urn:skylineslink:contract:transport-segment-path-query:2": "c28d0d712c4ae89f4a098d2e15a3dfb812347acce52b72aca83e4d4bd7ea4731",
+  "urn:skylineslink:contract:transport-segment-path-result:2": "d714053c137e22e23148a98543aa7b8fea4c5ba12c8bcf2ffa14a2691f4fda2e"
 }

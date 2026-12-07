@@ -112,7 +112,7 @@ export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   if ('building' in query) return { ...query, scope, building: { ...query.building } };
   if ('facility' in query) return { ...query, scope, facility: { ...query.facility } };
   if ('line' in query) return { ...query, scope, line: { ...query.line } };
-  if ('segment' in query) return { ...query, scope, segment: { ...query.segment } };
+  if ('segment' in query) return { ...query, scope, segment: { ...query.segment }, page: query.page && { ...query.page } };
   if ('stop' in query) return { ...query, scope, stop: { ...query.stop } };
   if ('edge' in query) return { ...query, scope, edge: { ...query.edge } };
   return { ...query, scope };
@@ -208,15 +208,16 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
     }
     return result;
   }
-  if ('pathOffset' in query) {
+  if ('segment' in query) {
     if (result.kind !== 'transportSegmentPath' || result.segment.index !== query.segment.index ||
         result.segment.version !== query.segment.version ||
+        query.page !== null && result.pathRevision !== query.page.pathRevision ||
         result.pathState !== 'unresolved' && result.pathFlags === null ||
         result.pathState === 'available' && result.totalSlots === 0 ||
         result.pathState === 'empty' && result.totalSlots !== 0 ||
         result.entries.some(row => (row.targetKind === 'unresolved') !== (row.target === null)))
       throw invalidResult();
-    requireCompleteWindow(result, query.pathOffset);
+    requireCompleteWindow(result, query.page?.offset ?? 0);
     return result;
   }
   if ('routeOffset' in query) {

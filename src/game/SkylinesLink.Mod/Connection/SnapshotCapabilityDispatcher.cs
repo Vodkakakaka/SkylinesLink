@@ -202,7 +202,7 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineWaypointsQuery(arguments)));
                 case ("transport.line.segments.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSegmentsQuery(arguments)));
-                case ("transport.segment.path.get", "1"):
+                case ("transport.segment.path.get", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportSegmentPathQuery(arguments)));
                 case ("transport.stop.lines.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopLinesQuery(arguments)));

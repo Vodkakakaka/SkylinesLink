@@ -217,22 +217,39 @@ namespace SkylinesLink.Mod.Native
             if (!entities.TryGetBuffer<PathElement>(segment, true, out var path))
                 return PathUnavailable("MISSING_PATH_BUFFER");
 
+            entities.TryGetBuffer<RouteWaypoint>(line, true, out var waypoints);
+            var (start, destination) = ReadSegmentEndpoints(entities, line, waypoints, data.m_Index);
+            var (state, flags) = ReadPathState(entities, segment, start, destination, path.Length);
+            string revision = ReadPathRevision(entities, line, segment, state, flags);
+            if (request.PageRevision != null && request.PageRevision != revision)
+                return PathUnavailable("TRANSPORT_PATH_CHANGED");
+
             int offset = request.PageOffset;
-            if (offset > path.Length) return PathUnavailable("TRANSPORT_PATH_WINDOW_CHANGED");
+            if (offset > 0 && offset >= path.Length) return PathUnavailable("TRANSPORT_PATH_WINDOW_CHANGED");
             int end = offset + Math.Min(EntityReadBroker.WindowSize, path.Length - offset);
             var entries = new List<PathEntry>(end - offset);
             for (int slot = offset; slot < end; slot++)
                 entries.Add(ReadPathElement(entities, path[slot], slot));
-            entities.TryGetBuffer<RouteWaypoint>(line, true, out var waypoints);
-            var (start, destination) = ReadSegmentEndpoints(entities, line, waypoints, data.m_Index);
-            var (state, flags) = ReadPathState(entities, segment, start, destination, path.Length);
             return new TransportSegmentPathResultTransportSegmentPath {
                 Kind = "transportSegmentPath", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 Segment = new() { Index = segment.Index, Version = segment.Version },
                 Line = new() { Index = line.Index, Version = line.Version }, SimulationFrame = frame,
-                PathState = state, PathFlags = flags, Offset = offset, TotalSlots = path.Length,
+                PathState = state, PathFlags = flags, PathRevision = revision, Offset = offset, TotalSlots = path.Length,
                 NextOffset = end < path.Length ? end : (long?)null, Entries = entries
             };
+        }
+
+        private static string ReadPathRevision(EntityManager entities, Entity line, Entity segment, string state, long? flags)
+        {
+            var chunk = entities.GetChunk(segment);
+            var path = entities.GetBufferTypeHandle<PathElement>(isReadOnly: true);
+            var information = entities.GetComponentTypeHandle<PathInformation>(isReadOnly: true);
+            // ECS versions are conservative. A write on the chunk can invalidate
+            // the cursor without scanning or retaining the original path.
+            uint stateBits = state switch { "available" => 1u, "empty" => 2u, "pending" => 3u, "failed" => 4u, "stale" => 5u, _ => 0u };
+            uint observedState = (stateBits << 17) | (uint)(flags ?? 65536);
+            return FormattableString.Invariant(
+                $"{line.Index:x8}{line.Version:x8}{segment.Index:x8}{segment.Version:x8}{chunk.SequenceNumber:x16}{chunk.GetOrderVersion():x8}{chunk.GetChangeVersion(ref path):x8}{chunk.GetChangeVersion(ref information):x8}{observedState:x8}");
         }
 
         private static PathEntry ReadPathElement(EntityManager entities, PathElement element, int slot)

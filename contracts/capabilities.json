@@ -858,8 +858,8 @@
     {
       "id": "transport.segment.path.get",
       "toolName": "skylines_transport_segment_path_get",
-      "schemaRevision": "1",
-      "description": "读取一段实际登记线路的原生路径页，保留有序目标、每项方向相关位置、重复和未知项。返回当前寻路状态，沿 nextOffset 续读。",
+      "schemaRevision": "2",
+      "description": "Read the ordered native targets of one segment, including repeated and reversed lanes. Begin with page: null. Continue with nextOffset and pathRevision from the previous page. Restart if the path changed.",
       "effect": "read",
       "input": "transport-segment-path-query",
       "output": "transport-segment-path-result"

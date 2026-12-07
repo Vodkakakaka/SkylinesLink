@@ -1460,13 +1460,14 @@ namespace SkylinesLink.RuntimeProbe
             var scope = f.Context.Read();
             var query = new JObject {
                 ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
-                ["segment"] = new JObject { ["index"] = 93, ["version"] = 4 }, ["pathOffset"] = 0
+                ["segment"] = new JObject { ["index"] = 93, ["version"] = 4 }, ["page"] = null
             };
             var lane = new JObject { ["index"] = 111, ["version"] = 7 };
             var sample = new JObject {
                 ["kind"] = "transportSegmentPath", ["scope"] = query["scope"]!.DeepClone(), ["segment"] = query["segment"]!.DeepClone(),
                 ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["simulationFrame"] = 211,
-                ["pathState"] = "available", ["pathFlags"] = 0, ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
+                ["pathState"] = "available", ["pathFlags"] = 0, ["pathRevision"] = new string('a', 80),
+                ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
                 ["entries"] = new JArray(
                     new JObject { ["slot"] = 0, ["target"] = lane.DeepClone(), ["targetKind"] = "lane",
                         ["targetDelta"] = new JArray(1d, 0d), ["flags"] = 16 },
@@ -1477,12 +1478,22 @@ namespace SkylinesLink.RuntimeProbe
             EntityReadBroker.CaptureWork? work = null;
             await WaitUntil(() => f.EntityReads!.TryClaim(out work));
             Check(work!.Query.Kind == EntityReadKind.TransportSegmentPath && work.Query.Index == 93 &&
-                work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.MatchesScope(scope),
+                work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.PageRevision == null && work.Query.MatchesScope(scope),
                 "path work retains the segment version and selected page");
             var broker = f.EntityReads!;
             broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportSegmentPathResult(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(result, sample), "the two uses of one lane keep their different directions and positions");
+            query["page"] = new JObject { ["offset"] = 16, ["pathRevision"] = sample["pathRevision"]!.DeepClone() };
+            await Send(observer, f.Limits, "transport-path-next", capability, query);
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.PageOffset == 16 && work.Query.PageRevision == (string?)sample["pathRevision"],
+                "the authenticated broker keeps the requested path revision");
+            broker.Complete(work, new EntityReadCapture(scope, new TransportSegmentPathResultUnavailable {
+                Kind = "unavailable", Reason = "TRANSPORT_PATH_CHANGED"
+            }));
+            Check((string?)(await Read(observer, f.Limits, capability))["result"]!["reason"] == "TRANSPORT_PATH_CHANGED",
+                "the pipe preserves the refresh decision for a stale path cursor");
             await Program.MustComplete(broker.WhenIdle);
         }
 
