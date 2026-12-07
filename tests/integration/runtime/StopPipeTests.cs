@@ -3252,8 +3252,6 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "line color compare-and-set and partial fleet evidence";
             const string tool = "transport.line.color.set";
             using var fixture = new Fixture(withSaves: true);
-            using var writer = await fixture.Connect();
-            using var reader = await fixture.Connect("observer", fixture.ObserverToken);
             var scope = fixture.Context.Read();
             string writeContext = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!);
             var key = new JObject { ["writeContextId"] = writeContext, ["requestId"] = "set-color" };
@@ -3266,11 +3264,20 @@ namespace SkylinesLink.RuntimeProbe
                     ["desired"] = new JObject { ["red"] = 248, ["green"] = 173, ["blue"] = 0, ["alpha"] = 255 },
                 },
             };
-            await Send(reader, fixture.Limits, "color-read-only", tool, args);
-            Check((string?)(await ReadAny(reader, fixture.Limits))["code"] == "UNAUTHORIZED", "Read permission cannot set a line color");
-            await Send(writer, fixture.Limits, "color-submit", tool, args);
-            var accepted = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+            Program.Stage = "line color admission through named pipe";
+            using (var reader = await fixture.Connect("observer", fixture.ObserverToken))
+            {
+                await Send(reader, fixture.Limits, "color-read-only", tool, args);
+                Check((string?)(await ReadAny(reader, fixture.Limits))["code"] == "UNAUTHORIZED", "Read permission cannot set a line color");
+            }
+            SaveCreateResult accepted;
+            using (var writer = await fixture.Connect())
+            {
+                await Send(writer, fixture.Limits, "color-submit", tool, args);
+                accepted = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+            }
 
+            Program.Stage = "line color durable partial completion";
             int calls = 0;
             uint expected = TransportLineColorTarget.Pack(8, 12, 32, 255), desired = TransportLineColorTarget.Pack(248, 173, 0, 255);
             LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Line color changes do not save.");
@@ -3286,13 +3293,18 @@ namespace SkylinesLink.RuntimeProbe
                 });
             }
             await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
-            await Send(writer, fixture.Limits, "color-retry", tool, args);
-            Check((string?)(await Read(writer, fixture.Limits, tool))["result"]?["operationId"] == accepted.OperationId && calls == 1,
-                "retrying the original color key does not enqueue additional work");
-            await Send(reader, fixture.Limits, "color-readback", "operations.get", new JObject {
+            Program.Stage = "line color readback on a fresh connection";
+            using (var replay = await fixture.Connect())
+            {
+                await Send(replay, fixture.Limits, "color-retry", tool, args);
+                Check((string?)(await Read(replay, fixture.Limits, tool))["result"]?["operationId"] == accepted.OperationId && calls == 1,
+                    "retrying the original color key does not enqueue additional work");
+            }
+            using var readback = await fixture.Connect("observer", fixture.ObserverToken);
+            await Send(readback, fixture.Limits, "color-readback", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() },
             });
-            var result = ContractCodec.DecodeOperationLookupV34((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            var result = ContractCodec.DecodeOperationLookupV34((await Read(readback, fixture.Limits, "operations.get"))["result"]!).Result;
             Check(result is OperationLookupV34ResultLive { Lookup: OperationLookupV34ResultLiveLookupTransportLineColorFound {
                     State: "unknown", MayHaveApplied: true, Receipt: { Observed: {
                         RegisteredVehicles: 3, MatchingVehicles: 2, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } } } } },
