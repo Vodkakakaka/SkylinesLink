@@ -8,7 +8,7 @@ import {
 } from '@modelcontextprotocol/server';
 import type { AutosaveSettingsQuery, CapabilityDescription, LocalSaveFingerprintQuery, LocalSaveFingerprintResult, SaveListQuery, SaveListResultV4, NewGameMapListQuery, NewGameMapListResult, NewGameQuery, OperationSelector, OperationQueryV3, SaveContinueQuery, SaveCreateQueryV3, SaveCreateResult, SaveOverwriteQueryV2, SaveOverwriteRecoveryQuery, SaveOverwriteRecoveryResult, SaveReopenQueryV5, SimulationSpeedQuery, TaskCreateQuery, TaskCreateResult, TaskGoalQuery, TaskGoalReviseQuery, TaskSubmissionDecisionQuery,
   SimulationAdvanceQuery, SimulationAdvanceCancelQuery, SimulationAdvanceCancelResult, MilestoneCloseQuery, LandPurchaseQuery, LandQuery, LandStateV2, DevelopmentUnlockQuery, DevelopmentNodeQuery, TaskResumeQuery, TaskResumeEvidenceV6, TaskWriteContext, TaskWriteContextQuery, ContinueGameResultV6, GameExitQuery, RoadBuildQuery, RoadZoningCommitQueryV2, BuildingBuildQuery, BuildingRelocationWriteQuery, FixedUpgradeInstallQueryV2, ZonePaintCommitQuery, ZoneLotsQuery, ZoneLotsResult, ZoneLotAssetsQuery, ZoneLotAssetsResult } from '@skylineslink/contracts';
-import { copySelector, requireOperationLookup, isOperationLookupRevision, type OperationLookupRevision } from '../game-client/history-result.ts';
+import { copySelector, requireOperationLookup, operationLookupRevision } from '../game-client/history-result.ts';
 import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError, type GameClient } from '../game-client/game-client.ts';
 import { measureJson } from '../shared/json-budget.ts';
@@ -196,7 +196,7 @@ export function createToolHandlers(options: HostOptions) {
         args = { ...taskSelector, ...(isStopRead && args.source !== undefined ? { source: args.source } : {}) };
       }
       // SDK 已用同源 validator 验证输入；保存声明字段，后续连接失败也不丢失原查询身份。
-      if (capability.id === 'operations.get' && isOperationLookupRevision(capability.schemaRevision)) {
+      if (capability.id === 'operations.get' && capability.schemaRevision === operationLookupRevision) {
         selector = copySelector((args as OperationQueryV3).selector);
         if (selector.kind === 'operationId') operationId = selector.operationId;
         source = (args as OperationQueryV3).source ?? 'live';
@@ -451,8 +451,7 @@ export function createToolHandlers(options: HostOptions) {
             throw new GameClientError('INVALID_GAME_RESULT', '地块建筑回包与本次位置、加载或建筑引用不符。');
         }
         if (selector) {
-          const checked = requireOperationLookup({ selector, source: source ?? 'live' }, result, {},
-            capability.schemaRevision as OperationLookupRevision);
+          const checked = requireOperationLookup({ selector, source: source ?? 'live' }, result);
           const body = checked.result;
           if (body.kind === 'history') { if ('record' in body.lookup) operationId = body.lookup.record.operationId; }
           else if ('operationId' in body.lookup) operationId = body.lookup.operationId;

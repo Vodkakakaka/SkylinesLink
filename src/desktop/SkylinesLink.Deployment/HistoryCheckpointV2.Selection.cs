@@ -57,8 +57,7 @@ internal static partial class HistoryCheckpointV2
         internal ZonePaintRecord? ZonePaint { get; init; }
         internal RoadBuildRecordV2? RoadBuild { get; init; }
         internal BuildingBuildRecord? BuildingBuild { get; init; }
-        internal FixedUpgradeRecord? FixedUpgrade { get; init; }
-        internal FixedUpgradeRecordV2? SignedUpgrade { get; init; }
+        internal FixedUpgradeRecordV2? FixedUpgrade { get; init; }
         internal RoadZoningRecordV2? RoadZoning { get; init; }
         internal BuildingServicePolicyRecord? BuildingServicePolicy { get; init; }
         internal BuildingServiceDistrictRecord? BuildingServiceDistrict { get; init; }
@@ -69,7 +68,7 @@ internal static partial class HistoryCheckpointV2
     }
 
     internal static OperationSelection SelectOperationHistory(
-        byte[] frame, string environment, OperationSelector selector, bool includeSignedUpgrade = false)
+        byte[] frame, string environment, OperationSelector selector)
     {
         using var document = ValidateDocument(frame, environment, out var loadReasons);
         var root = BaseDocument(document);
@@ -146,13 +145,7 @@ internal static partial class HistoryCheckpointV2
         {
             var row = SelectOperationRow(upgrades, selector);
             if (row.HasValue)
-            {
-                if (includeSignedUpgrade)
-                    return new OperationSelection(source) { SignedUpgrade = DeploymentContract.DecodeFixedUpgradeRecordV2(row.Value) };
-                if (Number(row.Value.GetProperty("target").GetProperty("quote"), "cost") < 0)
-                    throw new HistoryReadException(HistoryReadCode.Incompatible);
-                return new OperationSelection(source) { FixedUpgrade = DeploymentContract.DecodeFixedUpgradeRecord(row.Value) };
-            }
+                return new OperationSelection(source) { FixedUpgrade = DeploymentContract.DecodeFixedUpgradeRecordV2(row.Value) };
         }
         if (document.RootElement.TryGetProperty("roadZoningRecords", out var zoning))
         {

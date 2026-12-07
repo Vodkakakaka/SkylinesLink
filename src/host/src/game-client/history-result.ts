@@ -1,18 +1,11 @@
 import { createHash } from 'node:crypto';
 import { requireContract, schemaIds, type HistoryRecord, type HistorySource, type HistorySourceV2, type NativeHistoryCapture,
-  type NativeHistoryRequestV3, type NativeOperationHistoryCaptureV13, type NativeOperationHistoryCaptureV14, type OperationHistorySource,
-  type NativeOperationHistoryCaptureV15, type NativeOperationHistoryCaptureV16, type NativeOperationHistoryCaptureV17,
-  type NativeOperationHistoryCaptureV18, type NativeOperationHistoryCaptureV19, type NativeOperationHistoryCaptureV20, type NativeOperationHistoryCaptureV21,
-  type NativeOperationHistoryCaptureV22, type NativeOperationHistoryCaptureV23, type OperationLookupV28, type OperationLookupV29,
+  type NativeHistoryRequestV3, type NativeOperationHistoryCaptureV26, type OperationHistorySource, type OperationLookupV32,
   type TransportLineFareCommand, type TransportLineFareRecord, type TransportLineFareReceipt,
-  type NativeOperationHistoryCaptureV24, type OperationLookupV30, type NativeOperationHistoryCaptureV25, type OperationLookupV31,
-  type NativeOperationHistoryCaptureV26, type OperationLookupV32,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountRecord, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceRecord, type TransportLineServiceReceipt,
   type TransportVehicleSelectionCommand, type TransportVehicleSelectionRecord, type TransportVehicleSelectionReceipt,
-  type OperationLookupV24, type OperationLookupV25, type OperationLookupV26, type OperationLookupV27,
   type BuildingServiceDistrictRecord, type BuildingServicePolicyRecord, type BuildingServicePolicyCommand, type BuildingServicePolicyReceipt,
-  type RoadZoningCommand, type RoadZoningRecord, type RoadZoningRecordReceipt,
   type RoadZoningCommandV2, type RoadZoningRecordV2, type RoadZoningRecordReceiptV2,
   type OperationQueryV3, type OperationSelector, type SaveHistoryRecord,
   type AutosaveHistoryRecord, type AutosaveHistoryRecordTarget, type AutosaveHistoryRecordReceipt, type AutosaveHistoryValues,
@@ -24,7 +17,7 @@ import { requireContract, schemaIds, type HistoryRecord, type HistorySource, typ
   type ZonePaintRecord, type ZonePaintRecordTarget, type ZonePaintRecordReceipt,
   type RoadBuildRecordV2, type RoadBuildRecordTarget, type RoadBuildReceiptV2,
   type BuildingBuildCommand, type BuildingBuildRecord, type BuildingBuildRecordReceipt,
-  type FixedUpgradeInstallCommandV2, type FixedUpgradeRecord, type FixedUpgradeRecordV2, type FixedUpgradeRecordReceiptV2,
+  type FixedUpgradeInstallCommandV2, type FixedUpgradeRecordV2, type FixedUpgradeRecordReceiptV2,
   type DevelopmentUnlockRecord, type DevelopmentUnlockRecordTarget, type DevelopmentUnlockRecordReceipt,
   type MilestoneCloseRecord, type MilestoneCloseRecordReceipt,
   type SaveHistoryRecordTarget, type SaveHistoryRecordReceipt } from '@skylineslink/contracts';
@@ -243,18 +236,18 @@ function validFixedUpgradeFacts(target: FixedUpgradeInstallCommandV2, source: Hi
     (!receipt.upgrade || receipt.upgrade.index !== target.building.index || receipt.upgrade.version !== target.building.version);
 }
 
-function roadZoningVerified(receipt: RoadZoningRecordReceipt): boolean {
+function roadZoningVerified(receipt: RoadZoningRecordReceiptV2): boolean {
   return receipt.observedEnabledSides !== null && receipt.cellsVerified && receipt.entrancesVerified;
 }
 
-function validRoadZoningFacts(target: RoadZoningCommand | RoadZoningCommandV2, source: HistoryContext,
-  receipt: RoadZoningRecordReceipt | RoadZoningRecordReceiptV2 | null): boolean {
+function validRoadZoningFacts(target: RoadZoningCommandV2, source: HistoryContext,
+  receipt: RoadZoningRecordReceiptV2 | null): boolean {
   if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation) ||
       target.query.scope.generation !== source.generation || target.query.scope.instanceId !== source.instanceId ||
       !/^[0-9a-f]{64}$/.test(target.candidateVersion)) return false;
   if (receipt === null) return true;
-  const expected = 'expectedNetAmount' in target ? target.expectedNetAmount : 0;
-  const settled = 'settledNetAmount' in receipt ? receipt.settledNetAmount : null;
+  const expected = target.expectedNetAmount;
+  const settled = receipt.settledNetAmount;
   if (settled !== null && (receipt.submissionKnowledge === 'notSubmitted' ||
       (expected >= 0 ? settled !== expected : settled < expected || settled > 0))) return false;
   if (receipt.submissionKnowledge !== 'submitted')
@@ -296,10 +289,10 @@ function requireOperationHistorySelection(source: OperationHistorySource, record
   autosave: AutosaveHistoryRecord | null, simulation: SimulationSpeedRecord | null, advance: SimulationAdvanceRecord | null,
   milestone: MilestoneCloseRecord | null, development: DevelopmentUnlockRecord | null, land: LandPurchaseRecord | null,
   exit: GameExitRecord | null, naming: ObjectNameChangeRecord | null, paint: ZonePaintRecord | null,
-  road: RoadBuildRecordV2 | null, building: BuildingBuildRecord | null, selector: OperationSelector, environment?: string,
-  fixedUpgrade: FixedUpgradeRecord | FixedUpgradeRecordV2 | null = null, zoning: RoadZoningRecord | RoadZoningRecordV2 | null = null,
+  road: RoadBuildRecordV2 | null, building: BuildingBuildRecord | null, selector: OperationSelector, environment: string | undefined,
+  fixedUpgrade: FixedUpgradeRecordV2 | null, zoning: RoadZoningRecordV2 | null,
   setting: BuildingServicePolicyRecord | BuildingServiceDistrictRecord | TransportLineFareRecord |
-    TransportVehicleSelectionRecord | TransportLineServiceRecord | TransportLineVehicleCountRecord | null = null): void {
+    TransportVehicleSelectionRecord | TransportLineServiceRecord | TransportLineVehicleCountRecord | null): void {
   requireSingleRecord([record, save, autosave, simulation, advance, milestone, development, land, exit,
     naming, paint, road, building, fixedUpgrade, zoning, setting]);
   if (source.kind === 'mixed') {
@@ -379,34 +372,11 @@ function requireExitObservation(record: GameExitRecord | null, observation: Game
     throw invalid();
 }
 
-const operationContracts = {
-  '20': { capture: schemaIds.NativeOperationHistoryCaptureV13, lookup: schemaIds.OperationLookupV19 },
-  '21': { capture: schemaIds.NativeOperationHistoryCaptureV14, lookup: schemaIds.OperationLookupV20 },
-  '22': { capture: schemaIds.NativeOperationHistoryCaptureV15, lookup: schemaIds.OperationLookupV21 },
-  '23': { capture: schemaIds.NativeOperationHistoryCaptureV16, lookup: schemaIds.OperationLookupV22 },
-  '24': { capture: schemaIds.NativeOperationHistoryCaptureV17, lookup: schemaIds.OperationLookupV23 },
-  '25': { capture: schemaIds.NativeOperationHistoryCaptureV18, lookup: schemaIds.OperationLookupV24 },
-  '26': { capture: schemaIds.NativeOperationHistoryCaptureV19, lookup: schemaIds.OperationLookupV25 },
-  '27': { capture: schemaIds.NativeOperationHistoryCaptureV20, lookup: schemaIds.OperationLookupV26 },
-  '28': { capture: schemaIds.NativeOperationHistoryCaptureV21, lookup: schemaIds.OperationLookupV27 },
-  '29': { capture: schemaIds.NativeOperationHistoryCaptureV22, lookup: schemaIds.OperationLookupV28 },
-  '30': { capture: schemaIds.NativeOperationHistoryCaptureV23, lookup: schemaIds.OperationLookupV29 },
-  '31': { capture: schemaIds.NativeOperationHistoryCaptureV24, lookup: schemaIds.OperationLookupV30 },
-  '32': { capture: schemaIds.NativeOperationHistoryCaptureV25, lookup: schemaIds.OperationLookupV31 },
-  '33': { capture: schemaIds.NativeOperationHistoryCaptureV26, lookup: schemaIds.OperationLookupV32 },
-} as const;
-export type OperationLookupRevision = keyof typeof operationContracts;
+export const operationLookupRevision = '33';
+export type OperationCapture = NativeOperationHistoryCaptureV26;
 
-export function isOperationLookupRevision(value: string): value is OperationLookupRevision {
-  return Object.hasOwn(operationContracts, value);
-}
-export type OperationCapture = NativeOperationHistoryCaptureV13 | NativeOperationHistoryCaptureV14 | NativeOperationHistoryCaptureV15 |
-  NativeOperationHistoryCaptureV16 | NativeOperationHistoryCaptureV17 | NativeOperationHistoryCaptureV18 |
-  NativeOperationHistoryCaptureV19 | NativeOperationHistoryCaptureV20 | NativeOperationHistoryCaptureV21 |
-  NativeOperationHistoryCaptureV22 | NativeOperationHistoryCaptureV23 | NativeOperationHistoryCaptureV24 | NativeOperationHistoryCaptureV25 | NativeOperationHistoryCaptureV26;
-
-export function requireOperationCapture(value: unknown, request: OperationHistoryRequest, revision: OperationLookupRevision = '20'): OperationCapture {
-  try { requireContract(operationContracts[revision].capture, value); }
+export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {
+  try { requireContract(schemaIds.NativeOperationHistoryCaptureV26, value); }
   catch { throw invalid(); }
   const capture = value as OperationCapture;
   if (capture.environmentId !== request.environmentId || capture.profileId !== request.profileId
@@ -415,19 +385,19 @@ export function requireOperationCapture(value: unknown, request: OperationHistor
     || request.expectedAuthorityEpoch !== null && (capture.authorityEpoch !== request.expectedAuthorityEpoch
       || capture.grantEpoch !== request.expectedGrantEpoch || capture.profileInstanceId !== request.expectedProfileInstanceId)
     || !sameSelector(capture.selector, request.query.selector)) throw invalid();
-  const policy = 'buildingServicePolicyRecord' in capture ? capture.buildingServicePolicyRecord : null;
-  const district = 'buildingServiceDistrictRecord' in capture ? capture.buildingServiceDistrictRecord : null;
-  const fare = 'transportLineFareRecord' in capture ? capture.transportLineFareRecord : null;
-  const selection = 'transportVehicleSelectionRecord' in capture ? capture.transportVehicleSelectionRecord : null;
-  const service = 'transportLineServiceRecord' in capture ? capture.transportLineServiceRecord : null;
-  const count = 'transportLineVehicleCountRecord' in capture ? capture.transportLineVehicleCountRecord : null;
+  const policy = capture.buildingServicePolicyRecord;
+  const district = capture.buildingServiceDistrictRecord;
+  const fare = capture.transportLineFareRecord;
+  const selection = capture.transportVehicleSelectionRecord;
+  const service = capture.transportLineServiceRecord;
+  const count = capture.transportLineVehicleCountRecord;
   requireSingleRecord([policy, district, fare, selection, service, count]);
   requireOperationHistorySelection(capture.source, capture.record, capture.saveRecord, capture.autosaveRecord,
     capture.simulationRecord, capture.advanceRecord, capture.milestoneRecord, capture.developmentRecord, capture.landPurchaseRecord,
     capture.gameExitRecord, capture.objectNameRecord, capture.zonePaintRecord,
-    'roadBuildRecord' in capture ? capture.roadBuildRecord : null, 'buildingBuildRecord' in capture ? capture.buildingBuildRecord : null,
-    request.query.selector, request.environmentId, 'fixedUpgradeRecord' in capture ? capture.fixedUpgradeRecord : null,
-    'roadZoningRecord' in capture ? capture.roadZoningRecord : null,
+    capture.roadBuildRecord, capture.buildingBuildRecord,
+    request.query.selector, request.environmentId, capture.fixedUpgradeRecord,
+    capture.roadZoningRecord,
     policy ?? district ?? fare ?? selection ?? service ?? count);
   if (capture.loadReasonCode !== null && (capture.record === null || capture.source.kind !== 'mixed')) throw invalid();
   requireExitObservation(capture.gameExitRecord, capture.processObservation, true);
@@ -437,22 +407,22 @@ export function requireOperationCapture(value: unknown, request: OperationHistor
 export function offlineLookup(capture: OperationCapture, now: number) {
   return { selector: copySelector(capture.selector), result: { kind: 'history', access: 'offlineLease', source: capture.source,
     ageMs: historyAge(capture.source.checkpoint.publishedAtUnixMs, now), integrity: 'sha256Verified',
-    lookup: 'transportLineVehicleCountRecord' in capture && capture.transportLineVehicleCountRecord
+    lookup: capture.transportLineVehicleCountRecord
       ? { kind: 'transportLineVehicleCountFound', record: capture.transportLineVehicleCountRecord } :
-      'transportLineServiceRecord' in capture && capture.transportLineServiceRecord
+      capture.transportLineServiceRecord
       ? { kind: 'transportLineServiceFound', record: capture.transportLineServiceRecord } :
-      'transportVehicleSelectionRecord' in capture && capture.transportVehicleSelectionRecord
+      capture.transportVehicleSelectionRecord
       ? { kind: 'transportVehicleSelectionFound', record: capture.transportVehicleSelectionRecord } :
-      'transportLineFareRecord' in capture && capture.transportLineFareRecord
+      capture.transportLineFareRecord
       ? { kind: 'transportLineFareFound', record: capture.transportLineFareRecord } :
-      'buildingServiceDistrictRecord' in capture && capture.buildingServiceDistrictRecord
+      capture.buildingServiceDistrictRecord
       ? { kind: 'buildingServiceDistrictFound', record: capture.buildingServiceDistrictRecord } :
-      'buildingServicePolicyRecord' in capture && capture.buildingServicePolicyRecord
+      capture.buildingServicePolicyRecord
       ? { kind: 'buildingServicePolicyFound', record: capture.buildingServicePolicyRecord } :
-      'roadZoningRecord' in capture && capture.roadZoningRecord ? { kind: 'roadZoningFound', record: capture.roadZoningRecord } :
-      'fixedUpgradeRecord' in capture && capture.fixedUpgradeRecord ? { kind: 'fixedUpgradeFound', record: capture.fixedUpgradeRecord } :
-      'buildingBuildRecord' in capture && capture.buildingBuildRecord ? { kind: 'buildingBuildFound', record: capture.buildingBuildRecord } :
-      'roadBuildRecord' in capture && capture.roadBuildRecord ? { kind: 'roadBuildFound', record: capture.roadBuildRecord } :
+      capture.roadZoningRecord ? { kind: 'roadZoningFound', record: capture.roadZoningRecord } :
+      capture.fixedUpgradeRecord ? { kind: 'fixedUpgradeFound', record: capture.fixedUpgradeRecord } :
+      capture.buildingBuildRecord ? { kind: 'buildingBuildFound', record: capture.buildingBuildRecord } :
+      capture.roadBuildRecord ? { kind: 'roadBuildFound', record: capture.roadBuildRecord } :
       capture.zonePaintRecord ? { kind: 'zonePaintFound', record: capture.zonePaintRecord } :
       capture.objectNameRecord ? { kind: 'objectNameFound', record: capture.objectNameRecord } :
       capture.gameExitRecord ? { kind: 'gameExitFound', record: capture.gameExitRecord,
@@ -474,12 +444,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {},
-  revision: OperationLookupRevision = '20'): OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31 | OperationLookupV32 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV32 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(operationContracts[revision].lookup, value); }
+  try { requireContract(schemaIds.OperationLookupV32, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV24 | OperationLookupV25 | OperationLookupV26 | OperationLookupV27 | OperationLookupV28 | OperationLookupV29 | OperationLookupV30 | OperationLookupV31 | OperationLookupV32;
+  const result = value as OperationLookupV32;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();

@@ -2,21 +2,15 @@ import { canonical } from './profile.mjs';
 
 // Emit only models consumed by desktop code; no game or reflection dependency.
 export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
-  const names=['core-manifest','activation-record','authorization-snapshot','authorization-snapshot-v2','operation-history-checkpoint','operation-history-checkpoint-v2','operation-history-checkpoint-v3','operation-history-checkpoint-v4','operation-history-checkpoint-v5','operation-history-checkpoint-v6','operation-history-checkpoint-v7','operation-history-checkpoint-v8','operation-history-checkpoint-v9','operation-history-checkpoint-v10','operation-history-checkpoint-v11','operation-history-checkpoint-v12','operation-history-checkpoint-v13','operation-history-checkpoint-v14','native-history-request','native-history-capture','native-history-request-v2','native-history-capture-v2','native-history-request-v3','native-history-capture-v3','native-operation-history-capture-v2','native-operation-history-capture-v3','native-operation-history-capture-v4','native-operation-history-capture-v5','native-operation-history-capture-v6','native-operation-history-capture-v7','native-operation-history-capture-v8','native-operation-history-capture-v9','native-operation-history-capture-v10','native-operation-history-capture-v11','native-operation-history-capture-v12','native-operation-history-capture-v13'];
-  names.push('operation-history-checkpoint-v15','native-operation-history-capture-v14');
-  names.push('operation-history-checkpoint-v16','native-operation-history-capture-v15');
-  names.push('operation-history-checkpoint-v17','native-operation-history-capture-v16','operation-history-checkpoint-v18','native-operation-history-capture-v17');
-  names.push('operation-history-checkpoint-v19','native-operation-history-capture-v18');
-  names.push('operation-history-checkpoint-v20','native-operation-history-capture-v19');
-  names.push('operation-history-checkpoint-v21','native-operation-history-capture-v20');
-  names.push('operation-history-checkpoint-v22','native-operation-history-capture-v21');
-  names.push('operation-history-checkpoint-v23','native-operation-history-capture-v22');
-  names.push('operation-history-checkpoint-v24','native-operation-history-capture-v23');
-  names.push('operation-history-checkpoint-v25','native-operation-history-capture-v24');
-  names.push('operation-history-checkpoint-v26','native-operation-history-capture-v25');
-  names.push('operation-history-checkpoint-v27','native-operation-history-capture-v26');
-  const selected=entries.filter(e=>names.includes(e.name));
-  if(selected.length!==names.length)throw new Error('桌面契约子集不完整');
+  const names = [
+    'core-manifest', 'activation-record', 'authorization-snapshot', 'authorization-snapshot-v2',
+    'native-history-request', 'native-history-capture',
+    'native-history-request-v2', 'native-history-capture-v2',
+    'native-history-request-v3', 'native-history-capture-v3',
+    'native-operation-history-capture-v26',
+  ];
+  const selected = entries.filter(entry => names.includes(entry.name) || /^operation-history-checkpoint(?:-v\d+)?$/.test(entry.name));
+  if (names.some(name => !selected.some(entry => entry.name === name))) throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
   const quote=s=>'@"'+s.replaceAll('"','""')+'"';
   const shape=s=>canonical(JSON.parse(JSON.stringify({...s,nullable:undefined},(k,v)=>['csName','deployName'].includes(k)?undefined:v)));

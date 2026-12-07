@@ -1,4 +1,4 @@
-import type { NativeHistoryCapture, NativeHistoryCaptureV2, NativeHistoryRequestV2, NativeHistoryCaptureV3, NativeHistoryRequestV3, NativeOperationHistoryCaptureV13, OperationQueryV3, OperationLookupV14 } from '../../contracts/ts/index.ts';
+import type { NativeHistoryCapture, NativeHistoryCaptureV2, NativeHistoryRequestV2, NativeHistoryCaptureV3, NativeHistoryRequestV3, NativeOperationHistoryCaptureV26, OperationQueryV3, OperationLookupV14 } from '../../contracts/ts/index.ts';
 
 export const historyCapture: NativeHistoryCapture = {
   formatVersion: 1, environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
@@ -26,10 +26,13 @@ export const historyRequestV2: NativeHistoryRequestV2 = { formatVersion: 2, envi
   expectedAuthorityEpoch: null, expectedGrantEpoch: null, expectedProfileInstanceId: null, query: historyCaptureV2.query };
 export const historyCaptureV3: NativeHistoryCaptureV3 = { ...historyCaptureV2, formatVersion: 3, query: { kind: 'tasks' }, result: { kind: 'tasks', tasks: [] } };
 export const historyRequestV3: NativeHistoryRequestV3 = { ...historyRequestV2, formatVersion: 3, query: historyCaptureV3.query };
-export const operationCapture: NativeOperationHistoryCaptureV13 = { ...historyCapture, formatVersion: 16, zonePaintRecord: null, objectNameRecord: null, processObservation: null, gameExitRecord: null, loadReasonCode: null, saveRecord: null, autosaveRecord: null,
+export const operationCapture: NativeOperationHistoryCaptureV26 = { ...historyCapture, formatVersion: 29, zonePaintRecord: null, objectNameRecord: null, processObservation: null, gameExitRecord: null, loadReasonCode: null, saveRecord: null, autosaveRecord: null,
   simulationRecord: null, advanceRecord: null, milestoneRecord: null, developmentRecord: null, landPurchaseRecord: null,
   profileInstanceId: historyCaptureV2.profileInstanceId, selector: historyQuery.selector,
-  source: { kind: 'legacy', checkpoint: historyCapture.source } };
+  source: { kind: 'legacy', checkpoint: historyCapture.source },
+  roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null, roadZoningRecord: null,
+  buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: null,
+  transportVehicleSelectionRecord: null, transportLineServiceRecord: null, transportLineVehicleCountRecord: null };
 
 export function activeLookup(query: OperationQueryV3): OperationLookupV14 {
   return query.source === 'history' ? { selector: query.selector, result: { kind: 'history', access: 'activeAuthority', source: operationCapture.source,

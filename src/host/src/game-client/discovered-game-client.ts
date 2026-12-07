@@ -6,8 +6,8 @@ import { requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, 
   type GameExitQuery, type GameLaunchQuery, type GameLaunchReceiptQuery,
   } from '@skylineslink/contracts';
 import type { HistoryReader, HistoryReaderV3, OperationHistoryReader } from './history-reader.ts';
-import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector, isOperationLookupRevision,
-  type ConnectionSubject, type OperationCapture, type OperationHistoryRequest, type OperationLookupRevision } from './history-result.ts';
+import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector, operationLookupRevision,
+  type ConnectionSubject, type OperationCapture, type OperationHistoryRequest } from './history-result.ts';
 import { copyStopSelector, requireStopResult, requireStopDecisionLookup, offlineStopLookup } from './task-stop-result.ts';
 import { requireCaptureV3 } from './mixed-history-result.ts';
 import { copyModuleRuntimeQuery, requireModuleRuntimePage } from './module-runtime-result.ts';
@@ -282,7 +282,9 @@ export class DiscoveredGameClient implements GameClient {
       const input = args as GameExitQuery;
       return this.#requestGameExit({ submissionKey: { ...input.submissionKey }, saveOperationId: input.saveOperationId }, combined);
     }
-    if (id !== 'operations.get' || !isOperationLookupRevision(revision)) {
+    if (id === 'operations.get' && revision !== operationLookupRevision)
+      throw new GameClientError('CAPABILITY_UNAVAILABLE', '操作查询请使用当前工具契约。');
+    if (id !== 'operations.get') {
       const game = await this.#live(combined);
       const response = game.call(id, revision, args, combined);
       const menuScoped = isMenuScopedRead(id, revision);
@@ -299,7 +301,7 @@ export class DiscoveredGameClient implements GameClient {
     const input = args as OperationQueryV3;
     const selector = copySelector(input.selector);
     const query: OperationQueryV3 = input.source === undefined ? { selector } : { selector, source: input.source };
-    if ((query.source ?? 'live') === 'live') return this.#queryLive(query, combined, revision);
+    if ((query.source ?? 'live') === 'live') return this.#queryLive(query, combined);
     // One deadline covers Native capture and the single definite-busy live route.
     const deadline = performance.now() + 5000;
     const timeout = new AbortController();
@@ -307,7 +309,7 @@ export class DiscoveredGameClient implements GameClient {
     const waiting = AbortSignal.any([combined, timeout.signal]);
     try {
       // A request that chose live never changes to disk after that call fails.
-      if (this.#hasLiveRoute()) return await this.#queryLive(query, waiting, revision);
+      if (this.#hasLiveRoute()) return await this.#queryLive(query, waiting);
       const reader = this.dependencies.historyReader;
       if (!reader?.readOperation) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有由固定发行入口提供的历史读取依赖。');
       const expected = this.#subject;
@@ -317,15 +319,15 @@ export class DiscoveredGameClient implements GameClient {
         query: { kind: 'operation', selector: copySelector(query.selector) } };
       let capture;
       try {
-        capture = await reader.readOperation({ ...request, query: { kind: 'operation', selector: copySelector(query.selector) } }, waiting, deadline, revision);
+        capture = await reader.readOperation({ ...request, query: { kind: 'operation', selector: copySelector(query.selector) } }, waiting, deadline);
       } catch (error) {
         if (this.#gameClosing || !(error instanceof GameClientError) || error.code !== 'HISTORY_AUTHORITY_BUSY') throw error;
         this.#checkOpen(waiting);
         // History uses the existing connection attempt when one has already been made.
-        return await this.#queryLive(query, waiting, revision);
+        return await this.#queryLive(query, waiting);
       }
       this.#checkOpen(waiting);
-      const checked = requireOperationCapture(capture, request, revision);
+      const checked = requireOperationCapture(capture, request);
       this.#bind(checked);
       const retained = this.#exitWatch && checked.gameExitRecord ? await this.#retainedExitObservation(checked, waiting) : undefined;
       this.#checkOpen(waiting);
@@ -491,12 +493,12 @@ export class DiscoveredGameClient implements GameClient {
     finally { this.#checkOpen(signal); }
   }
 
-  async #queryLive(query: OperationQueryV3, signal: AbortSignal, revision: OperationLookupRevision): Promise<unknown> {
+  async #queryLive(query: OperationQueryV3, signal: AbortSignal): Promise<unknown> {
     const game = await this.#live(signal, query.source !== 'history');
     this.#checkOpen(signal);
-    const value = await game.call('operations.get', revision, { ...query, selector: copySelector(query.selector) }, signal);
+    const value = await game.call('operations.get', operationLookupRevision, { ...query, selector: copySelector(query.selector) }, signal);
     return requireOperationLookup(query, value, { environment: this.selection.environment, instanceId: game.connection.instanceId,
-      ...((query.source ?? 'live') === 'history' ? { access: 'activeAuthority' as const } : {}) }, revision);
+      ...((query.source ?? 'live') === 'history' ? { access: 'activeAuthority' as const } : {}) });
   }
 
   close(): Promise<void> {
