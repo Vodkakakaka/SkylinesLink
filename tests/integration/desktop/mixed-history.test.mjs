@@ -52,8 +52,8 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
       const retired = spawnSync(launcher, [command], { windowsHide: true, timeout: 5000 });
       assert.ifError(retired.error);
       assert.equal(retired.status, 1);
+      assert.equal(retired.stdout.length, 0);
     }
-    assert.equal(retired.stdout.length, 0);
     assert.equal(byKey.value.formatVersion, 2);
     assert.deepEqual(byKey.value.lookup, { kind: 'autosaveFound', record: verified });
     assert.deepEqual(verified.receipt.persisted, { enabled: true, intervalSeconds: 300, retentionCount: 0 });
