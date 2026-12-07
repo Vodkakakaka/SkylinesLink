@@ -252,10 +252,11 @@
     "valid": true
   },
   {
-    "name": "受控schema原文",
+    "name": "退役schema原文不在公开目录",
     "schemaId": "urn:skylineslink:contract:capability-description:1",
     "json": "{\"capabilityId\":\"system.context\",\"schemaRevision\":\"1\",\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"$id\":\"urn:skylineslink:contract:empty:1\",\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false},\"outputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"$id\":\"urn:skylineslink:contract:context:1\",\"type\":\"object\",\"properties\":{\"productVersion\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"contractVersion\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"instanceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":128},\"world\":{\"anyOf\":[{\"$ref\":\"#/$defs/World\"},{\"type\":\"null\"}]},\"gameState\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":11,\"enum\":[\"menu\",\"loading\",\"ready\",\"unavailable\"]},\"catalogRevision\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":128}},\"required\":[\"productVersion\",\"contractVersion\",\"instanceId\",\"world\",\"gameState\",\"catalogRevision\"],\"additionalProperties\":false,\"$defs\":{\"World\":{\"type\":\"object\",\"properties\":{\"cityId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":128},\"generation\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":128}},\"required\":[\"cityId\",\"generation\"],\"additionalProperties\":false}}}}",
-    "valid": true
+    "valid": false,
+    "code": "SCHEMA_DOCUMENT"
   },
   {
     "name": "拒绝客户端schema",
