@@ -457,5 +457,6 @@
   "urn:skylineslink:contract:transport-line-vehicle-count-set-query:1": "541c35a31257ad73472e2f556aadcfd38d4c536bd1bbebc3c28c17a10cbc3dce",
   "urn:skylineslink:contract:transport-line-vehicle-options-result:3": "f17048f4a61c5de1a5cb10ec22fdd62cf98b763b80d721b11f87ce5adc52d9a0",
   "urn:skylineslink:contract:transport-line-vehicles-query:2": "b102f548ae4786c864079f681399f23532189df9462c3e03349613f371313499",
-  "urn:skylineslink:contract:transport-line-vehicles-result:2": "4b60a3b0f1587edac0c09d8b26a5c2da55cfa7ec5d91198ddfedd7b5257132a0"
+  "urn:skylineslink:contract:transport-line-vehicles-result:2": "4b60a3b0f1587edac0c09d8b26a5c2da55cfa7ec5d91198ddfedd7b5257132a0",
+  "urn:skylineslink:contract:transport-line-vehicles-result:3": "f0f0dfe9a0c0f28594a2282a9b54e27185dac1e6ba8ff84beb82335e9f89edb4"
 }

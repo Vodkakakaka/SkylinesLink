@@ -1582,7 +1582,12 @@ namespace SkylinesLink.RuntimeProbe
                     var row = new JObject {
                         ["slot"] = 0, ["vehicle"] = new JObject { ["index"] = 45, ["version"] = 4 },
                         ["model"] = new JObject { ["state"] = "unresolved", ["prefab"] = null, ["nativeId"] = null },
-                        ["passengerActivity"] = null, ["cargoActivity"] = null, ["reason"] = null
+                        ["passengerActivity"] = null, ["cargoActivity"] = null, ["reason"] = null,
+                        ["navigation"] = new JObject {
+                            ["kind"] = "observed", ["pathState"] = "pending", ["waypointSlot"] = 2,
+                            ["target"] = new JObject { ["index"] = 46, ["version"] = 1 },
+                            ["connectedStop"] = new JObject { ["index"] = 47, ["version"] = 2 }
+                        }
                     };
                     if (view == "load")
                         row["load"] = new JObject { ["kind"] = "observed", ["unit"] = "passengers", ["onboard"] = 0, ["capacity"] = 84 };

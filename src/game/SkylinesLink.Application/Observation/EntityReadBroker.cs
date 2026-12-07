@@ -383,7 +383,8 @@ namespace SkylinesLink.Application.Observation
                 TransportLineVehiclesResultTransportVehicles vehicles => query.Kind == EntityReadKind.TransportLineVehicles &&
                     query.TransportView is "registered" or "load" && vehicles.Offset == query.PageOffset &&
                     query.MatchesReference(vehicles.Scope.InstanceId, vehicles.Scope.Generation, vehicles.Line.Index, vehicles.Line.Version) &&
-                    vehicles.Entries.TrueForAll(row => row.Load.HasValue == (query.TransportView == "load" && row.Vehicle != null)),
+                    vehicles.Entries.TrueForAll(row => (row.Navigation != null) == (row.Vehicle != null) &&
+                        row.Load.HasValue == (query.TransportView == "load" && row.Vehicle != null)),
                 TransportLineVehicleOptionsResultV3TransportVehicleOptions options => query.Kind == EntityReadKind.TransportLineVehicleOptions &&
                     options.Column == query.TransportView && options.Offset == query.PageOffset && query.MatchesReference(options.Scope.InstanceId,
                         options.Scope.Generation, options.Line.Index, options.Line.Version),

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Colossal.Entities;
+using Game.Common;
+using Game.Pathfind;
 using Game.Prefabs;
 using Game.Routes;
 using Game.Vehicles;
@@ -10,6 +12,9 @@ using Unity.Entities;
 using CargoTransport = Game.Vehicles.CargoTransport;
 using PublicTransport = Game.Vehicles.PublicTransport;
 using FleetEntry = SkylinesLink.Contracts.TransportLineVehiclesResultTransportVehiclesEntriesItem;
+using Navigation = SkylinesLink.Contracts.TransportLineVehiclesResultTransportVehiclesEntriesItemNavigation;
+using ObservedNavigation = SkylinesLink.Contracts.TransportLineVehiclesResultTransportVehiclesEntriesItemNavigationObserved;
+using UnavailableNavigation = SkylinesLink.Contracts.TransportLineVehiclesResultTransportVehiclesEntriesItemNavigationUnavailable;
 using SelectionEntry = SkylinesLink.Contracts.TransportLineVehiclesResultTransportVehicleSelectionEntriesItem;
 
 namespace SkylinesLink.Mod.Native
@@ -75,6 +80,9 @@ namespace SkylinesLink.Mod.Native
             if (offset > roster.Length) return Unavailable("TRANSPORT_VEHICLE_WINDOW_CHANGED");
             int end = offset + Math.Min(EntityReadBroker.WindowSize, roster.Length - offset);
             var entries = new List<FleetEntry>(end - offset);
+            bool navigationReady = offset < end && PrepareNavigation(entities);
+            DynamicBuffer<RouteWaypoint> waypoints = default;
+            if (navigationReady) entities.TryGetBuffer<RouteWaypoint>(line, true, out waypoints);
             bool includeLoad = request.TransportView == "load";
             bool cargo = false;
             int loadBudget = NativeTransportVehicleLoads.PageWorkLimit;
@@ -83,9 +91,14 @@ namespace SkylinesLink.Mod.Native
             {
                 Entity vehicle = roster[slot].m_Vehicle;
                 var entry = ReadVehicle(entities, prefabs, line, vehicle, slot);
-                if (includeLoad && entry.Vehicle != null)
-                    entry.Load = new(loadBlocked != null ? NativeTransportVehicleLoads.Unavailable(loadBlocked)
-                        : NativeTransportVehicleLoads.Capture(entities, vehicle, cargo, ref loadBudget));
+                if (entry.Vehicle != null)
+                {
+                    entry.Navigation = navigationReady ? ReadNavigation(entities, line, vehicle, waypoints)
+                        : new UnavailableNavigation { Kind = "unavailable", Reason = "SOURCE_BUSY" };
+                    if (includeLoad)
+                        entry.Load = new(loadBlocked != null ? NativeTransportVehicleLoads.Unavailable(loadBlocked)
+                            : NativeTransportVehicleLoads.Capture(entities, vehicle, cargo, ref loadBudget));
+                }
                 entries.Add(entry);
             }
             return new TransportLineVehiclesResultTransportVehicles {
@@ -93,6 +106,43 @@ namespace SkylinesLink.Mod.Native
                 Line = new() { Index = line.Index, Version = line.Version }, SimulationFrame = frame, Offset = offset,
                 TotalSlots = roster.Length, NextOffset = end < roster.Length ? end : (long?)null, Entries = entries
             };
+        }
+
+        private static bool PrepareNavigation(EntityManager entities)
+        {
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Target>(), ComponentType.ReadOnly<PathOwner>(),
+                ComponentType.ReadOnly<RouteWaypoint>(), ComponentType.ReadOnly<Waypoint>(), ComponentType.ReadOnly<Owner>(),
+                ComponentType.ReadOnly<Connected>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return false;
+            writers.Complete();
+            return true;
+        }
+
+        private static Navigation ReadNavigation(EntityManager entities, Entity line, Entity vehicle, DynamicBuffer<RouteWaypoint> waypoints)
+        {
+            string? pathState = entities.TryGetComponent<PathOwner>(vehicle, out var path) ? NativePathState.Describe(path.m_State) : null;
+            Entity target = entities.TryGetComponent<Target>(vehicle, out var destination) &&
+                NativeEntityRead.Published(entities, destination.m_Target) ? destination.m_Target : Entity.Null;
+            if (pathState == null && target == Entity.Null)
+                return new UnavailableNavigation { Kind = "unavailable", Reason = "NAVIGATION_UNAVAILABLE" };
+
+            var result = new ObservedNavigation { Kind = "observed", PathState = pathState,
+                Target = target == Entity.Null ? null : new() { Index = target.Index, Version = target.Version } };
+            // A generic native target can point outside the route. Only its exact
+            // registered waypoint can identify a stop, even on a repeated loop.
+            if (target != Entity.Null && waypoints.IsCreated &&
+                entities.TryGetComponent<Waypoint>(target, out var waypoint) &&
+                (uint)waypoint.m_Index < (uint)waypoints.Length && waypoints[waypoint.m_Index].m_Waypoint == target &&
+                entities.TryGetComponent<Owner>(target, out var owner) && owner.m_Owner == line)
+            {
+                result.WaypointSlot = waypoint.m_Index;
+                if (entities.TryGetComponent<Connected>(target, out var connection) &&
+                    NativeEntityRead.Published(entities, connection.m_Connected) &&
+                    (entities.HasComponent<Game.Routes.TransportStop>(connection.m_Connected) || entities.HasComponent<Game.Routes.WorkStop>(connection.m_Connected)))
+                    result.ConnectedStop = new() { Index = connection.m_Connected.Index, Version = connection.m_Connected.Version };
+            }
+            return result;
         }
 
         private static FleetEntry ReadVehicle(EntityManager entities, PrefabSystem prefabs, Entity line, Entity vehicle, int slot)

@@ -267,8 +267,10 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
     ...base, kind: 'transportVehicles', entries: [
       { slot: 0, vehicle: { index: 115, version: 4 }, model: primary, passengerActivity: null,
         cargoActivity: { enRoute: true, arriving: false, boarding: false, returning: false, leavingLine: false, testing: true },
-        reason: null },
-      { slot: 1, vehicle: null, model: null, passengerActivity: null, cargoActivity: null, reason: 'VEHICLE_ROUTE_CHANGED' },
+        navigation: { kind: 'observed', pathState: 'pending', target: { index: 45, version: 2 },
+          waypointSlot: 2, connectedStop: { index: 46, version: 1 } }, reason: null },
+      { slot: 1, vehicle: null, model: null, passengerActivity: null, cargoActivity: null, navigation: null,
+        reason: 'VEHICLE_ROUTE_CHANGED' },
     ],
   } satisfies TransportLineVehiclesResult;
   const registered = readEntityQuery('transportLineVehicles', { ...request, view: 'registered' });
@@ -291,6 +293,10 @@ test('线路车型和实际车辆分别回读，登记过期的车辆不携带�
     selection,
     { ...fleet, line: { ...fleet.line, version: 4 } },
     { ...fleet, entries: [{ ...fleet.entries[0], model: unset }, fleet.entries[1]] },
+    { ...fleet, entries: [{ ...fleet.entries[0]!, navigation: null }, fleet.entries[1]] },
+    { ...fleet, entries: [
+      { ...fleet.entries[0]!, navigation: { ...fleet.entries[0]!.navigation, waypointSlot: null } }, fleet.entries[1],
+    ] },
     { ...fleet, entries: [fleet.entries[0], { ...fleet.entries[1], cargoActivity: fleet.entries[0]!.cargoActivity }] },
   ]) {
     assert.throws(() => requireEntityReadResult(registered, invalid, request.scope.instanceId),

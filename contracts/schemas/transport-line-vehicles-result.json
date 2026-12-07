@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-line-vehicles-result:2",
+  "$id": "urn:skylineslink:contract:transport-line-vehicles-result:3",
   "description": "当前线路的独立车型选择槽，或通过车辆当前线路复核的登记槽。保留未知值和原版槽位。",
   "oneOf": [
     {
@@ -92,11 +92,38 @@
         "model": { "anyOf": [{ "$ref": "#/$defs/Model" }, { "type": "null" }] },
         "passengerActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
         "cargoActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
+        "navigation": { "anyOf": [{ "$ref": "#/$defs/Navigation" }, { "type": "null" }] },
         "load": { "$ref": "#/$defs/Load" },
         "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
       },
-      "required": ["slot", "vehicle", "model", "passengerActivity", "cargoActivity", "reason"],
+      "required": ["slot", "vehicle", "model", "passengerActivity", "cargoActivity", "navigation", "reason"],
       "additionalProperties": false
+    },
+    "Navigation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "observed" },
+            "pathState": { "anyOf": [{ "type": "string",
+              "enum": ["stuck", "failed", "pending", "obsolete", "noFailureFlag"] }, { "type": "null" }] },
+            "target": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+            "waypointSlot": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+            "connectedStop": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] }
+          },
+          "required": ["kind", "pathState", "target", "waypointSlot", "connectedStop"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "reason": { "type": "string", "enum": ["SOURCE_BUSY", "NAVIGATION_UNAVAILABLE"] }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
     },
     "Load": {
       "oneOf": [

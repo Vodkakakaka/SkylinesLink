@@ -885,8 +885,8 @@
     {
       "id": "transport.line.vehicles.get",
       "toolName": "skylines_transport_line_vehicles_get",
-      "schemaRevision": "2",
-      "description": "查询一条确切线路的两栏车型选择或已登记车辆。实际车辆按当前线路回查并保留客货活动。需要整组当前载客或载货量及容量时选择 load。每页最多 16 槽。",
+      "schemaRevision": "3",
+      "description": "查询一条确切线路的两栏车型选择或已登记车辆。实际车辆返回当前客货活动、寻路状态及可确认的目标和站点。需要整组当前载客或载货量及容量时选择 load。每页最多 16 槽。",
       "effect": "read",
       "input": "transport-line-vehicles-query",
       "output": "transport-line-vehicles-result"

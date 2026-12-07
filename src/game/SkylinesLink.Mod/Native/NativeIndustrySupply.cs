@@ -67,7 +67,7 @@ namespace SkylinesLink.Mod.Native
             Entity seller = Entity.Null, building = Entity.Null;
             if (entities.TryGetComponent<PathInformation>(company, out var path))
             {
-                pathState = NativeDeliveryTruck.PathState(path.m_State);
+                pathState = NativePathState.Describe(path.m_State);
                 if (pathState == "noFailureFlag")
                 {
                     if (path.m_TotalCost < 0f) pathState = "failed";
@@ -122,7 +122,7 @@ namespace SkylinesLink.Mod.Native
                 Slot = slot, Vehicle = new() { Index = vehicle.Index, Version = vehicle.Version },
                 Target = targetKnown ? new() { Index = target.m_Target.Index, Version = target.m_Target.Version } : null,
                 Returning = returning, Cancelled = cancelled,
-                PathState = entities.TryGetComponent<PathOwner>(vehicle, out var path) ? NativeDeliveryTruck.PathState(path.m_State) : "unavailable",
+                PathState = entities.TryGetComponent<PathOwner>(vehicle, out var path) ? NativePathState.Describe(path.m_State) : "unavailable",
                 Cargo = cargoReason == null ? cargo.Rows ?? new() : new(), CargoReason = cargoReason
             };
         }

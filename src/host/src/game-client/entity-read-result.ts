@@ -100,7 +100,7 @@ export function entityReadKind(capability: string, revision: string): EntityRead
   if (capability === 'transport.segment.path.get' && revision === '1') return 'transportSegmentPath';
   if (capability === 'transport.stop.lines.get' && revision === '1') return 'transportStopLines';
   if (capability === 'transport.line.modes.list' && revision === '2') return 'transportLineModes';
-  if (capability === 'transport.line.vehicles.get' && revision === '2') return 'transportLineVehicles';
+  if (capability === 'transport.line.vehicles.get' && revision === '3') return 'transportLineVehicles';
   if (capability === 'transport.line.vehicle-options.get' && revision === '3') return 'transportLineVehicleOptions';
   if (capability === 'transport.line.settings.get' && revision === '2') return 'transportLineSettings';
   if (capability === 'transport.stops.list' && revision === '1') return 'transportStops';
@@ -313,14 +313,19 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
       if (result.entries.some(({ primary, secondary }) => !validTransportModel(primary) || !validTransportModel(secondary)))
         throw invalidResult();
     } else {
-      for (const { vehicle, model, passengerActivity, cargoActivity, reason, load } of result.entries) {
+      for (const { vehicle, model, passengerActivity, cargoActivity, reason, load, navigation } of result.entries) {
         if ((load !== undefined) !== (query.view === 'load' && vehicle !== null)) throw invalidResult();
         if (vehicle === null) {
-          if (reason === null || model !== null || passengerActivity !== null || cargoActivity !== null)
+          if (reason === null || model !== null || passengerActivity !== null || cargoActivity !== null || navigation !== null)
             throw invalidResult();
           continue;
         }
-        if (reason !== null || model === null || model.state === 'unset' || !validTransportModel(model))
+        if (reason !== null || model === null || model.state === 'unset' || !validTransportModel(model) || navigation === null)
+          throw invalidResult();
+        if (navigation.kind === 'observed' &&
+            (navigation.pathState === null && navigation.target === null ||
+             navigation.target === null && navigation.waypointSlot !== null ||
+             navigation.waypointSlot === null && navigation.connectedStop !== null))
           throw invalidResult();
       }
     }

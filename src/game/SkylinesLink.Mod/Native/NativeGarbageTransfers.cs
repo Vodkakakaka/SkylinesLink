@@ -79,7 +79,7 @@ namespace SkylinesLink.Mod.Native
                 Target = targetKnown ? new() { Index = target.m_Target.Index, Version = target.m_Target.Version } : null,
                 Returning = (truck.m_State & DeliveryTruckFlags.Returning) != 0,
                 Cancelled = (truck.m_State & DeliveryTruckFlags.TransactionCancelled) != 0,
-                PathState = entities.TryGetComponent<PathOwner>(vehicle, out var path) ? NativeDeliveryTruck.PathState(path.m_State) : "unavailable",
+                PathState = entities.TryGetComponent<PathOwner>(vehicle, out var path) ? NativePathState.Describe(path.m_State) : "unavailable",
                 LoadedGarbage = cargo.Reason == null ? cargo.Loaded : (long?)null,
                 PlannedPickupGarbage = cargo.Reason == null ? cargo.Planned : (long?)null,
                 CargoReason = cargo.Reason

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Colossal.Entities;
-using Game.Pathfind;
 using Game.Vehicles;
 using Unity.Entities;
 
@@ -34,15 +33,6 @@ namespace SkylinesLink.Mod.Native
                 reader.Read(entities, member, part);
             }
             return distinct.Contains(main) ? null : "LAYOUT_UNAVAILABLE";
-        }
-
-        internal static string PathState(PathFlags flags)
-        {
-            if ((flags & PathFlags.Stuck) != 0) return "stuck";
-            if ((flags & PathFlags.Failed) != 0) return "failed";
-            if ((flags & (PathFlags.Pending | PathFlags.Scheduled)) != 0) return "pending";
-            if ((flags & (PathFlags.Obsolete | PathFlags.CachedObsolete)) != 0) return "obsolete";
-            return "noFailureFlag";
         }
     }
 }
