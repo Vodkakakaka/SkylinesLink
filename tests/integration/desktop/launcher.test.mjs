@@ -10,10 +10,14 @@ import { createServer } from 'node:http';
 import { createConnection } from 'node:net';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
+import { readContractSchemas } from '../../../tools/contracts/schemas.mjs';
 import { nodeRuntimeExecutable, verifyNodeRuntime } from '../../../tools/release/runtime-inputs.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
-const productToolNames = JSON.parse(await readFile(join(root, 'contracts/capabilities.json'), 'utf8')).capabilities.map(capability => capability.toolName).sort();
+const productCapabilities = JSON.parse(await readFile(join(root, 'contracts/capabilities.json'), 'utf8')).capabilities;
+const productToolNames = productCapabilities.map(capability => capability.toolName).sort();
+const operationLookup = productCapabilities.find(capability => capability.id === 'operations.get');
+const operationLookupSchema = readContractSchemas(join(root, 'contracts/schemas')).find(document => document.name === operationLookup.output).schema;
 const launcher = process.env.SKYLINESLINK_TEST_LAUNCHER ?? join(root, 'artifacts/dotnet/bin/SkylinesLink.Launcher/debug/SkylinesLink.Launcher.exe');
 const setup = process.env.SKYLINESLINK_TEST_SETUP ?? join(root, 'artifacts/dotnet/bin/SkylinesLink.Setup/debug/SkylinesLink.Setup.exe');
 const launcherKind = process.env.SKYLINESLINK_TEST_LAUNCHER_KIND ?? 'managed';
@@ -307,21 +311,21 @@ test('CLI 返回有界结果，stdout 停读后按期退出', async () => {
   }
 });
 
-test('静默父窗口：冷启动尺寸、隐藏、进程身份和同窗交还', () => {
-  const result = JSON.parse(execFileSync(processProbe, ['hidden-game-parent'], {
+test('静默窗口：冷启动尺寸、隐藏、进程身份和同窗交还', () => {
+  const result = JSON.parse(execFileSync(processProbe, ['hidden-game-window'], {
     encoding: 'utf8', windowsHide: true, timeout: 20000,
   }));
-  assert.deepEqual(result, { started: true, initialSize: true, hiddenParent: true, launcherEmbedded: true, embeddedPinVerified: true, releasedSameWindow: true, exitCode: 0 });
+  assert.deepEqual(result, { started: true, initialSize: true, exactWindowCloaked: true, dpiUnchanged: true, releasedSameWindow: true, exitCode: 0 });
 });
 
-test('静默父窗口：拒绝跨 DPI 挂接并保留子窗样式和父子关系', () => {
-  const result = JSON.parse(execFileSync(processProbe, ['hidden-game-dpi-mismatch'], {
+test('静默窗口：不同 DPI 时仍使用原顶层窗口', () => {
+  const result = JSON.parse(execFileSync(processProbe, ['hidden-game-different-dpi'], {
     encoding: 'utf8', windowsHide: true, timeout: 20000,
   }));
-  assert.deepEqual(result, { dpiMismatchRejected: true, exitCode: 0 });
+  assert.deepEqual(result, { started: true, initialSize: true, exactWindowCloaked: true, dpiUnchanged: true, releasedSameWindow: true, exitCode: 0 });
 });
 
-test('静默父窗口：启动前订阅，挂接期间的短暂露窗也阻止确认', () => {
+test('静默窗口：启动前订阅，窗口交接期间的短暂露窗也阻止确认', () => {
   const result = JSON.parse(execFileSync(processProbe, ['hidden-game-startup-visibility'], {
     encoding: 'utf8', windowsHide: true, timeout: 35000,
   }));
@@ -334,7 +338,7 @@ test('静默父窗口：启动前订阅，挂接期间的短暂露窗也阻止�
     failedObserverCanceledBeforeExecution: true, fatalDialogClosed: true, unrelatedDialogRetained: true });
 });
 
-test('静默父窗口：Host Job 和 Launcher 退出后，同一子窗留存并交还', () => {
+test('静默窗口：Host Job 和 Launcher 退出后，同一窗口留存并交还', () => {
   const result = JSON.parse(execFileSync(processProbe, ['hidden-game-job-boundary'], {
     encoding: 'utf8', windowsHide: true, timeout: 25000,
   }));
@@ -439,14 +443,15 @@ test('安装 CLI：无有效目标和缺少原包均返回机器可读失败', a
     await mkdir(logs, { recursive: true });
     for (const [file, contents] of files) await writeFile(file, contents);
 
-    const mods = join(userData, 'Mods');
+    const canonicalGame = await realpath(game);
+    const canonicalData = await realpath(userData);
     assert.deepEqual(invoke(0, 'locate-game', game, userData),
-      { status: 'found', targets: [{ gameDirectory: game, userDataDirectory: userData, modsDirectory: mods }] });
+      { status: 'found', targets: [{ gameDirectory: canonicalGame, userDataDirectory: canonicalData, modsDirectory: join(canonicalData, 'Mods') }] });
     const { systemCode, ...result } = invoke(1, 'install-game', source, game, userData);
     assert.match(systemCode, /^[0-9A-F]{8}$/);
     assert.deepEqual(result, { status: 'failed', code: 'GAME_SETUP_FAILED', step: 'verify-source',
       launcherPublicationAttempted: false, activationPublicationAttempted: false, modPublicationAttempted: false });
-    await assert.rejects(readdir(mods), { code: 'ENOENT' });
+    await assert.rejects(readdir(join(userData, 'Mods')), { code: 'ENOENT' });
   } finally {
     const ignoreMissing = error => { if (error.code !== 'ENOENT') throw error; };
     for (const [file] of files) await unlink(file).catch(ignoreMissing);
@@ -744,12 +749,12 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
       assert.match(created.structuredContent.result.createdAtUtc, /\.\d{7}Z$/);
       const { windowAttachment, ...creation } = created.structuredContent.result;
       assert.equal(windowAttachment, 'unconfirmed');
-      for (const [requestId, expected] of [[sample.attached, 'attached'], [sample.dpiMismatch, 'dpi-mismatch']]) {
+      for (const requestId of [sample.attached, sample.differentDpi]) {
         const observed = await lookup(client, requestId);
         assert.notEqual(observed.isError, true);
         assert.equal(observed.structuredContent.requestId, requestId);
         assert.equal(observed.structuredContent.result.processState, 'not-running');
-        assert.equal(observed.structuredContent.result.windowAttachment, expected);
+        assert.equal(observed.structuredContent.result.windowAttachment, 'attached');
         const { windowAttachment: _, ...originalCreation } = observed.structuredContent.result;
         assert.deepEqual((await launch(client, requestId, true, true)).structuredContent,
           { requestId, result: originalCreation });
@@ -769,12 +774,12 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
       assert.deepEqual((await launch(client, sample.pending, true, false)).structuredContent, pending.structuredContent);
     }
     const cli = spawnSync(launcher, ['--cli', ...argumentsForLauncher, 'call', 'game.launch.get',
-      '--json', JSON.stringify({ requestId: sample.dpiMismatch })], options);
+      '--json', JSON.stringify({ requestId: sample.differentDpi })], options);
     assert.ifError(cli.error);
     assert.equal(cli.status, 0, cli.stdout);
     const cliReceipt = JSON.parse(cli.stdout).result;
-    assert.equal(cliReceipt.requestId, sample.dpiMismatch);
-    assert.equal(cliReceipt.result.windowAttachment, 'dpi-mismatch');
+    assert.equal(cliReceipt.requestId, sample.differentDpi);
+    assert.equal(cliReceipt.result.windowAttachment, 'attached');
     const failedCli = spawnSync(launcher, ['--cli', ...argumentsForLauncher, 'call', 'game.launch.get',
       '--json', JSON.stringify({ requestId: sample.failed })], options);
     assert.ifError(failedCli.error);
@@ -879,9 +884,12 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'} 
       assert.equal(guide.structuredContent.language, language);
       assert.deepEqual(JSON.parse(guide.content[0].text), guide.structuredContent);
     }
-    const described = await client.callTool({ name: 'skylines_capability_describe', arguments: { capabilityId: 'operations.get', schemaRevision: '29' } });
+    const described = await client.callTool({ name: 'skylines_capability_describe', arguments: {
+      capabilityId: operationLookup.id, schemaRevision: operationLookup.schemaRevision,
+    } });
     assert.notEqual(described.isError, true);
-    assert.equal(described.structuredContent.outputSchema.$id, 'urn:skylineslink:contract:operation-lookup:28');
+    assert.equal(described.structuredContent.schemaRevision, operationLookup.schemaRevision);
+    assert.equal(described.structuredContent.outputSchema.$id, operationLookupSchema.$id);
   } finally { await client.close(); cleanup(f); }
 });
 
@@ -2564,7 +2572,7 @@ async function seedPreparation(f) {
   await writeFile(join(f.stage, 'preparation-manifest.json'), f.manifest);
 }
 
-test('安装收尾：版本目录创建失败精确返回操作和发布状态', async () => {
+test('安装收尾：版本目录无法创建与激活记录对象错误分别回报', async () => {
   const f = await activationFixture();
   try {
     await unlink(join(f.directory, 'activation.json'));
@@ -2581,7 +2589,17 @@ test('安装收尾：版本目录创建失败精确返回操作和发布状态',
         [false, false, false]);
     }
     assert.equal(await readFile(f.destination, 'utf8'), 'occupied version path');
-    await assert.rejects(readFile(join(f.directory, 'activation.json')), { code: 'ENOENT' });
+    const activation = join(f.directory, 'activation.json');
+    await assert.rejects(readFile(activation), { code: 'ENOENT' });
+    await mkdir(activation);
+    const wrongKind = spawnSync(setup, ['initialize-core', f.source, f.environment], { windowsHide: true, encoding: 'utf8' });
+    assert.ifError(wrongKind.error);
+    assert.equal(wrongKind.status, 1, wrongKind.stderr);
+    const response = JSON.parse(wrongKind.stdout);
+    assert.deepEqual([response.status, response.code, response.step], ['failed', 'CORE_SETUP_FAILED', 'inspect-existing-activation']);
+    assert.equal(response.operation, undefined);
+    assert.equal(response.activationPublicationAttempted, false);
+    assert.deepEqual(await readdir(activation), []);
   } finally { cleanup(f); }
 });
 

@@ -62,6 +62,9 @@ internal static partial class HistoryCheckpointV2
         internal RoadZoningRecordV2? RoadZoning { get; init; }
         internal BuildingServicePolicyRecord? BuildingServicePolicy { get; init; }
         internal BuildingServiceDistrictRecord? BuildingServiceDistrict { get; init; }
+        internal TransportLineFareRecord? LineFare { get; init; }
+        internal TransportVehicleSelectionRecord? VehicleSelection { get; init; }
+        internal TransportLineServiceRecord? LineService { get; init; }
     }
 
     internal static OperationSelection SelectOperationHistory(
@@ -168,6 +171,24 @@ internal static partial class HistoryCheckpointV2
             var row = SelectOperationRow(districts, selector);
             if (row.HasValue)
                 return new OperationSelection(source) { BuildingServiceDistrict = DeploymentContract.DecodeBuildingServiceDistrictRecord(row.Value) };
+        }
+        if (document.RootElement.TryGetProperty("transportLineFareRecords", out var fares))
+        {
+            var row = SelectOperationRow(fares, selector);
+            if (row.HasValue)
+                return new OperationSelection(source) { LineFare = DeploymentContract.DecodeTransportLineFareRecord(row.Value) };
+        }
+        if (document.RootElement.TryGetProperty("transportLineServiceRecords", out var services))
+        {
+            var row = SelectOperationRow(services, selector);
+            if (row.HasValue)
+                return new OperationSelection(source) { LineService = DeploymentContract.DecodeTransportLineServiceRecord(row.Value) };
+        }
+        if (document.RootElement.TryGetProperty("transportVehicleSelectionRecords", out var selections))
+        {
+            var row = SelectOperationRow(selections, selector);
+            if (row.HasValue)
+                return new OperationSelection(source) { VehicleSelection = DeploymentContract.DecodeTransportVehicleSelectionRecord(row.Value) };
         }
         return new OperationSelection(source);
     }

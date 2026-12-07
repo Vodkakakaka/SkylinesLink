@@ -43,7 +43,6 @@ namespace SkylinesLink.Application.Simulation
         }
 
         private protected override WorldContextSnapshot ScopeOf(NewGameMapCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "page";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
 
         private protected override JToken Encode(NewGameMapCapture capture, CaptureWork work)

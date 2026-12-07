@@ -34,7 +34,6 @@ namespace SkylinesLink.Application.Buildings
                 observed.Asset.NativeId == query.Asset.NativeId && observed.Point.X == query.Point.X && observed.Point.Z == query.Point.Z);
 
         private protected override WorldContextSnapshot ScopeOf(Sample capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "observed";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(Sample capture, CaptureWork work) => ContractCodec.EncodeBuildingPlacementPreflightV2(capture.Result);
 

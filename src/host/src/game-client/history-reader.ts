@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { requireContract, schemaIds, type NativeHistoryCapture, type NativeHistoryRequest,
   type NativeHistoryCaptureV2, type NativeHistoryRequestV2, type NativeHistoryCaptureV3, type NativeHistoryRequestV3,
   type NativeOperationHistoryCaptureV13, type NativeOperationHistoryCaptureV14, type NativeOperationHistoryCaptureV15, type NativeOperationHistoryCaptureV16,
-  type NativeOperationHistoryCaptureV17, type NativeOperationHistoryCaptureV18, type NativeOperationHistoryCaptureV19, type NativeOperationHistoryCaptureV20, type NativeOperationHistoryCaptureV21, type NativeOperationHistoryCaptureV22,
+  type NativeOperationHistoryCaptureV17, type NativeOperationHistoryCaptureV18, type NativeOperationHistoryCaptureV19, type NativeOperationHistoryCaptureV20, type NativeOperationHistoryCaptureV21, type NativeOperationHistoryCaptureV22, type NativeOperationHistoryCaptureV23, type NativeOperationHistoryCaptureV24, type NativeOperationHistoryCaptureV25,
   nativeHistoryLimits } from '@skylineslink/contracts';
 import { parseRawContractJson } from '../shared/json-budget.ts';
 import { probeLimits } from '../shared/limits.ts';
@@ -47,6 +47,9 @@ const profiles = Object.freeze({
   11: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV20, argument: '--read-operation-history-v20', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
   12: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV21, argument: '--read-operation-history-v21', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
   13: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV22, argument: '--read-operation-history-v22', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
+  14: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV23, argument: '--read-operation-history-v23', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
+  15: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV24, argument: '--read-operation-history-v24', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
+  16: Object.freeze({ request: schemaIds.NativeHistoryRequestV3, capture: schemaIds.NativeOperationHistoryCaptureV25, argument: '--read-operation-history-v25', outputBytes: nativeHistoryLimits.Version1MaximumResponseBytes }),
 });
 const errors: Readonly<Record<number, readonly [string, string]>> = Object.freeze({
   80: ['HISTORY_READER_REJECTED', '历史读取入口拒绝了请求或管道。'],
@@ -80,6 +83,9 @@ export class NativeHistoryReader implements HistoryReaderV3, OperationHistoryRea
     return this.#capture(request, signal, deadline, 3);
   }
   async readOperation(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, revision: OperationLookupRevision = '20') {
+    if (revision === '32') return this.#capture(request, signal, deadline, 16);
+    if (revision === '31') return this.#capture(request, signal, deadline, 15);
+    if (revision === '30') return this.#capture(request, signal, deadline, 14);
     if (revision === '29') return this.#capture(request, signal, deadline, 13);
     if (revision === '28') return this.#capture(request, signal, deadline, 12);
     if (revision === '27') return this.#capture(request, signal, deadline, 11);
@@ -104,6 +110,9 @@ export class NativeHistoryReader implements HistoryReaderV3, OperationHistoryRea
   #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 11): Promise<NativeOperationHistoryCaptureV20>;
   #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 12): Promise<NativeOperationHistoryCaptureV21>;
   #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 13): Promise<NativeOperationHistoryCaptureV22>;
+  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 14): Promise<NativeOperationHistoryCaptureV23>;
+  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 15): Promise<NativeOperationHistoryCaptureV24>;
+  #capture(request: OperationHistoryRequest, signal: AbortSignal, deadline: number, version: 16): Promise<NativeOperationHistoryCaptureV25>;
   async #capture(request: NativeHistoryRequest | NativeHistoryRequestV2 | NativeHistoryRequestV3, signal: AbortSignal,
     deadline: number, version: keyof typeof profiles):
     Promise<NativeHistoryCapture | NativeHistoryCaptureV2 | NativeHistoryCaptureV3 | OperationCapture> {

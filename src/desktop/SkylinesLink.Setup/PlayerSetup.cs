@@ -44,7 +44,8 @@ internal static class PlayerSetup
             };
             SetupDialogs.Notify(completed, installed.Status == "updated"
                 ? Text("Your existing connection settings are available when you open the game.", "打开游戏后可继续使用已有连接配置。")
-                : Text("Open the game and configure the connection in SkylinesLink settings.", "打开游戏后，在天际互联设置中配置连接。"));
+                : Text("With the game closed, you can authorize your AI to set up the connection through SkylinesLink Launcher. You can also configure it in the game's SkylinesLink settings.",
+                    "游戏关闭时，可以授权 AI 通过天际互联 Launcher 完成首次连接设置。也可以在游戏的天际互联设置中配置。"));
             return 0;
         }
         catch (LocalModInstallException failure)

@@ -61,23 +61,25 @@ namespace SkylinesLink.Mod.Native
             if (NativeEndFrame.PendingCount(world, barrier) is not int before)
                 return Reject("OBJECT_NAME_QUEUE_UNAVAILABLE");
             bool invoked = false;
+            bool queued = false;
             try
             {
                 applyIfCurrent(() => {
                     invoked = true;
                     names.SetCustomName(setterTarget, change.Name!);
+                    queued = NativeEndFrame.PendingCount(world, barrier) == (long)before + 1;
                     info.RequestUpdate();
                 });
-                if (!invoked) return Reject("OBJECT_NAME_COMMIT_GUARD_REJECTED");
-                if (NativeEndFrame.PendingCount(world, barrier) != (long)before + 1)
-                    return Task.FromResult(Unobserved(operationId));
-                active = new Attempt(operationId, scope, world, manager, names, barrier, requested, target, change.Name, frame);
-                return active.Completion.Task;
             }
             catch (Exception)
             {
-                return invoked ? Task.FromResult(Unobserved(operationId)) : Reject("OBJECT_NAME_COMMIT_GUARD_REJECTED");
+                // An already queued name still has its own playback and readback.
+                if (!queued) return invoked ? Task.FromResult(Unobserved(operationId)) : Reject("OBJECT_NAME_COMMIT_GUARD_REJECTED");
             }
+            if (!invoked) return Reject("OBJECT_NAME_COMMIT_GUARD_REJECTED");
+            if (!queued) return Task.FromResult(Unobserved(operationId));
+            active = new Attempt(operationId, scope, world, manager, names, barrier, requested, target, change.Name, frame);
+            return active.Completion.Task;
 
             Task<ObjectNameChangeFinished> Reject(string reason) =>
                 Task.FromResult(new ObjectNameChangeFinished(operationId, SubmissionKnowledge.NotSubmitted, reason));
@@ -93,20 +95,25 @@ namespace SkylinesLink.Mod.Native
 
             try
             {
-                int? pending = NativeEndFrame.PendingCount(attempt.World, attempt.Barrier);
-                if (!pending.HasValue) { Stop(); return; }
-                if (attempt.Frame.HasAdvanced() && pending == 0)
+                if (!ReferenceEquals(attempt.World.GetExistingSystemManaged<EndFrameBarrier>(), attempt.Barrier) ||
+                    !ReferenceEquals(attempt.World.GetExistingSystemManaged<NameSystem>(), attempt.Names)) { Stop(); return; }
+                bool expired = Stopwatch.GetTimestamp() - attempt.StartedAt >= 2 * Stopwatch.Frequency;
+                if (attempt.Frame.HasAdvanced())
                 {
-                    if (!ReferenceEquals(attempt.World.GetExistingSystemManaged<NameSystem>(), attempt.Names))
-                    { Stop(); return; }
+                    // Observe this name after the frame boundary. Other systems
+                    // can already have queued work for the current frame.
                     var entities = attempt.World.EntityManager;
                     var resolution = NativeObjectNames.Resolve(entities, attempt.Requested);
                     var evidence = resolution.Failure == null && resolution.Target == attempt.Target
                         ? ReadMatching(entities, attempt.Names, attempt.Target, attempt.Desired) : null;
-                    Finish(new ObjectNameChangeFinished(attempt.OperationId, SubmissionKnowledge.Submitted,
-                        evidence == null ? Unconfirmed : "OBJECT_NAME_VERIFIED", evidence));
+                    if (evidence != null || expired && NativeEndFrame.PendingCount(attempt.World, attempt.Barrier) == 0)
+                    {
+                        Finish(new ObjectNameChangeFinished(attempt.OperationId, SubmissionKnowledge.Submitted,
+                            evidence == null ? Unconfirmed : "OBJECT_NAME_VERIFIED", evidence));
+                        return;
+                    }
                 }
-                else if (Stopwatch.GetTimestamp() - attempt.StartedAt >= 2 * Stopwatch.Frequency) Stop();
+                if (expired) Stop();
             }
             catch (Exception) { Stop(); }
         }

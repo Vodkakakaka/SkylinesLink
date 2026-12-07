@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-modes-result:1",
+  "description": "原生客运和货运线路模式的配置页。实际线路资产登记、方式解锁状态及其他建设资格分别观察。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "transportLineModes" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Mode" } }
+      },
+      "required": ["kind", "scope", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Mode": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "mode": { "type": ["string", "null"], "minLength": 1, "maxLength": 32 },
+        "service": { "type": "string", "enum": ["passenger", "cargo"] },
+        "registeredLinePrefab": { "type": ["boolean", "null"] },
+        "locked": { "type": ["boolean", "null"], "description": "原生运输面板该项对应的解锁对象状态。" }
+      },
+      "required": ["slot", "mode", "service", "registeredLinePrefab", "locked"],
+      "additionalProperties": false
+    }
+  }
+}

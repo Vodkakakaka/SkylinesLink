@@ -9,11 +9,11 @@ namespace SkylinesLink.Application.Operations
     {
         private readonly Func<Func<Task<bool>>, Task<bool>?> invoke;
         private readonly Func<SaveOverwriteRecovery, Task<bool>>? recordRecovery;
-        private readonly Func<bool>? canPrepare;
+        private readonly Func<bool> canPrepare;
         private readonly Func<bool> sourceWorldCurrent;
 
         internal SaveCommitPort(Func<Func<Task<bool>>, Task<bool>?> invoke, Func<SaveOverwriteRecovery, Task<bool>>? recordRecovery,
-            Func<bool>? canPrepare, Func<bool> sourceWorldCurrent)
+            Func<bool> canPrepare, Func<bool> sourceWorldCurrent)
         {
             this.invoke = invoke; this.recordRecovery = recordRecovery; this.canPrepare = canPrepare;
             this.sourceWorldCurrent = sourceWorldCurrent;
@@ -24,7 +24,7 @@ namespace SkylinesLink.Application.Operations
 
         public void RequirePreparationCurrent()
         {
-            if (canPrepare?.Invoke() != true) throw new OperationRejectedException("SAVE_COMMIT_GUARD_REJECTED");
+            if (!canPrepare()) throw new OperationRejectedException("SAVE_COMMIT_GUARD_REJECTED");
         }
         public Task<bool> RecordRecoveryAsync(SaveOverwriteRecovery recovery) =>
             recordRecovery?.Invoke(recovery) ?? Task.FromResult(false);
@@ -47,6 +47,12 @@ namespace SkylinesLink.Application.Operations
         ObjectNameChangeTarget target, Action<Action> applyIfCurrent);
     public delegate Task<BuildingServicePolicyFinished> BuildingServicePolicyExecutor(string operationId, WorldContextSnapshot source,
         BuildingServicePolicyTarget target, Action<Action> applyIfCurrent);
+    public delegate Task<TransportLineFareFinished> TransportLineFareExecutor(string operationId, WorldContextSnapshot source,
+        TransportLineFareTarget target, Action<Action> applyIfCurrent);
+    public delegate Task<TransportLineServiceFinished> TransportLineServiceExecutor(string operationId, WorldContextSnapshot source,
+        TransportLineServiceTarget target, Action<Action> applyIfCurrent);
+    public delegate TransportVehicleSelectionFinished TransportVehicleSelectionExecutor(string operationId, WorldContextSnapshot source,
+        TransportVehicleSelectionTarget target, Action<Action> applyIfCurrent);
     public delegate BuildingServiceDistrictFinished BuildingServiceDistrictExecutor(string operationId, WorldContextSnapshot source,
         BuildingServiceDistrictTarget target, Action<Action> applyIfCurrent);
     public delegate GameExitFinished GameExitExecutor(string operationId, WorldContextSnapshot source, Func<Action, bool> requestIfCurrent);
@@ -69,7 +75,7 @@ namespace SkylinesLink.Application.Operations
                     InvokeMutationIfCurrent(entry, () => work = invoke());
                     return work;
                 }, target.Previous == null ? null : recovery => RecordOverwriteIntentAsync(entry, recovery),
-                    target.CapturePreview || target.Previous != null ? () => CanPrepareSave(entry) : null,
+                    () => CanPrepareSave(entry),
                     () => context.AllowsWorld(entry.Intent.Source.InstanceId, entry.Intent.Source.Generation))));
         }
 
@@ -152,6 +158,19 @@ namespace SkylinesLink.Application.Operations
                 (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
                     invoke => InvokeMutationIfCurrent(entry, invoke))));
 
+        private bool TryCommitTransportLineFareAtSafePoint(Entry expected, TransportLineFareExecutor execute) =>
+            TryCommitMutationAtSafePoint<TransportLineFareTarget, TransportLineFareFinished>(expected.Intent.OperationId, expected,
+                (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target, invoke => InvokeMutationIfCurrent(entry, invoke)));
+
+        private bool TryCommitTransportLineServiceAtSafePoint(Entry expected, TransportLineServiceExecutor execute) =>
+            TryCommitMutationAtSafePoint<TransportLineServiceTarget, TransportLineServiceFinished>(expected.Intent.OperationId, expected,
+                (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target, invoke => InvokeMutationIfCurrent(entry, invoke)));
+
+        private bool TryCommitTransportVehicleSelectionAtSafePoint(Entry expected, TransportVehicleSelectionExecutor execute) =>
+            TryCommitMutationAtSafePoint<TransportVehicleSelectionTarget, TransportVehicleSelectionFinished>(expected.Intent.OperationId, expected,
+                (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
+                    invoke => InvokeMutationIfCurrent(entry, invoke))));
+
         private bool TryCommitZonePaintAtSafePoint(Entry expected, ZonePaintExecutor execute) =>
             TryCommitMutationAtSafePoint<ZonePaintTarget, ZonePaintFinished>(expected.Intent.OperationId, expected,
                 (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
@@ -159,8 +178,8 @@ namespace SkylinesLink.Application.Operations
 
         private bool TryCommitRoadBuildAtSafePoint(Entry expected, RoadBuildExecutor execute) =>
             TryCommitMutationAtSafePoint<RoadBuildTarget, RoadBuildFinished>(expected.Intent.OperationId, expected,
-                (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
-                    invoke => InvokeMutationIfCurrent(entry, invoke))));
+                (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target,
+                    invoke => InvokeMutationIfCurrent(entry, invoke)));
 
         private bool TryCommitRoadZoningAtSafePoint(Entry expected, RoadZoningExecutor execute) =>
             TryCommitMutationAtSafePoint<RoadZoningTarget, RoadZoningFinished>(expected.Intent.OperationId, expected,
@@ -268,6 +287,9 @@ namespace SkylinesLink.Application.Operations
                             ObjectNameChangeTarget => "OBJECT_NAME_UNCONFIRMED",
                             BuildingServicePolicyTarget => "SERVICE_POLICY_UNCONFIRMED",
                             BuildingServiceDistrictTarget => "SERVICE_DISTRICT_UNCONFIRMED",
+                            TransportLineFareTarget => "TRANSPORT_FARE_UNCONFIRMED",
+                            TransportVehicleSelectionTarget => "TRANSPORT_VEHICLE_SELECTION_UNCONFIRMED",
+                            TransportLineServiceTarget => "TRANSPORT_LINE_SERVICE_UNCONFIRMED",
                             ZonePaintTarget => "ZONE_PAINT_UNCONFIRMED",
                             RoadBuildTarget => "ROAD_BUILD_UNCONFIRMED",
                             RoadZoningTarget => "ROAD_ZONING_UNCONFIRMED",
@@ -291,6 +313,9 @@ namespace SkylinesLink.Application.Operations
                 ObjectNameChangeTarget => new ObjectNameChangeFinished(entry.Intent.OperationId, submission, reason),
                 BuildingServicePolicyTarget => new BuildingServicePolicyFinished(entry.Intent.OperationId, submission, reason),
                 BuildingServiceDistrictTarget => new BuildingServiceDistrictFinished(entry.Intent.OperationId, submission, reason),
+                TransportLineFareTarget => new TransportLineFareFinished(entry.Intent.OperationId, submission, reason),
+                TransportVehicleSelectionTarget => new TransportVehicleSelectionFinished(entry.Intent.OperationId, submission, reason),
+                TransportLineServiceTarget => new TransportLineServiceFinished(entry.Intent.OperationId, submission, reason),
                 ZonePaintTarget => new ZonePaintFinished(entry.Intent.OperationId, submission, reason),
                 RoadBuildTarget => new RoadBuildFinished(entry.Intent.OperationId, submission, reason),
                 RoadZoningTarget => new RoadZoningFinished(entry.Intent.OperationId, submission, reason),

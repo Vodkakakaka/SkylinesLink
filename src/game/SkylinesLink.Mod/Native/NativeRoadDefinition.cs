@@ -38,7 +38,7 @@ namespace SkylinesLink.Mod.Native
         internal RoadDefinitionResultV17 Capture(WorldContextTracker context, WorldContextSnapshot scope, RoadDefinitionQueryV14 query) =>
             Capture(context, scope, query, null);
 
-        internal RoadBuildFinished SubmitRoad(string operationId, WorldContextTracker context, WorldContextSnapshot scope,
+        private RoadBuildFinished SubmitRoad(string operationId, WorldContextTracker context, WorldContextSnapshot scope,
             RoadBuildTarget target, Action<Action> applyIfCurrent)
         {
             bool entered = false;
@@ -84,7 +84,7 @@ namespace SkylinesLink.Mod.Native
                 rejection = RoadCandidateVersion.Recheck(query, observed, expectedVersion);
                 if (rejection != null) return;
                 if (!current()) { rejection = "SCOPE_CHANGED"; return; }
-                if (graph is not { } candidate) { rejection = "ROAD_CANDIDATE_UNCONFIRMED"; return; }
+                if (graph is not { } candidate) { rejection = "ROAD_BUILD_GRAPH_UNAVAILABLE"; return; }
                 rejection = candidate.PrepareMembers(observed, out int cost);
                 if (rejection != null) return;
                 if (!current()) { rejection = "SCOPE_CHANGED"; return; }

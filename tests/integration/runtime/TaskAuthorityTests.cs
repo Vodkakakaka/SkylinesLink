@@ -518,7 +518,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Ops.AdvanceScheduledOperation(noSave, developmentUnlock: unlock);
                 Check(calls == 1 && f.Ops.HasNativeFence && f.Ops.Lookup(key, subject).State == "running",
                     "the native call is one-shot and remains pending until observed");
-                RejectRead(() => f.Ops.BeginDevelopmentUnlock(f.Key("second-unlock"), target, subject, source.InstanceId, source.Generation), "BUSY");
+                RejectRead(() => f.Ops.BeginDevelopmentUnlock(f.Key("second-unlock"), target, subject, source.InstanceId, source.Generation), "OPERATION_ADMISSION_BUSY");
             }
             finally { terminal.TrySetResult(verified); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
@@ -1279,12 +1279,14 @@ namespace SkylinesLink.RuntimeProbe
 
             int calls = 0;
             LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Road build must not save the city.");
-            RoadBuildExecutor finish = (operationId, source, command, apply) =>
+            var nativePhase = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            RoadBuildExecutor finish = async (operationId, source, command, apply) =>
             {
                 Check(operationId == id && source.InstanceId == scope.InstanceId && source.Generation == scope.Generation &&
                     source.CityId == scope.CityId && command.CandidateVersion == version &&
                     command.ToQuery().End is Contracts.RoadDefinitionQueryV14EndGround { X: 125.25 },
                     "the native executor receives the frozen candidate rather than the edited query");
+                await nativePhase.Task;
                 apply(() => calls++);
                 apply(() => calls++);
                 return new RoadBuildFinished(operationId, SubmissionKnowledge.Submitted, "ROAD_PUBLISHED",
@@ -1301,6 +1303,9 @@ namespace SkylinesLink.RuntimeProbe
             finally { flush.Release.Set(); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
             f.Ops.AdvanceScheduledOperation(noSave, roadBuild: finish);
+            Check(calls == 0 && f.Ops.Lookup(key, f.Subject).State == "running",
+                "the road remains in flight while the executor waits for the native phase");
+            nativePhase.SetResult(true);
             await Program.MustComplete(f.Ops.DrainAsync(id));
             Check(f.Journal.CaptureConfirmedPrefix()!.Records.Skip(1).All(row => row.SchemaRevision == 22),
                 "road acceptance, commit and terminal use the same bounded record revision");
@@ -1320,7 +1325,7 @@ namespace SkylinesLink.RuntimeProbe
             RoadBuildExecutor interrupt = (operationId, _, _, apply) =>
             {
                 apply(() => calls++);
-                return new RoadBuildFinished(operationId, SubmissionKnowledge.Unknown, "ROAD_APPLY_UNCONFIRMED", charge: 740);
+                return Task.FromResult(new RoadBuildFinished(operationId, SubmissionKnowledge.Unknown, "ROAD_APPLY_UNCONFIRMED", charge: 740));
             };
             f.Ops.AdvanceScheduledOperation(noSave, roadBuild: interrupt);
             await Program.MustComplete(f.Ops.DrainAsync(interruptedId));
@@ -1661,7 +1666,9 @@ namespace SkylinesLink.RuntimeProbe
 
             async Task<SaveOperationFinished> Execute(string operationId, LocalSaveTarget _, SaveCommitPort enter)
             {
+                enter.RequirePreparationCurrent();
                 await release.Task;
+                RejectRead(enter.RequirePreparationCurrent, "SAVE_COMMIT_GUARD_REJECTED");
                 var native = enter.Invoke(() => { calls++; return Task.FromResult(true); });
                 return new SaveOperationFinished(operationId, native == null ? SubmissionKnowledge.NotSubmitted : SubmissionKnowledge.Submitted,
                     "SAVE_COMMIT_GUARD_REJECTED");
@@ -1700,17 +1707,18 @@ namespace SkylinesLink.RuntimeProbe
                 "returning from the native request is recorded without claiming the process exited");
             Check(f.Ops.BeginGameExit(key, target, f.Subject).OperationId == exit, "a duplicate key returns the original exit");
             RejectRead(() => f.Ops.BeginGameExit(key, new GameExitTarget(null), f.Subject), "IDEMPOTENCY_CONFLICT");
-            RejectRead(() => f.Ops.BeginGameExit(f.Key("different-exit"), target, f.Subject), "BUSY");
+            RejectRead(() => f.Ops.BeginGameExit(f.Key("different-exit"), target, f.Subject), "OPERATION_ADMISSION_BUSY");
 
             f.Host.State = NativeHostState.Alive;
             await f.Reopen();
             Check(f.Fold().AllRecordsValid && f.Ops.Lookup(key, f.Subject).GameExit?.ReasonCode == "GAME_EXIT_REQUESTED",
                 "the actual journal reopens with the original request and its save reference");
             RejectRead(() => f.Ops.BeginGameExit(f.Key("wrong-load-save"), target, f.Subject), "EXIT_SAVE_UNCONFIRMED");
-            RejectRead(() => f.Ops.BeginGameExit(f.Key("new-key-before-exit"), new GameExitTarget(null), f.Subject), "BUSY");
+            RejectRead(() => f.Ops.BeginGameExit(f.Key("new-key-before-exit"), new GameExitTarget(null), f.Subject), "OPERATION_ADMISSION_BUSY");
 
             async Task<SaveOperationFinished> Save(string id, LocalSaveTarget _, SaveCommitPort enter)
             {
+                enter.RequirePreparationCurrent();
                 bool saved = await enter.Invoke(() => Task.FromResult(true))!;
                 return new SaveOperationFinished(id, SubmissionKnowledge.Submitted, "SAVE_COMPLETED", saved, true,
                     new SaveArtifactProof(new string('1', 32), new string('2', 32), 1024, new string('a', 64)));

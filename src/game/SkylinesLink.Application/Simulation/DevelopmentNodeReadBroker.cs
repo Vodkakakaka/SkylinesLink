@@ -39,7 +39,6 @@ namespace SkylinesLink.Application.Simulation
             MatchesScope(query, capture.Scope) && query.AfterEntityIndex == capture.After && capture.Entries.Count <= query.Limit;
 
         private protected override WorldContextSnapshot ScopeOf(DevelopmentNodeCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "page";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(DevelopmentNodeCapture capture, CaptureWork work) => ContractCodec.EncodeDevelopmentNodePage(new DevelopmentNodePagePage {
             Kind = "page", Scope = new DevelopmentNodePagePageScope { InstanceId = capture.Scope.InstanceId,

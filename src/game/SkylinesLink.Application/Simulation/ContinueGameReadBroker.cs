@@ -27,7 +27,6 @@ namespace SkylinesLink.Application.Simulation
             new ContinueGameResultV6Unavailable { Kind = "unavailable", Reason = reason });
 
         private protected override WorldContextSnapshot ScopeOf(ContinueGameCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] != "unavailable";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(ContinueGameCapture capture, CaptureWork work) =>
             ContractCodec.EncodeContinueGameResultV6(capture.Result);

@@ -70,8 +70,9 @@ internal sealed class PreparationFiles : IDisposable
     public FileStream OpenRead(string path, bool exclusive = false, bool forRemoval = false)
     {
         HoldDirectory(Path.GetDirectoryName(path)!, false);
+        // Open the leaf itself, including a directory, so its kind can be verified on the handle.
         var handle = CreateFileW(path, 0x80000000 | (forRemoval ? 0x10000u : 0u),
-            exclusive || forRemoval ? 0u : 1u, IntPtr.Zero, 3, 0x08200000, IntPtr.Zero);
+            exclusive || forRemoval ? 0u : 1u, IntPtr.Zero, 3, 0x0A200000, IntPtr.Zero);
         try
         {
             var info = Inspect(handle);

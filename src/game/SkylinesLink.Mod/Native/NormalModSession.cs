@@ -43,8 +43,11 @@ namespace SkylinesLink.Mod.Native
         private readonly DevelopmentUnlockExecutor developmentUnlockExecutor;
         private readonly NativeObjectNameChanges objectNameChanges;
         private readonly ObjectNameChangeExecutor objectNameChangeExecutor;
-        private readonly NativeBuildingServicePolicy buildingServicePolicy;
+        private readonly NativePolicyChanges policyChanges;
         private readonly BuildingServicePolicyExecutor buildingServicePolicyExecutor;
+        private readonly TransportLineFareExecutor transportLineFareExecutor;
+        private readonly TransportVehicleSelectionExecutor transportVehicleSelectionExecutor;
+        private readonly TransportLineServiceExecutor transportLineServiceExecutor;
         private readonly BuildingServiceDistrictExecutor buildingServiceDistrictExecutor;
         private readonly LandPurchaseExecutor landPurchaseExecutor;
         private readonly ZonePaintExecutor zonePaintExecutor;
@@ -103,17 +106,21 @@ namespace SkylinesLink.Mod.Native
             developmentUnlockExecutor = developmentUnlock.RunAsync;
             objectNameChanges = new NativeObjectNameChanges(updateSystem);
             objectNameChangeExecutor = objectNameChanges.RunAsync;
-            buildingServicePolicy = new NativeBuildingServicePolicy(updateSystem);
+            policyChanges = new NativePolicyChanges(updateSystem);
             buildingServiceDistrictExecutor = (id, scope, change, apply) => NativeServiceDistrictChange.Run(updateSystem, id, scope, change, apply);
-            buildingServicePolicyExecutor = buildingServicePolicy.RunAsync;
+            buildingServicePolicyExecutor = policyChanges.SetBuildingAsync;
+            transportLineFareExecutor = policyChanges.SetFareAsync;
+            transportLineServiceExecutor = policyChanges.SetLineServiceAsync;
+            transportVehicleSelectionExecutor = (id, scope, target, apply) =>
+                NativeTransportVehicleOptions.ReplaceSelection(this.updateSystem, id, scope, target, apply);
             landPurchaseExecutor = (id, scope, target, applyIfCurrent) =>
                 NativeLand.Purchase(updateSystem, connection?.Context, id, scope, target, applyIfCurrent);
             zonePaintExecutor = (id, scope, target, applyIfCurrent) =>
                 ScopedZoneApplyJob.Apply(updateSystem, id, scope, target, applyIfCurrent);
             roadBuildExecutor = (id, scope, target, applyIfCurrent) =>
                 connection?.Context is { } context
-                    ? roadDefinitionCollector.SubmitRoad(id, context, scope, target, applyIfCurrent)
-                    : new RoadBuildFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_BUILD_CONTEXT_UNAVAILABLE");
+                    ? roadDefinitionCollector.ScheduleRoad(id, context, scope, target, applyIfCurrent)
+                    : Task.FromResult(new RoadBuildFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_BUILD_CONTEXT_UNAVAILABLE"));
             roadZoningExecutor = (id, scope, target, applyIfCurrent) =>
                 connection?.Context is { } context
                     ? roadDefinitionCollector.SubmitZoning(id, context, scope, target, applyIfCurrent)
@@ -205,7 +212,7 @@ namespace SkylinesLink.Mod.Native
         private void ThrowIfStopping()
         { lock (sync) if (stopping) throw new OperationCanceledException(); }
 
-        public string ReadStatus()
+        private string ReadStatus(string profile)
         {
             lock (sync)
             {
@@ -216,9 +223,10 @@ namespace SkylinesLink.Mod.Native
                         preparation.Phase == "InspectingSource" ? ConnectionNotice.CheckingFiles :
                         preparation.Phase == "VerifyingInstallation" ? ConnectionNotice.CheckingConnectionFiles :
                         preparation.Phase == "Closing" ? ConnectionNotice.FinishingPreparation : ConnectionNotice.Preparing;
-                string? gameState = current is ConnectionNotice.ProfileApplied or ConnectionNotice.ServiceRunning
-                    ? connection?.Context.Read().State : null;
-                return ConnectionSettingsText.FormatStatus(current, localeId, gameState, preferencesUnavailable, loadedModSource);
+                bool connected = current is ConnectionNotice.ProfileApplied or ConnectionNotice.ServiceRunning;
+                string? gameState = connected ? connection?.Context.Read().State : null;
+                var text = ConnectionSettingsText.FormatStatus(current, localeId, gameState, preferencesUnavailable, loadedModSource);
+                return connected ? text + "\n" + ConnectionSettingsText.ProfileAccess(connection?.ReadProfileAccess(profile), localeId) : text;
             }
         }
         private string ReadLocale() { lock (sync) return localeId; }
@@ -315,8 +323,9 @@ namespace SkylinesLink.Mod.Native
                 simulationAdvance.ObserveScope(connection?.Context);
                 developmentUnlock.Observe(connection?.Context);
                 objectNameChanges.Observe(connection?.Context);
-                buildingServicePolicy.Observe(connection?.Context);
+                policyChanges.Observe(connection?.Context);
                 definitionCollector.ObserveUpgradeRegistration(connection?.Context);
+                roadDefinitionCollector.ObserveRoadCommit();
                 roadDefinitionCollector.ObserveZoningReadback(connection?.Context);
                 FinishAction();
                 FinishReplacement();
@@ -325,7 +334,8 @@ namespace SkylinesLink.Mod.Native
                 if (request != null) ApplyOnMainThread(request);
                 connection?.AdvanceScheduledOperation(saveExecutor, loadExecutor, AutosaveExecutor, simulationExecutor, simulationAdvanceExecutor,
                     milestoneCloseExecutor, developmentUnlockExecutor, landPurchaseExecutor, GameExit, objectNameChangeExecutor,
-                    zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor);
+                    zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor, transportLineFareExecutor, transportVehicleSelectionExecutor,
+                    transportLineServiceExecutor);
                 connection?.SimulationProgress.Observe(sampleSimulation);
                 CaptureModules();
                 CaptureCityOverview();
@@ -350,8 +360,9 @@ namespace SkylinesLink.Mod.Native
             {
                 developmentUnlock.Stop();
                 objectNameChanges.Stop();
-                buildingServicePolicy.Stop();
+                policyChanges.Stop();
                 definitionCollector.StopUpgradeRegistration();
+                roadDefinitionCollector.StopRoadCommit();
                 roadDefinitionCollector.StopZoningReadback();
                 // Preserve the diagnostic category in the existing private log,
                 // while the settings page uses a localized player-facing message.
@@ -722,8 +733,9 @@ namespace SkylinesLink.Mod.Native
             bool definitionsReleased = definitionCollector.Release() & roadDefinitionCollector.Release();
             developmentUnlock.Stop();
             objectNameChanges.Stop();
-            buildingServicePolicy.Stop();
+            policyChanges.Stop();
             definitionCollector.StopUpgradeRegistration();
+            roadDefinitionCollector.StopRoadCommit();
             roadDefinitionCollector.StopZoningReadback();
             // Always continue releasing the root's other native resources. A
             // failed optional detach stays visible as its own retained owner.

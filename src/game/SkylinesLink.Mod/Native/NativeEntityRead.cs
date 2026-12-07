@@ -10,6 +10,7 @@ using Game.Tools;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using CompositionFlags = Game.Prefabs.CompositionFlags;
@@ -46,6 +47,30 @@ namespace SkylinesLink.Mod.Native
             (CarLaneFlags.UTurnLeft, "uTurnLeft"), (CarLaneFlags.UTurnRight, "uTurnRight")
         };
 
+        internal static List<T> ReadPage<T>(EntityManager entities, EntityQuery directory, int offset, int length,
+            Func<Entity, int, T> readEntry)
+        {
+            var entries = new List<T>(length);
+            if (length == 0) return entries;
+            using var chunks = directory.ToArchetypeChunkArray(Allocator.Temp);
+            var entityType = entities.GetEntityTypeHandle();
+            int skip = offset;
+            foreach (var chunk in chunks)
+            {
+                if (skip >= chunk.Count)
+                {
+                    skip -= chunk.Count;
+                    continue;
+                }
+                var chunkEntities = chunk.GetNativeArray(entityType);
+                for (int i = skip; i < chunkEntities.Length && entries.Count < length; i++)
+                    entries.Add(readEntry(chunkEntities[i], offset + entries.Count));
+                if (entries.Count == length) break;
+                skip = 0;
+            }
+            return entries;
+        }
+
         internal static EntityReadCapture Capture(UpdateSystem update, WorldContextSnapshot scope, EntityReadQuery query,
             NativeRoadDefinition roadDefinitions)
         {
@@ -59,6 +84,8 @@ namespace SkylinesLink.Mod.Native
             var entity = new Entity { Index = query.Index, Version = query.Version };
             if (query.Kind == EntityReadKind.NetworkAsset)
                 return new EntityReadCapture(scope, NativeNetworkAsset.Read(world, entity, query));
+            if (query.Kind == EntityReadKind.PlacementAssetResolve)
+                return new EntityReadCapture(scope, NativePlacementAssets.Resolve(world, query));
             if (world.GetExistingSystemManaged<SimulationSystem>() is not { } simulation)
                 return Unavailable("SOURCE_UNAVAILABLE");
             if (query.Kind == EntityReadKind.NetworkEdgeSearch)
@@ -67,6 +94,14 @@ namespace SkylinesLink.Mod.Native
                 return new EntityReadCapture(scope, NativeBuildingSearch.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.DistrictList)
                 return new EntityReadCapture(scope, NativeDistrictDirectory.Capture(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.TransportLineList)
+                return new EntityReadCapture(scope, NativeTransportLines.Capture(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.TransportLineModes)
+                return new EntityReadCapture(scope, NativeTransportLines.CaptureModes(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.TransportStops)
+                return new EntityReadCapture(scope, NativeTransportStops.Capture(entities, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.TransportTaxiStands)
+                return new EntityReadCapture(scope, NativeTaxiStands.Capture(entities, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.UtilityOverview)
                 return new EntityReadCapture(scope, NativeUtilityOverview.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.UtilityOutside)
@@ -78,6 +113,13 @@ namespace SkylinesLink.Mod.Native
             uint frame = simulation.frameIndex;
             return query.Kind switch
             {
+                EntityReadKind.TransportLineWaypoints => new EntityReadCapture(scope, NativeTransportLines.CaptureWaypoints(entities, entity, query, frame)),
+                EntityReadKind.TransportLineSegments => new EntityReadCapture(scope, NativeTransportLines.CaptureSegments(entities, entity, query, frame)),
+                EntityReadKind.TransportSegmentPath => new EntityReadCapture(scope, NativeTransportLines.CaptureSegmentPath(entities, entity, query, frame)),
+                EntityReadKind.TransportStopLines => new EntityReadCapture(scope, NativeTransportLines.CaptureStopLines(entities, entity, query, frame)),
+                EntityReadKind.TransportLineVehicles => new EntityReadCapture(scope, NativeTransportVehicles.Capture(world, entity, query, frame)),
+                EntityReadKind.TransportLineVehicleOptions => new EntityReadCapture(scope, NativeTransportVehicleOptions.Capture(update, world, entity, query, frame)),
+                EntityReadKind.TransportLineSettings => new EntityReadCapture(scope, NativeTransportLineSettings.Capture(world, entity, query, frame)),
                 EntityReadKind.Node => entities.HasComponent<Node>(entity)
                     ? new EntityReadCapture(scope, ReadNode(entities, entity, query, frame))
                     : Unavailable("NOT_NETWORK_NODE"),
@@ -110,6 +152,18 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.BuildingServiceStatus => new EntityReadCapture(scope, NativeBuildingServiceStatus.Unavailable(reason)),
                 EntityReadKind.BuildingServiceDistricts => new EntityReadCapture(scope, NativeServiceDistricts.Unavailable(reason)),
                 EntityReadKind.DistrictList => new EntityReadCapture(scope, NativeDistrictDirectory.Unavailable(reason)),
+                EntityReadKind.TransportLineList => new EntityReadCapture(scope, NativeTransportLines.Unavailable(reason)),
+                EntityReadKind.TransportLineWaypoints => new EntityReadCapture(scope, NativeTransportLines.WaypointsUnavailable(reason)),
+                EntityReadKind.TransportLineSegments => new EntityReadCapture(scope, NativeTransportLines.SegmentsUnavailable(reason)),
+                EntityReadKind.TransportSegmentPath => new EntityReadCapture(scope, NativeTransportLines.PathUnavailable(reason)),
+                EntityReadKind.TransportStopLines => new EntityReadCapture(scope, NativeTransportLines.StopLinesUnavailable(reason)),
+                EntityReadKind.TransportLineModes => new EntityReadCapture(scope, NativeTransportLines.ModesUnavailable(reason)),
+                EntityReadKind.TransportLineVehicles => new EntityReadCapture(scope, NativeTransportVehicles.Unavailable(reason)),
+                EntityReadKind.TransportLineVehicleOptions => new EntityReadCapture(scope, NativeTransportVehicleOptions.Unavailable(reason)),
+                EntityReadKind.TransportLineSettings => new EntityReadCapture(scope, NativeTransportLineSettings.Unavailable(reason)),
+                EntityReadKind.TransportStops => new EntityReadCapture(scope, NativeTransportStops.Unavailable(reason)),
+                EntityReadKind.TransportTaxiStands => new EntityReadCapture(scope, NativeTaxiStands.Unavailable(reason)),
+                EntityReadKind.PlacementAssetResolve => new EntityReadCapture(scope, NativePlacementAssets.ResolveUnavailable(reason)),
                 EntityReadKind.BuildingGarbageTransfers => new EntityReadCapture(scope, NativeGarbageTransfers.Unavailable(reason)),
                 EntityReadKind.BuildingUpgrades => new EntityReadCapture(scope, NativeBuildingUpgrades.Unavailable(reason)),
                 EntityReadKind.BuildingUpgradePreflight => new EntityReadCapture(scope, NativeBuildingUpgrades.PreflightUnavailable(reason)),

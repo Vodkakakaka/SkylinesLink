@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-segment-path-result:1",
+  "description": "原版路径缓冲的有序页，保留反向、重复和缺失元素。检查 pathState 后再使用结果。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "transportSegmentPath"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "line": {
+          "$ref": "#/$defs/Entity"
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "offset": {
+          "$ref": "#/$defs/Slot"
+        },
+        "totalSlots": {
+          "$ref": "#/$defs/Slot"
+        },
+        "nextOffset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Element"
+          }
+        },
+        "segment": {
+          "$ref": "#/$defs/Entity"
+        },
+        "pathState": {
+          "type": "string",
+          "enum": [
+            "available",
+            "empty",
+            "pending",
+            "failed",
+            "stale",
+            "unresolved"
+          ]
+        },
+        "pathFlags": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "本次读取的原生 PathFlags 位值。"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "line",
+        "simulationFrame",
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries",
+        "segment",
+        "pathState",
+        "pathFlags"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Element": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "$ref": "#/$defs/Slot"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetKind": {
+          "type": "string",
+          "enum": [
+            "lane",
+            "entity",
+            "unresolved"
+          ]
+        },
+        "targetDelta": {
+          "description": "原生 PathElement 的两项相对位置。保留方向顺序和实际数值。",
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": -2000000,
+            "maximum": 2000000
+          }
+        },
+        "flags": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "slot",
+        "target",
+        "targetKind",
+        "targetDelta",
+        "flags"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

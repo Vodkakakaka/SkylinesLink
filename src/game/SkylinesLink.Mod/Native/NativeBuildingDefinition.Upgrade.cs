@@ -55,7 +55,7 @@ namespace SkylinesLink.Mod.Native
                     Require(layout != null, "BUILDING_UPGRADE_LAYOUT_UNSUPPORTED");
                     var (parent, upgrade, _, networks, areas, areaNodes, areaInputs, courses) =
                         ReadUpgradeCommands(layout!, producer, point, graph, includeAreas: true, includeNetwork: true, inspectRetention: true);
-                    Require(layout!.PreservesExistingLayout && IsFixedUpgradeApplicationLayout(graph),
+                    Require(layout!.PreservesExistingLayout && IsSupportedRootLayout(graph),
                         "BUILDING_UPGRADE_LAYOUT_UNSUPPORTED");
 
                     var world = producer.World;

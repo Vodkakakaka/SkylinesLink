@@ -14,8 +14,10 @@ namespace SkylinesLink.Application.Operations
         private IJournalRotation? retentionRotation;
         private HashSet<Entry>? retentionRisk;
 
-        /// <summary>显式内部维护，不由查询或断线触发。只规划已终结义务，原writer执行唯一持久交接。</summary>
-        public Task<OperationRetentionOutcome> TryRetireAsync()
+        /// <summary>内部维护入口，由写入容量或显式维护触发。原 writer 负责唯一持久交接。</summary>
+        public Task<OperationRetentionOutcome> TryRetireAsync() => TryRetireAsync(forCapacity: false);
+
+        private Task<OperationRetentionOutcome> TryRetireAsync(bool forCapacity)
         {
             lock (sync)
             {
@@ -27,7 +29,7 @@ namespace SkylinesLink.Application.Operations
                 if (!position.SupportsRotation) return Task.FromResult(OperationRetentionOutcome.Unsupported);
                 retentionGate = true;
                 // 先登记门与owned Task；delegate首段也取sync，系统进程观察在短锁外执行。
-                return retentionWork = Task.Run(RetireCoreAsync);
+                return retentionWork = Task.Run(() => RetireCoreAsync(forCapacity));
             }
         }
 
@@ -37,7 +39,7 @@ namespace SkylinesLink.Application.Operations
                 (entry.NativeWork == null || entry.NativeWork.IsCompleted) &&
                 (entry.FinalWork == null || entry.FinalWork.IsCompleted));
 
-        private async Task<OperationRetentionOutcome> RetireCoreAsync()
+        private async Task<OperationRetentionOutcome> RetireCoreAsync(bool forCapacity)
         {
             bool ioOwned = false;
             try
@@ -95,7 +97,8 @@ namespace SkylinesLink.Application.Operations
                                  unresolvedNames.Contains(save.Name) && latestSaveCommits!.TryGetValue(save.Name, out var latest) && latest == entry.Intent.OperationId)) &&
                             !contexts.ContainsKey(entry.Intent.Key.WriteContextId)) candidates.Add(entry);
                     }
-                    var taskCandidates = new HashSet<TaskEntry>(tasks.Values.Where(CanRetireTask));
+                    var taskCandidates = new HashSet<TaskEntry>();
+                    if (!forCapacity) taskCandidates.UnionWith(tasks.Values.Where(CanRetireTask));
                     foreach (var entry in entries.Values)
                         if (entry.Intent.TaskSave is { } binding && !candidates.Contains(entry)) taskCandidates.Remove(tasks[binding.TaskId]);
                     foreach (var task in tasks.Values)
@@ -103,6 +106,18 @@ namespace SkylinesLink.Application.Operations
                         if (taskCandidates.Contains(task)) continue;
                         if (task.Facts?.LatestSaveOperationId is { } saveId) candidates.Remove(entries[saveId]);
                         if (CurrentTaskCheckpoint(task, source) is { } loadedId) candidates.Remove(entries[loadedId]);
+                    }
+                    if (forCapacity)
+                    {
+                        // Reclaim a batch to avoid repeatedly rotating the journal
+                        // near the cap. Prefer the oldest eligible records and
+                        // preserve at least half when there are several.
+                        int retireLimit = Math.Max(1, entries.Count / 2);
+                        candidates.IntersectWith(folded.Operations
+                            .Where(facts => candidates.Contains(entries[facts.Intent.OperationId]))
+                            .OrderBy(facts => facts.FinalSequence)
+                            .Take(retireLimit)
+                            .Select(facts => entries[facts.Intent.OperationId]).ToArray());
                     }
                     if (candidates.Count == 0 && taskCandidates.Count == 0) return OperationRetentionOutcome.NoEligible;
                     retiring = candidates.ToArray();

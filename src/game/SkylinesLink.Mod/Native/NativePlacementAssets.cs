@@ -15,6 +15,7 @@ using Unity.Collections;
 using Unity.Entities;
 using AssetContent = SkylinesLink.Contracts.PlacementAssetsPageV2PageEntriesItemContent;
 using AssetPrerequisite = SkylinesLink.Contracts.PlacementAssetsPageV2PageEntriesItemContentPrerequisitesItem;
+using Hash128 = Colossal.Hash128;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -22,6 +23,38 @@ namespace SkylinesLink.Mod.Native
     {
         // Both public MCP projections must fit the existing 64 KiB frame with full names and prerequisites.
         private const int MaximumToolbarGroups = 128, PageSize = 11;
+
+        internal static PlacementAssetResolveResult Resolve(World world, EntityReadQuery query)
+        {
+            if (!TryParseNativeId(query.NativeAssetId!, out var id)) return ResolveUnavailable("INVALID_NATIVE_ASSET_ID");
+            if (world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs) return ResolveUnavailable("SOURCE_UNAVAILABLE");
+            var entities = world.EntityManager;
+            if (!prefabs.TryGetPrefab(id, out var prefab) || prefab == null || !prefabs.TryGetEntity(prefab, out var entity) ||
+                entity.Index <= 0 || entity.Version <= 0 || !IsRegisteredEntity(entities, entity) ||
+                prefab.GetPrefabID().ToUrlSegment() != query.NativeAssetId)
+                return ResolveUnavailable("ASSET_UNAVAILABLE");
+
+            string? itemKind = PlaceableKind(entities, entity, prefab, entities.HasComponent<PlaceableNetData>(entity));
+            if (itemKind == null) return ResolveUnavailable("NOT_PLACEMENT_ASSET");
+            return new PlacementAssetResolveResultResolvedPlacementAsset {
+                Kind = "resolvedPlacementAsset", Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
+                Asset = new() { Index = entity.Index, Version = entity.Version, NativeId = query.NativeAssetId! },
+                ItemKind = itemKind, Locked = entities.HasEnabledComponent<Locked>(entity),
+            };
+        }
+
+        private static bool TryParseNativeId(string text, out PrefabID id)
+        {
+            id = default;
+            var parts = text.Split('/');
+            if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0) return false;
+            Hash128 hash = default;
+            if (parts.Length == 3 && (!Hash128.TryParse(parts[2], out hash) || !hash.isValid)) return false;
+            id = new PrefabID(Uri.UnescapeDataString(parts[0]), Uri.UnescapeDataString(parts[1]), hash);
+            return id.ToUrlSegment() == text;
+        }
+
+        internal static PlacementAssetResolveResultUnavailable ResolveUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
 
         internal static PlacementAssetsPageV2 Capture(UpdateSystem update, WorldContextSnapshot scope, PlacementAssetsQuery query)
         {
@@ -90,10 +123,7 @@ namespace SkylinesLink.Mod.Native
                 entry.LotCells = new PlacementAssetsPageV2PageEntriesItemLotCells { Width = building.m_LotSize.x, Depth = building.m_LotSize.y };
             if (entities.TryGetComponent<PlaceableObjectData>(entity, out var obj)) entry.BaseObjectCost = obj.m_ConstructionCost;
             if (entities.TryGetComponent<PlaceableNetData>(entity, out var net)) entry.DefaultNetworkCost = net.m_DefaultConstructionCost;
-            var buildingKind = BuildingKind(entities, entity, prefab!);
-            if (buildingKind != null) entry.ItemKind = buildingKind;
-            else if (entry.DefaultNetworkCost.HasValue && prefab is NetGeometryPrefab)
-                entry.ItemKind = prefab is RoadPrefab ? "road" : "network";
+            entry.ItemKind = PlaceableKind(entities, entity, prefab!, entry.DefaultNetworkCost.HasValue) ?? entry.ItemKind;
             return entry;
         }
 
@@ -178,6 +208,11 @@ namespace SkylinesLink.Mod.Native
             return prefab is BuildingPrefab && entities.HasComponent<PlaceableObjectData>(entity) &&
                 !entities.HasComponent<AssetStampData>(entity) ? "building" : null;
         }
+
+        private static string? PlaceableKind(EntityManager entities, Entity entity, PrefabBase prefab, bool placeableNetwork) =>
+            BuildingKind(entities, entity, prefab) ?? (placeableNetwork && prefab is NetGeometryPrefab
+                ? prefab is RoadPrefab ? "road" : "network"
+                : null);
 
         private static string? GroupKind(EntityManager entities, Entity entity) => entities.HasComponent<UIToolbarGroupData>(entity) ? "toolbarGroup" :
             entities.HasComponent<UIAssetMenuData>(entity) ? "menu" : entities.HasComponent<UIAssetCategoryData>(entity) ? "category" : null;

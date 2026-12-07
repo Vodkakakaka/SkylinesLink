@@ -367,7 +367,6 @@ namespace SkylinesLink.Application.Buildings
         }
 
         private protected override WorldContextSnapshot ScopeOf(Sample capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "observed";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(Sample capture, CaptureWork work)
         {

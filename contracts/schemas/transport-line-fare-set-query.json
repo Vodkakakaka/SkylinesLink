@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-fare-set-query:1",
+  "description": "设置当前客运线路的票价政策。金额按游戏货币的整数单位提交，0 表示免票。expectedAmount 来自当前政策配置。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "target": {
+      "$ref": "#/$defs/TransportLineFareCommand"
+    },
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    }
+  },
+  "required": [
+    "scope",
+    "target",
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "$ref": "#/$defs/Identity"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identity"
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "Identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "FareLine": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "FareAmount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "TransportLineFareCommand": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/FareLine"
+        },
+        "expectedAmount": {
+          "$ref": "#/$defs/FareAmount"
+        },
+        "desiredAmount": {
+          "$ref": "#/$defs/FareAmount"
+        }
+      },
+      "required": [
+        "line",
+        "expectedAmount",
+        "desiredAmount"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

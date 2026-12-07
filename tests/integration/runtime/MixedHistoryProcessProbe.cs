@@ -62,13 +62,16 @@ namespace SkylinesLink.RuntimeProbe
             bool includeRoadZoning = includeRoadZoningSettlement || ((bool?)config["includeRoadZoning"] ?? false);
             bool includeServicePolicy = (bool?)config["includeServicePolicy"] ?? false;
             bool includeServiceDistrict = (bool?)config["includeServiceDistrict"] ?? false;
+            bool includeFare = (bool?)config["includeFare"] ?? false;
+            bool includeVehicleSelection = (bool?)config["includeVehicleSelection"] ?? false;
+            bool includeLineService = (bool?)config["includeLineService"] ?? false;
             bool includeFixedUpgradeRefund = (bool?)config["includeFixedUpgradeRefund"] ?? false;
             bool includeFixedUpgrade = includeFixedUpgradeRefund || ((bool?)config["includeFixedUpgrade"] ?? false);
             bool includeBuildingBuild = includeFixedUpgrade || ((bool?)config["includeBuildingBuild"] ?? false);
             var exitHost = includeExit ? new NativeHostIdentity((int)config["exitHost"]!["processId"]!,
                 long.Parse((string)config["exitHost"]!["creationTime"]!, CultureInfo.InvariantCulture)) : null;
             int? taskCount = (int?)config["taskCount"];
-            if (taskCount.HasValue && (taskCount != 0 && taskCount != 8 || large || includeSave || includeAutosave || includeSimulation || includeAdvance || includeMilestone || includeDevelopment || includeLandPurchase || includeLoadReason || includeExit || includeObjectName || includeZonePaint || includeRoadBuild || includeBuildingBuild || includeRoadZoning || includeServicePolicy || includeServiceDistrict))
+            if (taskCount.HasValue && (taskCount != 0 && taskCount != 8 || large || includeSave || includeAutosave || includeSimulation || includeAdvance || includeMilestone || includeDevelopment || includeLandPurchase || includeLoadReason || includeExit || includeObjectName || includeZonePaint || includeRoadBuild || includeBuildingBuild || includeRoadZoning || includeServicePolicy || includeServiceDistrict || includeFare || includeVehicleSelection || includeLineService))
                 throw new InvalidDataException("Discovery fixture requires zero or eight tasks without separate history options.");
             if (!Regex.IsMatch(environment, "^probe-[a-f0-9]{24}$")) throw new InvalidDataException("Unowned fixture environment.");
             AuthorizationState.ValidateIdentifier(profile); AuthorizationState.ValidateHex(token);
@@ -426,6 +429,48 @@ namespace SkylinesLink.RuntimeProbe
                         await Done(ticket.AppendAsync(new BuildingServiceDistrictFinished(id, SubmissionKnowledge.Submitted,
                             "SERVICE_DISTRICT_APPLIED", false), JournalSlot.Terminal));
                     }
+                    if (includeFare)
+                    {
+                        const string id = "synthetic-line-fare";
+                        var target = new TransportLineFareTarget(71, 2, 5, 0);
+                        var key = new SubmissionKey(operationKey.WriteContextId, id);
+                        var intent = new OperationIntent(id, operationSource.InstanceId, key, OperationCommandHash.Compute(operationSource, target),
+                            profile, subject.AuthorityEpoch, subject.Epoch, operationSource, target, subject.ProfileInstanceId);
+                        using var ticket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture fare credit unavailable.");
+                        await Done(ticket.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new CommitIntended(id, target, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new TransportLineFareFinished(id, SubmissionKnowledge.Submitted,
+                            "TRANSPORT_FARE_APPLIED", 0), JournalSlot.Terminal));
+                    }
+                    if (includeVehicleSelection)
+                    {
+                        const string id = "synthetic-vehicle-selection";
+                        var target = new TransportVehicleSelectionTarget(new Contracts.TransportVehicleSelectionCommand {
+                            Line = new() { Index = 71, Version = 2 }, Column = "secondary", ExpectedVersion = new string('a', 64),
+                            Models = new() { new() { Index = 75, Version = 2 }, new() { Index = 72, Version = 3 } }
+                        });
+                        var key = new SubmissionKey(operationKey.WriteContextId, id);
+                        var intent = new OperationIntent(id, operationSource.InstanceId, key, OperationCommandHash.Compute(operationSource, target),
+                            profile, subject.AuthorityEpoch, subject.Epoch, operationSource, target, subject.ProfileInstanceId);
+                        using var ticket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture vehicle selection credit unavailable.");
+                        await Done(ticket.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new CommitIntended(id, target, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new TransportVehicleSelectionFinished(id, SubmissionKnowledge.Submitted,
+                            "TRANSPORT_VEHICLE_SELECTION_VERIFIED", target.DesiredVersion), JournalSlot.Terminal));
+                    }
+                    if (includeLineService)
+                    {
+                        const string id = "synthetic-line-service";
+                        var target = new TransportLineServiceTarget(71, 2, "schedule", "day", "night");
+                        var key = new SubmissionKey(operationKey.WriteContextId, id);
+                        var intent = new OperationIntent(id, operationSource.InstanceId, key, OperationCommandHash.Compute(operationSource, target),
+                            profile, subject.AuthorityEpoch, subject.Epoch, operationSource, target, subject.ProfileInstanceId);
+                        using var ticket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture line service credit unavailable.");
+                        await Done(ticket.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new CommitIntended(id, target, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
+                        await Done(ticket.AppendAsync(new TransportLineServiceFinished(id, SubmissionKnowledge.Submitted,
+                            "TRANSPORT_LINE_SERVICE_APPLIED", "night"), JournalSlot.Terminal));
+                    }
                     publisher = new HistoryPublisher(journal, new AtomicHistoryStore(boundary, lease, environment), environment,
                         taskCount == 8 ? RepeatScalar(0x1f600, 64) : "0.1.0-fixture",
                         taskCount == 8 ? RepeatScalar(0x1f600, 128) : "synthetic-checkpoint-producer", new string('c', 64), () => 123);
@@ -433,7 +478,7 @@ namespace SkylinesLink.RuntimeProbe
                     var current = publisher.Current ?? throw new InvalidOperationException("Fixture confirmed history missing.");
                     if (!taskCount.HasValue)
                     {
-                        if (includeSave || includeSimulation || includeAdvance || includeMilestone || includeDevelopment || includeLandPurchase || includeExit || includeObjectName || includeZonePaint || includeRoadBuild || includeBuildingBuild || includeServicePolicy || includeServiceDistrict)
+                        if (includeSave || includeSimulation || includeAdvance || includeMilestone || includeDevelopment || includeLandPurchase || includeExit || includeObjectName || includeZonePaint || includeRoadBuild || includeBuildingBuild || includeServicePolicy || includeServiceDistrict || includeFare || includeVehicleSelection || includeLineService)
                         {
                             // The synthetic frames were appended directly before this authority started.
                             // Reopen the actual file so the active query observes its recovered prefix.
@@ -447,6 +492,50 @@ namespace SkylinesLink.RuntimeProbe
                         if (includeSave && operations.ReadHistory(saveKey, subject).Save?.Receipt.Artifact?.Sha256 != new string('a', 64))
                             throw new InvalidOperationException("Active save history lost its original submission key or evidence.");
                         var dispatcher = new SnapshotCapabilityDispatcher(context, Program.ProductVersion, operations);
+                        if (includeLineService)
+                        {
+                            var query = new JObject { ["selector"] = new JObject {
+                                ["kind"] = "operationId", ["operationId"] = "synthetic-line-service" } };
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV31(dispatcher.Execute("operations.get", "32", query, subject)).Result;
+                            query["source"] = "history";
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV31(dispatcher.Execute("operations.get", "32", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV31ResultLive {
+                                    Lookup: Contracts.OperationLookupV31ResultLiveLookupTransportLineServiceFound {
+                                        Target: Contracts.TransportLineServiceCommandSchedule { Expected: "day", Desired: "night" },
+                                        Receipt: { Observed: "night" } } } ||
+                                history is not Contracts.OperationLookupV31ResultHistory {
+                                    Lookup: Contracts.OperationLookupV31ResultHistoryLookupTransportLineServiceFound {
+                                        Record: { Receipt: { Observed: "night" } } } })
+                                throw new InvalidOperationException("Line schedule checkpoint or journal recovery lost the expected and applied settings.");
+                        }
+                        if (includeVehicleSelection)
+                        {
+                            var query = new JObject { ["selector"] = new JObject {
+                                ["kind"] = "operationId", ["operationId"] = "synthetic-vehicle-selection" } };
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV30(dispatcher.Execute("operations.get", "31", query, subject)).Result;
+                            query["source"] = "history";
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV30(dispatcher.Execute("operations.get", "31", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV30ResultLive {
+                                    Lookup: Contracts.OperationLookupV30ResultLiveLookupTransportVehicleSelectionFound {
+                                        Target: { Column: "secondary" }, Receipt: { Observed: not null } } } ||
+                                history is not Contracts.OperationLookupV30ResultHistory {
+                                    Lookup: Contracts.OperationLookupV30ResultHistoryLookupTransportVehicleSelectionFound {
+                                        Record: { Receipt: { Observed: not null } } } })
+                                throw new InvalidOperationException("Vehicle selection recovery lost the original column or configuration evidence.");
+                        }
+                        if (includeFare)
+                        {
+                            var selector = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-line-fare" };
+                            var query = new JObject { ["selector"] = selector };
+                            var live = Contracts.ContractCodec.DecodeOperationLookupV29(dispatcher.Execute("operations.get", "30", query, subject)).Result;
+                            query["source"] = "history";
+                            var history = Contracts.ContractCodec.DecodeOperationLookupV29(dispatcher.Execute("operations.get", "30", query, subject)).Result;
+                            if (live is not Contracts.OperationLookupV29ResultLive { Lookup: Contracts.OperationLookupV29ResultLiveLookupTransportLineFareFound
+                                { Target: { Line: { Index: 71, Version: 2 } }, Receipt: { Observed: 0 } } } ||
+                                history is not Contracts.OperationLookupV29ResultHistory { Lookup: Contracts.OperationLookupV29ResultHistoryLookupTransportLineFareFound
+                                { Record: { Receipt: { Observed: 0 } } } })
+                                throw new InvalidOperationException("Native fare checkpoint or journal recovery lost the original zero-fare evidence.");
+                        }
                         if (includeServiceDistrict)
                         {
                             var selector = new JObject { ["kind"] = "operationId", ["operationId"] = "synthetic-service-district" };

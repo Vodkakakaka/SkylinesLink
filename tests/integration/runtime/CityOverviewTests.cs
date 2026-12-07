@@ -195,16 +195,20 @@ namespace SkylinesLink.RuntimeProbe
                 await Program.MustComplete(broker.WhenIdle);
                 Check(Reason(await mismatch.Completion) == "SCOPE_CHANGED", "a capture from a different instance cannot satisfy this read");
             }
-            var result = CityOverviewQueryService.Encode(Facts(context.Read()));
-            Check(ReferenceEquals(broker.GetCurrentResult(result), result), "an unchanged scope keeps the owned result DOM");
+            using var observed = broker.Capture();
+            Check(broker.TryClaim(out var source), "a current observation owns its native scope");
+            broker.Complete(source!, Facts(source!.Scope));
+            var result = await observed.Completion;
+            await Program.MustComplete(broker.WhenIdle);
+            Check(ReferenceEquals(observed.GetCurrentResult(result), result), "an unchanged scope keeps the owned result DOM");
             Check(context.ObserveCityIdentity(context.Read().Generation, "first-save-city"), "the current loaded scope may acquire a persistent identity");
-            Check(ReferenceEquals(broker.GetCurrentResult(result), result), "same-generation identity enrichment does not invalidate the sampled scope");
+            Check(ReferenceEquals(observed.GetCurrentResult(result), result), "same-generation identity enrichment does not invalidate the sampled scope");
             context.EnterLoading();
-            Check(Reason(broker.GetCurrentResult(result)) == "SCOPE_CHANGED", "the send-time guard rejects a completed old-city overview");
+            Check(Reason(observed.GetCurrentResult(result)) == "SCOPE_CHANGED", "the send-time guard rejects a completed old-city overview");
             context.ObserveReady(context.Read().Generation, "first-save-city");
-            Check(Reason(broker.GetCurrentResult(result)) == "SCOPE_CHANGED", "loading the same persistent city still invalidates the earlier generation");
+            Check(Reason(observed.GetCurrentResult(result)) == "SCOPE_CHANGED", "loading the same persistent city still invalidates the earlier generation");
             broker.Stop();
-            Check(Reason(broker.GetCurrentResult(result)) == "STOPPED", "stopping prevents late successful publication");
+            Check(Reason(observed.GetCurrentResult(result)) == "STOPPED", "stopping prevents late successful publication");
             using (var stopped = broker.Capture()) Check(Reason(await stopped.Completion) == "STOPPED", "stopped brokers never create new native work");
         }
 

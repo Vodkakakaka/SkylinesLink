@@ -93,7 +93,6 @@ namespace SkylinesLink.Mod.Native
                 world.GetExistingSystemManaged<GenerateObjectsSystem>() is not { } objects)
                 return "NODE_SOURCE_UNAVAILABLE";
 
-            if (!Begin(tools, isCurrent, out var reason)) return reason;
             var tree = search.GetNetSearchTree(true, out var treeWriter);
             var map = objects.GetReusedOwnerMap(out var mapWriter);
             if (!tree.IsCreated || !map.IsCreated) return "NODE_SOURCE_UNAVAILABLE";
@@ -102,18 +101,21 @@ namespace SkylinesLink.Mod.Native
             mapWriter.Complete();
 
             var originalNodes = new Dictionary<Entity, float3>();
-            var neighboringEdges = new HashSet<Entity>();
-            if (!ReadNeighborNodes(entities, points[0], originalNodes, neighboringEdges) ||
-                !ReadNeighborNodes(entities, points[points.Length - 1], originalNodes, neighboringEdges))
-                return "NODE_GRAPH_UNSUPPORTED";
-            zoning?.IncludeInSearch(neighboringEdges);
+            var admitted = new HashSet<Entity>();
+            if (!ReadNeighborNodes(entities, points[0], originalNodes, admitted) ||
+                !ReadNeighborNodes(entities, points[points.Length - 1], originalNodes, admitted))
+                return "NODE_ATTACHMENT_UNSUPPORTED";
+            zoning?.IncludeInSearch(admitted);
+            // The spatial index returns nodes as well as their neighboring edges.
+            admitted.UnionWith(originalNodes.Keys);
             // Stock local-connect search expands by half width, an 8 m zoning allowance and 4 m.
             var bounds = MathUtils.Bounds(segments[0].Curve.xz);
             foreach (var segment in segments) bounds |= MathUtils.Bounds(segment.Curve.xz);
-            var guard = new SearchBoundary(MathUtils.Expand(bounds, geometry.m_DefaultWidth * 0.5f + 12f), neighboringEdges);
+            var guard = new SearchBoundary(MathUtils.Expand(bounds, geometry.m_DefaultWidth * 0.5f + 12f), admitted);
             try { tree.Iterate(ref guard); }
-            catch (OutsideBoundary) { return "NODE_GRAPH_UNSUPPORTED"; }
+            catch (OutsideBoundary) { return "NODE_CONTEXT_UNSUPPORTED"; }
 
+            if (!Begin(tools, isCurrent, out var reason)) return reason;
             var buffer = Generate(segments.Length, i => new Course(segments[i].Creation, default, segments[i].Course, segments[i].Upgrade, replacements),
                 tools, search, terrain, objects, isCurrent);
             staged = (buffer, points, originalNodes, objects, tools, terrain);
@@ -180,6 +182,19 @@ namespace SkylinesLink.Mod.Native
                 throw new InvalidOperationException("ATTACHED_EDGE_SOURCE_UNAVAILABLE");
             edges = new NativeRoadEdges(world);
             return edges.ReadAttached(inputs, drafts, plan, courses, objects, tools, terrain, isCurrent, prepare);
+        }
+
+        internal RoadCandidateGraph PrepareOwnedPoint(Course[] courses, BuildingRootValidation building, Func<bool> isCurrent)
+        {
+            if (courses.Length != 1 || AttachedRoadNodePlan.Read(courses, courses[0].Owner) is not { Segments: 0 } plan ||
+                plan.Prefabs.Count != 1)
+                throw new InvalidOperationException("BUILDING_ATTACHMENT_NOT_A_POINT");
+            var drafts = new List<RoadNodeCommands.Draft>(ReadAttached(courses, plan, isCurrent, prepare: true));
+            if (drafts.Count != 1 || !drafts[0].Standalone)
+                throw new InvalidOperationException("BUILDING_ATTACHMENT_POINT_UNCONFIRMED");
+            var root = building.RequireAttachmentOwner(world, plan.Owner);
+            edges = new NativeRoadEdges(world);
+            return edges.PrepareOwnedPoint(drafts, root, isCurrent);
         }
 
         internal NativeRoadComposition.AttachedObservation? ReadAttachedNetwork(Course[] courses, AttachedRoadNodePlan plan,

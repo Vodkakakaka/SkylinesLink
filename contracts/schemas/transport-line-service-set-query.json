@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-service-set-query:1",
+  "description": "用当前城市范围和原值设置确切线路的启停或时段。每次只改其中一个设置。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "$ref": "#/$defs/TransportLineServiceCommand"
+    },
+    "submissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "scope",
+    "target",
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "LineServiceEntityRef": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "LineServiceState": {
+      "type": "string",
+      "enum": [
+        "active",
+        "inactive",
+        "day",
+        "night",
+        "dayAndNight"
+      ]
+    },
+    "TransportLineServiceCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "activation"
+            },
+            "line": {
+              "$ref": "#/$defs/LineServiceEntityRef"
+            },
+            "expected": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive"
+              ]
+            },
+            "desired": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "line",
+            "expected",
+            "desired"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "schedule"
+            },
+            "line": {
+              "$ref": "#/$defs/LineServiceEntityRef"
+            },
+            "expected": {
+              "type": "string",
+              "enum": [
+                "day",
+                "night",
+                "dayAndNight"
+              ]
+            },
+            "desired": {
+              "type": "string",
+              "enum": [
+                "day",
+                "night",
+                "dayAndNight"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "line",
+            "expected",
+            "desired"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

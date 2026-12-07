@@ -160,7 +160,7 @@ namespace SkylinesLink.Application.Operations
         public string EnvironmentId { get; }
         public JournalEntry Entry { get; }
         public int SchemaRevision { get; }
-        public const int MaximumSchemaRevision = 30;
+        public const int MaximumSchemaRevision = 33;
         public static int RevisionFor(JournalEntry entry, int baseRevision)
         {
             if (entry is TaskGoalRevised { ResumeSource: not null }) return 17;
@@ -171,6 +171,9 @@ namespace SkylinesLink.Application.Operations
             var target = entry is OperationAccepted accepted ? accepted.Intent.Target : (entry as CommitIntended)?.Target;
             if (target is BuildingServicePolicyTarget || entry is BuildingServicePolicyFinished) return 29;
             if (target is BuildingServiceDistrictTarget || entry is BuildingServiceDistrictFinished) return 30;
+            if (target is TransportLineServiceTarget || entry is TransportLineServiceFinished) return 33;
+            if (target is TransportVehicleSelectionTarget || entry is TransportVehicleSelectionFinished) return 32;
+            if (target is TransportLineFareTarget || entry is TransportLineFareFinished) return 31;
             if (target is BuildingBuildTarget { IsFixedUpgrade: true, ExpectedCost: < 0 } ||
                 entry is BuildingBuildFinished { IsFixedUpgrade: true, Charge: < 0 }) return 28;
             if (target is BuildingBuildTarget { IsFixedUpgrade: true } || entry is BuildingBuildFinished { IsFixedUpgrade: true }) return 25;
@@ -294,7 +297,10 @@ namespace SkylinesLink.Application.Operations
             BuildingBuildTarget? buildingBuildTarget = null, BuildingBuildFinished? buildingBuild = null, WorldContextSnapshot? buildingBuildSource = null,
             RoadZoningOperationSnapshot? roadZoning = null,
             (WorldContextSnapshot Source, BuildingServicePolicyTarget Target, BuildingServicePolicyFinished? Receipt)? servicePolicy = null,
-            (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? serviceDistrict = null)
+            (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? serviceDistrict = null,
+            (WorldContextSnapshot Source, TransportLineFareTarget Target, TransportLineFareFinished? Receipt)? lineFare = null,
+            (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? vehicleSelection = null,
+            (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? lineService = null)
         { Kind = kind; OperationId = operationId; OriginInstanceId = originInstanceId; State = state; MayHaveApplied = mayHaveApplied;
             Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; SaveTarget = saveTarget; Save = save;
             AutosaveTarget = autosaveTarget; Autosave = autosave; OverwriteRecovery = overwriteRecovery;
@@ -305,7 +311,8 @@ namespace SkylinesLink.Application.Operations
             ZonePaintTarget = zonePaintTarget; ZonePaint = zonePaint; ZonePaintSource = zonePaintSource;
             RoadBuildTarget = roadBuildTarget; RoadBuild = roadBuild; RoadBuildSource = roadBuildSource;
             BuildingBuildTarget = buildingBuildTarget; BuildingBuild = buildingBuild; BuildingBuildSource = buildingBuildSource;
-            RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; }
+            RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; LineFare = lineFare;
+            VehicleSelection = vehicleSelection; LineService = lineService; }
         public string Kind { get; }
         public string? OperationId { get; }
         public string? OriginInstanceId { get; }
@@ -347,5 +354,8 @@ namespace SkylinesLink.Application.Operations
         public RoadZoningOperationSnapshot? RoadZoning { get; }
         public (WorldContextSnapshot Source, BuildingServicePolicyTarget Target, BuildingServicePolicyFinished? Receipt)? ServicePolicy { get; }
         public (WorldContextSnapshot Source, BuildingServiceDistrictTarget Target, BuildingServiceDistrictFinished? Receipt)? ServiceDistrict { get; }
+        public (WorldContextSnapshot Source, TransportLineFareTarget Target, TransportLineFareFinished? Receipt)? LineFare { get; }
+        public (WorldContextSnapshot Source, TransportVehicleSelectionTarget Target, TransportVehicleSelectionFinished? Receipt)? VehicleSelection { get; }
+        public (WorldContextSnapshot Source, TransportLineServiceTarget Target, TransportLineServiceFinished? Receipt)? LineService { get; }
     }
 }

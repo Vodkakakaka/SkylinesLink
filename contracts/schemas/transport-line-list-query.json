@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-list-query:1",
+  "description": "按当前城市加载范围读取实际登记的运输线路。从 lineOffset 0 开始，沿回包的 nextOffset 继续。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "lineOffset": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+  },
+  "required": ["scope", "lineOffset"],
+  "additionalProperties": false
+}

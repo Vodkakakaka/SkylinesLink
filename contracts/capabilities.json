@@ -10,6 +10,15 @@
       "output": "placement-assets-page-v2"
     },
     {
+      "id": "assets.placement.resolve",
+      "toolName": "skylines_placement_asset_resolve",
+      "schemaRevision": "1",
+      "description": "按已知的规范资产 nativeId 重新取得当前加载的建筑、升级、道路或路网引用及锁状态。换城或读档后可以沿原 nativeId 重新定位。",
+      "effect": "read",
+      "input": "placement-asset-resolve-query",
+      "output": "placement-asset-resolve-result"
+    },
+    {
       "id": "buildings.placement.preflight",
       "toolName": "skylines_building_placement_preflight",
       "schemaRevision": "2",
@@ -31,7 +40,7 @@
       "id": "buildings.build",
       "toolName": "skylines_building_build",
       "schemaRevision": "1",
-      "description": "需要 Control 和当前城市写上下文。使用已通过主件校验的建筑定义，原样提交 scope、asset、pose，并将 position、rotation、initialRootCost 填入 quote 的 position、rotation、cost。支持无附属物、区域与路网的独立地面主件。按原提交键查实际扣款、建筑及创建事件交付。",
+      "description": "需要 Control 和当前城市写上下文。使用已通过主件校验的建筑定义，原样提交 scope、asset、pose，并将 position、rotation、initialRootCost 填入 quote 的 position、rotation、cost。支持独立地面主件和符合资格的单个零费用附属节点。按原提交键查实际扣款、建筑及创建事件交付。",
       "effect": "write",
       "input": "building-build-query",
       "output": "save-create-result"
@@ -435,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "29",
-      "description": "按原键或操作 ID 查活动或已发布的回执。提供设施政策的目标、生效回读，以及固定升级和道路分区的签准净额、实际结算和回验。",
+      "schemaRevision": "32",
+      "description": "按原键或操作 ID 查活动或已发布的回执。包含线路启停、时段、车型、票价，设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v28"
+      "output": "operation-lookup-v31"
     },
     {
       "id": "simulation.speed.set",
@@ -818,6 +827,132 @@
       "effect": "read",
       "input": "development-node-query",
       "output": "development-node-page"
+    },
+    {
+      "id": "transport.lines.list",
+      "toolName": "skylines_transport_lines_list",
+      "schemaRevision": "2",
+      "description": "读取当前城市实际登记的运输线路。返回确切线路引用、名称、颜色、线路方式、客货角色、运营配置和原生登记数量。最多 16 条。用 nextOffset 续读。出租车等非线路服务按实际设施和派遣另查。",
+      "effect": "read",
+      "input": "transport-line-list-query",
+      "output": "transport-line-list-result-v2"
+    },
+    {
+      "id": "transport.line.waypoints.get",
+      "toolName": "skylines_transport_line_waypoints_get",
+      "schemaRevision": "2",
+      "description": "按确切线路读取原版途经点顺序、当前连接目标和原生寻路的到达与离开车道。保留重复停靠、空连接及未确认槽位。最多 16 个，沿 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-line-waypoints-query",
+      "output": "transport-line-waypoints-result-v2"
+    },
+    {
+      "id": "transport.line.segments.get",
+      "toolName": "skylines_transport_line_segments_get",
+      "schemaRevision": "1",
+      "description": "按确切线路回读有序原生路段、首尾途经点、寻路状态及路径登记长度。最多 16 段，沿 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-line-segments-query",
+      "output": "transport-line-segments-result"
+    },
+    {
+      "id": "transport.segment.path.get",
+      "toolName": "skylines_transport_segment_path_get",
+      "schemaRevision": "1",
+      "description": "读取一段实际登记线路的原生路径页，保留有序目标、每项方向相关位置、重复和未知项。返回当前寻路状态，沿 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-segment-path-query",
+      "output": "transport-segment-path-result"
+    },
+    {
+      "id": "transport.stop.lines.get",
+      "toolName": "skylines_transport_stop_lines_get",
+      "schemaRevision": "1",
+      "description": "按确切站点读取实际登记的线路停靠。核对线路的正向途经点，保留同线多次停靠及未确认槽位。最多 16 条，沿 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-stop-lines-query",
+      "output": "transport-stop-lines-result"
+    },
+    {
+      "id": "transport.line.modes.list",
+      "toolName": "skylines_transport_line_modes_list",
+      "schemaRevision": "2",
+      "description": "读取当前客货线路方式和解锁状态。每项可分页读取确切线路资产引用、资产锁状态和原生吸附距离。",
+      "effect": "read",
+      "input": "transport-line-modes-query-v2",
+      "output": "transport-line-modes-result-v2"
+    },
+    {
+      "id": "transport.line.vehicles.get",
+      "toolName": "skylines_transport_line_vehicles_get",
+      "schemaRevision": "1",
+      "description": "查询一条确切线路的车型选择或已登记车辆。两栏车型按独立选择返回，实际车辆按当前线路回查并保留客货活动状态。每页最多 16 槽。",
+      "effect": "read",
+      "input": "transport-line-vehicles-query",
+      "output": "transport-line-vehicles-result"
+    },
+    {
+      "id": "transport.line.vehicle-options.get",
+      "toolName": "skylines_transport_line_vehicle_options_get",
+      "schemaRevision": "2",
+      "description": "按确切线路和车型栏查询原版可选车型、锁状态与对应车辆段的能源条件。selectionVersion 标识本栏当前显式选择。从 optionOffset 0 开始，每页 16 槽。用 transport.line.vehicles.get 查询已选车型或实车。",
+      "effect": "read",
+      "input": "transport-line-vehicle-options-query",
+      "output": "transport-line-vehicle-options-result-v2"
+    },
+    {
+      "id": "transport.line.vehicle-selection.set",
+      "toolName": "skylines_transport_line_vehicle_selection_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。用当前车型选项的 selectionVersion 确认原值，将指定线路的一栏替换为可用车型的确切引用。空列表恢复该栏自动选择。原键回执确认配置，实车另外查询。",
+      "effect": "write",
+      "input": "transport-line-vehicle-selection-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.service.set",
+      "toolName": "skylines_transport_line_service_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。设置确切线路的启停或时段，每次改一项。先读取线路设置，启停用 active 或 inactive，时段用 day、night 或 dayAndNight。按原键确认政策及生效标志。",
+      "effect": "write",
+      "input": "transport-line-service-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.fare.set",
+      "toolName": "skylines_transport_line_fare_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。按当前加载的客运线路设置一笔票价政策。先读取现行政策配置，expectedAmount 为其当前金额，0 表示免票。原键回执确认配置，实际收费随模拟更新。",
+      "effect": "write",
+      "input": "transport-line-fare-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "transport.line.settings.get",
+      "toolName": "skylines_transport_line_settings_get",
+      "schemaRevision": "1",
+      "description": "读取确切线路的当前启用、运营时段、最近计算的票价及原生票价和配车政策滑块。分别返回已有调整及可用范围。",
+      "effect": "read",
+      "input": "transport-line-settings-query",
+      "output": "transport-line-settings-result"
+    },
+    {
+      "id": "transport.stops.list",
+      "toolName": "skylines_transport_stops_list",
+      "schemaRevision": "1",
+      "description": "读取当前城市的线路型交通站点、确切引用、所属对象、原生运输方式、位置及候客人数。用 nextOffset 续读，回查对应线路用 transport.stop.lines.get。",
+      "effect": "read",
+      "input": "transport-stops-query",
+      "output": "transport-stops-result"
+    },
+    {
+      "id": "transport.taxi.stands.list",
+      "toolName": "skylines_transport_taxi_stands_list",
+      "schemaRevision": "1",
+      "description": "读取当前城市的非线路型出租车候客点，查看确切位置、候车人数、原生起步费、车辆登记和本点的车辆请求。沿 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-taxi-stands-query",
+      "output": "transport-taxi-stands-result"
     },
     {
       "id": "progression.development.unlock",

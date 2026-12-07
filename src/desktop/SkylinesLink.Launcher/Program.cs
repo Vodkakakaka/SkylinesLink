@@ -9,17 +9,9 @@ if (args.Length > 0 && args[0] == "--run-game-worker")
 if (args.Length > 0 && args[0] == "--observe-game-exit")
     return args.Length == 1 ? await ObserveGameExitCommand.RunAsync() : 2;
 
-if (args.Length > 0 && args[0] is "--read-history" or "--read-history-v2" or "--read-history-v3" or "--read-operation-history" or
-    "--read-operation-history-v3" or "--read-operation-history-v4" or "--read-operation-history-v5" or "--read-operation-history-v6" or
-    "--read-operation-history-v7" or "--read-operation-history-v8" or "--read-operation-history-v9" or "--read-operation-history-v10" or
-    "--read-operation-history-v11" or "--read-operation-history-v12" or "--read-operation-history-v13" or "--read-operation-history-v14" or
-    "--read-operation-history-v15" or "--read-operation-history-v16" or "--read-operation-history-v17" or "--read-operation-history-v18" or
-    "--read-operation-history-v19" or "--read-operation-history-v20" or "--read-operation-history-v21" or "--read-operation-history-v22")
-    return args.Length == 1 ? await HistoryReadCommand.RunAsync(args[0] switch
-    { "--read-operation-history-v22" => 24, "--read-operation-history-v21" => 23, "--read-operation-history-v20" => 22, "--read-operation-history-v19" => 21, "--read-operation-history-v18" => 20, "--read-operation-history-v17" => 19, "--read-operation-history-v16" => 18, "--read-operation-history-v15" => 17, "--read-operation-history-v14" => 16, "--read-operation-history-v13" => 15, "--read-operation-history-v12" => 14, "--read-operation-history-v11" => 13, "--read-operation-history-v10" => 12, "--read-operation-history-v9" => 11,
-      "--read-operation-history-v8" => 10, "--read-operation-history-v7" => 9,
-      "--read-operation-history-v6" => 8, "--read-operation-history-v5" => 7, "--read-operation-history-v4" => 6, "--read-operation-history-v3" => 5,
-      "--read-operation-history" => 4, "--read-history-v3" => 3, "--read-history-v2" => 2, _ => 1 }) : (int)HistoryReadCode.InvalidRequest;
+int historyVersion = args.Length > 0 ? HistoryReadCommand.VersionForArgument(args[0]) : 0;
+if (historyVersion != 0)
+    return args.Length == 1 ? await HistoryReadCommand.RunAsync(historyVersion) : (int)HistoryReadCode.InvalidRequest;
 
 bool cli = args.Length > 0 && args[0] == "--cli";
 try

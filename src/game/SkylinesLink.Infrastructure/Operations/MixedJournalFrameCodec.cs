@@ -36,6 +36,21 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(policy.Submission), ["reasonCode"] = policy.ReasonCode,
                         ["observed"] = (JToken?)policy.Observed };
                     break;
+                case TransportLineFareFinished fare:
+                    body = new JObject { ["kind"] = "transportLineFareTerminal", ["operationId"] = fare.OperationId,
+                        ["submissionKnowledge"] = Word(fare.Submission), ["reasonCode"] = fare.ReasonCode,
+                        ["observed"] = (JToken?)fare.Observed };
+                    break;
+                case TransportLineServiceFinished service:
+                    body = new JObject { ["kind"] = "transportLineServiceTerminal", ["operationId"] = service.OperationId,
+                        ["submissionKnowledge"] = Word(service.Submission), ["reasonCode"] = service.ReasonCode,
+                        ["observed"] = service.Observed is { } state ? new JValue(state) : JValue.CreateNull() };
+                    break;
+                case TransportVehicleSelectionFinished selection:
+                    body = new JObject { ["kind"] = "transportVehicleSelectionTerminal", ["operationId"] = selection.OperationId,
+                        ["submissionKnowledge"] = Word(selection.Submission), ["reasonCode"] = selection.ReasonCode,
+                        ["observed"] = selection.Observed is { } version ? new JValue(version) : JValue.CreateNull() };
+                    break;
                 case BuildingServiceDistrictFinished district:
                     body = new JObject { ["kind"] = "buildingServiceDistrictTerminal", ["operationId"] = district.OperationId,
                         ["submissionKnowledge"] = Word(district.Submission), ["reasonCode"] = district.ReasonCode,
@@ -171,6 +186,18 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "buildingServicePolicyTerminal":
                     entry = new BuildingServicePolicyFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (bool?)body["observed"]);
+                    break;
+                case "transportLineFareTerminal":
+                    entry = new TransportLineFareFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "transportLineServiceTerminal":
+                    entry = new TransportLineServiceFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (string?)body["observed"]);
+                    break;
+                case "transportVehicleSelectionTerminal":
+                    entry = new TransportVehicleSelectionFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (string?)body["observed"]);
                     break;
                 case "buildingServiceDistrictTerminal":
                     entry = new BuildingServiceDistrictFinished((string)body["operationId"]!,

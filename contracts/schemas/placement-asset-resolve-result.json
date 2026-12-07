@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:placement-asset-resolve-result:1",
+  "description": "当前加载的确切原生资产引用。锁状态是当前预制件状态，具体场址和内容资格另行预检。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "resolvedPlacementAsset" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "asset": {
+          "type": "object",
+          "properties": {
+            "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "nativeId": { "type": "string", "minLength": 1, "maxLength": 512 }
+          },
+          "required": ["index", "version", "nativeId"],
+          "additionalProperties": false
+        },
+        "itemKind": { "type": "string", "enum": ["building", "upgrade", "road", "network"] },
+        "locked": { "type": "boolean" }
+      },
+      "required": ["kind", "scope", "asset", "itemKind", "locked"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ]
+}

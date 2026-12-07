@@ -9,7 +9,7 @@ using Unity.Entities;
 namespace SkylinesLink.Mod.Native
 {
     // Development-only prerequisite experiment. Neither World is the player's
-    // World; all command targets below are created by the same owned ECB.
+    // World; the native route systems run only in the owned target World.
     // A scratch World is not a sandbox for arbitrary native commands or refs.
     internal sealed class DefinitionContainerProbe
     {
@@ -26,7 +26,8 @@ namespace SkylinesLink.Mod.Native
         private bool constructorUncertain, nativeReleaseFailed, releaseAttempted, releaseConfirmed;
         private string? failureCode, exceptionType, releaseExceptionType;
         private JObject? zoneApply;
-        private bool zoneApplyStarted;
+        private bool zoneApplyStarted, routeOutputStarted;
+        private JObject? routeOutput;
 
         internal bool ResourcesReleased => releaseConfirmed && !constructorUncertain && !nativeReleaseFailed;
 
@@ -42,10 +43,10 @@ namespace SkylinesLink.Mod.Native
             {
                 before = CaptureWorldMembers();
                 Check(before.Length <= 64, "WORLD_OBSERVATION_BUDGET");
-                // Do not request systems, player-loop registration, Default
-                // assignment, live copies or cross-World typed dereferencing.
-                // World creation still touches global registries/early inits;
-                // this experiment makes no zero-side-effect or hard-frame claim.
+                // These Worlds start without systems. The route fixture later
+                // registers native systems only in the owned target. Do not
+                // assign Default, register the player loop or dereference a
+                // live entity through an experimental World.
                 source = CreateOwnedWorld("SkylinesLink owned reference fixture"); createdWorlds++;
                 target = CreateOwnedWorld("SkylinesLink owned definition fixture"); createdWorlds++;
                 sourceSystems = source.Systems.Count; targetSystems = target.Systems.Count;
@@ -91,11 +92,14 @@ namespace SkylinesLink.Mod.Native
                 var cleared = ScopedZoneApplyProbe.Run(target, ref commands, clear: true);
                 zoneApply = new JObject { ["paint"] = painted, ["clear"] = cleared };
                 ReleaseBuffer(ref commands);
+                routeOutputStarted = true;
+                routeOutput = ScopedRouteGenerationProbe.Run(target);
                 checksPassed = true;
             }
             catch (Exception error)
             {
                 failureCode = error is ProbeCheckFailure failure ? failure.Code :
+                    routeOutputStarted ? "ROUTE_OUTPUT_FIXTURE_FAILED" :
                     zoneApplyStarted ? "ZONE_APPLY_FIXTURE_FAILED" : "CONTAINER_EXPERIMENT_FAILED";
                 exceptionType = (error.InnerException ?? error).GetType().Name;
             }
@@ -181,8 +185,10 @@ namespace SkylinesLink.Mod.Native
             ["elapsedMilliseconds"] = elapsedMilliseconds,
             ["ownedZoneApplyStarted"] = zoneApplyStarted,
             ["ownedZoneApply"] = (JToken?)zoneApply ?? JValue.CreateNull(),
+            ["ownedRouteOutputStarted"] = routeOutputStarted,
+            ["ownedRouteOutput"] = (JToken?)routeOutput ?? JValue.CreateNull(),
             ["failureCode"] = Value(failureCode), ["exceptionType"] = Value(exceptionType), ["releaseExceptionType"] = Value(releaseExceptionType),
-            ["scope"] = "owned synthetic component container and exact native zoning apply job; no gameplay, native generation, lot refresh or performance acceptance"
+            ["scope"] = "owned synthetic component and native zoning and route jobs; no live city, pathfinding or performance acceptance"
         };
         private static JToken Value(string? value) => value == null ? JValue.CreateNull() : new JValue(value);
         private static void Check(bool condition, string code) { if (!condition) throw new ProbeCheckFailure(code); }

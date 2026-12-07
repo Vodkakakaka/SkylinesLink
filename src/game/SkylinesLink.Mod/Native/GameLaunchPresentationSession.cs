@@ -21,12 +21,12 @@ namespace SkylinesLink.Mod.Native
 {
     internal sealed class GameLaunchPresentationSession
     {
-        private readonly IntPtr parent;
+        private readonly IntPtr startup;
         private readonly uint processId;
         private readonly Guid request;
         private readonly Action<string>? report;
         private EventWaitHandle? decision;
-        private EmbeddedGameWindow? window;
+        private QuietGameWindow? window;
         private readonly GamePresentationOverrides overrides;
         private PresentationRead? pendingRead;
         private volatile bool ended;
@@ -36,10 +36,10 @@ namespace SkylinesLink.Mod.Native
         private GraphicsSettings? observedGraphics;
         private int releaseAttempts;
 
-        private GameLaunchPresentationSession(VerifiedGameLaunch launch, IntPtr parent, uint processId,
+        private GameLaunchPresentationSession(VerifiedGameLaunch launch, IntPtr startup, uint processId,
             EventWaitHandle? decision, Action<string>? report)
         {
-            this.parent = parent; this.processId = processId; request = launch.RequestId; this.decision = decision; this.report = report;
+            this.startup = startup; this.processId = processId; request = launch.RequestId; this.decision = decision; this.report = report;
             overrides = new GamePresentationOverrides(launch.Mode);
         }
 
@@ -50,18 +50,18 @@ namespace SkylinesLink.Mod.Native
             try
             {
                 if (!MainThreadDispatcher.isMainThread) throw new InvalidOperationException("Presentation requires the game main thread.");
-                var parent = IntPtr.Zero;
+                var startup = IntPtr.Zero;
                 uint pid = 0;
                 if ((launch.Mode & GameLaunchMode.HideWindow) != 0)
                 {
-                    parent = EmbeddedGameWindow.ReadParentArgument(Environment.GetCommandLineArgs());
-                    if (parent == IntPtr.Zero ||
+                    startup = QuietGameWindow.ReadStartupArgument(Environment.GetCommandLineArgs());
+                    if (startup == IntPtr.Zero ||
                         !EventWaitHandle.TryOpenExisting(GameLaunchReceipt.AttachmentEventName(launch.RequestId), EventWaitHandleRights.Synchronize, out signal))
                         throw new InvalidOperationException("The hidden window attachment is unavailable.");
                     using var process = Process.GetCurrentProcess();
                     pid = checked((uint)process.Id);
                 }
-                var session = new GameLaunchPresentationSession(launch, parent, pid, signal, report);
+                var session = new GameLaunchPresentationSession(launch, startup, pid, signal, report);
                 if (MainThreadDispatcher.RegisterUpdater(session.Tick) != Guid.Empty)
                 {
                     signal = null; // the updater owns the wait handle
@@ -127,16 +127,19 @@ namespace SkylinesLink.Mod.Native
                 ObserveAttachment();
                 try
                 {
-                    if (parent == IntPtr.Zero && overrides.Graphics != null && !releaseRequested && observedGraphics == null &&
+                    if (startup == IntPtr.Zero && overrides.Graphics != null && !releaseRequested && observedGraphics == null &&
                         manager?.settings?.graphics is { } graphics)
                     {
                         graphics.onSettingsApplied += OnGraphicsApplied;
                         observedGraphics = graphics;
                     }
-                    if (decision == null && Volatile.Read(ref releaseGrant) != null)
+                    // Do not release while the worker can still observe the initial show.
+                    // If its window has gone, the game still owns the cloaked HWND and can release it.
+                    if (decision == null && Volatile.Read(ref releaseGrant) != null &&
+                        (window == null || !QuietGameWindow.StartupObservationPending(startup)))
                     {
                         var grant = Interlocked.Exchange(ref releaseGrant, null);
-                        if (parent != IntPtr.Zero && window?.OnWindowThread != true)
+                        if (startup != IntPtr.Zero && window?.OnWindowThread != true)
                             grant?.Invoke(() => releaseStatus = "unavailable");
                         else grant?.Invoke(() => releaseRequested = true);
                     }
@@ -147,13 +150,13 @@ namespace SkylinesLink.Mod.Native
                     // Start this launch's process-local policy while the worker
                     // still owns the window decision. A failed attachment takes
                     // the same restoration path as a lost hidden window.
-                    if (!releaseRequested && (decision != null || parent == IntPtr.Zero || window?.IsStillHidden() == true))
+                    if (!releaseRequested && (decision != null || startup == IntPtr.Zero || window?.IsStillHidden() == true))
                     {
                         overrides.Hold(manager);
                         return false;
                     }
                 }
-                catch (Exception error) { Report(report, "SkylinesLink embedded presentation stopped: " + error.GetType().Name); }
+                catch (Exception error) { Report(report, "SkylinesLink quiet presentation stopped: " + error.GetType().Name); }
             }
 
             releaseAttempts++;
@@ -210,8 +213,8 @@ namespace SkylinesLink.Mod.Native
             {
                 if (!pending.WaitOne(0)) return;
                 decision = null;
-                window = EmbeddedGameWindow.Find(parent, processId);
-                if (EmbeddedGameWindow.StartupWindowWasVisible(parent))
+                window = QuietGameWindow.TryHold(startup, processId);
+                if (QuietGameWindow.ReadStartupOutcome(startup) == GameLaunchAttachment.VisibleStartupWindow)
                     Report(report, "SkylinesLink hidden startup rejected: a game window was already visible.");
                 else if (window == null)
                     Report(report, "SkylinesLink attachment ended without a verified game window.");
@@ -219,7 +222,7 @@ namespace SkylinesLink.Mod.Native
             catch (Exception error)
             {
                 decision = null;
-                Report(report, "SkylinesLink embedded presentation unavailable: " + error.GetType().Name);
+                Report(report, "SkylinesLink quiet presentation unavailable: " + error.GetType().Name);
             }
             finally { if (decision == null) pending.Dispose(); }
         }
@@ -238,7 +241,7 @@ namespace SkylinesLink.Mod.Native
             Interlocked.Exchange(ref releaseGrant, null);
             try
             {
-                if (notifyDetached && window?.IsDetached() == true &&
+                if (notifyDetached && window?.IsReleased() == true &&
                     EventWaitHandle.TryOpenExisting(GameLaunchReceipt.HandoffEventName(request), EventWaitHandleRights.Modify, out var signal))
                 {
                     using (signal) signal!.Set();
@@ -254,7 +257,7 @@ namespace SkylinesLink.Mod.Native
             var result = NewResult(releaseAttempts != 0 ? "restoring" : decision != null ? "attaching" : "holding");
             result.SampledAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             result.WindowHidden = window != null ? window.ReadHidden() :
-                EmbeddedGameWindow.ReadVisibleTopLevelWindow(processId) == true ? false : (bool?)null;
+                QuietGameWindow.ReadVisibleTopLevelWindow(processId) == true ? false : (bool?)null;
             if (overrides.Audio != null)
             {
                 try

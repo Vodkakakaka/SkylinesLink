@@ -106,6 +106,13 @@ namespace SkylinesLink.Mod.Runtime
         public AutosaveSettingsReadBroker AutosaveSettings { get; }
         public GameConnectionLifecycleSnapshot Read() => lifecycle.Read();
 
+        internal (GrantScope Scope, bool HttpAuthorized)? ReadProfileAccess(string profile)
+        {
+            var owner = lifecycle.Owner;
+            var grant = owner is { IsActive: true } ? owner.Authority.State.Find(profile) : null;
+            return grant == null ? null : (grant.Scope, grant.ExternalHttpToken != null);
+        }
+
         internal bool OnlyNativeLeaseRetained
         {
             get
@@ -120,9 +127,10 @@ namespace SkylinesLink.Mod.Runtime
             SimulationSpeedExecutor simulation, SimulationAdvanceExecutor simulationAdvance, MilestoneCloseExecutor milestoneClose,
             DevelopmentUnlockExecutor developmentUnlock, LandPurchaseExecutor landPurchase, GameExitExecutor gameExit,
             ObjectNameChangeExecutor objectName, ZonePaintExecutor zonePaint, RoadBuildExecutor roadBuild, BuildingBuildExecutor buildingBuild,
-            RoadZoningExecutor roadZoning, BuildingServicePolicyExecutor servicePolicy, BuildingServiceDistrictExecutor serviceDistrict)
+            RoadZoningExecutor roadZoning, BuildingServicePolicyExecutor servicePolicy, BuildingServiceDistrictExecutor serviceDistrict,
+            TransportLineFareExecutor lineFare, TransportVehicleSelectionExecutor vehicleSelection, TransportLineServiceExecutor lineService)
             => lifecycle.Owner?.Operations.AdvanceScheduledOperation(save, load, autosave, recoverSave, simulation, simulationAdvance,
-                milestoneClose, developmentUnlock, landPurchase, gameExit, objectName, zonePaint, roadBuild, buildingBuild, roadZoning, servicePolicy, serviceDistrict);
+                milestoneClose, developmentUnlock, landPurchase, gameExit, objectName, zonePaint, roadBuild, buildingBuild, roadZoning, servicePolicy, serviceDistrict, lineFare, vehicleSelection, lineService);
         public string? ProductVersion { get { lock (sync) return version; } }
         internal VerifiedGameLaunch? Launch => lifecycle.Owner?.Launch;
         internal SetupInitializationSnapshot? ReadPreparation()

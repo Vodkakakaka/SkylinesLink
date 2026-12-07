@@ -33,9 +33,9 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 @{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
 ```
 
-Use `tools` to discover names, effects and revisions, and `describe` to get the exact input and output schemas. These commands work with the game closed. `call` accepts a tool name or capability ID and one UTF-8 JSON object up to 64 KiB. Use `--json` for a short argument, `--json-file` for a saved file, or `--json-stdin` to pass data directly from another command. Close stdin after sending the object. Input defaults to `{}` when omitted. Each delivered result is one JSON object on stdout. Read `.result.error` for a tool failure or `.error` for a CLI or startup failure. Exit code 0 means the tool or command returned a result. Code 74 indicates interrupted result delivery. For a game action, read the receipt to determine whether it is already complete. If an attempted action has an uncertain outcome, keep its original key and query the corresponding operation or launch receipt. CLI uses the same local profile, game permissions and native behavior as stdio.
+Use `tools` to discover names, effects and revisions, and `describe` to get the exact input and output schemas. These commands work with the game closed. `call` accepts a tool name or capability ID and one UTF-8 JSON object up to 64 KiB. Use `--json` for a short argument, `--json-file` for a saved file, or `--json-stdin` to pass data directly from another command. Close stdin after sending the object. Input defaults to `{}` when omitted. Each delivered result is one JSON object on stdout. Read `.result.error` for a tool failure or `.error` for a CLI or startup failure. Exit code 0 accompanies `ok: true`. Code 1 reports a tool or launcher error, and code 74 indicates result delivery failed. For a game action, use its receipt to distinguish acceptance from completion. If an attempted action has an uncertain outcome, keep its original key and query the corresponding operation or launch receipt. CLI uses the same local profile, game permissions and native behavior as stdio.
 
-On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could not be read within the file requirements. `INVALID_JSON` points to the UTF-8 encoding or JSON content. `INVALID_ARGUMENTS` includes schema issues in `.error.details`. These errors occur before invoking the tool.
+On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could not be read within the file requirements. `INVALID_ARGUMENT_STDIN` means stdin was empty, exceeded the limit or could not be read. `INVALID_JSON` points to the UTF-8 encoding or JSON content. `INVALID_ARGUMENTS` includes schema issues in `.error.details`. These errors occur before invoking the tool.
 
 For a save workflow, first call `skylines_context`. At the main menu, read `saves.continue.get` to inspect the native Continue candidate, `saves.list` to find a particular save, or `game.maps.list` to find a new-game map. Choose the matching operation based on the requested outcome and the returned facts. Read the original operation receipt to verify native completion and the target city becoming ready. Then refresh `skylines_context` before referring to city objects. Use the receipt state to track the operation and the current loading generation to scope object references. For an original submission key, describe `operations.get` and pass its `submissionKey` selector. `game.launch.get` queries a launch request by its original ID.
 
@@ -75,6 +75,8 @@ Pass the current `scope` to `city.demand.get` in the CLI or `skylines_city_deman
 
 Recheck a previously observed lot with `zoning.lot.buildings.get` in the CLI or `skylines_zoning_lot_buildings_get` in MCP. Use the original `scope`, `block`, five `lot` locator fields and `corners` in their original order at the top level. The read returns up to 16 buildings whose declared footprints overlap the lot in the native static object index. It includes building references, base elevation, construction state and known road references. `SITE_CHANGED` means the current block no longer matches the original geometry. Compare observations over time to establish that a building appeared. Use `buildings.inspect` to follow up on an exact building; service and occupancy require separate evidence.
 
+Use `assets.placement.resolve` with the current `scope` and a previously observed canonical `nativeId` to recover an asset reference after loading a save. Use the returned `asset` in the relevant preflight and check its current lock state. For new asset discovery, use `assets.placement.list`.
+
 Pass the current `scope` and exact `building` reference to `buildings.infrastructure.get` in the CLI or `skylines_building_infrastructure_get` in MCP. `LINKED` confirms that the stored road edge is live and lists the building in its reverse references. Use the edge reference for lane and route follow-up. Read electricity, fresh water and sewage separately. Compare `wanted` and `fulfilled` within the same service. Positive demand with lower fulfillment shows a shortfall in the sampled values. The native connection flag and a zero demand sample need separate interpretation. The capture frame records when the fields were read; the last service update frame is unknown.
 
 For a city-wide check, pass the current `scope` to `utilities.overview.get`. The result includes available generating capacity, demand, fulfilled demand and outside electricity flows in kW, battery charge and capacity in kWh, and water and sewage rates in cubic metres per game month. Each source publishes on its own schedule. Compare samples over a simulation window to diagnose ongoing shortfalls. Use the building query and network evidence to locate a shortfall.
@@ -96,6 +98,24 @@ Use `buildings.service-status.get` with the same scope and building to read the 
 Use `buildings.search` to find building references within a world-coordinate box. The static object index matches three-dimensional bounding boxes, including objects with an origin outside the requested box. Use `buildingType` to filter by a registered facility function. For example, `education` finds schools and `healthcare` finds clinics and hospitals with the native healthcare facility component. Pass a returned `building` and `scope` to `buildings.service-status.get` with `includeOccupancy` to read the roster and capacity. A query returns up to 16 matches from one capture frame. If a limit produces `partialReason`, reduce the search area and deduplicate exact references within the same loading scope. Verify service coverage and actual arrivals separately.
 
 Use `districts.list` to find districts in the loaded city by native name and available center. Choose `district` or `overlay`, start at offset zero and follow `nextOffset`. Each page reports its own sample frame. Districts with the same name retain separate references. A center helps identify a district. Actual boundaries and eligibility follow their own observations.
+
+Use `transport.lines.list` with the current `scope` and `lineOffset: 0` to find registered transport lines. Follow `nextOffset` for more entries. Pass a returned `line` and the same `scope` to `transport.line.waypoints.get` with `waypointOffset: 0`. Read the ordered entries to see repeat stops, unconnected points and missing evidence. The incoming and outgoing lanes show the native pathfinder’s targets and curve positions when available. Active and scheduled describe the line configuration. Dispatch and arrivals require their own observations.
+
+Use `transport.line.modes.list` with `modeOffset: 0` to check native passenger and cargo modes and their unlock states. Each mode has a registered count and up to four exact asset references, with their lock states and native snapping distances in meters. Follow `nextOffset` for more modes. For more assets on the same mode page, keep `modeOffset` and advance `lineAssetOffset` by four until each needed mode's count is covered.
+
+For an existing line, `transport.line.segments.get` with `segmentOffset: 0` returns the directed links. Pass a returned `segment` to `transport.segment.path.get` with `pathOffset: 0` for its ordered path and calculation state. A path whose ready positions no longer match the current endpoints reports `stale` and retains the observed path elements. Use `transport.stop.lines.get` with an exact `stop` reference and `routeOffset: 0` to find the lines and waypoint slots registered at that stop. Each of these calls takes the current `scope`. Follow `nextOffset` within that scope.
+
+Use `transport.line.vehicles.get` with an exact line, the current scope and `vehicleOffset: 0`. Set `view: "selection"` to read the independent primary and secondary model selections. Set `view: "registered"` to find vehicles whose current route matches the line and see their current passenger or cargo activity. Follow `nextOffset` for each view. Activity such as testing and vehicle return describes the current simulation state. Confirm service at a stop with arrival observations.
+
+`transport.lines.list` returns a route's native red, green, blue, and alpha channels when the game records a color. Use `transport.line.settings.get` with the same line and scope for its active state and schedule, its most recently computed passenger fare, and the current ticket and vehicle-count policy sliders. The configured adjustment and the effective fare can differ while the simulation updates. Cargo lines have no passenger-fare control in the native interface.
+
+With Control, use `transport.line.service.set` to change the line's active state or its schedule. Pass the current `scope`, exact `target.line`, and a submission key containing the `writeContextId` from `tasks.context.issue` and a unique `requestId`. For `target.kind: "activation"`, map the current active flag to `active` or `inactive` in `expected` and set `desired`. For `target.kind: "schedule"`, use `day`, `night`, or `dayAndNight` for both fields. Use `operations.get` with the original submission key to check the applied setting. Check dispatched vehicles and arrivals through the line and stop reads.
+
+With Control, set one passenger line's fare through `transport.line.fare.set`. Pass the current `scope` and exact `target.line`. Use the ticket policy's active adjustment as `expectedAmount`, or 0 when the policy is inactive. Set `desiredAmount` in whole currency units within the current range, with 0 for free service. Get a submission key and check `operations.get` with that same key. The receipt confirms the configured fare. Read the line settings again as the simulation advances to check the effective fare. If the player's line panel is selecting that same line, the write reports a selection conflict.
+
+Use `transport.stops.list` with the current scope and `stopOffset: 0` to find line-based transport stops. Each page provides exact stop references, installed mode and service, positions, and available waiting counts. Follow `nextOffset`. Use a returned stop reference with `transport.stop.lines.get` to verify registered routes and waypoint slots.
+
+Use `transport.taxi.stands.list` with the current scope and `standOffset: 0` for taxi stands. Each page reports waiting passengers, the computed starting fare, and the stand's current vehicle request when it can be verified. Follow `nextOffset` for more stands. Check vehicle arrival separately from the request and registration counts.
 
 Use `buildings.service-districts.get` on an exact building with `districtType` set to `district` or `overlay`. Start at offset zero and follow `nextOffset` to inspect up to 16 native assignment slots per capture. A null total means the selected roster is absent. Zero means it exists with no entries. A null district keeps a slot whose reference could not be verified. Use the returned district references with `objects.name.get`. Garbage transfer, service coverage and actual arrivals are separate operational observations.
 
@@ -152,9 +172,9 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 @{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
 ```
 
-用 `tools` 发现工具名、读写类型及修订，用 `describe` 取得完整输入输出 schema。游戏关闭时仍可查询。`call` 接受工具名或能力 ID，参数为一个至多 64 KiB 的 UTF-8 JSON 对象。短参数用 `--json`，已有文件用 `--json-file`，从前一步程序结果取参数时用 `--json-stdin`。写入完整对象后关闭标准输入。省略输入选项时使用 `{}`。完整结果在标准输出返回一个 JSON 对象。工具失败时读 `.result.error`，CLI 或启动失败时读 `.error`。退出码 0 表示调用返回结果，游戏操作是否完成以回执状态为准。退出码 74 表示结果传输失败。写入结果不确定时，保留原键并先查对应的操作或启动回执。CLI 与 stdio 使用同一个本机连接、游戏授权及原生操作路径。
+用 `tools` 发现工具名、读写类型及修订，用 `describe` 取得完整输入输出 schema。游戏关闭时仍可查询。`call` 接受工具名或能力 ID，参数为一个至多 64 KiB 的 UTF-8 JSON 对象。短参数用 `--json`，已有文件用 `--json-file`，从前一步程序结果取参数时用 `--json-stdin`。写入完整对象后关闭标准输入。省略输入选项时使用 `{}`。完整结果在标准输出返回一个 JSON 对象。工具失败时读 `.result.error`，CLI 或启动失败时读 `.error`。退出码 0 对应 `ok: true`。退出码 1 表示工具或启动器出错，退出码 74 表示结果传输失败。游戏动作是否完成以原回执为准。写入结果不确定时，保留原键并先查对应的操作或启动回执。CLI 与 stdio 使用同一个本机连接、游戏授权及原生操作路径。
 
-退出码为 2 时查看 `.error.code`。`INVALID_ARGUMENT_FILE` 表示未能按要求读取文件，`INVALID_JSON` 表示编码或 JSON 内容无效，`INVALID_ARGUMENTS` 的 `.error.details` 给出不符合契约的位置。三种情况均发生在调用工具前。
+退出码为 2 时查看 `.error.code`。`INVALID_ARGUMENT_FILE` 表示未能按要求读取文件。`INVALID_ARGUMENT_STDIN` 表示输入为空、超限或无法读取。`INVALID_JSON` 表示编码或 JSON 内容无效。`INVALID_ARGUMENTS` 的 `.error.details` 给出不符合契约的位置。这些错误均发生在调用工具前。
 
 处理存档时先调用 `skylines_context`。在主菜单，用 `saves.continue.get` 确认原版“继续”候选，用 `saves.list` 查指定档案，或用 `game.maps.list` 查新游戏地图。按玩家要求及返回的事实选择对应动作。按原操作回执核对原生加载结果和目标就绪，再重新读取 `skylines_context`。用操作状态判断进度，用当前加载代次定位城市对象。按原提交键查操作时，用 `describe operations.get` 查看 `submissionKey` 选择器的形状。启动请求用 `game.launch.get` 按原请求 ID 查询。
 
@@ -194,6 +214,8 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 
 用 CLI 的 `zoning.lot.buildings.get` 或 MCP 的 `skylines_zoning_lot_buildings_get` 回查之前观察过的空置地块。传原 `scope`、`block`、`lot` 五个定位字段和顶层 `corners`，保持四角顺序。结果最多返回 16 栋原生静态索引里地块范围相交的建筑，包含建筑引用、基准高程、在建状态及已知道路引用。`SITE_CHANGED` 表示当前格块已无法复现原几何。比较前后观察可核对建筑何时出现，按确切引用用 `buildings.inspect` 继续读详情。入口实际可达、服务及入住分别核验。
 
+读档后若已有资产的规范 `nativeId`，带当前 `scope` 调用 `assets.placement.resolve`，核对目前锁状态，并用回包中的 `asset` 做相应预检。首次寻找资产可用 `assets.placement.list`。
+
 用当前 `scope` 和确切 `building` 引用调用 CLI 的 `buildings.infrastructure.get` 或 MCP 的 `skylines_building_infrastructure_get`。`LINKED` 表示建筑保存的道路仍有效，而且道路的反向登记包含该建筑。用返回的道路引用继续核车道和路径。电力、供水、排污分别比较同一项的 `wanted` 和 `fulfilled`。需求大于零且满足量低于需求时，当前记录显示有缺口。原生连接标志和零需求各自保留。采集帧表示读取时刻，服务最近更新时间未知。
 
 用当前 `scope` 调用 `utilities.overview.get` 读取全城汇总。发电可用容量、电力需求、满足量和外联实际流量以千瓦计，电池存量和容量以千瓦时计，水务流量以每模拟月立方米计。各来源按原版节奏更新。评估持续缺口时，在同一加载的模拟时间窗内多次读取；定位局部问题时，沿确切建筑引用和管网继续查验。
@@ -215,6 +237,24 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 用 `buildings.search` 按世界坐标框查建筑引用。原生静态对象索引按三维包围盒相交匹配，主体坐标在框外时仍可相交。`buildingType` 按已登记的设施功能筛选，例如 `education` 查找学校，`healthcare` 查找具备原版医疗设施组件的诊所和医院。将返回的 `building` 和 `scope` 传入 `buildings.service-status.get` 并指定 `includeOccupancy`，可读取名册和容量。单次最多返回同一采样帧的 16 项。因预算截断时缩小范围重查，在同一加载范围按确切引用去重。服务覆盖和实际到达需另取运营事实。
 
 用 `districts.list` 按原生名称和可用中心定位当前城市的地区。选 `district` 或 `overlay`，从偏移 0 开始，按 `nextOffset` 翻页。每页标记自己的采样帧。同名地区保留各自的确切引用。中心可用于识别地区，实际边界和资格需要相应证据。
+
+用 `transport.lines.list` 查询当前 `scope` 的运输线路，传 `lineOffset: 0` 并按 `nextOffset` 续页。拿到 `line` 后，用同一 `scope` 和 `waypointOffset: 0` 调用 `transport.line.waypoints.get`。按顺序核对重复停靠、无连接点和原生寻路采用的进出车道及曲线位置。暂未解析的车道为空。启用和时段反映线路设置，实际发车和到站需另行观测。
+
+用 `transport.line.modes.list` 和 `modeOffset: 0` 查客货运输方式及对应解锁状态。每项给出登记的线路资产总数和至多四个确切资产引用，附各自的锁状态和以米计的原生吸附距离。按 `nextOffset` 继续读方式。要读同页方式的后续资产，保持 `modeOffset` 并每次将 `lineAssetOffset` 增加 4，直至读完所需方式。
+
+已有线路可用 `transport.line.segments.get` 和 `segmentOffset: 0` 查看有向区段，再将返回的 `segment` 交给 `transport.segment.path.get`，从 `pathOffset: 0` 读取有序路径和当前计算状态。上次就绪位置与当前端点不符时，路径状态为 `stale`，保留已读到的路径元素。用确切 `stop` 引用和 `routeOffset: 0` 调用 `transport.stop.lines.get`，反查该站已登记的线路和途经点槽位。这些调用都使用当前 `scope`，按各自的 `nextOffset` 续页。
+
+用确切线路、当前加载范围和 `vehicleOffset: 0` 调用 `transport.line.vehicles.get`。选 `view: "selection"` 查看两栏各自的车型选择，选 `view: "registered"` 查看仍属于本线路的实际车辆及其客货活动。两种视图各按 `nextOffset` 续页。测试运行、途中、乘降和返回等状态对应当前模拟读数，实际到站需结合到达事实。
+
+`transport.lines.list` 随线路返回原生红、绿、蓝及透明度。用同一线路和加载范围调用 `transport.line.settings.get`，查看启用和运营时段、最近计算的客运票价，以及当前票价和配车滑块的调整、单位与范围。配置变更后，实际票价会随模拟更新。原版货运线路没有客运票价控件。
+
+具备 Control 时，用 `transport.line.service.set` 修改一条线路的启停或时段。提交当前 `scope`、确切的 `target.line` 及 `submissionKey`。用 `tasks.context.issue` 返回的 `writeContextId` 和本次唯一的 `requestId` 组成提交键。启停用 `target.kind: "activation"`，把读取到的布尔启用状态换成 `active` 或 `inactive` 填入 `expected`，目标值填入 `desired`。时段用 `target.kind: "schedule"`，两个字段从 `day`、`night` 和 `dayAndNight` 中取值。按原提交键查 `operations.get` 确认生效，实际派车和候车可继续查询线路和站点。
+
+具备 Control 时，可用 `transport.line.fare.set` 设置一条客运线路的票价。传当前 `scope` 和确切的 `target.line`。用当前启用政策的调整值填写 `expectedAmount`，未启用时填 0。`desiredAmount` 按当前范围填整数金额，0 表示免票。用原提交键调用 `operations.get` 核对配置回执。模拟推进后再查线路设置，核实际票价。玩家的线路面板选中同一条线路时，提交会明确返回选择冲突。
+
+用当前加载范围和 `stopOffset: 0` 调用 `transport.stops.list`，查看线路型交通站点的确切引用、原生运输方式、服务类型、位置和可读候客人数。按 `nextOffset` 续页。把返回的站点引用传给 `transport.stop.lines.get`，核对已登记线路及其途经点。
+
+用当前加载范围和 `standOffset: 0` 调用 `transport.taxi.stands.list`，查看出租车候客点、候车人数、当前起步费及已核实的车辆请求。按 `nextOffset` 续页。车辆登记和请求提供调度线索，实际到站单独观察。
 
 用 `buildings.service-districts.get` 按确切建筑读取服务地区分配，`districtType` 选择 `district`（普通地区）或 `overlay`（叠加地区）。从偏移 0 开始，按 `nextOffset` 每次读取至多 16 项。总槽位为 `null` 表示没有所选名册，为 0 表示名册存在且为空。单个地区为 `null` 时保留该无法核实的槽位。用 `objects.name.get` 可按确切地区引用查名称。垃圾转运、服务覆盖和实际到达各自用运营证据确认。
 

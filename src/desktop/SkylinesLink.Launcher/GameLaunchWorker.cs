@@ -32,7 +32,7 @@ internal static class GameLaunchWorker
         bool hide = (mode & GameLaunchMode.HideWindow) != 0;
         using var decision = hide ? CreateSignal(EventResetMode.ManualReset, GameLaunchReceipt.AttachmentEventName(identity.RequestId)) : null;
         using var handoff = hide ? CreateSignal(EventResetMode.AutoReset, GameLaunchReceipt.HandoffEventName(identity.RequestId)) : null;
-        HiddenGameParent? parent = null;
+        GameWindowStartup? startup = null;
         WindowsProcessObservation? visible = null;
         FileStream? attachmentWriter = null;
         FileStream? verifiedPlayer = null;
@@ -56,13 +56,13 @@ internal static class GameLaunchWorker
                         acknowledge?.Invoke(GameLaunchReply.HiddenStartupUnavailable);
                         return (false, false, null);
                     }
-                    try { parent = new HiddenGameParent(); }
+                    try { startup = new GameWindowStartup(); }
                     catch
                     {
                         authority.RecordNotStarted();
                         throw;
                     }
-                    parent.StartClaimed(authority, executable, directory, arguments, target?.EnvironmentBlock);
+                    startup.StartClaimed(authority, executable, directory, arguments, target?.EnvironmentBlock);
                     attachmentWriter = authority.TakeAttachmentReceipt();
                 }
                 else
@@ -73,50 +73,56 @@ internal static class GameLaunchWorker
                     authority.RecordReleased();
                 }
             }
-            acknowledge?.Invoke(new GameLaunchReply(GameLaunchState.Created, parent?.ProcessId ?? visiblePid,
-                parent?.CreationTime ?? visible!.CreationTime));
-            if (parent == null) return (false, false, null);
-            while (!parent.WaitForExit(0))
+            acknowledge?.Invoke(new GameLaunchReply(GameLaunchState.Created, startup?.ProcessId ?? visiblePid,
+                startup?.CreationTime ?? visible!.CreationTime));
+            if (startup == null) return (false, false, null);
+            bool candidateOffered = false;
+            while (!startup.WaitForExit(0))
             {
-                var attachment = parent.TryEmbed();
+                var attachment = startup.ObserveAttachment();
                 if (attachment == GameLaunchAttachment.Unconfirmed)
                 {
-                    if (parent.WaitForExit(125)) break;
+                    if (!candidateOffered && startup.AttachedWindow != IntPtr.Zero)
+                    {
+                        decision!.Set();
+                        candidateOffered = true;
+                    }
+                    if (startup.WaitForExit(125)) break;
                     continue;
                 }
                 // Unity has either created its window or supplied a terminal startup outcome.
                 verifiedPlayer?.Dispose();
                 verifiedPlayer = null;
                 RecordAttachment(ref attachmentWriter, attachment);
-                if (parent.AttachedWindow != IntPtr.Zero)
+                if (startup.AttachedWindow != IntPtr.Zero)
                 {
-                    bool handedOff = parent.WaitForHandoffOrExit(decision!, handoff!);
-                    return (true, handedOff, handedOff ? null : parent.ReadExit().ExitCode);
+                    bool handedOff = startup.WaitForHandoffOrExit(decision!, handoff!);
+                    return (attachment == GameLaunchAttachment.Attached, handedOff, handedOff ? null : startup.ReadExit().ExitCode);
                 }
-                if (attachment == GameLaunchAttachment.VisibleStartupWindow) parent.TryCloseStartupErrorDialog();
+                if (attachment == GameLaunchAttachment.VisibleStartupWindow) startup.TryCloseStartupErrorDialog();
                 decision!.Set();
-                parent.WaitForExit(Timeout.Infinite);
-                return (false, false, parent.ReadExit().ExitCode);
+                startup.WaitForExit(Timeout.Infinite);
+                return (false, false, startup.ReadExit().ExitCode);
             }
             // A queued show event can outlive the window and even the process.
             // Preserve its observed outcome before dropping the last handle.
-            RecordAttachment(ref attachmentWriter, parent.TryEmbed());
+            RecordAttachment(ref attachmentWriter, startup.ObserveAttachment());
             decision!.Set();
-            return (false, false, parent.ReadExit().ExitCode);
+            return (false, false, startup.ReadExit().ExitCode);
         }
         catch (Exception error)
         {
             decision?.Set();
-            if (parent is { ProcessId: > 0 } || visiblePid != 0 || error is IndependentProcess.UnconfirmedCreationException)
+            if (startup is { ProcessId: > 0 } || visiblePid != 0 || error is IndependentProcess.UnconfirmedCreationException)
             {
                 acknowledge?.Invoke(GameLaunchReply.Unknown);
-                if (parent is { ProcessId: > 0 }) parent.WaitForExit(Timeout.Infinite);
+                if (startup is { ProcessId: > 0 }) startup.WaitForExit(Timeout.Infinite);
             }
             throw;
         }
         finally
         {
-            using (parent)
+            using (startup)
             using (visible)
             using (verifiedPlayer)
                 attachmentWriter?.Dispose();

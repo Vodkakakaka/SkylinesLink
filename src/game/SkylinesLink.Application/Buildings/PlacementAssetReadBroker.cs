@@ -34,7 +34,6 @@ namespace SkylinesLink.Application.Buildings
                 page.Offset == (query.Page?.Offset ?? 0));
 
         private protected override WorldContextSnapshot ScopeOf(Sample capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "page";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(Sample capture, CaptureWork work) => ContractCodec.EncodePlacementAssetsPageV2(capture.Page);
 

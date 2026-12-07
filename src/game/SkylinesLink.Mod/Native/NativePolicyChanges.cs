@@ -1,0 +1,227 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Game;
+using Game.Buildings;
+using Game.Policies;
+using Game.SceneFlow;
+using Game.UI;
+using Game.UI.InGame;
+using SkylinesLink.Application.Context;
+using SkylinesLink.Application.Operations;
+using Unity.Entities;
+
+namespace SkylinesLink.Mod.Native
+{
+    internal sealed class NativePolicyChanges
+    {
+        private const int MaximumPolicies = 256;
+        private const string BuildingReason = "SERVICE_POLICY_";
+        private const string Fare = "TRANSPORT_FARE_";
+        private const string LineService = "TRANSPORT_LINE_SERVICE_";
+        private readonly UpdateSystem update;
+        private Attempt? active;
+
+        internal NativePolicyChanges(UpdateSystem update) => this.update = update;
+
+        internal async Task<BuildingServicePolicyFinished> SetBuildingAsync(string id, WorldContextSnapshot scope,
+            BuildingServicePolicyTarget change, Action<Action> applyIfCurrent)
+        {
+            if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(BuildingReason + unavailable);
+            var entities = world.EntityManager;
+            var target = new Entity { Index = change.Index, Version = change.Version };
+            if (!NativeEntityRead.Published(entities, target) || !entities.HasComponent<Building>(target))
+                return Reject("SERVICE_POLICY_BUILDING_UNAVAILABLE");
+            bool inactive = change.Policy == "inactive";
+            var choices = NativeBuildingServiceStatus.ReadEligibility(world, target);
+            var choice = inactive ? choices.Inactive : choices.Emptying;
+            var option = inactive ? BuildingOption.Inactive : BuildingOption.Empty;
+            if (choice.Asset == Entity.Null) return Reject(choice.Status);
+            if (ReadBuilding(entities, target, choice.Asset, option) is not bool current)
+                return Reject("SERVICE_POLICY_STATE_UNCONFIRMED");
+            if (current != change.Expected) return Reject("SERVICE_POLICY_STATE_CHANGED");
+            if (current == change.Desired) return new(id, SubmissionKnowledge.NotSubmitted, "SERVICE_POLICY_UNCHANGED", current);
+
+            var result = await Submit(scope, world, manager, target, choice.Asset, change.Desired, null, applyIfCurrent,
+                observed => ReadBuilding(observed, target, choice.Asset, option) == change.Desired).ConfigureAwait(false);
+            return new(id, result.Submission, BuildingReason + result.Reason, result.Verified ? change.Desired : (bool?)null);
+
+            BuildingServicePolicyFinished Reject(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
+        }
+
+        internal async Task<TransportLineFareFinished> SetFareAsync(string id, WorldContextSnapshot scope,
+            TransportLineFareTarget change, Action<Action> applyIfCurrent)
+        {
+            if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(unavailable);
+            var target = new Entity { Index = change.Index, Version = change.Version };
+            if (NativeTransportLineSettings.ReadFareForChange(world, target, out var setting) is { } reason) return Reject(reason);
+            if (setting.Amount != change.ExpectedAmount) return Reject("STATE_CHANGED");
+            if (setting.Amount == change.DesiredAmount)
+                return new(id, SubmissionKnowledge.NotSubmitted, Fare + "UNCHANGED", setting.Amount);
+            if (setting.Adjustment(change.DesiredAmount) is not float adjustment) return Reject("AMOUNT_OUT_OF_RANGE");
+            if (world.GetExistingSystemManaged<SelectedInfoUISystem>() is { Enabled: true } info && info.selectedEntity == target)
+                return Reject("PLAYER_SELECTION");
+
+            var result = await Submit(scope, world, manager, target, setting.Policy, change.DesiredAmount > 0, adjustment, applyIfCurrent,
+                observed => NativeTransportLineSettings.ObserveFare(observed, target, setting.Policy) == change.DesiredAmount).ConfigureAwait(false);
+            return new(id, result.Submission, Fare + result.Reason, result.Verified ? change.DesiredAmount : (int?)null);
+
+            TransportLineFareFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, Fare + code);
+        }
+
+        internal async Task<TransportLineServiceFinished> SetLineServiceAsync(string id, WorldContextSnapshot scope,
+            TransportLineServiceTarget change, Action<Action> applyIfCurrent)
+        {
+            if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(unavailable);
+            var target = new Entity { Index = change.Index, Version = change.Version };
+            bool schedule = change.Kind == "schedule";
+            if (NativeTransportLineSettings.ReadServiceForChange(world, target, schedule, out var setting) is { } reason)
+                return Reject(reason);
+            if (setting.Current != change.Expected) return Reject("STATE_CHANGED");
+            if (setting.Current == change.Desired)
+                return new(id, SubmissionKnowledge.NotSubmitted, LineService + "UNCHANGED", setting.Current);
+            if (world.GetExistingSystemManaged<SelectedInfoUISystem>() is { Enabled: true } info && info.selectedEntity == target)
+                return Reject("PLAYER_SELECTION");
+
+            var result = await Submit(scope, world, manager, target, setting.First,
+                schedule ? change.Desired == "night" : change.Desired == "inactive", 0f, applyIfCurrent,
+                entities => NativeTransportLineSettings.ObserveService(entities, target, setting.First, setting.Second) == change.Desired,
+                schedule ? (setting.Second, change.Desired == "day") : ((Entity, bool)?)null).ConfigureAwait(false);
+            return new(id, result.Submission, LineService + result.Reason, result.Verified ? change.Desired : null);
+
+            TransportLineServiceFinished Reject(string code) => new(id, SubmissionKnowledge.NotSubmitted, LineService + code);
+        }
+
+        private string? OpenContext(WorldContextSnapshot scope, out World world, out GameManager manager)
+        {
+            world = update.World;
+            manager = NativeMenuBindings.ReadyManager(scope)!;
+            if (active != null) return "BUSY";
+            if (manager == null || world is not { IsCreated: true } || !ReferenceEquals(world.GetExistingSystemManaged<UpdateSystem>(), update))
+                return "CONTEXT_UNAVAILABLE";
+            if (world.GetExistingSystemManaged<GameScreenUISystem>()?.activeScreen != GameScreenUISystem.GameScreen.Main ||
+                manager.userInterface?.overlayBindings?.currentlyActiveScreen != OverlayScreen.None)
+                return "UI_BARRIER";
+            return Colossal.TaskManager.instance.Complete(SaveHelpers.kSaveLoadTaskName).IsCompleted ? null : "SAVE_LOAD_BUSY";
+        }
+
+        private Task<PolicyResult> Submit(WorldContextSnapshot scope, World world, GameManager manager, Entity target, Entity policy,
+            bool enabled, float? adjustment, Action<Action> applyIfCurrent, Func<EntityManager, bool> verify,
+            (Entity Policy, bool Enabled)? secondPolicy = null)
+        {
+            if (world.GetExistingSystemManaged<PoliciesUISystem>() is not { Enabled: true } policies ||
+                world.GetExistingSystemManaged<ModifiedSystem>() is not { Enabled: true } ||
+                world.GetExistingSystemManaged<EndFrameBarrier>() is not { } barrier ||
+                NativeEndFrame.OpenQueueClock(world, barrier) is not Stopwatch clock ||
+                NativeEndFrame.PendingCount(world, barrier) is not int before)
+                return Task.FromResult(new PolicyResult(SubmissionKnowledge.NotSubmitted, "QUEUE_UNAVAILABLE"));
+
+            var frame = new NativeFrameProgress(clock);
+            bool invoked = false;
+            try
+            {
+                applyIfCurrent(() => {
+                    invoked = true;
+                    if (adjustment is float amount) policies.SetPolicy(target, policy, enabled, amount);
+                    else policies.SetPolicy(target, policy, enabled);
+                    if (secondPolicy is { } second) policies.SetPolicy(target, second.Policy, second.Enabled, 0);
+                });
+                if (!invoked) return Task.FromResult(new PolicyResult(SubmissionKnowledge.NotSubmitted, "COMMIT_GUARD_REJECTED"));
+                if (NativeEndFrame.PendingCount(world, barrier) != (long)before + (secondPolicy.HasValue ? 2 : 1))
+                    return Task.FromResult(new PolicyResult(SubmissionKnowledge.Unknown, "UNCONFIRMED"));
+                active = new Attempt(scope, world, manager, barrier, target, policy, frame, verify);
+                return active.Completion.Task;
+            }
+            catch (Exception)
+            {
+                return Task.FromResult(invoked ? new PolicyResult(SubmissionKnowledge.Unknown, "UNCONFIRMED")
+                    : new PolicyResult(SubmissionKnowledge.NotSubmitted, "COMMIT_GUARD_REJECTED"));
+            }
+        }
+
+        internal void Observe(WorldContextTracker? context)
+        {
+            if (active is not { } attempt) return;
+            var scope = context?.Read();
+            if (scope == null || scope.InstanceId != attempt.Scope.InstanceId || scope.Generation != attempt.Scope.Generation || !attempt.World.IsCreated ||
+                !ReferenceEquals(NativeMenuBindings.ReadyManager(scope), attempt.Manager) ||
+                !ReferenceEquals(attempt.World.GetExistingSystemManaged<EndFrameBarrier>(), attempt.Barrier)) { Stop(); return; }
+            try
+            {
+                // An unrelated producer can enqueue after this event has played back.
+                if (attempt.Frame.HasAdvanced())
+                {
+                    var entities = attempt.World.EntityManager;
+                    if (!NativeEntityRead.Published(entities, attempt.Target) || !NativeEntityRead.Published(entities, attempt.Policy))
+                    { Stop(); return; }
+                    if (attempt.Verify(entities))
+                    {
+                        Finish(new PolicyResult(SubmissionKnowledge.Submitted, "APPLIED", verified: true));
+                        return;
+                    }
+                }
+                if (Stopwatch.GetTimestamp() - attempt.StartedAt >= 2 * Stopwatch.Frequency) Stop();
+            }
+            catch (Exception) { Stop(); }
+        }
+
+        private static bool? ReadBuilding(EntityManager entities, Entity target, Entity policy, BuildingOption option)
+        {
+            using var readers = entities.CreateEntityQuery(ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<Policy>());
+            var writers = readers.GetDependency();
+            if (!writers.IsCompleted) return null;
+            writers.Complete();
+            if (!entities.HasComponent<Building>(target) || !entities.HasBuffer<Policy>(target)) return null;
+            var policies = entities.GetBuffer<Policy>(target, isReadOnly: true);
+            if (policies.Length > MaximumPolicies) return null;
+            bool found = false, registered = false;
+            foreach (var item in policies)
+            {
+                if (item.m_Policy != policy) continue;
+                if (found) return null;
+                found = true;
+                registered = (item.m_Flags & PolicyFlags.Active) != 0;
+            }
+            bool applied = BuildingUtils.CheckOption(entities.GetComponentData<Building>(target), option);
+            return applied == registered ? applied : (bool?)null;
+        }
+
+        internal void Stop() => Finish(new PolicyResult(SubmissionKnowledge.Submitted, "UNCONFIRMED"));
+
+        private void Finish(PolicyResult receipt)
+        {
+            var attempt = active;
+            active = null;
+            attempt?.Completion.TrySetResult(receipt);
+        }
+
+        private readonly struct PolicyResult
+        {
+            internal PolicyResult(SubmissionKnowledge submission, string reason, bool verified = false) =>
+                (Submission, Reason, Verified) = (submission, reason, verified);
+            internal SubmissionKnowledge Submission { get; }
+            internal string Reason { get; }
+            internal bool Verified { get; }
+        }
+
+        private sealed class Attempt
+        {
+            internal Attempt(WorldContextSnapshot scope, World world, GameManager manager, EndFrameBarrier barrier,
+                Entity target, Entity policy, NativeFrameProgress frame, Func<EntityManager, bool> verify)
+            {
+                (Scope, World, Manager, Barrier, Target, Policy, Frame, Verify) =
+                    (scope, world, manager, barrier, target, policy, frame, verify);
+            }
+
+            internal readonly WorldContextSnapshot Scope;
+            internal readonly World World;
+            internal readonly GameManager Manager;
+            internal readonly EndFrameBarrier Barrier;
+            internal readonly Entity Target, Policy;
+            internal readonly NativeFrameProgress Frame;
+            internal readonly Func<EntityManager, bool> Verify;
+            internal readonly long StartedAt = Stopwatch.GetTimestamp();
+            internal readonly TaskCompletionSource<PolicyResult> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+}

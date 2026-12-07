@@ -148,7 +148,6 @@ namespace SkylinesLink.Application.Observation
             return true;
         }
 
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] is "cells" or "lots" or "types" or "assessment" or "page" or "demand" or "site";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(Sample capture, CaptureWork work) => capture.Result switch
         {

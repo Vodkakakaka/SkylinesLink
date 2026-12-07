@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SkylinesLink.Deployment.Generated;
+using SkylinesLink.Shared.Operations;
 using SkylinesLink.Shared.Tasks;
 
 namespace SkylinesLink.Deployment;
@@ -15,7 +16,7 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 internal static partial class HistoryCheckpointV2
 {
-    internal const int MaximumRevision = 23;
+    internal const int MaximumRevision = 26;
     internal const int MaximumFileBytes = PrivateHistoryLimits.MaximumFileBytes;
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
@@ -62,7 +63,10 @@ internal static partial class HistoryCheckpointV2
             20 => DeploymentContract.ParseHistoryCheckpointV20(json),
             21 => DeploymentContract.ParseHistoryCheckpointV21(json),
             22 => DeploymentContract.ParseHistoryCheckpointV22(json),
-            _ => DeploymentContract.ParseHistoryCheckpointV23(json)
+            23 => DeploymentContract.ParseHistoryCheckpointV23(json),
+            24 => DeploymentContract.ParseHistoryCheckpointV24(json),
+            25 => DeploymentContract.ParseHistoryCheckpointV25(json),
+            _ => DeploymentContract.ParseHistoryCheckpointV26(json)
         };
         try
         {
@@ -244,11 +248,43 @@ internal static partial class HistoryCheckpointV2
                 }
                 if (revision == 20 && !hasSettlement) throw Corrupt();
             }
-            if (revision >= 22) CheckBooleanSettingRows(document.RootElement.GetProperty("buildingServicePolicyRecords"));
-            if (revision >= 23) CheckBooleanSettingRows(document.RootElement.GetProperty("buildingServiceDistrictRecords"));
+            if (revision >= 22) CheckSettingRows(document.RootElement.GetProperty("buildingServicePolicyRecords"));
+            if (revision >= 23) CheckSettingRows(document.RootElement.GetProperty("buildingServiceDistrictRecords"));
+            if (revision >= 24) CheckSettingRows(document.RootElement.GetProperty("transportLineFareRecords"), fare: true);
+            if (revision >= 25) CheckVehicleSelectionRows(document.RootElement.GetProperty("transportVehicleSelectionRecords"));
+            if (revision >= 26) CheckSettingRows(document.RootElement.GetProperty("transportLineServiceRecords"));
             if (operationCount > 32) throw Corrupt();
 
-            void CheckBooleanSettingRows(JsonElement records)
+            void CheckVehicleSelectionRows(JsonElement records)
+            {
+                operationCount += records.GetArrayLength();
+                foreach (var record in records.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var context = record.GetProperty("sourceContext");
+                    if (ReadSource(context).State != "ready" || Text(context, "generation") == "0") throw Corrupt();
+                    var target = record.GetProperty("target");
+                    var expected = Text(target, "expectedVersion");
+                    if (!TransportVehicleSelectionIdentity.IsVersion(expected)) throw Corrupt();
+                    var values = target.GetProperty("models");
+                    var models = new List<(int Index, int Version)>(values.GetArrayLength());
+                    var seen = new HashSet<(int Index, int Version)>();
+                    foreach (var model in values.EnumerateArray())
+                    {
+                        var reference = (checked((int)Number(model, "index")), checked((int)Number(model, "version")));
+                        if (!seen.Add(reference)) throw Corrupt();
+                        models.Add(reference);
+                    }
+                    var receipt = record.GetProperty("receipt");
+                    if (receipt.GetProperty("observed").ValueKind == JsonValueKind.Null) continue;
+                    var desired = TransportVehicleSelectionIdentity.Compute(models);
+                    var knowledge = Text(receipt, "submissionKnowledge");
+                    if (Text(receipt, "observed") != desired || knowledge == "unknown" ||
+                        knowledge == "notSubmitted" && expected != desired) throw Corrupt();
+                }
+            }
+
+            void CheckSettingRows(JsonElement records, bool fare = false)
             {
                 operationCount += records.GetArrayLength();
                 foreach (var record in records.EnumerateArray())
@@ -260,10 +296,28 @@ internal static partial class HistoryCheckpointV2
                     var observed = receipt.GetProperty("observed");
                     if (observed.ValueKind == JsonValueKind.Null) continue;
                     var target = record.GetProperty("target");
-                    bool desired = target.GetProperty("desired").GetBoolean();
                     string submission = Text(receipt, "submissionKnowledge");
-                    if (observed.GetBoolean() != desired || submission == "unknown" ||
-                        submission == "notSubmitted" && target.GetProperty("expected").GetBoolean() != desired) throw Corrupt();
+                    if (submission == "unknown") throw Corrupt();
+                    bool matches;
+                    if (fare)
+                    {
+                        long desired = Number(target, "desiredAmount");
+                        matches = Number(receipt, "observed") == desired &&
+                            (submission != "notSubmitted" || Number(target, "expectedAmount") == desired);
+                    }
+                    else if (observed.ValueKind == JsonValueKind.String)
+                    {
+                        string desired = Text(target, "desired");
+                        matches = observed.GetString() == desired &&
+                            (submission != "notSubmitted" || Text(target, "expected") == desired);
+                    }
+                    else
+                    {
+                        bool desired = target.GetProperty("desired").GetBoolean();
+                        matches = observed.GetBoolean() == desired &&
+                            (submission != "notSubmitted" || target.GetProperty("expected").GetBoolean() == desired);
+                    }
+                    if (!matches) throw Corrupt();
                 }
             }
             // Metadata is the complete retained Task chain, but omitted Load

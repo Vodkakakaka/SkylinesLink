@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Common;
+using Game.Net;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
@@ -20,7 +21,8 @@ namespace SkylinesLink.Mod.Native
             bool remove = kind == "RemoveComponent";
             if (fixup || info.Category != TypeManager.TypeCategory.ComponentData || index.IsManagedType || index.IsCleanupComponent ||
                 !remove && (info.HasBlobAssetRefs || info.WeakAssetRefOffsetCount != 0 || info.HasUnityObjectRefs ||
-                    info.EntityOffsetCount != 0 && !(value is Owner owner && owner.m_Owner == Entity.Null)) ||
+                    info.EntityOffsetCount != 0 && !(value is Owner { m_Owner: var owner } && owner == Entity.Null ||
+                        value is Orphan { m_Composition: var composition } && composition == Entity.Null)) ||
                 !remove && (value == null ? !info.IsZeroSized : value.GetType() != TypeManager.GetType(index)))
             {
                 unsupported = true;

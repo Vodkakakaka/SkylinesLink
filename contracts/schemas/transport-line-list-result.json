@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-list-result:1",
+  "description": "当前加载范围的运输线路登记页。翻页期间原版修改线路可能改变顺序。配置和登记数量随采样返回，实际运营需继续观察。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "transportLines" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "$ref": "#/$defs/Count" },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Line" } }
+      },
+      "required": ["kind", "scope", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Count": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Line": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "line": { "$ref": "#/$defs/Entity" },
+        "nativeLabel": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
+        "number": { "$ref": "#/$defs/Count" },
+        "mode": { "type": ["string", "null"], "minLength": 1, "maxLength": 32 },
+        "passenger": { "type": ["boolean", "null"] },
+        "cargo": { "type": ["boolean", "null"] },
+        "active": { "type": "boolean", "description": "原版线路未配置为停止运营。" },
+        "visible": { "type": "boolean", "description": "原版线路图层当前未隐藏该线路。" },
+        "schedule": { "type": "string", "enum": ["day", "night", "dayAndNight"] },
+        "waypointSlots": { "$ref": "#/$defs/Count", "description": "原版途经点缓冲的登记数，包含站点或其他途经点。" },
+        "segmentSlots": { "$ref": "#/$defs/Count" },
+        "registeredVehicleSlots": { "$ref": "#/$defs/Count", "description": "原版线路车辆登记数量。实际派遣和到达需另行观察。" }
+      },
+      "required": ["slot", "line", "nativeLabel", "number", "mode", "passenger", "cargo", "active", "visible",
+        "schedule", "waypointSlots", "segmentSlots", "registeredVehicleSlots"],
+      "additionalProperties": false
+    }
+  }
+}

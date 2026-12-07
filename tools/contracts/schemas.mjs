@@ -9,14 +9,14 @@ const closedObject = properties => ({
 
 // These three immutable views expose the same durable mutation facts.
 // Reuse the command and terminal journal definitions before compiling local refs.
-function mutationHistory(schemas, journal, stem, previous, label, previousRecords) {
+function mutationHistory(schemas, journal, stem, previous, label, previousRecords, definitionsFromCommand = ['ServiceBuilding']) {
   const type = stem[0].toUpperCase() + stem.slice(1);
   const commandType = type + 'Command', receiptType = type + 'Receipt', recordType = type + 'Record';
   const records = stem + 'Records', capturedRecord = stem + 'Record';
   const terminal = journal.properties.entry.oneOf.find(entry => entry.properties.kind.const === stem + 'Terminal');
   const { kind, operationId, ...receipt } = terminal.properties;
   const definitions = {
-    ServiceBuilding: journal.$defs.ServiceBuilding,
+    ...Object.fromEntries(definitionsFromCommand.map(name => [name, journal.$defs[name]])),
     [commandType]: journal.$defs[commandType],
     [receiptType]: closedObject(receipt),
     [recordType]: closedObject({
@@ -87,6 +87,120 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-journal-record-v30', schema: districtJournal });
   mutationHistory(schemas, districtJournal, 'buildingServiceDistrict',
     { checkpoint: 22, capture: 21, lookup: 27 }, '设施地区改配', 'buildingServicePolicyRecords').forEach(register);
+  const fare = schemas.get('transport-line-fare-set-query');
+  const fareJournal = structuredClone(policyJournal);
+  fareJournal.$id = 'urn:skylineslink:contract:operation-journal-record:31';
+  fareJournal.description = '记录同一客运线路票价配置的受理、提交意图与终态。';
+  delete fareJournal.$defs.BuildingServicePolicyCommand;
+  delete fareJournal.$defs.ServiceBuilding;
+  for (const name of ['FareLine', 'FareAmount', 'TransportLineFareCommand'])
+    fareJournal.$defs[name] = fare.$defs[name];
+  for (const entry of fareJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('TransportLineFareCommand');
+    else {
+      entry.properties.kind.const = 'transportLineFareTerminal';
+      entry.properties.observed = nullable(ref('FareAmount'));
+    }
+  }
+  register({ name: 'operation-journal-record-v31', schema: fareJournal });
+  mutationHistory(schemas, fareJournal, 'transportLineFare',
+    { checkpoint: 23, capture: 22, lookup: 28 }, '线路票价', 'buildingServiceDistrictRecords',
+    ['FareLine', 'FareAmount']).forEach(register);
+  const selection = schemas.get('transport-line-vehicle-selection-set-query');
+  const selectionJournal = structuredClone(fareJournal);
+  selectionJournal.$id = 'urn:skylineslink:contract:operation-journal-record:32';
+  selectionJournal.description = '记录同一线路单栏车型选择的受理、提交意图与终态。';
+  for (const name of ['FareLine', 'FareAmount', 'TransportLineFareCommand']) delete selectionJournal.$defs[name];
+  const modelDefinitions = ['TransportVehicleEntityRef', 'TransportVehicleSelectionVersion'];
+  for (const name of [...modelDefinitions, 'TransportVehicleSelectionCommand']) selectionJournal.$defs[name] = selection.$defs[name];
+  for (const entry of selectionJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('TransportVehicleSelectionCommand');
+    else {
+      entry.properties.kind.const = 'transportVehicleSelectionTerminal';
+      entry.properties.observed = nullable(ref('TransportVehicleSelectionVersion'));
+    }
+  }
+  register({ name: 'operation-journal-record-v32', schema: selectionJournal });
+  mutationHistory(schemas, selectionJournal, 'transportVehicleSelection',
+    { checkpoint: 24, capture: 23, lookup: 29 }, '线路车型选择', 'transportLineFareRecords', modelDefinitions).forEach(register);
+
+  const service = schemas.get('transport-line-service-set-query');
+  const serviceJournal = structuredClone(policyJournal);
+  serviceJournal.$id = 'urn:skylineslink:contract:operation-journal-record:33';
+  serviceJournal.description = '记录线路启停或时段配置的受理、提交意图与终态。';
+  delete serviceJournal.$defs.BuildingServicePolicyCommand;
+  delete serviceJournal.$defs.ServiceBuilding;
+  const serviceDefinitions = ['LineServiceEntityRef', 'LineServiceState'];
+  for (const name of [...serviceDefinitions, 'TransportLineServiceCommand']) serviceJournal.$defs[name] = service.$defs[name];
+  for (const entry of serviceJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('TransportLineServiceCommand');
+    else {
+      entry.properties.kind.const = 'transportLineServiceTerminal';
+      entry.properties.observed = nullable(ref('LineServiceState'));
+    }
+  }
+  register({ name: 'operation-journal-record-v33', schema: serviceJournal });
+  mutationHistory(schemas, serviceJournal, 'transportLineService',
+    { checkpoint: 25, capture: 24, lookup: 30 }, '线路启停及时段', 'transportVehicleSelectionRecords', serviceDefinitions).forEach(register);
+
+  const options = structuredClone(schemas.get('transport-line-vehicle-options-result'));
+  options.$id = 'urn:skylineslink:contract:transport-line-vehicle-options-result:2';
+  options.description = '当前线路指定栏的原生车型选项及显式选择版本，供单栏配置复核。';
+  const optionsPage = options.oneOf.find(branch => branch.properties.kind.const === 'transportVehicleOptions');
+  optionsPage.properties.selectionVersion = { type: 'string', minLength: 64, maxLength: 64 };
+  optionsPage.required.push('selectionVersion');
+  register({ name: 'transport-line-vehicle-options-result-v2', schema: options });
+  const lines = structuredClone(schemas.get('transport-line-list-result'));
+  lines.$id = 'urn:skylineslink:contract:transport-line-list-result:2';
+  const channel = { type: 'integer', minimum: 0, maximum: 255 };
+  lines.$defs.Line.properties.color = {
+    ...nullable(closedObject({ red: channel, green: channel, blue: channel, alpha: channel })),
+    description: '原生线路颜色。四个通道各为 0 至 255。缺少原生颜色组件时为空。',
+  };
+  lines.$defs.Line.required.push('color');
+  register({ name: 'transport-line-list-result-v2', schema: lines });
+  const modesQuery = structuredClone(schemas.get('transport-line-modes-query'));
+  modesQuery.$id = 'urn:skylineslink:contract:transport-line-modes-query:2';
+  modesQuery.description = '查询当前加载的原生客货线路方式。从 modeOffset 0 开始，用 nextOffset 续读方式。可用 lineAssetOffset 续读同页方式的线路资产。';
+  modesQuery.properties.lineAssetOffset = {
+    ...modesQuery.properties.modeOffset, default: 0,
+    description: '同一方式页中，每个方式的起始线路资产偏移。',
+  };
+  register({ name: 'transport-line-modes-query-v2', schema: modesQuery });
+  const modes = structuredClone(schemas.get('transport-line-modes-result'));
+  modes.$id = 'urn:skylineslink:contract:transport-line-modes-result:2';
+  modes.description = '原生客货线路方式及解锁状态，附当前加载中可定位的线路资产引用。';
+  modes.$defs.LineAsset = closedObject({
+    index: { type: 'integer', minimum: 1, maximum: 2147483647 },
+    version: { type: 'integer', minimum: 1, maximum: 2147483647 },
+    nativeId: nullable({ type: 'string', minLength: 1, maxLength: 384 }),
+    locked: { type: 'boolean' },
+    snapDistance: { ...nullable({ type: 'number', minimum: 0, maximum: 1000000 }), description: '原生线路吸附距离，单位为米。' },
+  });
+  const modesPage = modes.oneOf.find(branch => branch.properties.kind.const === 'transportLineModes');
+  modesPage.properties.lineAssetOffset = ref('Slot');
+  modesPage.required.push('lineAssetOffset');
+  modes.$defs.Mode.properties.lineAssetCount = nullable(ref('Slot'));
+  modes.$defs.Mode.properties.lineAssets = {
+    type: 'array', maxItems: 4, items: ref('LineAsset'),
+    description: '从 lineAssetOffset 起的至多四项资产。偏移加本页数量小于 lineAssetCount 时，可继续读该方式的资产。',
+  };
+  modes.$defs.Mode.required.push('lineAssetCount', 'lineAssets');
+  register({ name: 'transport-line-modes-result-v2', schema: modes });
+  const waypoints = structuredClone(schemas.get('transport-line-waypoints-result'));
+  waypoints.$id = 'urn:skylineslink:contract:transport-line-waypoints-result:2';
+  waypoints.$defs.LanePosition = closedObject({
+    lane: ref('Entity'), curvePosition: { type: 'number', minimum: 0, maximum: 1 },
+  });
+  const waypoint = waypoints.$defs.Waypoint;
+  waypoint.properties.incomingLane = {
+    ...nullable(ref('LanePosition')), description: '原生寻路使用的到达车道及曲线位置。',
+  };
+  waypoint.properties.outgoingLane = {
+    ...nullable(ref('LanePosition')), description: '原生寻路使用的离开车道及曲线位置。',
+  };
+  waypoint.required.push('incomingLane', 'outgoingLane');
+  register({ name: 'transport-line-waypoints-result-v2', schema: waypoints });
   // Keep the filename order used by existing generated sources.
   return [...schemas.keys()].map(name => name + '.json').sort().map(file => {
     const name = file.slice(0, -5);

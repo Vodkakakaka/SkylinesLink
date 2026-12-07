@@ -12,9 +12,9 @@ using SkylinesLink.Launcher;
 using SkylinesLink.Mod.Native;
 using SkylinesLink.Shared.Processes;
 
-internal static class HiddenGameParentProbe
+internal static class QuietGameWindowProbe
 {
-    private const int Left = -80, Top = 48, Width = 1600, Height = 900;
+    private const int Top = 48, Width = 1600, Height = 900;
     private const string VisibilityDesktopPrefix = "SkylinesLinkVisibility-";
 
     internal static int Run(string[] args)
@@ -30,12 +30,14 @@ internal static class HiddenGameParentProbe
                 "fatal-dialog", "other-dialog" })
             {
                 int result = RunParent(exposure: exposure);
-                if (result != 0) return result;
+                if (result != 0) return FixtureFailure(exposure, result);
             }
+            int transitionIndex = 0;
             foreach (string exposure in new[] { "attachment-auxiliary", "attachment-unity", "attachment-backlog", "attachment-resize" })
             {
                 int transition = RunParent(exposure: exposure);
-                if (transition != 0) return transition;
+                if (transition != 0) return FixtureFailure(exposure, 100 + 20 * transitionIndex + transition);
+                transitionIndex++;
             }
             if (!VerifyAbortBeforeExecution()) return 7;
             return RunParent(showHiddenControl: true);
@@ -53,14 +55,14 @@ internal static class HiddenGameParentProbe
         }
         if (args.Length is 6 or 7 && args[0] == "hidden-game-child")
             return Child(args);
-        if (args.Length == 1 && args[0] == "hidden-game-dpi-mismatch")
-            return RunParent(dpiMismatch: true);
-        if (args.Length != 1 || args[0] != "hidden-game-parent") return 2;
+        if (args.Length == 1 && args[0] == "hidden-game-different-dpi")
+            return RunParent(differentDpi: true);
+        if (args.Length != 1 || args[0] != "hidden-game-window") return 2;
         return RunParent();
     }
 
     internal static void VerifyAuthorizedWorker(GameLaunchIdentity request, string token, string receiptPath, GameLaunchMode mode,
-        bool dpiMismatch = false)
+        bool differentDpi = false)
     {
         string name = @"Local\SkylinesLink.WindowFixture." + Guid.NewGuid().ToString("N");
         using var proceed = new EventWaitHandle(true, EventResetMode.ManualReset, name);
@@ -72,20 +74,13 @@ internal static class HiddenGameParentProbe
         try
         {
             var result = GameLaunchWorker.Run(request, token, mode, executable, AppContext.BaseDirectory,
-                ["hidden-game-child", name, Environment.ProcessId.ToString(CultureInfo.InvariantCulture), dpiMismatch ? "systemDpi" : "perMonitorV2"]);
-            if (dpiMismatch ? result != (false, false, 0u) : result != (true, true, null))
+                ["hidden-game-child", name, Environment.ProcessId.ToString(CultureInfo.InvariantCulture), differentDpi ? "systemDpi" : "perMonitorV2"]);
+            if (result != (true, true, null))
                 throw new InvalidOperationException($"The launch worker did not report the expected window outcome: {result}.");
             using var file = File.OpenRead(receiptPath);
             var receipt = GameLaunchReceipt.Read(file) ?? throw new InvalidOperationException("The launch receipt did not complete.");
-            if (receipt.Execution != GameLaunchExecution.Released || receipt.Mode != mode || receipt.WindowAttachment !=
-                (dpiMismatch ? GameLaunchAttachment.DpiMismatch : GameLaunchAttachment.Attached))
+            if (receipt.Execution != GameLaunchExecution.Released || receipt.Mode != mode || receipt.WindowAttachment != GameLaunchAttachment.Attached)
                 throw new InvalidOperationException("The chosen mode or observed window attachment was not preserved.");
-            if (dpiMismatch)
-            {
-                VerifySignalReleased(GameLaunchReceipt.AttachmentEventName(request.RequestId));
-                VerifySignalReleased(GameLaunchReceipt.HandoffEventName(request.RequestId));
-                return;
-            }
             using var game = WindowsProcessObservation.Open(checked((int)receipt.ProcessId), receipt.CreationTime, out _);
             if (game?.HasExited != false) throw new InvalidOperationException("The launched process did not survive window handoff.");
             using var exited = game.BorrowExitSignal();
@@ -198,8 +193,8 @@ internal static class HiddenGameParentProbe
         int result = RunParent((parent, window) =>
         {
             attached.Set();
-            return verify.WaitOne(7000) && parent.TryEmbed() == GameLaunchAttachment.Attached && parent.AttachedWindow == window &&
-                !IsWindowVisible(parent.Handle) && !IsWindowVisible(window);
+            return verify.WaitOne(7000) && parent.ObserveAttachment() == GameLaunchAttachment.Attached && parent.AttachedWindow == window &&
+                !IsWindowVisible(parent.Handle) && IsWindowVisible(window) && ChildIsCloaked(window);
         });
         if (result == 0) done.Set();
         return result;
@@ -272,7 +267,7 @@ internal static class HiddenGameParentProbe
         }
     }
 
-    private static int RunParent(Func<HiddenGameParent, IntPtr, bool>? observeLifetime = null, bool dpiMismatch = false,
+    private static int RunParent(Func<GameWindowStartup, IntPtr, bool>? observeLifetime = null, bool differentDpi = false,
         string? exposure = null, bool showHiddenControl = false)
     {
         bool dialog = exposure is "fatal-dialog" or "other-dialog";
@@ -281,13 +276,13 @@ internal static class HiddenGameParentProbe
         if (!created) return 2;
         using var windowCreated = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".Created");
         using var graphicsReady = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".GraphicsReady");
+        using var offer = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".Offer");
         using var detach = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".Detach");
         using var handoff = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".HandedOff");
         using var leave = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".Exit");
-        IntPtr originalDpi = GetThreadDpiAwarenessContext();
-        using var launcher = new HiddenGameParent();
-        if (!AreDpiAwarenessContextsEqual(originalDpi, GetThreadDpiAwarenessContext()) ||
-            !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(launcher.Handle), new IntPtr(-4))) return 2;
+        using var launcher = new GameWindowStartup();
+        IntPtr startupWindow = launcher.Handle;
+        if (IsWindowVisible(startupWindow) || !QuietGameWindow.StartupObservationPending(startupWindow)) return 2;
         string executable = Environment.ProcessPath!;
         string directory = Path.GetDirectoryName(executable)!;
         try
@@ -297,7 +292,7 @@ internal static class HiddenGameParentProbe
         }
         catch (ArgumentException) when (launcher.ProcessId == 0) { }
         launcher.Start(executable, directory, ["hidden-game-child", name, Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
-            exposure ?? (dpiMismatch ? "systemDpi" : showHiddenControl ? "hidden-control" : "perMonitorV2")]);
+            exposure ?? (differentDpi ? "systemDpi" : showHiddenControl ? "hidden-control" : "perMonitorV2")]);
         try
         {
             if (launcher.ProcessId == 0 || launcher.CreationTime <= 0 || launcher.WaitForExit(0)) return 3;
@@ -314,10 +309,10 @@ internal static class HiddenGameParentProbe
             bool transient = exposure is "brief-unity" or "destroyed-auxiliary";
             bool seen = transient ? windowCreated.WaitOne(4000) : PumpUntil(() => windowCreated.WaitOne(0), launcher);
             if (!seen || GetWindow(launcher.Handle, 5) != IntPtr.Zero)
-                return 3;
+                return FixtureFailure($"wait for detached window, child exit {launcher.ReadExit().ExitCode}", 3);
             if (dialog)
             {
-                if (!PumpUntil(() => launcher.TryEmbed() == GameLaunchAttachment.VisibleStartupWindow, launcher) ||
+                if (!PumpUntil(() => launcher.ObserveAttachment() == GameLaunchAttachment.VisibleStartupWindow, launcher) ||
                     launcher.AttachedWindow != IntPtr.Zero) return 3;
                 bool closed = launcher.TryCloseStartupErrorDialog();
                 if (exposure == "other-dialog") return !closed && !launcher.WaitForExit(0) ? 0 : 3;
@@ -325,13 +320,13 @@ internal static class HiddenGameParentProbe
             }
             if (exposure is "attachment-auxiliary" or "attachment-unity" or "attachment-backlog" or "attachment-resize")
             {
-                if (launcher.TryEmbed() != GameLaunchAttachment.Unconfirmed) return 3;
+                if (launcher.ObserveAttachment() != GameLaunchAttachment.Unconfirmed) return 3;
                 proceed.Set();
                 var result = GameLaunchAttachment.Unconfirmed;
                 bool observedPendingAttachment = false;
                 bool received = PumpUntil(() =>
                 {
-                    result = launcher.TryEmbed();
+                    result = ObserveOffer();
                     observedPendingAttachment |= result == GameLaunchAttachment.Unconfirmed && launcher.AttachedWindow != IntPtr.Zero;
                     return result != GameLaunchAttachment.Unconfirmed;
                 }, launcher);
@@ -344,52 +339,40 @@ internal static class HiddenGameParentProbe
                     "attachment-unity" => visible || rejected,
                     _ => visible
                 };
-                var embedded = EmbeddedGameWindow.Find(launcher.Handle, launcher.ProcessId);
-                if (!received || !expected ||
-                    launcher.TryEmbed() != result || launcher.AttachedWindow == IntPtr.Zero ||
-                    EmbeddedGameWindow.StartupWindowWasVisible(launcher.Handle) != visible ||
-                    embedded?.ReadHidden() != true || !launcher.WaitForHandoffOrExit(detach, handoff) ||
-                    launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0) || embedded.ReadHidden() != false)
-                {
-                    Console.Error.WriteLine($"Unexpected startup result before same-window handoff: {result}.");
-                    return 8;
-                }
+                if (!received) return 10;
+                if (!expected) return 11 + (int)result;
+                if (launcher.ObserveAttachment() != result || launcher.AttachedWindow == IntPtr.Zero ||
+                    QuietGameWindow.ReadStartupOutcome(launcher.Handle) != result)
+                    return FixtureFailure($"unexpected outcome during window startup: {result}", 8);
+                if (!launcher.WaitForHandoffOrExit(detach, handoff) || launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0))
+                    return FixtureFailure("release after observed startup", 8);
                 leave.Set();
                 return launcher.WaitForExit(12000) && launcher.ReadExit() == (true, 0u) ? 0 : 4;
             }
             if (exposure != null)
             {
                 var expected = exposure == "destroyed-auxiliary" ? GameLaunchAttachment.Rejected : GameLaunchAttachment.VisibleStartupWindow;
-                if (launcher.TryEmbed() != expected || launcher.TryEmbed() != expected || launcher.AttachedWindow != IntPtr.Zero ||
-                    EmbeddedGameWindow.StartupWindowWasVisible(launcher.Handle) != (expected == GameLaunchAttachment.VisibleStartupWindow)) return 3;
+                if (launcher.ObserveAttachment() != expected || launcher.ObserveAttachment() != expected || launcher.AttachedWindow != IntPtr.Zero ||
+                    QuietGameWindow.ReadStartupOutcome(launcher.Handle) != expected) return 3;
                 leave.Set();
                 return launcher.WaitForExit(12000) && launcher.ReadExit() == (true, 0u) ? 0 : 4;
             }
-            if (launcher.TryEmbed() != GameLaunchAttachment.Unconfirmed || EmbeddedGameWindow.StartupWindowWasVisible(launcher.Handle)) return 3;
+            if (launcher.ObserveAttachment() != GameLaunchAttachment.Unconfirmed || QuietGameWindow.ReadStartupOutcome(launcher.Handle) != GameLaunchAttachment.Unconfirmed) return 3;
             proceed.Set();
             if (showHiddenControl && (!graphicsReady.WaitOne(4000) || !QueueMessages(GetCurrentThreadId()) ||
-                launcher.TryEmbed() != GameLaunchAttachment.Unconfirmed || launcher.AttachedWindow != IntPtr.Zero)) return 9;
-            if (dpiMismatch)
-            {
-                if (!PumpUntil(() => graphicsReady.WaitOne(0), launcher) || launcher.TryEmbed() != GameLaunchAttachment.DpiMismatch ||
-                    launcher.AttachedWindow != IntPtr.Zero || GetWindow(launcher.Handle, 5) != IntPtr.Zero) return 3;
-            }
-            else
-            {
-                if (!PumpUntil(() => launcher.TryEmbed() == GameLaunchAttachment.Attached, launcher)) return 3;
-                IntPtr window = launcher.AttachedWindow;
-                if (window == IntPtr.Zero || launcher.TryReleaseAfterHandoff(window)) return 3;
-                var embedded = EmbeddedGameWindow.Find(launcher.Handle, launcher.ProcessId);
-                if (embedded?.ReadHidden() != true || !embedded.IsStillHidden() ||
-                    EmbeddedGameWindow.Find(launcher.Handle, checked((uint)Environment.ProcessId)) != null) return 3;
-                if (observeLifetime is not null && !observeLifetime(launcher, window)) return 5;
-                if (!launcher.WaitForHandoffOrExit(detach, handoff) ||
-                    launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0) || embedded.ReadHidden() != false || embedded.IsStillHidden())
-                {
-                    Console.Error.WriteLine($"Window fixture handoff failed: {launcher.ReadExit()}");
-                    return 3;
-                }
-            }
+                launcher.ObserveAttachment() != GameLaunchAttachment.Unconfirmed || launcher.AttachedWindow != IntPtr.Zero)) return 9;
+            var attachment = GameLaunchAttachment.Unconfirmed;
+            if (!PumpUntil(() => (attachment = ObserveOffer()) == GameLaunchAttachment.Attached, launcher))
+                return FixtureFailure($"attach returned {attachment}, child exit {launcher.ReadExit().ExitCode}", 3);
+            IntPtr window = launcher.AttachedWindow;
+            if (window == IntPtr.Zero || launcher.TryReleaseAfterHandoff(window) ||
+                !IsWindowVisible(window) || !ChildIsCloaked(window) || GetParent(window) != IntPtr.Zero ||
+                QuietGameWindow.TryHold(launcher.Handle, checked((uint)Environment.ProcessId)) != null) return 3;
+            if (observeLifetime is not null && !observeLifetime(launcher, window)) return 5;
+            if (!launcher.WaitForHandoffOrExit(detach, handoff) ||
+                launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0) ||
+                QuietGameWindow.StartupObservationPending(startupWindow) || !IsWindowVisible(window) || ChildIsCloaked(window))
+                return FixtureFailure($"window fixture handoff: {launcher.ReadExit()}", 3);
         }
         finally
         {
@@ -399,6 +382,7 @@ internal static class HiddenGameParentProbe
                 _ = fixture.CloseMainWindow();
             }
             proceed.Set();
+            offer.Set();
             detach.Set();
             leave.Set();
             if (!launcher.WaitForExit(12000)) throw new TimeoutException("The startup fixture did not exit.");
@@ -409,15 +393,33 @@ internal static class HiddenGameParentProbe
             Console.Error.WriteLine($"Window fixture exit: {exit.ExitCode}");
             return 4;
         }
-        if (dpiMismatch)
-            Console.WriteLine(JsonSerializer.Serialize(new { dpiMismatchRejected = true, exitCode = 0 }));
-        else if (observeLifetime is null)
+        if (observeLifetime is null)
             Console.WriteLine(JsonSerializer.Serialize(new
-            { started = true, initialSize = true, hiddenParent = true, launcherEmbedded = true, embeddedPinVerified = true, releasedSameWindow = true, exitCode = 0 }));
+            { started = true, initialSize = true, exactWindowCloaked = true, dpiUnchanged = true, releasedSameWindow = true, exitCode = 0 }));
         return 0;
+
+        GameLaunchAttachment ObserveOffer()
+        {
+            var result = launcher.ObserveAttachment();
+            if (result == GameLaunchAttachment.Unconfirmed && launcher.AttachedWindow != IntPtr.Zero)
+                offer.Set();
+            return result;
+        }
     }
 
-    private static bool PumpUntil(Func<bool> observed, HiddenGameParent owner)
+    private static bool ChildIsCloaked(IntPtr window) =>
+        DwmGetWindowAttribute(window, 14, out uint flags, sizeof(uint)) == 0 && flags == 1;
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out uint flags, int bytes);
+
+    private static int FixtureFailure(string checkpoint, int code)
+    {
+        Console.Error.WriteLine($"Window fixture {checkpoint}: {code}");
+        return code;
+    }
+
+    private static bool PumpUntil(Func<bool> observed, GameWindowStartup owner)
     {
         var deadline = Stopwatch.StartNew();
         while (!observed())
@@ -439,24 +441,26 @@ internal static class HiddenGameParentProbe
         bool queuesDuringAttach = args[3] == "attachment-backlog";
         bool resizesDuringAttach = args[3] == "attachment-resize";
         int attachedWidth = resizesDuringAttach ? Width + 64 : Width;
+        bool isolatedDesktop = OnVisibilityDesktop();
+        int left = isolatedDesktop ? -80 : -32000;
         bool showHiddenControl = args[3] == "hidden-control";
         if (!dialog && !exposesStartup && !showsDuringAttach && !queuesDuringAttach && !resizesDuringAttach && !showHiddenControl && args[3] is not ("systemDpi" or "perMonitorV2") ||
-            (dialog || exposesStartup || showsDuringAttach || queuesDuringAttach || resizesDuringAttach || showHiddenControl) && !OnVisibilityDesktop() ||
+            (dialog || exposesStartup || showsDuringAttach || queuesDuringAttach || resizesDuringAttach || showHiddenControl) && !isolatedDesktop ||
             args[^2] != "-hideWindow" || Array.Exists(args, argument => argument == "-parentHWND") ||
             !uint.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out uint parentPid)) return 10;
         string[] commandLine = Environment.GetCommandLineArgs();
         Guid request = GameLaunchReceipt.ReadRequestArgument(commandLine);
         if ((args.Length == 7) != (request != Guid.Empty)) return 10;
-        using var decision = request == Guid.Empty ? null :
+        using var decision = request == Guid.Empty ? EventWaitHandle.OpenExisting(args[1] + ".Offer") :
             EventWaitHandleAcl.OpenExisting(GameLaunchReceipt.AttachmentEventName(request), EventWaitHandleRights.Synchronize);
         using var handoff = EventWaitHandleAcl.OpenExisting(
             request == Guid.Empty ? args[1] + ".HandedOff" : GameLaunchReceipt.HandoffEventName(request), EventWaitHandleRights.Modify);
-        if (decision?.WaitOne(0) == true) return 10;
-        bool dpiMismatch = args[3] == "systemDpi";
-        IntPtr dpi = new(dpiMismatch ? -2 : -4);
+        if (decision.WaitOne(0) == true) return 10;
+        bool differentDpi = args[3] == "systemDpi";
+        IntPtr dpi = new(differentDpi ? -2 : -4);
         if (SetThreadDpiAwarenessContext(dpi) == IntPtr.Zero) return 10;
-        IntPtr parent = EmbeddedGameWindow.ReadParentArgument(commandLine);
-        if (parent == IntPtr.Zero || EmbeddedGameWindow.ReadParentArgument(["fixture", args[^1], args[^1]]) != IntPtr.Zero)
+        IntPtr parent = QuietGameWindow.ReadStartupArgument(commandLine);
+        if (parent == IntPtr.Zero || QuietGameWindow.ReadStartupArgument(["fixture", args[^1], args[^1]]) != IntPtr.Zero)
             return 10;
         GetStartupInfoW(out var startup);
         if ((startup.Flags & 7) != 0) return 11;
@@ -469,7 +473,8 @@ internal static class HiddenGameParentProbe
             return MessageBoxW(IntPtr.Zero, "Isolated startup fixture.",
                 args[3] == "fatal-dialog" ? "Fatal error" : "Other window", 0) == 1 ? 0 : 14;
         }
-        const uint toolWindowNoActivate = 0x08000080, overlappedWindow = 0x00cf0000, popupWindow = 0x80000000;
+        const uint toolWindowNoActivate = 0x08000080, appWindowNoActivate = 0x08040000, overlappedWindow = 0x00cf0000, popupWindow = 0x80000000;
+        uint originalShellStyle = isolatedDesktop ? 0x40000u : 0x80u;
         bool popup = request != Guid.Empty;
         IntPtr module = GetModuleHandleW(null);
         IntPtr transitionWindow = IntPtr.Zero;
@@ -481,35 +486,38 @@ internal static class HiddenGameParentProbe
                 ? GetProcAddress(GetModuleHandleW("user32.dll"), "DefWindowProcW")
                 : Marshal.GetFunctionPointerForDelegate(transitionProcedure),
             Instance = module,
-            Name = EmbeddedGameWindow.UnityClass
+            Name = QuietGameWindow.UnityClass
         };
         if (windowClass.WindowProcedure == IntPtr.Zero || RegisterClassW(ref windowClass) == 0) return 13;
-        var window = CreateWindowExW(toolWindowNoActivate, EmbeddedGameWindow.UnityClass, "", popup ? popupWindow : overlappedWindow,
-            Left, Top, Width, Height,
+        var window = CreateWindowExW(isolatedDesktop ? appWindowNoActivate : toolWindowNoActivate,
+            QuietGameWindow.UnityClass, "", popup ? popupWindow : overlappedWindow,
+            left, Top, Width, Height,
             IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
         if (window == IntPtr.Zero) return 13;
         try
         {
             if (IsWindowVisible(window) || GetParent(window) != IntPtr.Zero ||
                 !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi)) return 14;
-            if (!dpiMismatch && (!GetWindowRect(window, out var rect) || rect.Left != Left || rect.Top != Top ||
-                rect.Right - rect.Left != Width || rect.Bottom - rect.Top != Height)) return 14;
+            // Establish the rectangle after Windows applies its creation-time placement rules.
+            if (!SetWindowPos(window, IntPtr.Zero, left, Top, Width, Height, 0x0004 | 0x0010) ||
+                !GetWindowRect(window, out var rect) || rect.Left != left || rect.Top != Top ||
+                rect.Right - rect.Left != Width || rect.Bottom - rect.Top != Height) return 27;
             IntPtr style = GetWindowLongPtrW(window, -16);
             if (exposesStartup)
             {
                 IntPtr shown = args[3] is "visible-unity" or "brief-unity" ? window : CreateWindowExW(toolWindowNoActivate, "Static", "", popupWindow,
-                    Left, Top, Width, Height, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+                    left, Top, Width, Height, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
                 if (shown == IntPtr.Zero) return 14;
                 try
                 {
                     ShowWindow(shown, 4);
                     ShowWindow(shown, 4);
                     if (!IsWindowVisible(shown) || GetWindowLongPtrW(window, -21) != IntPtr.Zero ||
-                        EmbeddedGameWindow.ReadVisibleTopLevelWindow(checked((uint)Environment.ProcessId)) != true) return 14;
+                        QuietGameWindow.ReadVisibleTopLevelWindow(checked((uint)Environment.ProcessId)) != true) return 14;
                     if (args[3] == "brief-unity")
                     {
                         ShowWindow(shown, 0);
-                        if (IsWindowVisible(shown) || EmbeddedGameWindow.ReadVisibleTopLevelWindow(checked((uint)Environment.ProcessId)) != false)
+                        if (IsWindowVisible(shown) || QuietGameWindow.ReadVisibleTopLevelWindow(checked((uint)Environment.ProcessId)) != false)
                             return 14;
                     }
                     else if (args[3] == "destroyed-auxiliary")
@@ -535,7 +543,7 @@ internal static class HiddenGameParentProbe
             {
                 transitionWindow = showsMainDuringAttach ? window :
                     CreateWindowExW(toolWindowNoActivate, "Static", "", popupWindow,
-                        Left, Top, 64, 64, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+                        left, Top, 64, 64, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
                 if (transitionWindow == IntPtr.Zero || IsWindowVisible(transitionWindow)) return 14;
             }
             windowCreated.Set();
@@ -543,58 +551,44 @@ internal static class HiddenGameParentProbe
             if (GetWindowLongPtrW(window, -16) != style || GetParent(window) != IntPtr.Zero) return 15;
             SetWindowLongPtrW(window, -21, new IntPtr(1));
             graphicsReady.Set();
-            if (dpiMismatch)
-                return PumpChildUntil(() => (decision ?? leave).WaitOne(0)) && GetParent(window) == IntPtr.Zero &&
-                    GetWindowLongPtrW(window, -16) == style &&
-                    AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi) && !IsWindowVisible(window) ? 0 : 15;
-
-            if (!PumpChildUntil(() => GetParent(window) == parent) || IsWindowVisible(parent) ||
-                (GetWindowLongPtrW(window, -16).ToInt64() & 0xC0000000) != 0x40000000 ||
-                !GetWindowRect(window, out var embeddedRect) ||
-                embeddedRect.Right - embeddedRect.Left != attachedWidth || embeddedRect.Bottom - embeddedRect.Top != Height) return 15;
-            if ((showsDuringAttach || queuesDuringAttach || resizesDuringAttach) && (!transitionObserved || IsWindowVisible(transitionWindow))) return 15;
-            ShowWindow(window, 4);
-            if (IsWindowVisible(window)) return 16;
+            if (!PumpChildUntil(() => decision.WaitOne(0))) return 16;
+            var quiet = QuietGameWindow.TryHold(parent, checked((uint)Environment.ProcessId));
+            if (quiet == null || !IsWindowVisible(window) || GetParent(window) != IntPtr.Zero ||
+                !ChildIsCloaked(window) || !quiet.IsStillHidden() ||
+                (GetWindowLongPtrW(window, -20).ToInt64() & 0x08040080) != toolWindowNoActivate ||
+                !GetWindowRect(window, out var heldRect) || heldRect.Left != left || heldRect.Top != Top ||
+                heldRect.Right - heldRect.Left != attachedWidth || heldRect.Bottom - heldRect.Top != Height ||
+                !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi)) return 15;
+            if ((showsDuringAttach || queuesDuringAttach || resizesDuringAttach) && !transitionObserved) return 15;
+            if (!PumpChildUntil(() => QuietGameWindow.ReadStartupOutcome(parent) != GameLaunchAttachment.Unconfirmed)) return 16;
+            decision.Dispose();
             if (showHiddenControl)
             {
-                EmbeddedGameWindow? owned = null;
-                if (!PumpChildUntil(() => (owned = EmbeddedGameWindow.Find(parent, checked((uint)Environment.ProcessId))) != null))
-                    return 26;
-                if (owned?.ReadHidden() != true) return 26;
+                if (quiet.ReadHidden() != true) return 26;
                 IntPtr auxiliary = CreateWindowExW(toolWindowNoActivate, "Static", "", popupWindow,
-                    Left, Top, 64, 64, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+                    left, Top, 64, 64, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
                 if (auxiliary == IntPtr.Zero) return 26;
                 try
                 {
                     ShowWindow(auxiliary, 4);
                     ShowWindow(auxiliary, 4);
-                    if (!IsWindowVisible(auxiliary) || IsWindowVisible(window) || owned.ReadHidden() != false) return 26;
+                    if (!IsWindowVisible(auxiliary) || !ChildIsCloaked(window) || quiet.ReadHidden() != false) return 26;
                     ShowWindow(auxiliary, 0);
-                    if (IsWindowVisible(auxiliary) || owned.ReadHidden() != true) return 26;
+                    if (IsWindowVisible(auxiliary) || quiet.ReadHidden() != true) return 26;
                 }
                 finally { DestroyWindow(auxiliary); }
             }
-            if (!PumpChildUntil(() => (decision ?? detach).WaitOne(0))) return 16;
-            decision?.Dispose();
+            if (request == Guid.Empty && !PumpChildUntil(() => detach.WaitOne(0))) return 16;
             const uint frameStyle = 0x00200000;
-            uint embeddedStyle = unchecked((uint)GetWindowLongPtrW(window, -16).ToInt64());
-            SetWindowLongPtrW(window, -16, new IntPtr(unchecked((int)(embeddedStyle | frameStyle))));
-            if (!GetWindowRect(window, out var beforeHandoff)) return 17;
-            var embedded = EmbeddedGameWindow.Find(parent, checked((uint)Environment.ProcessId));
-            if (embedded == null || System.Threading.Tasks.Task.Run(embedded.TryHandoff).GetAwaiter().GetResult() ||
-                !embedded.IsStillHidden()) return 17;
-            if (!embedded.TryHandoff())
-            {
-                uint failedStyle = unchecked((uint)GetWindowLongPtrW(window, -16).ToInt64());
-                if (GetParent(window) == parent) return 21;
-                if ((failedStyle & 0x40000000) != 0) return 22;
-                if (!IsWindowVisible(window)) return 23;
-                return 24;
-            }
-            if (embedded.TryHandoff()) return 25;
+            uint heldStyle = unchecked((uint)GetWindowLongPtrW(window, -16).ToInt64());
+            SetWindowLongPtrW(window, -16, new IntPtr(unchecked((int)(heldStyle | frameStyle))));
+            if (!GetWindowRect(window, out var beforeHandoff) ||
+                System.Threading.Tasks.Task.Run(quiet.TryHandoff).GetAwaiter().GetResult() ||
+                !quiet.IsStillHidden() || !quiet.TryHandoff() || quiet.TryHandoff() ||
+                !quiet.IsReleased() || quiet.ReadHidden() != false) return 17;
             if (GetParent(window) != IntPtr.Zero || GetWindowThreadProcessId(window, out uint local) == 0 ||
                 local != Environment.ProcessId || !IsWindowVisible(window) ||
-                (GetWindowLongPtrW(window, -20).ToInt64() & toolWindowNoActivate) != 0x80 ||
+                (GetWindowLongPtrW(window, -20).ToInt64() & 0x08040080) != originalShellStyle ||
                 (unchecked((uint)GetWindowLongPtrW(window, -16).ToInt64()) & (0xC0000000 | frameStyle)) !=
                     ((popup ? popupWindow : 0) | frameStyle) ||
                 !GetWindowRect(window, out var afterHandoff) || beforeHandoff.Left != afterHandoff.Left ||
@@ -614,7 +608,7 @@ internal static class HiddenGameParentProbe
         IntPtr ObserveStyleChange(IntPtr target, uint message, IntPtr wParam, IntPtr lParam)
         {
             const uint styleChanging = 0x007c;
-            if (message == styleChanging && wParam.ToInt64() == -16 &&
+            if (message == styleChanging && wParam.ToInt64() == -20 &&
                 (transitionWindow != IntPtr.Zero || queuesDuringAttach || resizesDuringAttach) && !transitionRan)
             {
                 transitionRan = true;
@@ -649,7 +643,7 @@ internal static class HiddenGameParentProbe
         while (!ready())
         {
             if (deadline.ElapsedMilliseconds >= 10000) return false;
-            HiddenGameParent.DispatchPendingMessages();
+            GameWindowStartup.DispatchPendingMessages();
             Thread.Sleep(10);
         }
         return true;
@@ -712,7 +706,6 @@ internal static class HiddenGameParentProbe
     private static extern IntPtr DefWindowProcW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetThreadDpiAwarenessContext();
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
 }

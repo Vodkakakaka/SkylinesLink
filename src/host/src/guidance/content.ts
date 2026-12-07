@@ -12,7 +12,7 @@ export interface PublicGuideTranslation {
 
 const foundationRefs = [
   { capabilityId: 'system.context', schemaRevision: '6' },
-  { capabilityId: 'operations.get', schemaRevision: '29' },
+  { capabilityId: 'operations.get', schemaRevision: '32' },
   { capabilityId: 'guidance.search', schemaRevision: '1' },
   { capabilityId: 'guidance.get', schemaRevision: '1' },
   { capabilityId: 'capabilities.describe', schemaRevision: '1' },
@@ -26,7 +26,7 @@ const taskAdmissionRefs = [
   { capabilityId: 'tasks.goal.revise.get', schemaRevision: '1' },
 ] as const;
 const operationRefs = [
-  { capabilityId: 'operations.get', schemaRevision: '29' },
+  { capabilityId: 'operations.get', schemaRevision: '32' },
   { capabilityId: 'simulation.speed.set', schemaRevision: '1' },
   { capabilityId: 'simulation.advance', schemaRevision: '1' },
   { capabilityId: 'simulation.advance.cancel', schemaRevision: '1' },
@@ -72,7 +72,7 @@ const planningRefs = [{ capabilityId: 'system.context', schemaRevision: '6' },
   { capabilityId: 'saves.create', schemaRevision: '3' }, { capabilityId: 'saves.overwrite', schemaRevision: '2' }] as const;
 const constructionRefs = [
   { capabilityId: 'tasks.context.issue', schemaRevision: '1' },
-  { capabilityId: 'operations.get', schemaRevision: '29' },
+  { capabilityId: 'operations.get', schemaRevision: '32' },
   { capabilityId: 'assets.placement.list', schemaRevision: '2' },
   { capabilityId: 'network.road.definition.get', schemaRevision: '17' },
   { capabilityId: 'network.road.build', schemaRevision: '1' },
@@ -188,7 +188,7 @@ SkylinesLink 仍在开发。当前可用动作以工具清单为准。读取城�
     capabilityRefs: operationRefs,
     bodyMarkdown: `# Query the same operation
 
-If the client does not already have the complete contract for \`operations.get\` revision \`29\`, use \`capabilities.describe\` (\`skylines_capability_describe\`) to read it. Select the known \`operationId\` or original \`submissionKey\` containing \`writeContextId\` and \`requestId\`. Preserve these identities across a timeout or reconnect.
+If the client does not already have the complete contract for \`operations.get\` revision \`32\`, use \`capabilities.describe\` (\`skylines_capability_describe\`) to read it. Select the known \`operationId\` or original \`submissionKey\` containing \`writeContextId\` and \`requestId\`. Preserve these identities across a timeout or reconnect.
 
 Use \`skylines_simulation_speed_set\` with a ready city's current write context and submission key. A speed of 0 requests pause, and 1, 2, or 4 selects the native speed. Query that original operation for the selected speed or a native barrier. The receipt describes the selection at the time of the operation. City overview reports the current simulation values separately.
 
@@ -205,11 +205,11 @@ An omitted \`source\` means \`live\`. An explicit \`source: "history"\` requests
 - \`found\` means a record was found. Read its state, \`mayHaveApplied\`, durability and load facts together. Finding a record or seeing durable storage does not prove successful gameplay or a current observation.
 - A load receipt may include \`reasonCode\` in a live result or published history. For \`LOAD_VERSION_MISMATCH\` with \`mayHaveApplied: false\`, recheck the selected save's fingerprint. For \`LOAD_CONTEXT_CHANGED\`, refresh the current scope. If the load may have applied, keep querying the original operation and recheck the current game facts.
 - \`unknown\` and \`mayHaveApplied: true\` do not prove that nothing happened. A persisted native return value of \`false\` remains \`false\`; do not replace it with a guessed success or a claim that no effects were possible.
-- \`pending\` is not a completed durable acknowledgement. A transport error, timeout or cancelled wait is not proof that the underlying operation was cancelled or failed.
-- \`absent\` has the scope of that source and observation. An expired context concerns admission, not an undo of its accepted operations. Neither result grants permission to replay an old action.
-- \`RETENTION_NOT_COVERED\` means the live store no longer establishes the requested historical identity. \`HISTORY_NOT_COVERED\` means the published history does not cover it. Neither means that the operation never existed, failed, or is safe to submit again.
+- \`pending\` awaits durable acknowledgement. A transport error, timeout or cancelled wait leaves the operation's outcome open.
+- \`OPERATION_ADMISSION_BUSY\` confirms this attempt was refused before admission. For this code or \`BUSY\`, check the original key, then retry the same key and payload after a short wait if its live lookup is \`absent\` and the context remains valid. Context expiry leaves accepted work intact.
+- \`RETENTION_NOT_COVERED\` and \`HISTORY_NOT_COVERED\` mark gaps in live retention and published history respectively. Outcomes outside coverage remain unknown.
 
-After an uncertain reply, retain the original identity and query it again within a bounded wait. Preserve any proven completed prefix and unresolved effects. If the relevant source cannot establish the outcome, state that limit and obtain fresh relevant evidence through capabilities actually available. Do not invent progress, switch keys to force a retry, or substitute history for current facts. Cancelling a client's wait and cancelling a game operation are different events.
+After an uncertain reply, query the original identity within a bounded wait. Preserve confirmed steps and unresolved effects. Report any remaining gaps and use available tools to check current facts. Cancelling a wait affects the client.
 
 ## Create a named local save
 
@@ -260,7 +260,7 @@ A stop receipt records a task control decision. \`pending\` does not mean every 
     capabilityRefs: operationRefs,
     bodyMarkdown: `# 查询同一个操作
 
-尚未掌握 \`operations.get\` 修订版 \`29\` 的完整契约时，先用 \`capabilities.describe\`（\`skylines_capability_describe\`）读取。使用已知的 \`operationId\` 或含 \`writeContextId\` 和 \`requestId\` 的原 \`submissionKey\`。超时或重连后仍保留这些身份。
+尚未掌握 \`operations.get\` 修订版 \`32\` 的完整契约时，先用 \`capabilities.describe\`（\`skylines_capability_describe\`）读取。使用已知的 \`operationId\` 或含 \`writeContextId\` 和 \`requestId\` 的原 \`submissionKey\`。超时或重连后仍保留这些身份。
 
 用 \`skylines_simulation_speed_set\` 提交当前就绪城市的写入上下文和提交键。0 请求暂停，1、2、4 选择原生倍速。按原操作查当时选定的档位或原生阻塞原因，当前模拟值通过城市概览另行查询。
 
@@ -278,6 +278,7 @@ A stop receipt records a task control decision. \`pending\` does not mean every 
 - 活动或已发布历史的读档回执可带 \`reasonCode\`。\`LOAD_VERSION_MISMATCH\` 且 \`mayHaveApplied: false\` 时重新核对所选存档指纹。\`LOAD_CONTEXT_CHANGED\` 时刷新加载作用域。操作可能已应用时，沿原操作查询并核对当前游戏事实。
 - \`unknown\` 和 \`mayHaveApplied: true\` 不能证明什么都没发生。已记录的原生返回值 \`false\` 必须原样保留，不能猜成成功，也不能由此断言绝无影响。
 - \`pending\` 不是已完成的持久确认。传输报错、超时或取消等待，不证明底层操作已取消或失败。
+- \`OPERATION_ADMISSION_BUSY\` 表示本次请求在准入前被拒绝。遇到此错误或 \`BUSY\` 时先查原键，活动查询确认 \`absent\` 且上下文仍有效，短暂等待后用同一提交键和参数重试。
 - \`absent\` 只对该来源与观察点成立；上下文过期涉及受理资格，不会撤销其中已受理的操作。两者都不授权重放旧动作。
 - \`RETENTION_NOT_COVERED\` 表示活动存储已不能证明所查历史身份；\`HISTORY_NOT_COVERED\` 表示已发布历史未覆盖它。两者都不等于从未存在、执行失败或可以重新提交。
 
@@ -568,7 +569,7 @@ Use skylines_zoning_types_list with scope and afterId: null, then pass each next
 
 ## Place a standalone building
 
-For a standalone ground asset, call skylines_building_definition_get with scope, asset, pose (world x, z and headingDegrees) and includeRootValidation: true. Heading 0 faces +Z and 90 faces +X. Check rootValidation.kind, issues and treasury. Optional area and network validation inspect declared additions. The current write path supports standalone roots.
+For a standalone ground asset, call skylines_building_definition_get with scope, asset, pose (world x, z and headingDegrees) and includeRootValidation: true. Heading 0 faces +Z and 90 faces +X. Check rootValidation.kind, issues and treasury. For an asset with one owned network point, such as WaterTower03, also request includeNetworkValidation. Check for one node, zero segments and zero area definitions. The build rechecks eligibility and the zero network cost.
 
 With Control and authorization, call skylines_building_build with submissionKey and command. Copy the observed scope, asset and pose to command. Fill command.quote.position and command.quote.rotation with the observed position and rotation. Set command.quote.cost to rootValidation.initialRootCost. Use the original key to verify publication, the building ref and confirmed cost. Inspect the published building in the same loading scope before assessing its operation.
 
@@ -635,7 +636,7 @@ networkValidation.kind 为 existingConnections 时，可以通过道路引用、
 
 ## 放置独立建筑
 
-地面独立建筑用 skylines_building_definition_get，传同一 scope、asset、pose（世界 x、z 和 headingDegrees）及 includeRootValidation: true。朝向 0 度为 +Z，90 度为 +X。核对 rootValidation.kind、issues 和 treasury。区域和附属路段可按需预检，当前写入口支持独立主件。
+地面独立建筑用 skylines_building_definition_get，传同一 scope、asset、pose（世界 x、z 和 headingDegrees）及 includeRootValidation: true。朝向 0 度为 +Z，90 度为 +X。核对 rootValidation.kind、issues 和 treasury。水塔 03 等只有一个附属网络点的资产，可加 includeNetworkValidation 核对一个节点、零路段及零附属区域。提交时会复核资格及附属零费用。
 
 取得 Control 和玩家授权后，用 skylines_building_build 提交 submissionKey 与 command。把观察结果的 scope、asset、pose 放进 command，原样复制 position 和 rotation 到 command.quote，cost 取 rootValidation.initialRootCost。按原键核建筑是否发布、返回的建筑引用及确认扣款，再用同一加载范围检查该建筑及实际运行条件。
 

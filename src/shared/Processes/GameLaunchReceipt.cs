@@ -25,9 +25,10 @@ namespace SkylinesLink.Shared.Processes
     {
         internal const string ArgumentPrefix = "--skylineslink-launch=";
         internal const string WindowContainerArgumentPrefix = "--skylineslink-window-container=";
-        internal const string EmbeddedWindowRoleProperty = "SkylinesLink.EmbeddedWindowRole";
-        internal const string VisibleStartupWindowProperty = "SkylinesLink.VisibleStartupWindow";
-        internal const int OverlappedWindowRole = 1, PopupWindowRole = 2;
+        internal const string CloakedGameWindowProperty = "SkylinesLink.CloakedGameWindow";
+        internal const string CloakShowsFromTickProperty = "SkylinesLink.CloakShowsFromTick";
+        internal const string WindowStartupOutcomeProperty = "SkylinesLink.WindowStartupOutcome";
+        internal const int CloakStartupRejected = -1;
         private const uint LegacyMagic = 0x31474c53, ModeMagic = 0x32474c53, AttachmentMagic = 0x33474c53, Magic = 0x34474c53;
         private const int DigestBytes = 32, ProfileBytes = 16, LegacyIntentBytes = 68, CreationBytes = 12;
         private const int IntentBytes = LegacyIntentBytes + 1, ReceiptBytes = IntentBytes + CreationBytes + 1;

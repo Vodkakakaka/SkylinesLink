@@ -96,10 +96,38 @@ namespace SkylinesLink.Mod.Native
         internal void CompleteReadDependencies() => Dependency.Complete();
 
         internal static bool HasUncopiedConnections(EntityManager entities, Entity original) =>
-            entities.HasComponent<Owner>(original) || entities.HasComponent<SurfaceConnection>(original) ||
+            entities.HasComponent<Owner>(original) ||
+            entities.TryGetComponent<SurfaceConnection>(original, out var surface) &&
+                (HasSurfaceAdjustment(surface.m_Start) || HasSurfaceAdjustment(surface.m_End)) ||
             entities.HasComponent<Game.Net.OutsideConnection>(original) ||
             entities.TryGetBuffer<Game.Net.SubNet>(original, true, out var networks) && networks.Length != 0 ||
-            entities.TryGetBuffer<Game.Objects.SubObject>(original, true, out var objects) && objects.Length != 0;
+            !ReadOwnedSecondaryObjects(entities, original);
+
+        // Ground edges can carry the stock component with no blend, target, or height adjustment.
+        private static bool HasSurfaceAdjustment(SurfaceConnectionEnd end) =>
+            end.m_CrossRole != CrossRole.None || end.m_Flags != SurfaceConnectionFlags.None ||
+            end.m_BlendSurface != 0 || end.m_BlendConnection != 0 || end.m_HeightOffset != 0f || end.m_Winner != Entity.Null;
+
+        internal static bool ReadOwnedSecondaryObjects(EntityManager entities, Entity original, HashSet<Entity>? observed = null)
+        {
+            if (!entities.TryGetBuffer<Game.Objects.SubObject>(original, true, out var objects)) return true;
+            if (objects.Length > 64) return false;
+            // Stock SecondaryObjectSystem owns these children through the original node or edge.
+            // Geometry reads the road itself and stock updates regenerate its secondary objects.
+            foreach (var item in objects)
+            {
+                var child = item.m_SubObject;
+                if (!NativeEntityRead.Published(entities, child) || !entities.HasComponent<Game.Objects.Secondary>(child) ||
+                    entities.HasComponent<Game.Buildings.Building>(child) ||
+                    !entities.TryGetComponent<Owner>(child, out var owner) || owner.m_Owner != original ||
+                    entities.TryGetBuffer<Game.Objects.SubObject>(child, true, out var nested) && nested.Length != 0 ||
+                    entities.TryGetBuffer<Game.Net.SubNet>(child, true, out var networks) && networks.Length != 0 ||
+                    entities.TryGetBuffer<Game.Areas.SubArea>(child, true, out var areas) && areas.Length != 0)
+                    return false;
+                observed?.Add(child);
+            }
+            return true;
+        }
 
         internal static bool AdmitBuffers(EntityManager entities, Dictionary<Entity, (float Width, bool Node)> compositions)
         {

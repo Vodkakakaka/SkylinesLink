@@ -352,8 +352,10 @@ export class NamedPipeGameClient implements GameClient {
     else if (kind === 'error') {
       const code = (value as WireError).code;
       const deniedPruning = pending.binding?.capabilityId === 'saves.autosave.set' && code === 'AUTOSAVE_PRUNING_NOT_ACKNOWLEDGED';
-      pending.reject(new GameClientError(code, deniedPruning ? '本次变更可能轮换当前用户库的旧自动档，须先明确同意。'
-        : '游戏接口拒绝本次请求。', deniedPruning ? false : pending.mayHaveApplied));
+      const deniedAdmission = code === 'OPERATION_ADMISSION_BUSY';
+      const message = deniedPruning ? '本次变更可能轮换当前用户库的旧自动档，须先明确同意。'
+        : deniedAdmission ? '操作准入额度暂时不可用，本次请求未获受理。' : '游戏接口拒绝本次请求。';
+      pending.reject(new GameClientError(code, message, pending.mayHaveApplied && !deniedPruning && !deniedAdmission));
     }
     else pending.resolve(value);
   }

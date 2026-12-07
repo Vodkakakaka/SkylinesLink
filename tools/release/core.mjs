@@ -273,6 +273,15 @@ export async function buildCore() {
   // This is the existing verified native consumer, not another manifest implementation.
   run(join(core, 'desktop/setup/SkylinesLink.Setup.exe'), ['verify-core', core], false);
   const manifestFact = await fingerprint(join(core, 'core-manifest.json'), privatePrefixes);
+  const hostCheck = spawnSync(join(core, 'runtime/node.exe'), [
+    join(core, 'host/host.cjs'), '--transport', 'cli', '--profile', 'local',
+    '--environment', 'release-check', '--core-manifest-sha256', manifestFact.sha256,
+    '--', 'call', 'guidance.get', '--json', '{"guideId":"operation-status","language":"en"}',
+  ], { cwd: core, windowsHide: true, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 });
+  if (hostCheck.error || hostCheck.status !== 0) throw new Error('CORE_HOST_STARTUP_FAILED');
+  const guide = JSON.parse(hostCheck.stdout);
+  if (!guide.ok || guide.result?.sourceKind !== 'productGuide' || guide.result.productVersion !== pkg.version)
+    throw new Error('CORE_HOST_GUIDE_UNCONFIRMED');
   const installerName = `SkylinesLink-${pkg.version}-win-x64.zip`;
   const installer = join(output, installerName);
   run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/release/write-installer-zip.ps1',

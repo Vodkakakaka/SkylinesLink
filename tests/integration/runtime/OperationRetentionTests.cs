@@ -31,6 +31,7 @@ namespace SkylinesLink.RuntimeProbe
             checks = 0;
             await CurrentContextAndRequestCounters();
             await FullCapacityTwoRoundsAndReopen();
+            await WriteDemandReclaimsCapacity();
             await RecoveredSiblingFence();
             await LiveWorkRemainsBusy();
             await PreparingRiskAndStop();
@@ -92,7 +93,7 @@ namespace SkylinesLink.RuntimeProbe
                 var eighth = new SubmissionKey(live, "eighth"); string eighthId = await f.Complete(eighth);
                 Check(f.Ops.Lookup(eighth, f.Subject).OperationId == eighthId,
                     "the same preserved context accepts exactly its one remaining request after maintenance");
-                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(live, "ninth"), Target, f.Subject), "BUSY");
+                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(live, "ninth"), Target, f.Subject), "OPERATION_ADMISSION_BUSY");
                 Check(f.Ops.IssueWriteContext(f.Subject).EndsWith(".w3", StringComparison.Ordinal),
                     "retirement never resets the same authority issuer to an earlier context identifier");
             }
@@ -140,6 +141,55 @@ namespace SkylinesLink.RuntimeProbe
                 Check(f.Journal.Recovery.RetentionApplied && f.Ops.IsRecoveryReady,
                     "new authority restores durable retention coverage from the same bank without replay");
             }
+        }
+
+        private static async Task WriteDemandReclaimsCapacity()
+        {
+            Program.Stage = "ordinary writes recover a full journal while recent keys and the current request survive";
+            using var flush = new ControlledFlush();
+            using var f = new Fixture(flush);
+            var keys = new List<SubmissionKey>();
+            var ids = new List<string>();
+            for (int group = 0; group < OperationLimits.MaximumRetained / OperationLimits.MaximumRequestsPerContext; group++)
+            {
+                string context = f.Ops.IssueWriteContext(f.Subject, 1);
+                for (int i = 0; i < OperationLimits.MaximumRequestsPerContext; i++)
+                {
+                    var key = new SubmissionKey(context, "capacity-" + i);
+                    keys.Add(key); ids.Add(await f.Complete(key));
+                }
+            }
+            f.Now = 2;
+            var next = new SubmissionKey(f.Ops.IssueWriteContext(f.Subject), "same-after-maintenance");
+            flush.Arm(1);
+            Task<OperationRetentionOutcome>? maintenance = null;
+            try
+            {
+                Reject(() => f.Ops.SubmitAsync(next, Target, f.Subject), "OPERATION_ADMISSION_BUSY");
+                await Program.MustComplete(flush.Entered.Task);
+                maintenance = f.Ops.TryRetireAsync();
+                Check(f.Ops.Lookup(next, f.Subject).Kind == "absent" &&
+                    (await f.Ops.SubmitAsync(keys.Last(), Target, f.Subject)).OperationId == ids.Last(),
+                    "pressure does not accept a new operation or disturb the recent original key during handover");
+            }
+            finally
+            {
+                flush.Release.Set();
+                if (maintenance != null) await Program.MustComplete(maintenance);
+            }
+            Check(await maintenance! == OperationRetentionOutcome.Installed &&
+                JournalFactsFold.Fold(f.Journal.CaptureConfirmedPrefix()!.Records).Operations.Count == OperationLimits.MaximumRetained / 2,
+                "the first demand rotates only the oldest eligible half of a full journal");
+            Missing(f, ids[0], keys[0]);
+            Reject(() => f.Ops.SubmitAsync(keys[0], Target, f.Subject), "CONTEXT_UNKNOWN");
+            string current = await f.Complete(next);
+            Check((await f.Ops.SubmitAsync(next, Target, f.Subject)).OperationId == current,
+                "resending the original still-valid new key admits exactly one operation");
+            await f.Reopen();
+            Check(f.Ops.Lookup(keys.Last(), f.Subject).OperationId == ids.Last() &&
+                f.Ops.Lookup(next, f.Subject).OperationId == current,
+                "recent and newly accepted results survive a physical reopening");
+            Missing(f, ids[0], keys[0]);
         }
 
         private static async Task RecoveredSiblingFence()
@@ -228,7 +278,7 @@ namespace SkylinesLink.RuntimeProbe
                         "ID, key and duplicate acceptance share exact retiring risk without inventing new execution facts");
                     Check(f.Ops.Lookup(keptId, f.Subject).Durability == "durable", "nonretiring known operation keeps its original durable projection");
                     Reject(() => f.Ops.IssueWriteContext(f.Subject), "BUSY");
-                    Reject(() => f.Ops.SubmitAsync(new SubmissionKey(live, "new-key"), Target, f.Subject), "BUSY");
+                    Reject(() => f.Ops.SubmitAsync(new SubmissionKey(live, "new-key"), Target, f.Subject), "OPERATION_ADMISSION_BUSY");
                     Reject(() => f.Ops.SubmitAsync(retired, new LoadTarget("probe", "different", "v1"), f.Subject), "IDEMPOTENCY_CONFLICT");
                     close = f.Ops.CloseAsync();
                     Check(!close.IsCompleted && !work.IsCompleted && !f.Journal.Completion.IsCompleted,

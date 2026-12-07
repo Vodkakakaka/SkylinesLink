@@ -32,7 +32,7 @@ test('公共指引五主题成对中英文，稳定ID/修订/能力引用一致'
 
 test('随包公共内容字段与标量长度有限，所有引用绑定当前生成能力修订', () => {
   const approved = new Map([
-    ['system.context', '6'], ['operations.get', '29'], ['saves.create', '3'], ['saves.list', '4'], ['saves.autosave.get', '1'], ['saves.reopen', '5'], ['guidance.search', '1'],
+    ['system.context', '6'], ['operations.get', '32'], ['saves.create', '3'], ['saves.list', '4'], ['saves.autosave.get', '1'], ['saves.reopen', '5'], ['guidance.search', '1'],
     ['saves.local.fingerprint', '1'],
     ['saves.continue.get', '6'],
     ['saves.continue', '1'],

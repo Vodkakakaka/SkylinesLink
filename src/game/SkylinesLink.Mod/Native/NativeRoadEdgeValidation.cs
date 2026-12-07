@@ -121,8 +121,29 @@ namespace SkylinesLink.Mod.Native
             // native owner rule treats them as one object before pair testing.
             if ((!attached || joint) && !ConsistentSweep(bounds, byZ)) return Unavailable("EDGE_VALIDATION_INPUT_UNSUPPORTED");
 
-            using var subset = replaced.Count == 0 ? default : new NativeQuadTree<Entity, QuadTreeBoundsXZ>(4f, Allocator.Temp);
-            using var areaSubset = jointAreas == null ? default : new NativeQuadTree<AreaItem, QuadTreeBoundsXZ>(4f, Allocator.Temp);
+            HashSet<Entity>? hiddenObjects = null;
+            if (!attached && originalNodes != null && replaced.Count != 0 &&
+                (splitSources == null || replaced.Count == 1 && originalNodes.Count == 2 && RoadEdgeCommands.IsSinglePrefabSplit(drafts)))
+            {
+                // Stock preview hides secondary objects of the exact roads and nodes being regenerated.
+                // Mirror that visibility in the private search index without changing the live objects.
+                hiddenObjects = new HashSet<Entity>();
+                foreach (var original in replaced)
+                    if (!RoadGeometrySystem.ReadOwnedSecondaryObjects(entities, original, hiddenObjects))
+                        return Unavailable("EDGE_VALIDATION_INPUT_UNSUPPORTED");
+                foreach (var original in originalNodes.Keys)
+                    if (!RoadGeometrySystem.ReadOwnedSecondaryObjects(entities, original, hiddenObjects))
+                        return Unavailable("EDGE_VALIDATION_INPUT_UNSUPPORTED");
+            }
+            using var ownedNetwork = replaced.Count == 0 ? (NativeQuadTree<Entity, QuadTreeBoundsXZ>?)null
+                : new NativeQuadTree<Entity, QuadTreeBoundsXZ>(4f, Allocator.Temp);
+            using var ownedObjects = hiddenObjects is not { Count: > 0 } ? (NativeQuadTree<Entity, QuadTreeBoundsXZ>?)null
+                : new NativeQuadTree<Entity, QuadTreeBoundsXZ>(4f, Allocator.Temp);
+            using var ownedAreas = jointAreas == null ? (NativeQuadTree<AreaItem, QuadTreeBoundsXZ>?)null
+                : new NativeQuadTree<AreaItem, QuadTreeBoundsXZ>(4f, Allocator.Temp);
+            var subset = ownedNetwork.GetValueOrDefault();
+            var objectSubset = ownedObjects.GetValueOrDefault();
+            var areaSubset = ownedAreas.GetValueOrDefault();
             try
             {
                 Scan(netTree, envelope, (entity, indexed) => {
@@ -130,7 +151,11 @@ namespace SkylinesLink.Mod.Native
                     RequireOwnerPath(entities, entity);
                     if (subset.IsCreated && !subset.TryAdd(entity, indexed)) throw new Unsupported();
                 });
-                Scan(objectTree, envelope, (entity, _) => RequireOwnerPath(entities, entity));
+                Scan(objectTree, envelope, (entity, indexed) => {
+                    if (hiddenObjects?.Contains(entity) == true) return;
+                    RequireOwnerPath(entities, entity);
+                    if (objectSubset.IsCreated && !objectSubset.TryAdd(entity, indexed)) throw new Unsupported();
+                });
                 Scan(areaTree, envelope, (item, indexed) => {
                     RequireOwnerPath(entities, item.m_Area);
                     if (areaSubset.IsCreated && !areaSubset.TryAdd(item, indexed)) throw new Unsupported();
@@ -171,7 +196,7 @@ namespace SkylinesLink.Mod.Native
                     entities.GetComponentData<Edge>(entity), entities.GetComponentData<EdgeGeometry>(entity),
                     entities.GetComponentData<StartNodeGeometry>(entity), entities.GetComponentData<EndNodeGeometry>(entity),
                     entities.GetComponentData<Composition>(entity), entities.GetComponentData<PrefabRef>(entity), false,
-                    data, batch, objectTree, subset.IsCreated ? subset : netTree,
+                    data, batch, objectSubset.IsCreated ? objectSubset : objectTree, subset.IsCreated ? subset : netTree,
                     areaSubset.IsCreated ? areaSubset : areaTree, surface, height, errors.AsParallelWriter(), tempNodes);
                 if (errors.Count > IssueLimit - issues.Count) return Unavailable("EDGE_VALIDATION_WORK_LIMIT");
                 while (errors.TryDequeue(out var error))

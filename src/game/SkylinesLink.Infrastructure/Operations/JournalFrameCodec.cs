@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
@@ -118,6 +119,9 @@ namespace SkylinesLink.Infrastructure.Operations
             28 => SchemaIds.OperationJournalRecordV28,
             29 => SchemaIds.OperationJournalRecordV29,
             30 => SchemaIds.OperationJournalRecordV30,
+            31 => SchemaIds.OperationJournalRecordV31,
+            32 => SchemaIds.OperationJournalRecordV32,
+            33 => SchemaIds.OperationJournalRecordV33,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -213,6 +217,17 @@ namespace SkylinesLink.Infrastructure.Operations
             if (value is BuildingServicePolicyTarget policy)
                 return new JObject { ["building"] = new JObject { ["index"] = policy.Index, ["version"] = policy.Version },
                     ["policy"] = policy.Policy, ["expected"] = policy.Expected, ["desired"] = policy.Desired };
+            if (value is TransportLineFareTarget fare)
+                return new JObject { ["line"] = new JObject { ["index"] = fare.Index, ["version"] = fare.Version },
+                    ["expectedAmount"] = fare.ExpectedAmount, ["desiredAmount"] = fare.DesiredAmount };
+            if (value is TransportLineServiceTarget service)
+                return new JObject { ["kind"] = service.Kind, ["line"] = new JObject { ["index"] = service.Index, ["version"] = service.Version },
+                    ["expected"] = service.Expected, ["desired"] = service.Desired };
+            if (value is TransportVehicleSelectionTarget selection)
+                return new JObject { ["line"] = new JObject { ["index"] = selection.Index, ["version"] = selection.Version },
+                    ["column"] = selection.Column, ["expectedVersion"] = selection.ExpectedVersion,
+                    ["models"] = new JArray(selection.Models.Select(model =>
+                        new JObject { ["index"] = model.Index, ["version"] = model.Version })) };
             if (value is BuildingServiceDistrictTarget district)
                 return new JObject { ["building"] = new JObject { ["index"] = district.Index, ["version"] = district.Version },
                     ["district"] = new JObject { ["index"] = district.DistrictIndex, ["version"] = district.DistrictVersion },
@@ -309,10 +324,26 @@ namespace SkylinesLink.Infrastructure.Operations
             30 => new BuildingServiceDistrictTarget((int)value["building"]!["index"]!, (int)value["building"]!["version"]!,
                 (int)value["district"]!["index"]!, (int)value["district"]!["version"]!, (string)value["districtType"]!,
                 (bool)value["expected"]!, (bool)value["desired"]!),
+            31 => new TransportLineFareTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
+                (int)value["expectedAmount"]!, (int)value["desiredAmount"]!),
+            32 => ReadVehicleSelection(value),
+            33 => new TransportLineServiceTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
+                (string)value["kind"]!, (string)value["expected"]!, (string)value["desired"]!),
             26 or 27 => new RoadZoningTarget(ContractCodec.DecodeRoadZoningPreflightQuery(value["query"]!),
                 (string)value["candidateVersion"]!, (int?)value["expectedNetAmount"] ?? 0),
             _ => ReadLoadTarget(value)
         };
+        private static TransportVehicleSelectionTarget ReadVehicleSelection(JToken value)
+        {
+            var command = new TransportVehicleSelectionCommand {
+                Line = new() { Index = (int)value["line"]!["index"]!, Version = (int)value["line"]!["version"]! },
+                Column = (string)value["column"]!, ExpectedVersion = (string)value["expectedVersion"]!, Models = new()
+            };
+            foreach (var model in value["models"]!)
+                command.Models.Add(new() { Index = (int)model["index"]!, Version = (int)model["version"]! });
+            return new TransportVehicleSelectionTarget(command);
+        }
+
         private static JObject Facts(PersistedLoadFacts value) => new JObject { ["physicalTaskState"] = Word(value.PhysicalTaskState),
             ["loadReturnValue"] = value.LoadReturnValue.HasValue ? new JValue(value.LoadReturnValue.Value) : JValue.CreateNull(), ["targetMatch"] = Word(value.TargetMatch),
             ["correlatedTargetReady"] = value.CorrelatedTargetReady, ["historicalCompletionProven"] = value.HistoricalCompletionProven,

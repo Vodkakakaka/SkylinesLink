@@ -22,12 +22,12 @@ namespace SkylinesLink.Mod.Settings
         internal const string TabName = "Connection";
         internal const string GroupName = "Connection";
         private Action<string, bool, bool?>? requestApply;
-        private Func<string>? readStatus;
+        private Func<string, string>? readStatus;
         private Func<bool>? isBusy;
         private Func<string>? readLocale;
         private string profile = "local";
 
-        public ConnectionSettings(IMod mod, Action<string, bool, bool?> requestApply, Func<string> readStatus, Func<bool> isBusy,
+        public ConnectionSettings(IMod mod, Action<string, bool, bool?> requestApply, Func<string, string> readStatus, Func<bool> isBusy,
             Func<string> readLocale, string loadedVersion, string environment = "default")
             : base(mod)
         {
@@ -87,7 +87,7 @@ namespace SkylinesLink.Mod.Settings
             {
                 var read = Volatile.Read(ref readStatus);
                 return read == null ? ConnectionSettingsText.Format(ConnectionNotice.Stopped, Locale()) :
-                    read() ?? ConnectionSettingsText.Format(ConnectionNotice.Unavailable, Locale());
+                    read(Profile) ?? ConnectionSettingsText.Format(ConnectionNotice.Unavailable, Locale());
             }
         }
 

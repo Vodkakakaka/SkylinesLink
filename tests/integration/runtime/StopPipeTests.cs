@@ -43,10 +43,24 @@ namespace SkylinesLink.RuntimeProbe
             await CheckIndustryResourcesPort();
             await CheckIndustryCompanyPort();
             await CheckIndustrySupplyPort();
+            await CheckTransportLineListPort();
+            await CheckTransportLineWaypointsPort();
+            await CheckTransportLineSegmentsPort();
+            await CheckTransportSegmentPathPort();
+            await CheckTransportStopLinesPort();
+            await CheckTransportLineModesPort();
+            await CheckTransportLineVehiclesPort();
+            await CheckTransportLineSettingsPort();
+            await CheckTransportStopsPort();
+            await CheckTaxiStandsPort();
+            await CheckPlacementAssetResolvePort();
             await CheckBuildingSearchPort();
             await CheckBuildingServiceDistrictsPort();
             await CheckBuildingServicePolicyPort();
             await CheckBuildingServiceDistrictPort();
+            await CheckTransportLineFarePort();
+            await CheckVehicleSelectionPort();
+            await CheckTransportLineServicePort();
             await CheckRoadZoningPreflightPort();
             await CheckZonePaintPort();
             await CheckZonePaintPort(bufferMismatch: true);
@@ -96,6 +110,9 @@ namespace SkylinesLink.RuntimeProbe
             await CheckNetworkEdgePort();
             await CheckBuildingServicePolicyPort();
             await CheckBuildingServiceDistrictPort();
+            await CheckTransportLineFarePort();
+            await CheckVehicleSelectionPort();
+            await CheckTransportLineServicePort();
             await CheckRoadZoningPreflightPort();
             await CheckNetworkAssetPort();
             await CheckNetworkEdgeSearchPort();
@@ -575,7 +592,7 @@ namespace SkylinesLink.RuntimeProbe
                 var save = new JObject { ["submissionKey"] = new JObject { ["writeContextId"] = key.WriteContextId, ["requestId"] = "save" },
                     ["name"] = "Other save", ["maximumBytes"] = 4096 };
                 await Send(client, f.Limits, "same-slot", "saves.create", save);
-                Check((string?)(await ReadAny(client, f.Limits))["code"] == (fromMenu ? "CONTEXT_UNAVAILABLE" : "BUSY"),
+                Check((string?)(await ReadAny(client, f.Limits))["code"] == (fromMenu ? "CONTEXT_UNAVAILABLE" : "OPERATION_ADMISSION_BUSY"),
                     "menu context does not create saves and ready save shares the reopen slot");
                 if (fromMenu)
                 {
@@ -604,7 +621,7 @@ namespace SkylinesLink.RuntimeProbe
                     {
                         await WaitUntil(() => f.Ops.Lookup(id, subject).State == "failed" && f.Ops.Lookup(id, subject).Durability == "durable");
                         await Send(client, f.Limits, "still-held", "saves.create", save);
-                        Check((string?)(await ReadAny(client, f.Limits))["code"] == "BUSY", "durable failure cannot release an adapter still holding its file and queue");
+                        Check((string?)(await ReadAny(client, f.Limits))["code"] == "OPERATION_ADMISSION_BUSY", "durable failure cannot release an adapter still holding its file and queue");
                     }
                     finally { releaseNativeResources.TrySetResult(true); }
                 }
@@ -1176,10 +1193,14 @@ namespace SkylinesLink.RuntimeProbe
             using var conflicting = f.EntityReads!.Capture(ContractCodec.DecodeIndustryResourceQuery(otherQuery));
             Check(conflicting.Completion.IsCompleted && (string?)conflicting.Completion.Result["reason"] == "BUSY",
                 "different resources cannot share a pending capture");
+            using var guarded = f.Dispatcher.BeginRead(capability, "1", query, f.Observer);
             f.EntityReads.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeIndustryResourceResult(sample)));
             Check(JToken.DeepEquals(sample, (await Read(observer, f.Limits, capability))["result"]),
                 "industry read preserves known zero, missing stock and signed trade on the authenticated pipe");
             await Program.MustComplete(f.EntityReads.WhenIdle);
+            f.Context.EnterLoading();
+            Check((string?)guarded.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
+                "an industry sample already encoded before a load is rejected at publication");
         }
 
         private static async Task CheckIndustryCompanyPort()
@@ -1296,6 +1317,436 @@ namespace SkylinesLink.RuntimeProbe
                     "facility selections keep exact identity and completeness and are discarded when the city reloads");
                 await Program.MustComplete(f.EntityReads.WhenIdle);
             }
+        }
+
+        private static async Task CheckTransportLineListPort()
+        {
+            Program.Stage = "transport entries use the live scope and requested page";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.lines.list";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["lineOffset"] = 16
+            };
+            var sample = new JObject {
+                ["kind"] = "transportLines", ["scope"] = query["scope"]!.DeepClone(), ["simulationFrame"] = 890,
+                ["offset"] = 16, ["totalSlots"] = 17, ["nextOffset"] = null, ["entries"] = new JArray(new JObject {
+                    ["slot"] = 16, ["line"] = new JObject { ["index"] = 42, ["version"] = 3 },
+                    ["nativeLabel"] = "Harbour", ["number"] = 5, ["mode"] = "Ferry", ["passenger"] = true, ["cargo"] = false,
+                    ["active"] = false, ["visible"] = true, ["schedule"] = "night", ["color"] = new JObject { ["red"] = 240, ["green"] = 128, ["blue"] = 32, ["alpha"] = 255 },
+                    ["waypointSlots"] = 3, ["segmentSlots"] = null, ["registeredVehicleSlots"] = 0
+                })
+            };
+
+            await Send(observer, f.Limits, "transport-lines", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportLineList && work.Query.PageOffset == 16 && work.Query.MatchesScope(scope),
+                "the line directory shares the authenticated entity reader and retains its page and scope");
+            var broker = f.EntityReads!;
+            using var guarded = f.Dispatcher.BeginRead(capability, "2", query, f.Observer);
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineListResultV2(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "a configured ferry retains its exact color, schedule, missing segments and zero registration");
+            await Program.MustComplete(broker.WhenIdle);
+
+            f.Context.EnterLoading();
+            Check((string?)guarded.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
+                "switching worlds invalidates a published line page on the send path");
+        }
+
+        private static async Task CheckTransportLineWaypointsPort()
+        {
+            Program.Stage = "transport waypoint enumeration on the authenticated pipe";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.line.waypoints.get";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["waypointOffset"] = 16
+            };
+            var stop = new JObject { ["index"] = 42, ["version"] = 8 };
+            var sample = new JObject {
+                ["kind"] = "transportLineWaypoints", ["scope"] = query["scope"]!.DeepClone(), ["line"] = query["line"]!.DeepClone(),
+                ["simulationFrame"] = 207, ["offset"] = 16, ["totalSlots"] = 18, ["nextOffset"] = null, ["entries"] = new JArray(
+                    new JObject { ["slot"] = 16, ["waypoint"] = new JObject { ["index"] = 60, ["version"] = 3 },
+                        ["position"] = new JArray(14d, 19d, 20d), ["connectionKind"] = "transportStop", ["connectedEntity"] = stop.DeepClone(),
+                        ["incomingLane"] = new JObject { ["lane"] = new JObject { ["index"] = 75, ["version"] = 3 },
+                            ["curvePosition"] = 0d },
+                        ["outgoingLane"] = new JObject { ["lane"] = new JObject { ["index"] = 76, ["version"] = 1 },
+                            ["curvePosition"] = 1d } },
+                    new JObject { ["slot"] = 17, ["waypoint"] = new JObject { ["index"] = 61, ["version"] = 2 },
+                        ["position"] = null, ["connectionKind"] = "transportStop", ["connectedEntity"] = stop.DeepClone(),
+                        ["incomingLane"] = null, ["outgoingLane"] = null })
+            };
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Program.Stage = attempt == 0 ? "transport waypoint payload" : "transport waypoint identity mismatch";
+                await Send(observer, f.Limits, "transport-waypoints-" + attempt, capability, query);
+                EntityReadBroker.CaptureWork? work = null;
+                await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+                Check(work!.Query.Kind == EntityReadKind.TransportLineWaypoints && work.Query.Index == 44 && work.Query.Version == 3 &&
+                    work.Query.PageOffset == 16 && work.Query.MatchesScope(scope), "route identity, scope and page reach the native observer");
+                var captured = (JObject)sample.DeepClone();
+                if (attempt == 1) captured["line"]!["version"] = 4;
+                f.EntityReads!.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineWaypointsResultV2(captured)));
+                var reply = (await Read(observer, f.Limits, capability))["result"];
+                Check(attempt == 0 ? JToken.DeepEquals(sample, reply) : (string?)reply?["reason"] == "SCOPE_CHANGED",
+                    "repeated stops survive serialization and a substituted line cannot publish the page");
+                await Program.MustComplete(f.EntityReads.WhenIdle);
+            }
+        }
+
+        private static async Task CheckTransportLineSegmentsPort()
+        {
+            Program.Stage = "transport segments keep correlative native route and path state";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.line.segments.get";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["segmentOffset"] = 1
+            };
+            var sample = new JObject {
+                ["kind"] = "transportLineSegments", ["scope"] = query["scope"]!.DeepClone(), ["line"] = query["line"]!.DeepClone(),
+                ["simulationFrame"] = 207, ["offset"] = 1, ["totalSlots"] = 2, ["nextOffset"] = null, ["entries"] = new JArray(
+                    new JObject { ["slot"] = 1, ["segment"] = new JObject { ["index"] = 93, ["version"] = 4 },
+                        ["startWaypoint"] = new JObject { ["index"] = 61, ["version"] = 2 },
+                        ["endWaypoint"] = new JObject { ["index"] = 60, ["version"] = 3 },
+                        ["pathState"] = "failed", ["pathFlags"] = 2, ["pathSlots"] = 0 })
+            };
+            await Send(observer, f.Limits, "transport-segments", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportLineSegments && work.Query.Index == 44 &&
+                work.Query.Version == 3 && work.Query.PageOffset == 1 && work.Query.MatchesScope(scope),
+                "segment request binds the specified transport line and page");
+            var broker = f.EntityReads!;
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineSegmentsResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "closed-loop endpoints and a native failure survive the pipe without synthesizing a path");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportSegmentPathPort()
+        {
+            Program.Stage = "transport path preserves ordered and reversed native lane targets";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.segment.path.get";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["segment"] = new JObject { ["index"] = 93, ["version"] = 4 }, ["pathOffset"] = 0
+            };
+            var lane = new JObject { ["index"] = 111, ["version"] = 7 };
+            var sample = new JObject {
+                ["kind"] = "transportSegmentPath", ["scope"] = query["scope"]!.DeepClone(), ["segment"] = query["segment"]!.DeepClone(),
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["simulationFrame"] = 211,
+                ["pathState"] = "available", ["pathFlags"] = 0, ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
+                ["entries"] = new JArray(
+                    new JObject { ["slot"] = 0, ["target"] = lane.DeepClone(), ["targetKind"] = "lane",
+                        ["targetDelta"] = new JArray(1d, 0d), ["flags"] = 16 },
+                    new JObject { ["slot"] = 1, ["target"] = lane.DeepClone(), ["targetKind"] = "lane",
+                        ["targetDelta"] = new JArray(0d, 0.5d), ["flags"] = 0 })
+            };
+            await Send(observer, f.Limits, "transport-path", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportSegmentPath && work.Query.Index == 93 &&
+                work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.MatchesScope(scope),
+                "path work retains the segment version and selected page");
+            var broker = f.EntityReads!;
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportSegmentPathResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "the two uses of one lane keep their different directions and positions");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportStopLinesPort()
+        {
+            Program.Stage = "transport stop reports the original route slots through the authenticated pipe";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.stop.lines.get";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["stop"] = new JObject { ["index"] = 93, ["version"] = 4 }, ["routeOffset"] = 0
+            };
+            var sample = new JObject {
+                ["kind"] = "transportStopLines", ["scope"] = query["scope"]!.DeepClone(), ["stop"] = query["stop"]!.DeepClone(),
+                ["simulationFrame"] = 211, ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
+                ["entries"] = new JArray(
+                    new JObject { ["slot"] = 0, ["line"] = new JObject { ["index"] = 44, ["version"] = 3 },
+                        ["waypoint"] = new JObject { ["index"] = 54, ["version"] = 2 }, ["waypointSlot"] = 3, ["reason"] = null },
+                    new JObject { ["slot"] = 1, ["line"] = null, ["waypoint"] = null, ["waypointSlot"] = null,
+                        ["reason"] = "LINE_REGISTRATION_CHANGED" })
+            };
+            await Send(observer, f.Limits, "transport-stop", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportStopLines && work.Query.Index == 93 &&
+                work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.MatchesScope(scope),
+                "stop work retains the stop version and selected reverse registration page");
+            var broker = f.EntityReads!;
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportStopLinesResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "an unresolved association is preserved beside a confirmed line and exact waypoint");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportLineModesPort()
+        {
+            Program.Stage = "transport line modes report distinct passenger and cargo entries through the authenticated pipe";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.line.modes.list";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["modeOffset"] = 16, ["lineAssetOffset"] = 1
+            };
+            var sample = new JObject {
+                ["kind"] = "transportLineModes", ["scope"] = query["scope"]!.DeepClone(), ["simulationFrame"] = 212,
+                ["offset"] = 16, ["totalSlots"] = 18, ["nextOffset"] = null, ["lineAssetOffset"] = 1,
+                ["entries"] = new JArray(
+                    new JObject { ["slot"] = 16, ["mode"] = "Train", ["service"] = "passenger",
+                        ["registeredLinePrefab"] = true, ["locked"] = false, ["lineAssetCount"] = 2,
+                        ["lineAssets"] = new JArray(new JObject { ["index"] = 41, ["version"] = 2,
+                            ["nativeId"] = "TransportLinePrefab/Train", ["locked"] = false, ["snapDistance"] = 25.25 }) },
+                    new JObject { ["slot"] = 17, ["mode"] = "Train", ["service"] = "cargo",
+                        ["registeredLinePrefab"] = true, ["locked"] = null, ["lineAssetCount"] = 2,
+                        ["lineAssets"] = new JArray(new JObject { ["index"] = 52, ["version"] = 3,
+                            ["nativeId"] = null, ["locked"] = true, ["snapDistance"] = null }) })
+            };
+            await Send(observer, f.Limits, "transport-modes", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => f.EntityReads!.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportLineModes && work.Query.PageOffset == 16 &&
+                work.Query.LineAssetOffset == 1 && work.Query.MatchesScope(scope),
+                "mode work retains the original page and loaded scope");
+            var broker = f.EntityReads!;
+            var anotherPage = (JObject)query.DeepClone();
+            anotherPage["lineAssetOffset"] = 2;
+            using var differentOffset = broker.Capture(ContractCodec.DecodeTransportLineModesQueryV2(anotherPage));
+            Check(differentOffset.Completion.IsCompleted && (string?)(await differentOffset.Completion)["reason"] == "BUSY",
+                "independent asset offsets cannot share a native observation");
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineModesResultV2(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "the same mode can report independent facts for passenger and cargo");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportLineVehiclesPort()
+        {
+            Program.Stage = "vehicle selection and vehicle registration retain separate request identity";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.line.vehicles.get";
+            var scope = f.Context.Read();
+            var broker = f.EntityReads!;
+            foreach (string view in new[] { "selection", "registered" })
+            {
+                bool selection = view == "selection";
+                var query = new JObject {
+                    ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                    ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["view"] = view, ["vehicleOffset"] = 0
+                };
+                var sample = new JObject {
+                    ["kind"] = selection ? "transportVehicleSelection" : "transportVehicles",
+                    ["scope"] = query["scope"]!.DeepClone(), ["line"] = query["line"]!.DeepClone(),
+                    ["simulationFrame"] = 213, ["offset"] = 0, ["totalSlots"] = 0, ["nextOffset"] = null, ["entries"] = new JArray()
+                };
+                await Send(observer, f.Limits, "transport-vehicles-" + view, capability, query);
+                EntityReadBroker.CaptureWork? work = null;
+                await WaitUntil(() => broker.TryClaim(out work));
+                Check(work!.Query.Kind == EntityReadKind.TransportLineVehicles && work.Query.Index == 44 &&
+                    work.Query.Version == 3 && work.Query.TransportView == view && work.Query.MatchesScope(scope),
+                    "vehicle work retains the selected view, exact line, and loaded scope");
+                broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineVehiclesResult(sample)));
+                var result = (await Read(observer, f.Limits, capability))["result"]!;
+                Check(JToken.DeepEquals(result, sample), "the native observation returns the selected view");
+                await Program.MustComplete(broker.WhenIdle);
+            }
+
+            const string optionCapability = "transport.line.vehicle-options.get";
+            var primaryQuery = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["column"] = "primary", ["optionOffset"] = 16
+            };
+            await Send(observer, f.Limits, "primary-options", optionCapability, primaryQuery);
+            EntityReadBroker.CaptureWork? options = null;
+            await WaitUntil(() => broker.TryClaim(out options));
+            Check(options!.Query.Kind == EntityReadKind.TransportLineVehicleOptions && options.Query.Index == 44 &&
+                options.Query.Version == 3 && options.Query.TransportView == "primary" && options.Query.PageOffset == 16 &&
+                options.Query.MatchesScope(scope), "vehicle options retain exact line, page, and column");
+            var secondaryQuery = (JObject)primaryQuery.DeepClone();
+            secondaryQuery["column"] = "secondary";
+            using (var secondary = f.Dispatcher.BeginRead(optionCapability, "2", secondaryQuery, f.Observer))
+                Check((string?)(await secondary.Completion)["reason"] == "BUSY", "different columns never share a response");
+            var page = new JObject {
+                ["kind"] = "transportVehicleOptions", ["scope"] = primaryQuery["scope"]!.DeepClone(),
+                ["line"] = primaryQuery["line"]!.DeepClone(), ["column"] = "primary", ["mode"] = "Train", ["service"] = "cargo",
+                ["simulationFrame"] = 213, ["offset"] = 16, ["totalSlots"] = 17, ["nextOffset"] = null, ["matchingDepots"] = 1,
+                ["depotFuel"] = true, ["depotElectricity"] = false, ["selectionVersion"] = new string('a', 64),
+                ["entries"] = new JArray(new JObject {
+                    ["slot"] = 16, ["state"] = "available", ["prefab"] = new JObject { ["index"] = 71, ["version"] = 3 },
+                    ["nativeId"] = "TrainPrefab/Freight Engine"
+                })
+            };
+            broker.Complete(options, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineVehicleOptionsResultV2(page)));
+            Check(JToken.DeepEquals((await Read(observer, f.Limits, optionCapability))["result"], page),
+                "the authenticated response preserves native eligibility and depot facts");
+            await Program.MustComplete(broker.WhenIdle);
+
+            Program.Stage = "a negative transport result must not describe a city loaded after the response was encoded";
+            var arguments = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["view"] = "registered", ["vehicleOffset"] = 0
+            };
+            using var pending = f.Dispatcher.BeginRead(capability, "1", arguments, f.Observer);
+            EntityReadBroker.CaptureWork? negative = null;
+            await WaitUntil(() => broker.TryClaim(out negative));
+            broker.Complete(negative!, new EntityReadCapture(scope, new TransportLineVehiclesResultUnavailable {
+                Kind = "unavailable", Reason = "NOT_TRANSPORT_LINE"
+            }));
+            await Program.MustComplete(pending.Completion);
+            Check((string?)pending.GetCurrentResult()["reason"] == "NOT_TRANSPORT_LINE", "the current load keeps its native failure");
+            f.Context.EnterLoading();
+            Check((string?)pending.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
+                "the send-time guard discards an already encoded negative result from the old city");
+        }
+
+        private static async Task CheckTransportLineSettingsPort()
+        {
+            Program.Stage = "transport line settings preserve effective fare and separate slider adjustments";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.line.settings.get";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }
+            };
+            var sample = new JObject {
+                ["kind"] = "transportLineSettings", ["scope"] = query["scope"]!.DeepClone(), ["line"] = query["line"]!.DeepClone(),
+                ["simulationFrame"] = 214, ["active"] = false, ["schedule"] = "night",
+                ["ticket"] = new JObject { ["availability"] = "available", ["effectiveAmount"] = 0, ["policy"] = new JObject {
+                    ["active"] = true, ["adjustment"] = 3d, ["unit"] = "money", ["minimum"] = 0d, ["maximum"] = 10d,
+                    ["step"] = 1d, ["defaultAdjustment"] = 0d
+                } },
+                ["vehiclePolicy"] = new JObject {
+                    ["active"] = false, ["adjustment"] = null, ["unit"] = "percentage", ["minimum"] = -50d, ["maximum"] = 50d,
+                    ["step"] = 1d, ["defaultAdjustment"] = 0d
+                }
+            };
+            await Send(observer, f.Limits, "transport-line-settings", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            var broker = f.EntityReads!;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportLineSettings && work.Query.Index == 44 &&
+                work.Query.Version == 3 && work.Query.MatchesScope(scope), "settings capture binds the exact line and loaded city");
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportLineSettingsResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "the actual fare is preserved while a different policy amount is configured");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportStopsPort()
+        {
+            Program.Stage = "published transport stop directory with exact scope and page";
+            using var fixture = new Fixture(withEntityReads: true);
+            using var observer = await fixture.Connect("observer", fixture.ObserverToken);
+            const string capability = "transport.stops.list";
+            var scope = fixture.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() }, ["stopOffset"] = 16
+            };
+            await Send(observer, fixture.Limits, "transport-stops", capability, query);
+            var broker = fixture.EntityReads!;
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportStops && work.Query.PageOffset == 16 && work.Query.MatchesScope(scope),
+                "authentication keeps the stop offset and loading scope");
+            var sample = new TransportStopsResultTransportStops {
+                Kind = "transportStops", Scope = new() { InstanceId = scope.InstanceId, Generation = scope.Generation.ToString() },
+                SimulationFrame = 215, Offset = 16, TotalSlots = 17, NextOffset = null,
+                Entries = new() { new() { Slot = 16, Stop = new() { Index = 51, Version = 4 }, Mode = "Train",
+                    Passenger = true, Cargo = false, WaitingPassengers = 0, RegisteredWaypointSlots = 0,
+                    Position = new() { 10, 2, -4 } } }
+            };
+            broker.Complete(work, new EntityReadCapture(scope, sample));
+            var payload = (await Read(observer, fixture.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(payload, ContractCodec.EncodeTransportStopsResult(sample)),
+                "the exact stop identity and known zero survive the ordinary pipe");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTaxiStandsPort()
+        {
+            Program.Stage = "taxi stand directory retains pending dispatch and requests from the loaded city";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "transport.taxi.stands.list";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["standOffset"] = 16
+            };
+            var sample = new JObject {
+                ["kind"] = "taxiStands", ["scope"] = query["scope"]!.DeepClone(), ["simulationFrame"] = 215,
+                ["offset"] = 16, ["totalSlots"] = 17, ["nextOffset"] = null,
+                ["entries"] = new JArray(new JObject {
+                    ["slot"] = 16, ["stand"] = new JObject { ["index"] = 51, ["version"] = 4 },
+                    ["owner"] = null, ["position"] = null, ["waitingPassengers"] = 0, ["startingFare"] = 4,
+                    ["needsVehicles"] = true, ["registeredVehicleSlots"] = 0, ["dispatchRequestSlots"] = 1,
+                    ["requestState"] = "unresolved", ["request"] = null
+                })
+            };
+            await Send(observer, f.Limits, "taxi-stands", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            var broker = f.EntityReads!;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportTaxiStands && work.Query.PageOffset == 16 &&
+                work.Query.MatchesScope(scope), "the taxi directory reads the requested native page and exact loaded scope");
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportTaxiStandsResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "known zero and an unresolved native request survive the ordinary pipe");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckPlacementAssetResolvePort()
+        {
+            Program.Stage = "the placement registry resolves a canonical identity in the current load";
+            using var f = new Fixture(withEntityReads: true);
+            using var observer = await f.Connect("observer", f.ObserverToken);
+            const string capability = "assets.placement.resolve";
+            const string nativeId = "BuildingPrefab/%E6%B8%AF%E5%8C%BA%2B%25/1234567890abcdef1234567890abcdef";
+            var scope = f.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["nativeId"] = nativeId
+            };
+            var sample = new JObject {
+                ["kind"] = "resolvedPlacementAsset", ["scope"] = query["scope"]!.DeepClone(),
+                ["asset"] = new JObject { ["index"] = 79, ["version"] = 2, ["nativeId"] = nativeId },
+                ["itemKind"] = "building", ["locked"] = false
+            };
+            await Send(observer, f.Limits, "placement-resolution", capability, query);
+            EntityReadBroker.CaptureWork? work = null;
+            var broker = f.EntityReads!;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.PlacementAssetResolve && work.Query.NativeAssetId == nativeId &&
+                work.Query.MatchesScope(scope), "a placement resolution uses the canonical ID without retaining an old numeric reference");
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodePlacementAssetResolveResult(sample)));
+            var result = (await Read(observer, f.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, sample), "the resolved asset can be passed to a normal placement preflight");
+            await Program.MustComplete(broker.WhenIdle);
         }
 
         private static async Task CheckNetworkAssetPort()
@@ -1590,6 +2041,7 @@ namespace SkylinesLink.RuntimeProbe
             await WaitUntil(() => broker.TryClaim(out laneWork));
             Check(laneWork!.Query.Kind == EntityReadKind.Lane && laneWork.Query.Index == 85 && laneWork.Query.Version == 2,
                 "a generated lane reference reaches the same scoped native reader");
+            using var laneGuard = f.Dispatcher.BeginRead(laneCapability, "1", laneArgs, f.Observer);
             broker.Complete(laneWork, new EntityReadCapture(laneWork.Scope, new NetworkLaneResultLane
             {
                 Kind = "lane",
@@ -1626,6 +2078,7 @@ namespace SkylinesLink.RuntimeProbe
                 ServiceReading("electricity", true, 0, 0),
                 ServiceReading("freshWater", false, 12, 5),
                 new JObject { ["service"] = "sewage", ["reading"] = new JObject { ["kind"] = "unavailable", ["reason"] = "INVALID_QUANTITY" } });
+            using var infrastructureGuard = f.Dispatcher.BeginRead(infrastructureCapability, "1", infrastructureArgs, f.Observer);
             broker.Complete(infrastructureWork, new EntityReadCapture(infrastructureWork.Scope,
                 ContractCodec.DecodeBuildingInfrastructureResult(infrastructure)));
             var infrastructureReply = (await Read(nodeReader, f.Limits, infrastructureCapability))["result"]!;
@@ -1747,6 +2200,7 @@ namespace SkylinesLink.RuntimeProbe
                 ["slot"] = 16, ["citizen"] = new JObject { ["index"] = 278, ["version"] = 2 },
                 ["assignedToEmployer"] = false, ["inEmployerBuilding"] = true
             });
+            using var workplaceGuard = f.Dispatcher.BeginRead(workplaceCapability, "1", workplaceArgs, f.Observer);
             broker.Complete(workplaceWork, new EntityReadCapture(workplaceWork.Scope, ContractCodec.DecodeWorkplaceResult(workplace)));
             var workplaceReply = (await Read(nodeReader, f.Limits, workplaceCapability))["result"]!;
             await broker.WhenIdle;
@@ -1772,6 +2226,7 @@ namespace SkylinesLink.RuntimeProbe
             upgrades["nextOffset"] = JValue.CreateNull();
             upgrades["installedCoverage"] = "partial";
             upgrades["entries"] = new JArray();
+            using var upgradeGuard = f.Dispatcher.BeginRead(upgradesCapability, "1", upgradeArgs, f.Observer);
             broker.Complete(upgradeWork, new EntityReadCapture(upgradeWork.Scope, ContractCodec.DecodeBuildingUpgradesResult(upgrades)));
             var upgradeReply = (await Read(nodeReader, f.Limits, upgradesCapability))["result"]!;
             await broker.WhenIdle;
@@ -1795,6 +2250,7 @@ namespace SkylinesLink.RuntimeProbe
             preflight["localLimit"] = "reached";
             preflight["cityLimit"] = "notRestricted";
             preflight["fixedPose"] = new JObject { ["position"] = new JArray(10d, 2d, 30d), ["rotation"] = new JArray(0d, 0d, 0d, 1d) };
+            using var preflightGuard = f.Dispatcher.BeginRead(preflightCapability, "1", preflightArgs, f.Observer);
             broker.Complete(preflightWork, new EntityReadCapture(preflightWork.Scope, ContractCodec.DecodeBuildingUpgradePreflightResult(preflight)));
             var preflightReply = (await Read(nodeReader, f.Limits, preflightCapability))["result"]!;
             await broker.WhenIdle;
@@ -1807,16 +2263,16 @@ namespace SkylinesLink.RuntimeProbe
             var staleLane = ContractCodec.DecodeNetworkLaneResult((await Read(nodeReader, f.Limits, laneCapability))["result"]!);
             Check(staleLane is NetworkLaneResultUnavailable { Reason: "LOADING" } && !broker.TryClaim(out _),
                 "a lane request cannot claim a capture while changing cities");
-            var discardedLane = broker.GetCurrentResult(ContractCodec.EncodeNetworkLaneResult(laneReply));
+            var discardedLane = laneGuard.GetCurrentResult();
             Check(ContractCodec.DecodeNetworkLaneResult(discardedLane) is NetworkLaneResultUnavailable { Reason: "SCOPE_CHANGED" },
                 "a lane sampled under the previous load is discarded before publication");
-            Check(ContractCodec.DecodeBuildingInfrastructureResult(broker.GetCurrentResult(infrastructureReply)) is BuildingInfrastructureResultUnavailable
+            Check(ContractCodec.DecodeBuildingInfrastructureResult(infrastructureGuard.GetCurrentResult()) is BuildingInfrastructureResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "building service observations also expire when the load changes");
-            Check(ContractCodec.DecodeWorkplaceResult(broker.GetCurrentResult(workplaceReply)) is WorkplaceResultUnavailable
+            Check(ContractCodec.DecodeWorkplaceResult(workplaceGuard.GetCurrentResult()) is WorkplaceResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "the same building reference cannot retain workplace results across loads");
-            Check(ContractCodec.DecodeBuildingUpgradesResult(broker.GetCurrentResult(upgradeReply)) is BuildingUpgradesResultUnavailable
+            Check(ContractCodec.DecodeBuildingUpgradesResult(upgradeGuard.GetCurrentResult()) is BuildingUpgradesResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "the same building reference cannot retain upgrade options across loads");
-            Check(ContractCodec.DecodeBuildingUpgradePreflightResult(broker.GetCurrentResult(preflightReply)) is BuildingUpgradePreflightResultUnavailable
+            Check(ContractCodec.DecodeBuildingUpgradePreflightResult(preflightGuard.GetCurrentResult()) is BuildingUpgradePreflightResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "a prepared upgrade cannot be attributed to the next loaded city");
 
             static JObject ServiceReading(string service, bool connected, int wanted, int fulfilled) => new JObject {
@@ -2251,14 +2707,16 @@ namespace SkylinesLink.RuntimeProbe
             string generation = scope.Generation.ToString();
             var scopeArgs = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = generation };
             const string list = "districts.list";
-            await Send(reader, f.Limits, "find-facility-district", list, new JObject {
+            var directoryQuery = new JObject {
                 ["scope"] = scopeArgs.DeepClone(), ["districtType"] = "district", ["offset"] = 16
-            });
+            };
+            await Send(reader, f.Limits, "find-facility-district", list, directoryQuery);
             EntityReadBroker.CaptureWork? discovery = null;
             await WaitUntil(() => f.EntityReads!.TryClaim(out discovery));
             Check(discovery!.Query.Kind == EntityReadKind.DistrictList && discovery.Query.DistrictType == "district" &&
                 discovery.Query.PageOffset == 16 && discovery.Query.MatchesScope(scope),
                 "the authenticated directory request carries the district type, current loaded city and page");
+            using var directoryGuard = f.Dispatcher.BeginRead(list, "1", directoryQuery, f.Observer);
             f.EntityReads!.Complete(discovery, new EntityReadCapture(scope, new DistrictListResultDistricts {
                 Kind = "districts", Scope = new() { InstanceId = scope.InstanceId, Generation = generation },
                 DistrictType = "district", SimulationFrame = 45, Offset = 16, TotalSlots = 17, NextOffset = null,
@@ -2335,13 +2793,263 @@ namespace SkylinesLink.RuntimeProbe
                 "checkpoint decode retains the selected assignment operation");
 
             f.Context.ObserveReady(f.Context.EnterLoading(), "city-b");
-            Check((string?)f.EntityReads!.GetCurrentResult(page)["reason"] == "SCOPE_CHANGED",
+            Check((string?)directoryGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
                 "a previous directory page is invalidated before it could be published into another loaded city");
             var stale = (JObject)arguments.DeepClone();
             stale["submissionKey"]!["writeContextId"] = f.Ops.IssueWriteContext(f.Grants.Read("probe")!);
             stale["submissionKey"]!["requestId"] = "old-building";
             await Send(writer, f.Limits, "service-district-old-building", capability, stale);
             Check((string?)(await ReadAny(writer, f.Limits))["code"] == "STALE_CONTEXT", "a new load rejects an older building scope");
+        }
+
+        private static async Task CheckTransportLineFarePort()
+        {
+            Program.Stage = "exact fare authorization and original zero-fare receipt";
+            const string tool = "transport.line.fare.set";
+            using var fixture = new Fixture(withSaves: true);
+            using var writer = await fixture.Connect();
+            using var reader = await fixture.Connect("observer", fixture.ObserverToken);
+            var scope = fixture.Context.Read();
+            var key = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
+                ["requestId"] = "disable-fare" };
+            var args = new JObject {
+                ["submissionKey"] = key, ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["target"] = new JObject { ["line"] = new JObject { ["index"] = 44, ["version"] = 3 },
+                    ["expectedAmount"] = 5, ["desiredAmount"] = 0 }
+            };
+            using (var denied = await fixture.Connect("observer", fixture.ObserverToken))
+            {
+                await Send(denied, fixture.Limits, "fare-read-only", tool, args);
+                Check((string?)(await ReadAny(denied, fixture.Limits))["code"] == "UNAUTHORIZED", "Read cannot change a line fare");
+            }
+            await Send(writer, fixture.Limits, "fare-apply", tool, args);
+            var accepted = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+            await Send(writer, fixture.Limits, "fare-replay", tool, args);
+            Check((string?)(await Read(writer, fixture.Limits, tool))["result"]!["operationId"] == accepted.OperationId,
+                "fare replay keeps the original operation");
+            var conflict = (JObject)args.DeepClone();
+            conflict["target"]!["desiredAmount"] = 6;
+            await Send(writer, fixture.Limits, "fare-conflict", tool, conflict);
+            Check((string?)(await ReadAny(writer, fixture.Limits))["code"] == "IDEMPOTENCY_CONFLICT", "fare amount is bound to the key");
+
+            int calls = 0;
+            LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Fare changes do not save the city.");
+            TransportLineFareExecutor applyFare = (id, source, target, apply) =>
+            {
+                Check(source.InstanceId == scope.InstanceId && source.Generation == scope.Generation &&
+                    target is { Index: 44, Version: 3, ExpectedAmount: 5, DesiredAmount: 0 },
+                    "the executor receives both the exact line and its fare precondition");
+                apply(() => calls++);
+                apply(() => calls++);
+                return Task.FromResult(new TransportLineFareFinished(id, SubmissionKnowledge.Submitted, "TRANSPORT_FARE_APPLIED", 0));
+            };
+            fixture.Ops.AdvanceScheduledOperation(noSave, lineFare: applyFare);
+            Check(calls == 0, "fare is not changed before durable commit intent");
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+            fixture.Ops.AdvanceScheduledOperation(noSave, lineFare: applyFare);
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+            await Send(reader, fixture.Limits, "fare-result", "operations.get",
+                new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
+            var result = ContractCodec.DecodeOperationLookupV29((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV29ResultLive {
+                Lookup: OperationLookupV29ResultLiveLookupTransportLineFareFound { State: "succeeded", Durability: "durable",
+                    Target: { Line: { Index: 44, Version: 3 }, DesiredAmount: 0 }, Receipt: { Observed: 0 } } },
+                "zero is an observed fare and the native write is admitted once");
+
+            fixture.Context.ObserveReady(fixture.Context.EnterLoading(), "city-b");
+            args["submissionKey"] = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
+                ["requestId"] = "stale-line-fare" };
+            await Send(writer, fixture.Limits, "fare-stale", tool, args);
+            Check((string?)(await ReadAny(writer, fixture.Limits))["code"] == "STALE_CONTEXT", "another load cannot reuse the prior line");
+        }
+
+        private static async Task CheckVehicleSelectionPort()
+        {
+            Program.Stage = "single-column vehicle selection uses the original operation";
+            const string tool = "transport.line.vehicle-selection.set";
+            using var fixture = new Fixture(withSaves: true);
+            using var writer = await fixture.Connect();
+            using var reader = await fixture.Connect("observer", fixture.ObserverToken);
+            var scope = fixture.Context.Read();
+            var key = new JObject { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
+                ["requestId"] = "primary-selection" };
+            var args = new JObject {
+                ["submissionKey"] = key, ["scope"] = new JObject { ["instanceId"] = scope.InstanceId,
+                    ["generation"] = scope.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                ["target"] = new JObject { ["line"] = new JObject { ["index"] = 44, ["version"] = 3 }, ["column"] = "primary",
+                    ["expectedVersion"] = new string('a', 64), ["models"] = new JArray(Model(71), Model(52)) }
+            };
+            var duplicate = (JObject)args.DeepClone();
+            duplicate["target"]!["models"] = new JArray(Model(52), Model(52));
+            await Send(writer, fixture.Limits, "duplicate-model", tool, duplicate);
+            Check((string?)(await ReadAny(writer, fixture.Limits))["code"] == "INVALID_ARGUMENT",
+                "duplicate model references never reserve an operation");
+            await Send(writer, fixture.Limits, "select", tool, args);
+            var accepted = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+
+            var reordered = (JObject)args.DeepClone();
+            reordered["target"]!["models"] = new JArray(Model(52), Model(71));
+            await Send(writer, fixture.Limits, "equivalent-model-set", tool, reordered);
+            Check((string?)(await Read(writer, fixture.Limits, tool))["result"]!["operationId"] == accepted.OperationId,
+                "equivalent selection order reuses the original operation");
+            reordered["target"]!["column"] = "secondary";
+            await Send(writer, fixture.Limits, "different-column", tool, reordered);
+            Check((string?)(await ReadAny(writer, fixture.Limits))["code"] == "IDEMPOTENCY_CONFLICT",
+                "a different column cannot reuse that operation key");
+
+            int calls = 0;
+            LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Vehicle selection does not save the city.");
+            TransportVehicleSelectionExecutor set = (id, source, target, apply) =>
+            {
+                Check(source.InstanceId == scope.InstanceId && source.Generation == scope.Generation && target.Column == "primary" &&
+                    target.Models.SequenceEqual(new[] { (52, 1), (71, 1) }), "the executor receives the exact selection and scope");
+                apply(() => calls++);
+                return new TransportVehicleSelectionFinished(id, SubmissionKnowledge.Submitted,
+                    "TRANSPORT_VEHICLE_SELECTION_VERIFIED", target.DesiredVersion);
+            };
+            fixture.Ops.AdvanceScheduledOperation(noSave, vehicleSelection: set);
+            Check(calls == 0, "the write waits for durable commit intent");
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+            fixture.Ops.AdvanceScheduledOperation(noSave, vehicleSelection: set);
+            await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
+            await Send(reader, fixture.Limits, "selection-status", "operations.get",
+                new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
+            var result = ContractCodec.DecodeOperationLookupV30((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV30ResultLive {
+                Lookup: OperationLookupV30ResultLiveLookupTransportVehicleSelectionFound { State: "succeeded", Durability: "durable",
+                    Target: { Column: "primary" }, Receipt: { Observed: not null } } }, "the original key returns verified configured models");
+            var invalidLine = (JObject)args.DeepClone();
+            var rejectedKey = new JObject {
+                ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!),
+                ["requestId"] = "non-line-selection"
+            };
+            invalidLine["submissionKey"] = rejectedKey;
+            invalidLine["target"]!["models"] = new JArray();
+            await Send(writer, fixture.Limits, "select-non-line", tool, invalidLine);
+            var rejected = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+            await Program.MustComplete(fixture.Ops.DrainAsync(rejected.OperationId));
+            const string reason = "TRANSPORT_VEHICLE_SELECTION_NOT_TRANSPORT_LINE";
+            TransportVehicleSelectionFinished Reject(string id) =>
+                new(id, SubmissionKnowledge.NotSubmitted, reason);
+            TransportVehicleSelectionExecutor reject = (id, _, _, _) => Reject(id);
+            fixture.Ops.AdvanceScheduledOperation(noSave, vehicleSelection: reject);
+            await Program.MustComplete(fixture.Ops.DrainAsync(rejected.OperationId));
+            fixture.Ops.AdvanceScheduledOperation(noSave, vehicleSelection: reject);
+            await Program.MustComplete(fixture.Ops.DrainAsync(rejected.OperationId));
+            await Send(reader, fixture.Limits, "selection-rejected", "operations.get",
+                new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = rejectedKey.DeepClone() } });
+            var failure = ContractCodec.DecodeOperationLookupV30((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(failure.Result is OperationLookupV30ResultLive {
+                Lookup: OperationLookupV30ResultLiveLookupTransportVehicleSelectionFound { State: "failed", Durability: "durable",
+                    MayHaveApplied: false, Receipt: { Observed: null, ReasonCode: reason } } } && fixture.Journal.IsHealthy,
+                "rejecting a non-line is durable and keeps subsequent game operations available");
+            Check(fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!).Length > 0,
+                "the rejected selection leaves admission available");
+
+            var prefix = fixture.Journal.CaptureConfirmedPrefix()!;
+            var terminals = prefix.Records.Where(row => row.Entry is TransportVehicleSelectionFinished).ToArray();
+            Check(terminals.Length == 2 && terminals.All(row => row.SchemaRevision == 32),
+                "both selection terminals use the vehicle selection journal format");
+            var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
+                scope.InstanceId, new string('c', 64), 1);
+            var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
+            var reopened = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame));
+            var records = reopened.ToContractV25().TransportVehicleSelectionRecords;
+            var record = records.Single(row => row.OperationId == accepted.OperationId);
+            Check(frame[4] == 25 && record.Target.Models.Count == 2 && record.Target.Models[0].Index == 52,
+                "the selected set is preserved in authenticated history");
+            var rejectedRecord = records.Single(row => row.OperationId == rejected.OperationId);
+            Check(rejectedRecord.Receipt.Observed == null && rejectedRecord.Receipt.ReasonCode == reason,
+                "the rejection and its absent observation survive checkpoint decoding");
+
+            static JObject Model(int index) => new() { ["index"] = index, ["version"] = 1 };
+        }
+
+        private static async Task CheckTransportLineServicePort()
+        {
+            Program.Stage = "line service scope, single-setting writes and checkpoint recovery";
+            const string tool = "transport.line.service.set";
+            using var fixture = new Fixture(withSaves: true);
+            using var writer = await fixture.Connect();
+            using var reader = await fixture.Connect("observer", fixture.ObserverToken);
+            var scope = fixture.Context.Read();
+            LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Line service changes do not save the city.");
+            int commands = 0;
+            var schedule = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["submissionKey"] = NewKey("day-to-night"),
+                ["target"] = new JObject { ["kind"] = "schedule", ["line"] = new JObject { ["index"] = 44, ["version"] = 3 },
+                    ["expected"] = "day", ["desired"] = "night" }
+            };
+            using (var denied = await fixture.Connect("observer", fixture.ObserverToken))
+            {
+                await Send(denied, fixture.Limits, "schedule-read-only", tool, schedule);
+                Check((string?)(await ReadAny(denied, fixture.Limits))["code"] == "UNAUTHORIZED", "Read cannot change a line schedule");
+            }
+
+            var invalid = (JObject)schedule.DeepClone();
+            invalid["target"]!["desired"] = "inactive";
+            Check(!ContractCatalog.Validate(SchemaIds.TransportLineServiceSetQuery, invalid).Valid,
+                "a schedule cannot carry an activation state");
+
+            var applied = await Complete(schedule, (id, source, target, apply) => {
+                Check(source.InstanceId == scope.InstanceId && source.Generation == scope.Generation &&
+                    target is { Index: 44, Version: 3, Kind: "schedule", Expected: "day", Desired: "night" },
+                    "the executor receives the exact route and original state");
+                apply(() => commands += 2);
+                apply(() => commands += 2);
+                return Task.FromResult(new TransportLineServiceFinished(id, SubmissionKnowledge.Submitted, "TRANSPORT_LINE_SERVICE_APPLIED", "night"));
+            });
+            await Send(writer, fixture.Limits, "schedule-replay", tool, schedule);
+            Check((string?)(await Read(writer, fixture.Limits, tool))["result"]!["operationId"] == applied.OperationId,
+                "replaying the same request retains the original operation");
+            Check(commands == 2 && await Lookup(schedule) is { State: "succeeded", Durability: "durable", Receipt: { Observed: "night" } },
+                "the original key confirms the two-policy change admitted once");
+
+            var activation = (JObject)schedule.DeepClone();
+            activation["submissionKey"] = NewKey("stale-activation");
+            activation["target"]!["kind"] = "activation";
+            activation["target"]!["expected"] = "active";
+            activation["target"]!["desired"] = "inactive";
+            const string reason = "TRANSPORT_LINE_SERVICE_STATE_CHANGED";
+            var rejected = await Complete(activation, (id, _, _, _) =>
+                Task.FromResult(new TransportLineServiceFinished(id, SubmissionKnowledge.NotSubmitted, reason)));
+            Check(await Lookup(activation) is { State: "failed", Durability: "durable", MayHaveApplied: false,
+                Receipt: { ReasonCode: reason, Observed: null } } && fixture.Journal.IsHealthy,
+                "an outdated activation retains a durable rejection without an observation");
+
+            var prefix = fixture.Journal.CaptureConfirmedPrefix()!;
+            var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
+                scope.InstanceId, new string('c', 64), 1);
+            var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
+            var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToContractV26().TransportLineServiceRecords;
+            Check(frame[4] == 26 && records.Single(row => row.OperationId == applied.OperationId).Receipt.Observed == "night" &&
+                records.Single(row => row.OperationId == rejected.OperationId).Receipt.Observed == null,
+                "checkpoint recovery preserves both the applied schedule and the absent activation observation");
+
+            JObject NewKey(string id) => new() { ["writeContextId"] = fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!), ["requestId"] = id };
+
+            async Task<SaveCreateResult> Complete(JObject args, TransportLineServiceExecutor executor)
+            {
+                await Send(writer, fixture.Limits, "line-service-submit", tool, args);
+                var result = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, tool))["result"]!);
+                await Program.MustComplete(fixture.Ops.DrainAsync(result.OperationId));
+                fixture.Ops.AdvanceScheduledOperation(noSave, lineService: executor);
+                await Program.MustComplete(fixture.Ops.DrainAsync(result.OperationId));
+                fixture.Ops.AdvanceScheduledOperation(noSave, lineService: executor);
+                await Program.MustComplete(fixture.Ops.DrainAsync(result.OperationId));
+                return result;
+            }
+
+            async Task<OperationLookupV31ResultLiveLookupTransportLineServiceFound> Lookup(JObject args)
+            {
+                await Send(reader, fixture.Limits, "line-service-lookup", "operations.get",
+                    new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = args["submissionKey"]!.DeepClone() } });
+                var result = ContractCodec.DecodeOperationLookupV31((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+                return (OperationLookupV31ResultLiveLookupTransportLineServiceFound)((OperationLookupV31ResultLive)result.Result).Lookup;
+            }
         }
 
         private static async Task CheckRoadBuildPort()
@@ -2398,10 +3106,10 @@ namespace SkylinesLink.RuntimeProbe
                     }) &&
                     PlacementDefinitionReadBroker.IncludesCandidateVersion(query), "the executor receives the exact approved, versioned candidate");
                 apply(() => writes++);
-                return new RoadBuildFinished(id, SubmissionKnowledge.Submitted, "ROAD_PUBLISHED",
+                return Task.FromResult(new RoadBuildFinished(id, SubmissionKnowledge.Submitted, "ROAD_PUBLISHED",
                     new[] { new RoadBuiltEdge(82, 4), new RoadBuiltEdge(31, 9) }, 740,
                     endpoint == "edge" ? new[] { new RoadSplitEvidence(new RoadBuiltEdge(27, 3), (56, 4),
-                        new RoadBuiltEdge(61, 5), new RoadBuiltEdge(44, 7)) } : null);
+                        new RoadBuiltEdge(61, 5), new RoadBuiltEdge(44, 7)) } : null));
             };
             await Program.MustComplete(f.Ops.DrainAsync(admitted.OperationId));
             f.Ops.AdvanceScheduledOperation(forbiddenSave, roadBuild: executor);
@@ -2525,7 +3233,12 @@ namespace SkylinesLink.RuntimeProbe
                 Check((string?)(await ReadAny(client, f.Limits))["code"] == "IDEMPOTENCY_CONFLICT", "the same key cannot replace the target");
                 different["submissionKey"]!["requestId"] = "second-save";
                 await Send(client, f.Limits, "busy", "saves.create", different);
-                Check((string?)(await ReadAny(client, f.Limits))["code"] == "BUSY", "an occupied save slot does not enqueue another operation");
+                Check((string?)(await ReadAny(client, f.Limits))["code"] == "OPERATION_ADMISSION_BUSY",
+                    "an occupied save slot explicitly rejects admission");
+                await Send(client, f.Limits, "unadmitted-save", "operations.get", new JObject {
+                    ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = different["submissionKey"]!.DeepClone() } });
+                Check((string?)(await Read(client, f.Limits, "operations.get"))["result"]?["result"]?["lookup"]?["kind"] == "absent",
+                    "admission busy created no second operation");
 
                 await Program.MustComplete(f.Ops.DrainAsync(id));
                 f.Flush.Arm();
@@ -2958,11 +3671,12 @@ namespace SkylinesLink.RuntimeProbe
                 "in-flight quote from a different save of the same city cannot publish");
             await broker.WhenIdle;
             await CheckContext("land-second-save", second, assetB, "shared-city");
-            await Send(client, f.Limits, "land-new-page", capability, new JObject { ["kind"] = "tiles", ["scope"] = second.DeepClone(),
-                ["afterEntityIndex"] = 25, ["limit"] = 1 });
+            var pageQuery = new JObject { ["kind"] = "tiles", ["scope"] = second.DeepClone(), ["afterEntityIndex"] = 25, ["limit"] = 1 };
+            await Send(client, f.Limits, "land-new-page", capability, pageQuery);
             await WaitUntil(() => broker.TryClaim(out work));
             Check(work!.Query is LandQueryTiles { AfterEntityIndex: 25 } && LandReadBroker.MatchesScope(work.Query, work.Scope),
                 "the new save's tile cursor uses its current load scope");
+            using var pageGuard = f.Dispatcher.BeginRead(capability, CurrentRevision(capability), pageQuery, f.Observer);
             broker.Complete(work, new LandCapture(work.Scope, new LandStateV2Tiles { Kind = "tiles",
                 Scope = new LandStateV2TilesScope { InstanceId = work.Scope.InstanceId, Generation = (string)second["generation"]! },
                 RemainingPermits = 3, Entries = new List<LandStateV2TilesEntriesItem> { new LandStateV2TilesEntriesItem {
@@ -2974,11 +3688,13 @@ namespace SkylinesLink.RuntimeProbe
             await broker.WhenIdle;
             var reloaded = NewScope(assetB, "shared-city");
             Check((string?)reloaded["generation"] != (string?)second["generation"] &&
-                (string?)broker.GetCurrentResult(page)["reason"] == "SCOPE_CHANGED",
+                (string?)pageGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
                 "reloading the same save also invalidates its previously published scope");
             await CheckContext("land-reload-save", reloaded, assetB, "shared-city");
-            await Send(client, f.Limits, "land-reload-quote", capability, new JObject { ["kind"] = "quote", ["scope"] = reloaded.DeepClone() });
+            var quoteQuery = new JObject { ["kind"] = "quote", ["scope"] = reloaded.DeepClone() };
+            await Send(client, f.Limits, "land-reload-quote", capability, quoteQuery);
             await WaitUntil(() => broker.TryClaim(out work));
+            using var quoteGuard = f.Dispatcher.BeginRead(capability, CurrentRevision(capability), quoteQuery, f.Observer);
             broker.Complete(work!, new LandCapture(work!.Scope, Quote(work.Scope, 15, 1, 0)));
             var quote = (await Read(client, f.Limits, capability))["result"]!;
             Check((int?)quote["selection"]?[0]?["entityVersion"] == 15 && (int?)quote["remainingPermits"] == 1 &&
@@ -2987,7 +3703,7 @@ namespace SkylinesLink.RuntimeProbe
             await broker.WhenIdle;
             var otherCity = NewScope(assetA, "other-city");
             await CheckContext("land-other-city", otherCity, assetA, "other-city");
-            Check((string?)broker.GetCurrentResult(quote)["reason"] == "SCOPE_CHANGED", "switching city also invalidates the selection quote");
+            Check((string?)quoteGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED", "switching city also invalidates the selection quote");
 
             static LandStateV2Quote Quote(WorldContextSnapshot scope, int version, int permits, int cost) => new LandStateV2Quote {
                 Kind = "quote", Scope = new LandStateV2QuoteScope { InstanceId = scope.InstanceId,
@@ -3012,6 +3728,7 @@ namespace SkylinesLink.RuntimeProbe
                     "a pending native city read does not block another ordinary read");
                 var facts = new CityOverviewCapture(work!.Scope, "test-game", 10, 11, 0, 0, 0, -7, false,
                     SimulationSpeedFact.Observed(0, 0), GameClockFact.Unavailable("COMPONENT_UNAVAILABLE"));
+                using var cityGuard = f.Dispatcher.BeginRead("city.overview", CurrentRevision("city.overview"), new JObject(), f.Observer);
                 f.CityOverview!.Complete(work, facts);
                 var result = (await Read(client, f.Limits, "city.overview"))["result"]!;
                 Check((string?)result["scope"]?["instanceId"] == f.Identity.InstanceId &&
@@ -3025,6 +3742,7 @@ namespace SkylinesLink.RuntimeProbe
                 await Send(client, f.Limits, "milestone-read", milestoneTool, new JObject());
                 MilestoneReadBroker.CaptureWork? milestoneWork = null;
                 await WaitUntil(() => milestones.TryClaim(out milestoneWork));
+                using var milestoneGuard = f.Dispatcher.BeginRead(milestoneTool, CurrentRevision(milestoneTool), new JObject(), f.Observer);
                 milestones.Complete(milestoneWork!, new MilestoneCapture(milestoneWork!.Scope, 3, 5000, false,
                     new PendingMilestone(3, 12, 4, "UI_OBSCURED")));
                 var milestone = (await Read(client, f.Limits, milestoneTool))["result"]!;
@@ -3039,6 +3757,7 @@ namespace SkylinesLink.RuntimeProbe
                 await Send(client, f.Limits, "progression-read", progressionTool, new JObject());
                 ProgressionReadBroker.CaptureWork? progressionWork = null;
                 await WaitUntil(() => progression.TryClaim(out progressionWork));
+                using var progressionGuard = f.Dispatcher.BeginRead(progressionTool, CurrentRevision(progressionTool), new JObject(), f.Observer);
                 progression.Complete(progressionWork!, new ProgressionCapture(progressionWork!.Scope, 3, 5000, false, 0,
                     new LandProgress(120, 73, 9, 2, false), new[] { new MilestoneReward(4, 9000, 50000, 3, 4, 12000, false) },
                     new ProgressionProvider(new string('a', 32), "1.3.2.0", true), new TileExpansionSettings("extraPermitsAtFinalMilestone", true, false, 0.5),
@@ -3067,6 +3786,7 @@ namespace SkylinesLink.RuntimeProbe
                 await WaitUntil(() => development.TryClaim(out nodeWork));
                 Check(DevelopmentNodeReadBroker.MatchesScope(nodeWork!.Query, nodeWork.Scope) && nodeWork.Query.AfterEntityIndex == 22,
                     "the native request is bound to the observed city and cursor");
+                using var developmentGuard = f.Dispatcher.BeginRead(developmentTool, CurrentRevision(developmentTool), developmentQuery, f.Observer);
                 development.Complete(nodeWork, new DevelopmentNodeCapture(nodeWork.Scope, 22, 3,
                     new List<DevelopmentNodePagePageEntriesItem> { new DevelopmentNodePagePageEntriesItem {
                         EntityIndex = 29, EntityVersion = 4, PrefabName = "Fixture Node", PointCost = 3, Availability = "eligible",
@@ -3110,6 +3830,7 @@ namespace SkylinesLink.RuntimeProbe
 
                 await Send(client, f.Limits, "sim-window", progressTool, new JObject());
                 await WaitUntil(() => { progress.Observe(Sample); return samples == 1; });
+                using var progressGuard = f.Dispatcher.BeginRead(progressTool, CurrentRevision(progressTool), new JObject(), f.Observer);
                 progress.Observe(Sample);
                 Check(samples == 1, "the observation interval never repeats native reads while waiting");
                 await Task.Delay(275);
@@ -3133,6 +3854,7 @@ namespace SkylinesLink.RuntimeProbe
                         (last == 20 ? (int?)resultWindow["renderedFrames"] == 0 && (long?)resultWindow["processCpuMicroseconds"] == 0
                             : resultWindow["renderedFrames"]?.Type == JTokenType.Null && resultWindow["processCpuMicroseconds"]?.Type == JTokenType.Null),
                         "zero, regression and missing render and CPU observations preserve the independent simulation outcome");
+                    await progress.WhenIdle;
                 }
                 using (var cancelled = progress.Capture())
                 {
@@ -3147,28 +3869,22 @@ namespace SkylinesLink.RuntimeProbe
                     f.Context.EnterMenu();
                     progress.Observe(Sample);
                     Check((string?)(await abandoned.Completion)["reason"] == "SCOPE_CHANGED" &&
-                        (string?)progress.GetCurrentResult(measured)["reason"] == "SCOPE_CHANGED",
+                        (string?)progressGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
                         "a load boundary invalidates both an open interval and a queued response");
                 }
                 await Send(client, f.Limits, "sim-menu", progressTool, new JObject());
                 Check((string?)(await Read(client, f.Limits, progressTool))["result"]?["reason"] == "MENU",
                     "simulation progress does not need to sample the native menu");
-                Check((string?)milestones.GetCurrentResult(milestone)["reason"] == "SCOPE_CHANGED",
+                Check((string?)milestoneGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
                     "a published milestone identity cannot cross the city scope");
-                Check((string?)progression.GetCurrentResult(progressState)["reason"] == "SCOPE_CHANGED",
+                Check((string?)progressionGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
                     "a progression snapshot cannot cross the city scope");
-                Check((string?)development.GetCurrentResult(developmentPage)["reason"] == "SCOPE_CHANGED" &&
+                Check((string?)developmentGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED" &&
                     !DevelopmentNodeReadBroker.MatchesScope(nodeWork.Query, f.Context.Read()),
                     "a development page and its cursor cannot cross the city scope");
 
-                // The same ordinary-value guard is called by the real sender
-                // immediately before freezing a deferred result into its frame.
-                using (var guarded = new DeferredCapabilityRead(Task.FromResult(result), new NoReadConsumer(), f.CityOverview.GetCurrentResult))
-                {
-                    f.Context.EnterMenu();
-                    Check((string?)guarded.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
-                        "a completed read is revalidated at result acquisition after changing city scope");
-                }
+                Check((string?)cityGuard.GetCurrentResult()["reason"] == "SCOPE_CHANGED",
+                    "a completed read is revalidated at result acquisition after changing city scope");
                 await Send(client, f.Limits, "city-menu", "city.overview", new JObject());
                 Check((string?)(await Read(client, f.Limits, "city.overview"))["result"]?["reason"] == "MENU",
                     "menu reads report unavailable without waiting for or loading a city");
@@ -3200,7 +3916,6 @@ namespace SkylinesLink.RuntimeProbe
             }
         }
 
-        private sealed class NoReadConsumer : IDisposable { public void Dispose() { } }
 
         private static async Task CheckObjectNamePort()
         {
@@ -3995,8 +4710,8 @@ namespace SkylinesLink.RuntimeProbe
                     Check((string?)currentEdges?["kind"] == "observed" &&
                         (string?)currentEdges?["composition"]?["constructionQuote"]?["kind"] == "observed",
                         "pipe retains edges and quote when lane evidence is unavailable");
-                    Check(RoadCandidateVersion.Recheck(candidateQuery, observed, version!) == "ROAD_CANDIDATE_UNCONFIRMED",
-                        "an unconfirmed middle connection preserves read evidence without approving construction");
+                    Check(RoadCandidateVersion.Recheck(candidateQuery, observed, version!) == "LANE_INPUT_UNSUPPORTED",
+                        "construction preserves the exact missing middle connection reason");
                 }
                 if (trial == 4)
                 {

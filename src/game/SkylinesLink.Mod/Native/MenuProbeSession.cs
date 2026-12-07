@@ -414,7 +414,13 @@ namespace SkylinesLink.Mod.Native
                     }
                     break;
                 case "definitionContainer":
-                    if (definitionContainer == null) { definitionContainer = new DefinitionContainerProbe(); definitionContainer.Run(); }
+                    if (definitionContainer == null)
+                    {
+                        definitionContainer = new DefinitionContainerProbe();
+                        definitionContainer.Run();
+                        if (definitionContainer.ResourcesReleased)
+                            RequestHostStop(StopReason.ExperimentFinished, denyQuit: false);
+                    }
                     break;
                 case "straightDefinition":
                     if (straightDefinition == null) { straightDefinition = new StraightDefinitionProbe(sourceWorld); straightDefinition.Run(); }
@@ -475,7 +481,7 @@ namespace SkylinesLink.Mod.Native
         private bool NormalConnectionFinished => normalConnection == null || normalConnection.Finished;
         private bool PumpFinished => phase == HostPhase.Stopped || phase == HostPhase.QuitScheduled || phase == HostPhase.QuitRequested;
         private static bool UsesInstancePresentation(string? experiment) =>
-            experiment == "scopedClear" || experiment == "straightDefinition" || experiment == "mapIdentity" ||
+            experiment == "definitionContainer" || experiment == "scopedClear" || experiment == "straightDefinition" || experiment == "mapIdentity" ||
             experiment == "sdkQualification" || experiment == "normalCityOverview";
         private static bool IsReadyMenu(GameManager? manager) => manager != null && manager.state == GameManager.State.WorldReady
             && manager.gameMode == GameMode.MainMenu && !manager.isGameLoading;

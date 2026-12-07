@@ -11,7 +11,7 @@ namespace SkylinesLink.Application.Operations
         Func<INativeLoadPort, bool> tryInvoke);
     public delegate ZonePaintFinished ZonePaintExecutor(string operationId, WorldContextSnapshot source, ZonePaintTarget target,
         Action<Action> applyIfCurrent);
-    public delegate RoadBuildFinished RoadBuildExecutor(string operationId, WorldContextSnapshot source, RoadBuildTarget target,
+    public delegate Task<RoadBuildFinished> RoadBuildExecutor(string operationId, WorldContextSnapshot source, RoadBuildTarget target,
         Action<Action> applyIfCurrent);
     // Capture current zoning evidence on the same game-thread turn as the guarded native call.
     public delegate Task<RoadZoningFinished> RoadZoningExecutor(string operationId, WorldContextSnapshot source, RoadZoningTarget target,
@@ -75,6 +75,24 @@ namespace SkylinesLink.Application.Operations
             lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
         }
 
+        public OperationLookupSnapshot BeginTransportLineFare(SubmissionKey key, TransportLineFareTarget target, GrantSnapshot subject,
+            string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
+        public OperationLookupSnapshot BeginTransportLineService(SubmissionKey key, TransportLineServiceTarget target, GrantSnapshot subject,
+            string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
+        public OperationLookupSnapshot BeginTransportVehicleSelection(SubmissionKey key, TransportVehicleSelectionTarget target,
+            GrantSnapshot subject, string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
         public OperationLookupSnapshot BeginRoadBuild(SubmissionKey key, RoadBuildTarget target, GrantSnapshot subject)
         {
             lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true,
@@ -100,7 +118,8 @@ namespace SkylinesLink.Application.Operations
             LandPurchaseExecutor? landPurchase = null, GameExitExecutor? gameExit = null, ObjectNameChangeExecutor? objectName = null,
             ZonePaintExecutor? zonePaint = null, RoadBuildExecutor? roadBuild = null, BuildingBuildExecutor? buildingBuild = null,
             RoadZoningExecutor? roadZoning = null, BuildingServicePolicyExecutor? servicePolicy = null,
-            BuildingServiceDistrictExecutor? serviceDistrict = null)
+            BuildingServiceDistrictExecutor? serviceDistrict = null, TransportLineFareExecutor? lineFare = null,
+            TransportVehicleSelectionExecutor? vehicleSelection = null, TransportLineServiceExecutor? lineService = null)
         {
             if (recover != null) AdvanceSaveRecovery(recover);
             var pending = scheduledOperation;
@@ -181,6 +200,21 @@ namespace SkylinesLink.Application.Operations
                     FinishUnstarted(pending, "SERVICE_DISTRICT_UNAVAILABLE");
                     return;
                 }
+                if (pending.Intent.Target is TransportLineFareTarget && lineFare == null)
+                {
+                    FinishUnstarted(pending, "TRANSPORT_FARE_UNAVAILABLE");
+                    return;
+                }
+                if (pending.Intent.Target is TransportLineServiceTarget && lineService == null)
+                {
+                    FinishUnstarted(pending, "TRANSPORT_LINE_SERVICE_UNAVAILABLE");
+                    return;
+                }
+                if (pending.Intent.Target is TransportVehicleSelectionTarget && vehicleSelection == null)
+                {
+                    FinishUnstarted(pending, "TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE");
+                    return;
+                }
                 if (pending.Intent.Target is ZonePaintTarget && zonePaint == null)
                 {
                     FinishUnstarted(pending, "ZONE_PAINT_UNAVAILABLE");
@@ -212,6 +246,9 @@ namespace SkylinesLink.Application.Operations
             else if (pending.Intent.Target is ObjectNameChangeTarget) TryCommitObjectNameAtSafePoint(pending, objectName!);
             else if (pending.Intent.Target is BuildingServicePolicyTarget) TryCommitBuildingServicePolicyAtSafePoint(pending, servicePolicy!);
             else if (pending.Intent.Target is BuildingServiceDistrictTarget) TryCommitBuildingServiceDistrictAtSafePoint(pending, serviceDistrict!);
+            else if (pending.Intent.Target is TransportLineFareTarget) TryCommitTransportLineFareAtSafePoint(pending, lineFare!);
+            else if (pending.Intent.Target is TransportLineServiceTarget) TryCommitTransportLineServiceAtSafePoint(pending, lineService!);
+            else if (pending.Intent.Target is TransportVehicleSelectionTarget) TryCommitTransportVehicleSelectionAtSafePoint(pending, vehicleSelection!);
             else if (pending.Intent.Target is ZonePaintTarget) TryCommitZonePaintAtSafePoint(pending, zonePaint!);
             else if (pending.Intent.Target is RoadBuildTarget) TryCommitRoadBuildAtSafePoint(pending, roadBuild!);
             else if (pending.Intent.Target is RoadZoningTarget) TryCommitRoadZoningAtSafePoint(pending, roadZoning!);

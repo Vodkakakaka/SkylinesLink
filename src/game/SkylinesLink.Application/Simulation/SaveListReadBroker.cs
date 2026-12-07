@@ -36,7 +36,6 @@ namespace SkylinesLink.Application.Simulation
             (query.Cursor == null || capture.ListVersion == query.Cursor.ListVersion) &&
             (!capture.NextOffset.HasValue || capture.NextOffset > capture.Offset && capture.NextOffset <= capture.Offset + query.Limit);
         private protected override WorldContextSnapshot ScopeOf(SaveListCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "page";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
 
         private protected override JToken Encode(SaveListCapture capture, CaptureWork work)

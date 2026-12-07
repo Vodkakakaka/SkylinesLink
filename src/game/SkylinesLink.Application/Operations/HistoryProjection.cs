@@ -148,11 +148,14 @@ namespace SkylinesLink.Application.Operations
             MilestoneCloseHistorySnapshot? milestone, DevelopmentUnlockHistorySnapshot? development, LandPurchaseHistorySnapshot? landPurchase,
             GameExitHistorySnapshot? gameExit, ObjectNameHistorySnapshot? objectName, ZonePaintHistorySnapshot? zonePaint,
             RoadBuildHistorySnapshot? roadBuild, BuildingBuildHistorySnapshot? buildingBuild, RoadZoningHistorySnapshot? roadZoning,
-            BuildingServicePolicyHistorySnapshot? buildingServicePolicy, BuildingServiceDistrictHistorySnapshot? buildingServiceDistrict)
+            BuildingServicePolicyHistorySnapshot? buildingServicePolicy, BuildingServiceDistrictHistorySnapshot? buildingServiceDistrict,
+            TransportLineFareHistorySnapshot? lineFare, TransportVehicleSelectionHistorySnapshot? vehicleSelection,
+            TransportLineServiceHistorySnapshot? lineService)
         { Source = source; Record = record; Save = save; Autosave = autosave; Simulation = simulation; Advance = advance;
             Milestone = milestone; Development = development; LandPurchase = landPurchase; GameExit = gameExit; ObjectName = objectName;
             ZonePaint = zonePaint; RoadBuild = roadBuild; BuildingBuild = buildingBuild; RoadZoning = roadZoning;
-            BuildingServicePolicy = buildingServicePolicy; BuildingServiceDistrict = buildingServiceDistrict; }
+            BuildingServicePolicy = buildingServicePolicy; BuildingServiceDistrict = buildingServiceDistrict; LineFare = lineFare;
+            VehicleSelection = vehicleSelection; LineService = lineService; }
         public HistorySourceSnapshot Source { get; }
         public HistoryRecordSnapshot? Record { get; }
         public SaveHistoryRecordSnapshot? Save { get; }
@@ -170,6 +173,9 @@ namespace SkylinesLink.Application.Operations
         public RoadZoningHistorySnapshot? RoadZoning { get; }
         public BuildingServicePolicyHistorySnapshot? BuildingServicePolicy { get; }
         public BuildingServiceDistrictHistorySnapshot? BuildingServiceDistrict { get; }
+        public TransportLineFareHistorySnapshot? LineFare { get; }
+        public TransportVehicleSelectionHistorySnapshot? VehicleSelection { get; }
+        public TransportLineServiceHistorySnapshot? LineService { get; }
     }
 
     /// <summary>一次已确认出版的不可变普通值；选中结果不保活整个记录数组。</summary>
@@ -196,7 +202,10 @@ namespace SkylinesLink.Application.Operations
                 BuildingBuildRecords.FirstOrDefault(record => record.OperationId == operationId),
                 RoadZoningRecords.FirstOrDefault(record => record.OperationId == operationId),
                 BuildingServicePolicyRecords.FirstOrDefault(record => record.OperationId == operationId),
-                BuildingServiceDistrictRecords.FirstOrDefault(record => record.OperationId == operationId));
+                BuildingServiceDistrictRecords.FirstOrDefault(record => record.OperationId == operationId),
+                TransportLineFareRecords.FirstOrDefault(record => record.OperationId == operationId),
+                TransportVehicleSelections.FirstOrDefault(record => record.OperationId == operationId),
+                TransportLineServices.FirstOrDefault(record => record.OperationId == operationId));
         public HistorySelection Select(SubmissionKey key)
             => new HistorySelection(Source, Records.FirstOrDefault(record => record.Key.Equals(key)),
                 SaveRecords.FirstOrDefault(record => record.Key.Equals(key)),
@@ -213,7 +222,10 @@ namespace SkylinesLink.Application.Operations
                 BuildingBuildRecords.FirstOrDefault(record => record.Key.Equals(key)),
                 RoadZoningRecords.FirstOrDefault(record => record.Key.Equals(key)),
                 BuildingServicePolicyRecords.FirstOrDefault(record => record.Key.Equals(key)),
-                BuildingServiceDistrictRecords.FirstOrDefault(record => record.Key.Equals(key)));
+                BuildingServiceDistrictRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                TransportLineFareRecords.FirstOrDefault(record => record.Key.Equals(key)),
+                TransportVehicleSelections.FirstOrDefault(record => record.Key.Equals(key)),
+                TransportLineServices.FirstOrDefault(record => record.Key.Equals(key)));
         public OperationHistoryCheckpoint ToContract() => new OperationHistoryCheckpoint { Source = Source.ToContract(), Records = Records.Select(record => record.ToContract()).ToList() };
         public static HistoryProjection FromContract(OperationHistoryCheckpoint value)
         {

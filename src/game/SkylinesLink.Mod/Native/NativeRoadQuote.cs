@@ -46,9 +46,12 @@ namespace SkylinesLink.Mod.Native
             if (money.m_Unlimited) return Unavailable("QUOTE_UNLIMITED_MONEY");
             uint frame = simulation.frameIndex;
 
+            bool ordinaryGround = IsOrdinaryGround(entities, drafts, nodes);
             var checkedPrefabs = new HashSet<Entity>();
+            var checkedCompositions = ordinaryGround ? new HashSet<Entity>() : null;
+            var checkedObjects = ordinaryGround ? new HashSet<Entity>() : null;
             foreach (var node in nodes)
-                if (!NoNewAttachments(entities, node, checkedPrefabs)) return AttachmentCostUnknown();
+                if (!NoNewAttachments(entities, node, checkedPrefabs, ordinaryGround)) return AttachmentCostUnknown();
             foreach (var original in originalNodes)
                 if (!NoExistingAttachments(entities, original)) return AttachmentCostUnknown();
 
@@ -58,11 +61,10 @@ namespace SkylinesLink.Mod.Native
                 var draft = drafts[i];
                 if (draft.OutsideConnection) return Unavailable("QUOTE_INPUT_UNSUPPORTED");
                 var candidate = edges[i];
-                if (!NoNewAttachments(entities, candidate, checkedPrefabs)) return AttachmentCostUnknown();
+                if (!NoNewAttachments(entities, candidate, checkedPrefabs, ordinaryGround)) return AttachmentCostUnknown();
                 var composition = entities.GetComponentData<Composition>(candidate);
-                if (HasRows<NetCompositionObject>(entities, composition.m_Edge) ||
-                    HasRows<NetCompositionObject>(entities, composition.m_StartNode) ||
-                    HasRows<NetCompositionObject>(entities, composition.m_EndNode)) return AttachmentCostUnknown();
+                if (!CheckComposition(composition.m_Edge, node: false) || !CheckComposition(composition.m_StartNode, node: true) ||
+                    !CheckComposition(composition.m_EndNode, node: true)) return AttachmentCostUnknown();
                 var temp = entities.GetComponentData<Temp>(candidate);
                 if ((temp.m_Flags & Unsupported) != 0 || temp.m_Original != draft.Temp!.Value.m_Original)
                     return Unavailable("QUOTE_INPUT_UNSUPPORTED");
@@ -134,7 +136,75 @@ namespace SkylinesLink.Mod.Native
                 Kind = "observed", NetAmount = total, Treasury = money.money, Covered = Math.Max(0, money.money) >= total,
                 SimulationFrame = frame, Related = related,
             };
+
+            bool CheckComposition(Entity composition, bool node) => checkedCompositions == null
+                ? !HasRows<NetCompositionObject>(entities, composition)
+                : !checkedCompositions.Add(composition) || ConfirmUnchargedSecondaryObjects(entities, composition, node, checkedObjects!);
         }
+
+        private static bool IsOrdinaryGround(EntityManager entities, IReadOnlyList<RoadEdgeCommands.Draft> drafts, Entity[] nodes)
+        {
+            bool? splitQualified = null;
+            foreach (var draft in drafts)
+            {
+                if (draft.SplitOriginal != Entity.Null && (splitQualified ??= RoadEdgeCommands.IsSinglePrefabSplit(drafts)) == false ||
+                    draft.OutsideConnection || draft.Owner.HasValue || draft.Upgrade.HasValue ||
+                    draft.Elevation is { } edgeElevation && !edgeElevation.m_Elevation.Equals(default(float2)))
+                    return false;
+                if (draft.OriginalEdge != Entity.Null &&
+                    (!entities.TryGetComponent<PrefabRef>(draft.OriginalEdge, out var existing) || existing.m_Prefab != draft.Prefab ||
+                     entities.TryGetComponent<Elevation>(draft.OriginalEdge, out var height) && !height.m_Elevation.Equals(default(float2))))
+                    return false;
+            }
+            foreach (var node in nodes)
+                if (entities.HasComponent<Game.Net.OutsideConnection>(node) ||
+                    entities.TryGetComponent<Elevation>(node, out var height) && !height.m_Elevation.Equals(default(float2))) return false;
+            return true;
+        }
+
+        private static bool ConfirmUnchargedSecondaryObjects(EntityManager entities, Entity composition, bool node, HashSet<Entity> checkedObjects)
+        {
+            if (entities.TryGetBuffer<NetCompositionObject>(composition, true, out var objects))
+            {
+                if (objects.Length > 256) return false;
+                foreach (var row in objects) if (!Uncharged(row.m_Prefab)) return false;
+            }
+            // Node compositions store crosswalk definitions. Their approach
+            // lanes and corresponding utility objects are checked at the edges.
+            if (!entities.TryGetBuffer<NetCompositionLane>(composition, true, out var lanes)) return node;
+            if (lanes.Length > 256) return false;
+            foreach (var row in lanes)
+            {
+                if (entities.TryGetComponent<TrackLaneData>(row.m_Lane, out var track) &&
+                    track.m_EndObjectPrefab != Entity.Null && !Uncharged(track.m_EndObjectPrefab)) return false;
+                if (!CheckUtility(row.m_Lane, out var utility)) return false;
+                if (utility.m_LocalConnectionPrefab != Entity.Null && !CheckUtility(utility.m_LocalConnectionPrefab, out _) ||
+                    utility.m_LocalConnectionPrefab2 != Entity.Null && !CheckUtility(utility.m_LocalConnectionPrefab2, out _)) return false;
+            }
+            return true;
+
+            bool CheckUtility(Entity lane, out UtilityLaneData data) =>
+                !entities.TryGetComponent(lane, out data) || data.m_NodeObjectPrefab == Entity.Null || Uncharged(data.m_NodeObjectPrefab);
+
+            bool Uncharged(Entity prefab)
+            {
+                if (!checkedObjects.Add(prefab)) return true;
+                if (!UnchargedObject(entities, prefab)) return false;
+                if (!entities.HasComponent<PlaceholderObjectData>(prefab)) return true;
+                if (!entities.TryGetBuffer<PlaceholderObjectElement>(prefab, true, out var variants) || variants.Length > 512)
+                    return false;
+                foreach (var variant in variants)
+                    if (entities.HasComponent<PlaceholderObjectData>(variant.m_Object) || !UnchargedObject(entities, variant.m_Object))
+                        return false;
+                return true;
+            }
+        }
+
+        private static bool UnchargedObject(EntityManager entities, Entity prefab) =>
+            NativePlacementAssets.IsRegisteredEntity(entities, prefab) &&
+            (!entities.TryGetComponent<PlaceableObjectData>(prefab, out var price) || price.m_ConstructionCost == 0) &&
+            !HasRows<Game.Prefabs.SubObject>(entities, prefab) && !HasRows<Game.Prefabs.SubNet>(entities, prefab) &&
+            !HasRows<Game.Prefabs.SubArea>(entities, prefab) && !HasRows<SubReplacement>(entities, prefab);
 
         private static bool SafeRefund(Recent history, EconomyParameterData economy)
         {
@@ -363,6 +433,32 @@ namespace SkylinesLink.Mod.Native
             { Net = net; Debits = debits; NewSegments = newSegments; RelatedRoads = relatedRoads; }
         }
 
+        internal static bool ConfirmOwnedPointCost(EntityManager entities, Entity node, Func<bool> runCost)
+        {
+            if (!NativeConstructionBuild.DirectObjectGeneration || !entities.HasComponent<Standalone>(node) ||
+                entities.HasComponent<Game.Net.OutsideConnection>(node) ||
+                !entities.TryGetBuffer<ConnectedEdge>(node, true, out var edges) || edges.Length != 0 ||
+                !entities.TryGetComponent<PrefabRef>(node, out var source) ||
+                !NativePlacementAssets.IsRegisteredEntity(entities, source.m_Prefab) ||
+                HasRows<Game.Prefabs.SubNet>(entities, source.m_Prefab) || HasRows<Game.Prefabs.SubArea>(entities, source.m_Prefab) ||
+                HasRows<SubReplacement>(entities, source.m_Prefab) ||
+                !entities.TryGetComponent<Temp>(node, out var temp) || temp.m_Original != Entity.Null ||
+                temp.m_Flags != (TempFlags.Create | TempFlags.IsLast)) return false;
+
+            if (entities.TryGetBuffer<Game.Prefabs.SubObject>(source.m_Prefab, true, out var objects))
+            {
+                if (objects.Length > 64) return false;
+                // The stock point has no course, connected edges or outside connection.
+                const SubObjectFlags absent = SubObjectFlags.CoursePlacement | SubObjectFlags.EdgePlacement |
+                    SubObjectFlags.RequireOutsideConnection;
+                foreach (var row in objects)
+                    if ((row.m_Flags & absent) == 0) return false;
+            }
+            if (!runCost()) return false;
+            temp = entities.GetComponentData<Temp>(node);
+            return temp.m_Cost == 0 && temp.m_Value == 0;
+        }
+
         internal static AttachedCost? ReadAttachedCost(World world, Entity[] nodes, Entity[] edges, Func<bool> runCost,
             Dictionary<Entity, Entity>? originalNodes = null)
         {
@@ -442,13 +538,22 @@ namespace SkylinesLink.Mod.Native
                 !entities.HasComponent<PlaceableNetComposition>(composition.m_Edge) || NativeRoadBodyCost.HasSafeAmount(entities, entity);
         }
 
-        private static bool NoNewAttachments(EntityManager entities, Entity candidate, HashSet<Entity> checkedPrefabs)
+        private static bool NoNewAttachments(EntityManager entities, Entity candidate, HashSet<Entity> checkedPrefabs, bool ordinaryGround = false)
         {
             var prefab = entities.GetComponentData<PrefabRef>(candidate).m_Prefab;
             if (checkedPrefabs.Contains(prefab)) return true;
             if (!NativePlacementAssets.IsRegisteredEntity(entities, prefab) ||
-                HasRows<Game.Prefabs.SubObject>(entities, prefab) || HasRows<Game.Prefabs.SubNet>(entities, prefab) ||
-                HasRows<Game.Prefabs.SubArea>(entities, prefab)) return false;
+                HasRows<Game.Prefabs.SubNet>(entities, prefab) || HasRows<Game.Prefabs.SubArea>(entities, prefab) ||
+                ordinaryGround && HasRows<SubReplacement>(entities, prefab)) return false;
+            if (entities.TryGetBuffer<Game.Prefabs.SubObject>(prefab, true, out var rows) && rows.Length != 0)
+            {
+                if (!ordinaryGround || rows.Length > 64 || !entities.TryGetComponent<NetGeometryData>(prefab, out var geometry)) return false;
+                bool cannotBeElevated = math.isfinite(geometry.m_ElevationLimit) && geometry.m_ElevationLimit > 0f &&
+                    (geometry.m_Flags & Game.Net.GeometryFlags.RequireElevated) == 0;
+                foreach (var row in rows)
+                    if ((row.m_Flags & SubObjectFlags.RequireOutsideConnection) == 0 &&
+                        (!cannotBeElevated || (row.m_Flags & SubObjectFlags.RequireElevated) == 0)) return false;
+            }
             checkedPrefabs.Add(prefab);
             return true;
         }

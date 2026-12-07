@@ -11,6 +11,17 @@ import { requireContract, schemaIds, type BuildingInfrastructureQuery, type Buil
   type NetworkEdgeSearchQuery, type NetworkEdgeSearchResult,
   type NetworkEdgeResultV4, type NetworkLaneQuery, type NetworkLaneResult, type NetworkNodeQuery, type NetworkNodeResultV3,
   type RoadZoningPreflightQuery, type RoadZoningPreflightResultV4,
+  type TransportLineListQuery, type TransportLineListResultV2,
+  type TransportLineWaypointsQuery, type TransportLineWaypointsResultV2,
+  type TransportLineSegmentsQuery, type TransportLineSegmentsResult,
+  type TransportSegmentPathQuery, type TransportSegmentPathResult,
+  type TransportStopLinesQuery, type TransportStopLinesResult,
+  type TransportLineModesQueryV2, type TransportLineModesResultV2,
+  type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
+  type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV2,
+  type TransportLineSettingsQuery, type TransportLineSettingsResult,
+  type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
+  type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
   type WorkplaceQuery, type WorkplaceResult } from '@skylineslink/contracts';
@@ -30,6 +41,18 @@ const querySchemas = {
   serviceStatus: schemaIds.BuildingServiceStatusQueryV2,
   serviceDistricts: schemaIds.BuildingServiceDistrictsQuery,
   districtList: schemaIds.DistrictListQuery,
+  transportLineList: schemaIds.TransportLineListQuery,
+  transportLineWaypoints: schemaIds.TransportLineWaypointsQuery,
+  transportLineSegments: schemaIds.TransportLineSegmentsQuery,
+  transportSegmentPath: schemaIds.TransportSegmentPathQuery,
+  transportStopLines: schemaIds.TransportStopLinesQuery,
+  transportLineModes: schemaIds.TransportLineModesQueryV2,
+  transportLineVehicles: schemaIds.TransportLineVehiclesQuery,
+  transportLineVehicleOptions: schemaIds.TransportLineVehicleOptionsQuery,
+  transportLineSettings: schemaIds.TransportLineSettingsQuery,
+  transportStops: schemaIds.TransportStopsQuery,
+  transportTaxiStands: schemaIds.TransportTaxiStandsQuery,
+  placementAssetResolve: schemaIds.PlacementAssetResolveQuery,
   garbageTransfers: schemaIds.BuildingGarbageTransfersQuery,
   upgrades: schemaIds.BuildingUpgradesQuery,
   upgradePreflight: schemaIds.BuildingUpgradePreflightQuery,
@@ -44,16 +67,20 @@ const querySchemas = {
 } as const;
 type EntityReadKind = keyof typeof querySchemas;
 type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSearchQueryV2 | NetworkEdgeQueryV2 | NetworkNodeQuery | NetworkLaneQuery |
-  BuildingInfrastructureQuery | BuildingServiceStatusQueryV2 | BuildingServiceDistrictsQuery | DistrictListQuery |
+  BuildingInfrastructureQuery | BuildingServiceStatusQueryV2 | BuildingServiceDistrictsQuery | DistrictListQuery | TransportLineListQuery |
   BuildingGarbageTransfersQuery | BuildingUpgradesQuery | BuildingUpgradePreflightQuery |
   WorkplaceQuery | RoadZoningPreflightQuery | UtilityEdgeQuery | UtilityFacilityQuery | UtilityOutsideQuery |
-  IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery;
+  IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
+  TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
+  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
 export type EntityQuery = EntityTargetQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResult | RoadZoningPreflightResultV4 |
-  UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult |
-  IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult;
+  UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
+  TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV2 | TransportLineSettingsResult | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadKind(capability: string, revision: string): EntityReadKind | undefined {
   if (capability === 'network.asset.get' && revision === '1') return 'asset';
@@ -67,6 +94,18 @@ export function entityReadKind(capability: string, revision: string): EntityRead
   if (capability === 'buildings.service-status.get' && revision === '3') return 'serviceStatus';
   if (capability === 'buildings.service-districts.get' && revision === '1') return 'serviceDistricts';
   if (capability === 'districts.list' && revision === '1') return 'districtList';
+  if (capability === 'transport.lines.list' && revision === '2') return 'transportLineList';
+  if (capability === 'transport.line.waypoints.get' && revision === '2') return 'transportLineWaypoints';
+  if (capability === 'transport.line.segments.get' && revision === '1') return 'transportLineSegments';
+  if (capability === 'transport.segment.path.get' && revision === '1') return 'transportSegmentPath';
+  if (capability === 'transport.stop.lines.get' && revision === '1') return 'transportStopLines';
+  if (capability === 'transport.line.modes.list' && revision === '2') return 'transportLineModes';
+  if (capability === 'transport.line.vehicles.get' && revision === '1') return 'transportLineVehicles';
+  if (capability === 'transport.line.vehicle-options.get' && revision === '2') return 'transportLineVehicleOptions';
+  if (capability === 'transport.line.settings.get' && revision === '1') return 'transportLineSettings';
+  if (capability === 'transport.stops.list' && revision === '1') return 'transportStops';
+  if (capability === 'transport.taxi.stands.list' && revision === '1') return 'transportTaxiStands';
+  if (capability === 'assets.placement.resolve' && revision === '1') return 'placementAssetResolve';
   if (capability === 'buildings.garbage-transfers.get' && revision === '1') return 'garbageTransfers';
   if (capability === 'buildings.upgrades.list' && revision === '1') return 'upgrades';
   if (capability === 'buildings.upgrades.preflight' && revision === '1') return 'upgradePreflight';
@@ -102,6 +141,9 @@ export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   if ('company' in query) return { ...query, scope, building: { ...query.building }, company: { ...query.company } };
   if ('building' in query) return { ...query, scope, building: { ...query.building } };
   if ('facility' in query) return { ...query, scope, facility: { ...query.facility } };
+  if ('line' in query) return { ...query, scope, line: { ...query.line } };
+  if ('segment' in query) return { ...query, scope, segment: { ...query.segment } };
+  if ('stop' in query) return { ...query, scope, stop: { ...query.stop } };
   if ('edge' in query) return { ...query, scope, edge: { ...query.edge } };
   return { ...query, scope };
 }
@@ -116,6 +158,18 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     'node' in query ? schemaIds.NetworkNodeResultV3 : 'upgrade' in query ? schemaIds.BuildingUpgradePreflightResult :
     'includeStorage' in query ? schemaIds.BuildingServiceStatusResultV3 :
     'districtType' in query ? isDistrictList ? schemaIds.DistrictListResult : schemaIds.BuildingServiceDistrictsResult :
+    'lineOffset' in query ? schemaIds.TransportLineListResultV2 :
+    'waypointOffset' in query ? schemaIds.TransportLineWaypointsResultV2 :
+    'segmentOffset' in query ? schemaIds.TransportLineSegmentsResult :
+    'pathOffset' in query ? schemaIds.TransportSegmentPathResult :
+    'routeOffset' in query ? schemaIds.TransportStopLinesResult :
+    'modeOffset' in query ? schemaIds.TransportLineModesResultV2 :
+    'vehicleOffset' in query ? schemaIds.TransportLineVehiclesResult :
+    'optionOffset' in query ? schemaIds.TransportLineVehicleOptionsResultV2 :
+    'stopOffset' in query ? schemaIds.TransportStopsResult :
+    'standOffset' in query ? schemaIds.TransportTaxiStandsResult :
+    'nativeId' in query ? schemaIds.PlacementAssetResolveResult :
+    'line' in query ? schemaIds.TransportLineSettingsResult :
     'fleet' in query ? schemaIds.BuildingGarbageTransfersResult :
     'enabledSides' in query ? schemaIds.RoadZoningPreflightResultV4 :
     'service' in query ? schemaIds.UtilityEdgeResult :
@@ -179,13 +233,145 @@ export function requireEntityReadResult(input: EntityQuery, value: unknown, inst
     return result;
   }
   if ('employer' in query) return requireWorkplace(query, result);
+  if ('lineOffset' in query) {
+    if (result.kind !== 'transportLines' ||
+        new Set(result.entries.map(row => row.line.index)).size !== result.entries.length)
+      throw invalidResult();
+    requireCompleteWindow(result, query.lineOffset);
+    return result;
+  }
+  if ('waypointOffset' in query) {
+    if (result.kind !== 'transportLineWaypoints' || result.line.index !== query.line.index ||
+        result.line.version !== query.line.version)
+      throw invalidResult();
+    requireCompleteWindow(result, query.waypointOffset);
+    for (const row of result.entries) {
+      const linked = row.connectionKind !== 'notConnected' && row.connectionKind !== 'unresolved';
+      if (linked !== (row.connectedEntity !== null) ||
+          row.waypoint === null && (row.position !== null || row.connectionKind !== 'unresolved' ||
+          row.incomingLane !== null || row.outgoingLane !== null))
+        throw invalidResult();
+    }
+    return result;
+  }
+  if ('segmentOffset' in query) {
+    if (result.kind !== 'transportLineSegments' || result.line.index !== query.line.index ||
+        result.line.version !== query.line.version)
+      throw invalidResult();
+    requireCompleteWindow(result, query.segmentOffset);
+    for (const { segment, startWaypoint, endWaypoint, pathState, pathSlots, pathFlags } of result.entries) {
+      if (segment === null && (startWaypoint !== null || endWaypoint !== null || pathSlots !== null || pathFlags !== null) ||
+          pathState !== 'unresolved' && pathFlags === null ||
+          pathState === 'available' && !(pathSlots !== null && pathSlots > 0) ||
+          pathState === 'empty' && pathSlots !== 0)
+        throw invalidResult();
+    }
+    return result;
+  }
+  if ('pathOffset' in query) {
+    if (result.kind !== 'transportSegmentPath' || result.segment.index !== query.segment.index ||
+        result.segment.version !== query.segment.version ||
+        result.pathState !== 'unresolved' && result.pathFlags === null ||
+        result.pathState === 'available' && result.totalSlots === 0 ||
+        result.pathState === 'empty' && result.totalSlots !== 0 ||
+        result.entries.some(row => (row.targetKind === 'unresolved') !== (row.target === null)))
+      throw invalidResult();
+    requireCompleteWindow(result, query.pathOffset);
+    return result;
+  }
+  if ('routeOffset' in query) {
+    if (result.kind !== 'transportStopLines' || result.stop.index !== query.stop.index ||
+        result.stop.version !== query.stop.version) throw invalidResult();
+    requireCompleteWindow(result, query.routeOffset);
+    for (const { line, waypoint, waypointSlot, reason } of result.entries) {
+      const missing = reason !== null;
+      if (missing !== (line === null) || missing !== (waypoint === null) || missing !== (waypointSlot === null))
+        throw invalidResult();
+    }
+    return result;
+  }
+  if ('modeOffset' in query) {
+    const assetOffset = query.lineAssetOffset ?? 0;
+    if (result.kind !== 'transportLineModes' || result.lineAssetOffset !== assetOffset) throw invalidResult();
+    requireCompleteWindow(result, query.modeOffset);
+    for (const row of result.entries) {
+      const count = row.lineAssetCount;
+      if ((row.mode === null) !== (count === null) ||
+          row.registeredLinePrefab !== (count === null ? null : count > 0) ||
+          row.lineAssets.length !== Math.min(Math.max(0, (count ?? 0) - assetOffset), 4) ||
+          new Set(row.lineAssets.map(asset => `${asset.index}:${asset.version}`)).size !== row.lineAssets.length)
+        throw invalidResult();
+    }
+    return result;
+  }
+  if ('vehicleOffset' in query) {
+    const expected = query.view === 'selection' ? 'transportVehicleSelection' : 'transportVehicles';
+    if (result.kind !== expected || result.line.index !== query.line.index || result.line.version !== query.line.version)
+      throw invalidResult();
+    requireCompleteWindow(result, query.vehicleOffset);
+    if (result.kind === 'transportVehicleSelection') {
+      if (result.entries.some(({ primary, secondary }) => !validTransportModel(primary) || !validTransportModel(secondary)))
+        throw invalidResult();
+    } else {
+      for (const { vehicle, model, passengerActivity, cargoActivity, reason } of result.entries) {
+        if (vehicle === null) {
+          if (reason === null || model !== null || passengerActivity !== null || cargoActivity !== null)
+            throw invalidResult();
+          continue;
+        }
+        if (reason !== null || model === null || model.state === 'unset' || !validTransportModel(model))
+          throw invalidResult();
+      }
+    }
+    return result;
+  }
+  if ('optionOffset' in query) {
+    if (result.kind !== 'transportVehicleOptions' || result.column !== query.column || !/^[0-9a-f]{64}$/.test(result.selectionVersion) ||
+        result.line.index !== query.line.index || result.line.version !== query.line.version ||
+        result.matchingDepots === 0 && (result.depotFuel || result.depotElectricity) ||
+        result.entries.some(({ state, prefab, nativeId }) => state === 'unresolved'
+          ? prefab !== null || nativeId !== null : prefab === null)) throw invalidResult();
+    requireCompleteWindow(result, query.optionOffset);
+    return result;
+  }
+  if ('line' in query) {
+    if (result.kind !== 'transportLineSettings' || result.line.index !== query.line.index || result.line.version !== query.line.version)
+      throw invalidResult();
+    const { availability, effectiveAmount, policy } = result.ticket;
+    if (availability === 'available' ? policy === null || effectiveAmount === null : policy !== null)
+      throw invalidResult();
+    if (availability === 'cargoLine' && effectiveAmount !== null) throw invalidResult();
+    for (const slider of [policy, result.vehiclePolicy]) {
+      if (slider && (slider.minimum > slider.maximum || (slider.active && slider.adjustment === null)))
+        throw invalidResult();
+    }
+    return result;
+  }
+  if ('stopOffset' in query) {
+    if (result.kind !== 'transportStops' || new Set(result.entries.map(row => row.stop.index)).size !== result.entries.length ||
+        result.entries.some(row => (row.passenger === null) !== (row.cargo === null) || row.mode !== null && row.passenger === null))
+      throw invalidResult();
+    requireCompleteWindow(result, query.stopOffset);
+    return result;
+  }
+  if ('standOffset' in query) {
+    if (result.kind !== 'taxiStands' || new Set(result.entries.map(row => row.stand.index)).size !== result.entries.length ||
+        result.entries.some(row => (row.requestState === 'registered') !== (row.request !== null)))
+      throw invalidResult();
+    requireCompleteWindow(result, query.standOffset);
+    return result;
+  }
+  if ('nativeId' in query) {
+    if (result.kind !== 'resolvedPlacementAsset' || result.asset.nativeId !== query.nativeId)
+      throw invalidResult();
+    return result;
+  }
   if (isDistrictList) {
     if (result.kind !== 'districts' || result.districtType !== query.districtType ||
-        result.offset > result.totalSlots || result.entries.length !== Math.min(16, result.totalSlots - result.offset) ||
         new Set(result.entries.map(row => row.district.index)).size !== result.entries.length ||
         result.entries.some(({ nativeLabel }) => (nativeLabel.value === null) === (nativeLabel.reason === null)))
       throw invalidResult();
-    requireWindow(result, query.offset);
+    requireCompleteWindow(result, query.offset);
     return result;
   }
   if ('districtType' in query) {
@@ -467,6 +653,17 @@ function requireIndustrySupply(query: IndustrySupplyQuery, result: EntityReadRes
     requireWindow({ offset, totalSlots, entries, nextOffset }, query.offset);
     return nextOffset;
   }
+}
+
+function validTransportModel(model: { state: string; prefab: object | null; nativeId: string | null }): boolean {
+  return model.state === 'resolved' ? model.prefab !== null : model.prefab === null && model.nativeId === null;
+}
+
+function requireCompleteWindow(window: { offset: number; totalSlots: number; nextOffset: number | null;
+  entries: readonly { slot: number }[] }, requested: number): void {
+  if (window.offset > window.totalSlots ||
+      window.entries.length !== Math.min(16, window.totalSlots - window.offset)) throw invalidResult();
+  requireWindow(window, requested);
 }
 
 function requireWindow(window: { offset: number; totalSlots: number | null; nextOffset: number | null;

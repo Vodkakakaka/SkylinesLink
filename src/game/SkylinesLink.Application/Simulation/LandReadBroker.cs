@@ -52,7 +52,6 @@ namespace SkylinesLink.Application.Simulation
             };
 
         private protected override WorldContextSnapshot ScopeOf(LandCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] is "tiles" or "quote";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(LandCapture capture, CaptureWork work) => ContractCodec.EncodeLandStateV2(capture.Result);
     }

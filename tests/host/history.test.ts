@@ -50,6 +50,17 @@ class FakeReader implements OperationHistoryReader {
   async readOperation(request: OperationHistoryRequest, waiting: AbortSignal, deadline: number, revision: OperationLookupRevision = '20'): Promise<OperationCapture> {
     this.requests.push(structuredClone(request)); this.deadlines.push(deadline);
     const capture = await this.next(request, waiting);
+    if (revision === '32' || revision === '31') {
+      const published = { ...capture, roadBuildRecord: null, buildingBuildRecord: null,
+        fixedUpgradeRecord: null, roadZoningRecord: null, buildingServicePolicyRecord: null,
+        buildingServiceDistrictRecord: null, transportLineFareRecord: null, transportVehicleSelectionRecord: null };
+      return revision === '32'
+        ? { ...published, formatVersion: 28, transportLineServiceRecord: null }
+        : { ...published, formatVersion: 27 };
+    }
+    if (revision === '30') return { ...capture, formatVersion: 26 as const, roadBuildRecord: null, buildingBuildRecord: null,
+      fixedUpgradeRecord: null, roadZoningRecord: null, buildingServicePolicyRecord: null,
+      buildingServiceDistrictRecord: null, transportLineFareRecord: null };
     if (revision === '29') return { ...capture, formatVersion: 25 as const, roadBuildRecord: null, buildingBuildRecord: null,
       fixedUpgradeRecord: null, roadZoningRecord: null, buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null };
     if (revision === '28') return { ...capture, formatVersion: 24 as const, roadBuildRecord: null, buildingBuildRecord: null,
@@ -711,14 +722,14 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
   try {
     await client.connect(clientTransport);
     const success = await client.callTool({ name: 'skylines_operation_get', arguments: historyQuery });
-    assert.notEqual(success.isError, true); requireContract(schemaIds.OperationLookupV28, success.structuredContent);
+    assert.notEqual(success.isError, true); requireContract(retainedCapability.outputId, success.structuredContent);
     reader.next = async () => { throw new GameClientError('HISTORY_UNAVAILABLE', '历史记录不可用。'); };
     const rejected = await client.callTool({ name: 'skylines_operation_get', arguments: historyQuery });
     const error = (rejected.structuredContent as { error: Record<string, unknown> }).error;
     assert.equal(rejected.isError, true); assert.equal(error.source, 'history'); assert.deepEqual(error.selector, historyQuery.selector);
     assert.equal(error.operationId, 'operation-1'); assert.equal(Object.hasOwn(error, 'mayHaveApplied'), false);
     assert.deepEqual((await client.listTools()).tools.find(tool => tool.name === retainedCapability.toolName)?.outputSchema,
-      schemaById[schemaIds.OperationLookupV28]);
+      schemaById[retainedCapability.outputId]);
   } finally { await client.close(); await host.close(); await game.close(); assert.equal(budget.active, 0); }
 });
 
@@ -768,12 +779,12 @@ test('查询使用统一Native历史读取、固定主体和唯一definite-busy�
 });
 
 test('活动查询使用生成绑定，旧修订不静默映射', () => {
-  assert.equal(retainedCapability.schemaRevision, '29');
+  assert.equal(retainedCapability.schemaRevision, '32');
   assert.equal(retainedCapability.inputId, schemaIds.OperationQueryV3);
-  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV28);
+  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV31);
   assert.equal(validateContract(schemaIds.WireRequest, { kind: 'request', requestId: 'current-operation',
-    capabilityId: 'operations.get', schemaRevision: '29', arguments: historyQuery }).valid, true);
-  for (const schemaRevision of ['27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
+    capabilityId: 'operations.get', schemaRevision: '32', arguments: historyQuery }).valid, true);
+  for (const schemaRevision of ['31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
     { kind: 'request', requestId: 'inactive-operation-revision', capabilityId: 'operations.get', schemaRevision, arguments: historyQuery }).valid, false);
 });
 
@@ -833,6 +844,84 @@ test('设施改配原键在线与离线回读保留原地区、所见值和实�
   ]) assert.throws(() => requireOperationCapture({ ...capture, buildingServiceDistrictRecord: { ...record, receipt } }, request, '29'),
     code('INVALID_HISTORY_RESULT'));
   assert.throws(() => requireOperationLookup(query, offline, {}, '28'), code('INVALID_GAME_RESULT'));
+});
+
+test('清空车型栏回执验证原生自动选择，拒绝重写原键的选项证据', () => {
+  const emptySelection = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+  const record = {
+    terminalSequence: 5, operationId: 'line-models', submissionKey: { writeContextId: 'scope-a', requestId: 'clear-primary' },
+    sourceContext: { instanceId: 'instance-a', generation: '7', gameState: 'ready', cityId: 'city-a' },
+    target: { line: { index: 44, version: 3 }, column: 'primary', expectedVersion: 'a'.repeat(64), models: [] },
+    receipt: { submissionKnowledge: 'submitted', reasonCode: 'TRANSPORT_VEHICLE_SELECTION_VERIFIED', observed: emptySelection },
+  } as const;
+  const selector = { kind: 'submissionKey', submissionKey: record.submissionKey } as const;
+  const request: OperationHistoryRequest = { ...historyRequestV3, query: { kind: 'operation', selector } };
+  const capture = { ...operationCapture, formatVersion: 27, selector, source: { kind: 'mixed', checkpoint: historyCaptureV2.source },
+    record: null, roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null, roadZoningRecord: null,
+    buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: null,
+    transportVehicleSelectionRecord: record };
+  const query = { selector, source: 'history' } as const;
+  const offline = offlineLookup(requireOperationCapture(capture, request, '31'), 100);
+  assert.deepEqual(offline.result.lookup, { kind: 'transportVehicleSelectionFound', record });
+  assert.deepEqual(requireOperationLookup(query, offline, { access: 'offlineLease' }, '31'), offline);
+  for (const bad of [
+    { ...record, receipt: { ...record.receipt, observed: 'b'.repeat(64) } },
+    { ...record, receipt: { ...record.receipt, submissionKnowledge: 'notSubmitted' } },
+    { ...record, target: { ...record.target, models: [{ index: 71, version: 1 }, { index: 71, version: 1 }] } },
+  ]) assert.throws(() => requireOperationCapture({ ...capture, transportVehicleSelectionRecord: bad }, request, '31'),
+    code('INVALID_HISTORY_RESULT'));
+  assert.throws(() => requireOperationLookup(query, offline, {}, '30'), code('INVALID_GAME_RESULT'));
+});
+
+test('线路时段回执拒绝错配的生效状态和未经提交的变化', () => {
+  const record = {
+    terminalSequence: 5, operationId: 'line-schedule', submissionKey: { writeContextId: 'scope-a', requestId: 'switch-night' },
+    sourceContext: { instanceId: 'instance-a', generation: '7', gameState: 'ready', cityId: 'city-a' },
+    target: { kind: 'schedule', line: { index: 44, version: 3 }, expected: 'day', desired: 'night' },
+    receipt: { submissionKnowledge: 'submitted', reasonCode: 'TRANSPORT_LINE_SERVICE_APPLIED', observed: 'night' },
+  } as const;
+  const selector = { kind: 'submissionKey', submissionKey: record.submissionKey } as const;
+  const request: OperationHistoryRequest = { ...historyRequestV3, query: { kind: 'operation', selector } };
+  const capture = { ...operationCapture, formatVersion: 28, selector, source: { kind: 'mixed', checkpoint: historyCaptureV2.source },
+    record: null, roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null, roadZoningRecord: null,
+    buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: null,
+    transportVehicleSelectionRecord: null, transportLineServiceRecord: record };
+  const query = { selector, source: 'history' } as const;
+  const offline = offlineLookup(requireOperationCapture(capture, request, '32'), 100);
+  assert.deepEqual(offline.result.lookup, { kind: 'transportLineServiceFound', record });
+  assert.deepEqual(requireOperationLookup(query, offline, { access: 'offlineLease' }, '32'), offline);
+  for (const receipt of [
+    { ...record.receipt, observed: 'day' },
+    { ...record.receipt, submissionKnowledge: 'unknown' },
+    { ...record.receipt, submissionKnowledge: 'notSubmitted' },
+  ]) assert.throws(() => requireOperationCapture({ ...capture, transportLineServiceRecord: { ...record, receipt } }, request, '32'),
+    code('INVALID_HISTORY_RESULT'));
+  assert.throws(() => requireOperationLookup(query, offline, {}, '31'), code('INVALID_GAME_RESULT'));
+});
+
+test('线路零票价回执按原键回查并拒绝矛盾结果', () => {
+  const record = {
+    terminalSequence: 5, operationId: 'line-fare',
+    submissionKey: { writeContextId: 'scope-a', requestId: 'disable-fare' },
+    sourceContext: { instanceId: 'instance-a', generation: '7', gameState: 'ready', cityId: 'city-a' },
+    target: { line: { index: 44, version: 3 }, expectedAmount: 5, desiredAmount: 0 },
+    receipt: { submissionKnowledge: 'submitted', reasonCode: 'TRANSPORT_FARE_APPLIED', observed: 0 },
+  } as const;
+  const selector = { kind: 'submissionKey', submissionKey: record.submissionKey } as const;
+  const request: OperationHistoryRequest = { ...historyRequestV3, query: { kind: 'operation', selector } };
+  const capture = { ...operationCapture, formatVersion: 26, selector, source: { kind: 'mixed', checkpoint: historyCaptureV2.source },
+    record: null, roadBuildRecord: null, buildingBuildRecord: null, fixedUpgradeRecord: null, roadZoningRecord: null,
+    buildingServicePolicyRecord: null, buildingServiceDistrictRecord: null, transportLineFareRecord: record };
+  const query = { selector, source: 'history' } as const;
+  const offline = offlineLookup(requireOperationCapture(capture, request, '30'), 100);
+  assert.deepEqual(offline.result.lookup, { kind: 'transportLineFareFound', record });
+  assert.deepEqual(requireOperationLookup(query, offline, { access: 'offlineLease' }, '30'), offline);
+  for (const receipt of [{ ...record.receipt, observed: 5 }, { ...record.receipt, submissionKnowledge: 'unknown' },
+    { ...record.receipt, submissionKnowledge: 'notSubmitted' }]) {
+    assert.throws(() => requireOperationCapture({ ...capture, transportLineFareRecord: { ...record, receipt } }, request, '30'),
+      code('INVALID_HISTORY_RESULT'));
+  }
+  assert.throws(() => requireOperationLookup(query, offline, {}, '29'), code('INVALID_GAME_RESULT'));
 });
 
 test('固定升级只在已发布并登记后成功，离线回读核对原建筑和提交键', async () => {
@@ -951,7 +1040,7 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
       const query = { selector };
       const result = await client.callTool({ name: retainedCapability.toolName, arguments: query });
       assert.notEqual(result.isError, true); assert.deepEqual(result.structuredContent, retainedMissing(query));
-      requireContract(schemaIds.OperationLookupV27, result.structuredContent);
+      requireContract(retainedCapability.outputId, result.structuredContent);
       assert.deepEqual(JSON.parse((result.content[0] as { text: string }).text), result.structuredContent);
     }
     for (const [query, make] of [
@@ -981,6 +1070,6 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
       assert.equal(error.operationId, query.selector.kind === 'operationId' ? query.selector.operationId : undefined);
       assert.equal(Object.hasOwn(error, 'mayHaveApplied'), false);
     }
-    assert(requests.every(revision => revision === '29'));
+    assert(requests.every(revision => revision === '32'));
   } finally { await client.close(); await host.close(); assert.equal(budget.active, 0); }
 });

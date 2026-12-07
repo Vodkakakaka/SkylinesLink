@@ -188,20 +188,21 @@ function cleanup(directory) {
     { windowsHide: true, stdio: 'pipe', timeout: 5000 });
 }
 
-test('Launcher 读回设施改配、设施政策和同一检查点的道路分区退款', { timeout: 40000 }, async () => {
+test('Launcher 读回同一检查点的线路时段、车型选择、零票价、设施政策和道路分区退款', { timeout: 40000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
   try {
     const fixture = await owned(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
-      includeServiceDistrict: true, includeServicePolicy: true, includeRoadZoningSettlement: true,
+      includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
+      includeServicePolicy: true, includeRoadZoningSettlement: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
     const historyPath = join(directory, 'connection/operations.history');
     const raw = await readFile(historyPath);
-    assert.equal(raw.readUInt16LE(4), 23);
+    assert.equal(raw.readUInt16LE(4), 26);
     const checkpoint = JSON.parse(raw.subarray(12, -32));
     const [record] = checkpoint.roadZoningRecords;
     assert.equal(record.target.expectedNetAmount, -100);
@@ -214,6 +215,48 @@ test('Launcher 读回设施改配、设施政策和同一检查点的道路分�
       owned(launcher, [mode], request(selector), { overlapped: true, secret: token });
     const key = { kind: 'submissionKey', submissionKey: record.submissionKey };
     const id = { kind: 'operationId', operationId: record.operationId };
+    const [service] = checkpoint.transportLineServiceRecords;
+    assert.deepEqual(service.target, { kind: 'schedule', line: { index: 71, version: 2 }, expected: 'day', desired: 'night' });
+    assert.equal(service.receipt.observed, 'night');
+    const serviceKey = { kind: 'submissionKey', submissionKey: service.submissionKey };
+    for (const selector of [serviceKey, { kind: 'operationId', operationId: service.operationId }]) {
+      const answer = await read(selector, '--read-operation-history-v25');
+      assert.equal(answer.code, 0);
+      assert.equal(answer.value.formatVersion, 28);
+      assert.deepEqual(answer.value.selector, selector);
+      assert.deepEqual(answer.value.transportLineServiceRecord, service);
+      assert.equal((await read(selector, '--read-operation-history-v24')).code, 86);
+    }
+    const [selection] = checkpoint.transportVehicleSelectionRecords;
+    assert.equal(selection.target.column, 'secondary');
+    assert.deepEqual(selection.target.models, [{ index: 72, version: 3 }, { index: 75, version: 2 }]);
+    const selectedBytes = Buffer.alloc(16);
+    for (const [slot, { index, version }] of selection.target.models.entries()) {
+      selectedBytes.writeInt32LE(index, slot * 8);
+      selectedBytes.writeInt32LE(version, slot * 8 + 4);
+    }
+    assert.equal(selection.receipt.observed, digest(selectedBytes).toString('hex'));
+    const selectionKey = { kind: 'submissionKey', submissionKey: selection.submissionKey };
+    for (const selector of [selectionKey, { kind: 'operationId', operationId: selection.operationId }]) {
+      const answer = await read(selector, '--read-operation-history-v24');
+      assert.equal(answer.code, 0);
+      assert.equal(answer.value.formatVersion, 27);
+      assert.deepEqual(answer.value.selector, selector);
+      assert.deepEqual(answer.value.transportVehicleSelectionRecord, selection);
+      assert.equal((await read(selector, '--read-operation-history-v23')).code, 86);
+    }
+    const [fare] = checkpoint.transportLineFareRecords;
+    assert.deepEqual(fare.target, { line: { index: 71, version: 2 }, expectedAmount: 5, desiredAmount: 0 });
+    assert.equal(fare.receipt.observed, 0);
+    const fareKey = { kind: 'submissionKey', submissionKey: fare.submissionKey };
+    for (const selector of [fareKey, { kind: 'operationId', operationId: fare.operationId }]) {
+      const answer = await read(selector, '--read-operation-history-v23');
+      assert.equal(answer.code, 0);
+      assert.equal(answer.value.formatVersion, 26);
+      assert.deepEqual(answer.value.selector, selector);
+      assert.deepEqual(answer.value.transportLineFareRecord, fare);
+      assert.equal((await read(selector, '--read-operation-history-v22')).code, 86);
+    }
     const [district] = checkpoint.buildingServiceDistrictRecords;
     assert.deepEqual(district.target, { building: { index: 44, version: 3 }, district: { index: 18, version: 2 },
       districtType: 'district', expected: true, desired: false });
@@ -251,11 +294,25 @@ test('Launcher 读回设施改配、设施政策和同一检查点的道路分�
     assert.deepEqual(await readFile(historyPath), raw);
 
     const forged = structuredClone(checkpoint);
-    forged.roadZoningRecords[0].receipt.settledNetAmount = -101;
-    await writeFile(historyPath, frame(forged, 20));
-    const rejected = await read(key);
+    forged.transportVehicleSelectionRecords[0].receipt.observed = 'b'.repeat(64);
+    await writeFile(historyPath, frame(forged, 26));
+    const rejected = await read(fareKey, '--read-operation-history-v23');
     assert.equal(rejected.code, 87);
     assert.equal(rejected.bytes.length, 0);
+
+    const wrongSchedule = structuredClone(checkpoint);
+    wrongSchedule.transportLineServiceRecords[0].receipt.observed = 'day';
+    await writeFile(historyPath, frame(wrongSchedule, 26));
+    assert.equal((await read(serviceKey, '--read-operation-history-v25')).code, 87);
+
+    const previousRevision = structuredClone(checkpoint);
+    delete previousRevision.transportLineServiceRecords;
+    delete previousRevision.transportVehicleSelectionRecords;
+    await writeFile(historyPath, frame(previousRevision, 24));
+    const previous = await read(fareKey, '--read-operation-history-v24');
+    assert.equal(previous.code, 0);
+    assert.deepEqual(previous.value.transportLineFareRecord, fare);
+    assert.equal(previous.value.transportVehicleSelectionRecord, null);
   } finally { cleanup(directory); }
 });
 

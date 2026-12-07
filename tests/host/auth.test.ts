@@ -92,6 +92,25 @@ test('真实认证pipe模块读取绑定本次instance，语义坏GUID拒绝并�
   } finally { await f.close(); }
 });
 
+test('认证管道区分明确未受理、普通繁忙和写入后断线', { timeout: 4000 }, async () => {
+  const f = await heldRpcFixture();
+  const args = { submissionKey: { writeContextId: 'scope-1', requestId: 'exit' }, saveOperationId: null };
+  try {
+    for (const [index, code] of ['OPERATION_ADMISSION_BUSY', 'BUSY'].entries()) {
+      const rejected = assert.rejects(f.client.call('game.exit', '1', args, new AbortController().signal),
+        error => error instanceof GameClientError && error.code === code && error.mayHaveApplied === (code === 'BUSY'));
+      await f.waitFor(index + 1);
+      f.send({ kind: 'error', requestId: f.requests[index]!.requestId, code, message: '' });
+      await rejected;
+    }
+    const disconnected = assert.rejects(f.client.call('game.exit', '1', args, new AbortController().signal),
+      error => error instanceof GameClientError && error.code === 'OUTCOME_UNKNOWN' && error.mayHaveApplied);
+    await f.waitFor(3);
+    await f.client.close();
+    await disconnected;
+  } finally { await f.close(); }
+});
+
 test('认证后单RPC取消只保留draining：逆序其他reply成功、满槽不早退、合法原reply后才CANCELLED', { timeout: 5000 }, async () => {
   const f = await heldRpcFixture();
   const abort = new AbortController(); let settled = false;

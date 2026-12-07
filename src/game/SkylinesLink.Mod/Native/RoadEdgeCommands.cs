@@ -477,6 +477,26 @@ namespace SkylinesLink.Mod.Native
             throw Failure();
         }
 
+        internal static bool IsSinglePrefabSplit(IReadOnlyList<Draft> drafts)
+        {
+            if (drafts.Count != 3) return false;
+            var prefab = drafts[0].Prefab;
+            Entity original = Entity.Null;
+            int pieces = 0;
+            foreach (var draft in drafts)
+            {
+                if (draft.Prefab != prefab) return false;
+                if (draft.Replacement is { } replacement)
+                {
+                    if (original != Entity.Null && original != replacement.Original) return false;
+                    original = replacement.Original;
+                    pieces++;
+                }
+                else if (draft.OriginalEdge != Entity.Null) return false;
+            }
+            return original != Entity.Null && pieces == 2;
+        }
+
         internal readonly struct SplitPiece
         {
             internal readonly Entity Original;

@@ -209,7 +209,7 @@ namespace SkylinesLink.Mod.Native
                     bool stageAreas = readAreas && areas != 0 && AreaValidationInputFailure(areas, nodes) == null;
                     bool stageNetwork = readNetwork && networks != 0 && NetworkInputFailure(networks) == null;
                     var world = producer.World;
-                    bool checkApply = price && includeSite && IsFixedUpgradeApplicationLayout(graph) &&
+                    bool checkApply = price && includeSite && IsSupportedRootLayout(graph) &&
                         (networks == 0 || includeNetwork);
                     var preparation = checkApply ? new List<NativeBuildingRootCommands.Command>() : null;
                     bool stageSite = includeSite || stageAreas || stageNetwork;
@@ -605,20 +605,21 @@ namespace SkylinesLink.Mod.Native
         }
 
         private static bool IsStandalone(NativeBuildingDefinitionGraph.Facts graph) =>
-            graph.RootObjects == 0 && graph.RootNets == 0 && graph.RootAreas == 0 && graph.RootOutputNodes == 0 &&
-            graph.Requirements == 0 && graph.Placeholders == 0 && graph.DeferredContent == 0;
+            IsSupportedRootLayout(graph) && graph.RootNets == 0 && graph.RootAreas == 0 && graph.RootOutputNodes == 0;
 
-        private static bool IsFixedUpgradeApplicationLayout(NativeBuildingDefinitionGraph.Facts graph) =>
+        private static bool IsSupportedRootLayout(NativeBuildingDefinitionGraph.Facts graph) =>
             graph.RootObjects == 0 &&
             graph.Requirements == 0 && graph.Placeholders == 0 && graph.DeferredContent == 0;
 
         private void ApplyStandalone(World world, GameManager manager, ObjectDefinitionProducer producer, ControlPoint point,
             NativeBuildingDefinitionGraph.Facts graph, Action requireScope, StandaloneBuildingSubmission submission)
         {
-            Require(IsStandalone(graph), "BUILDING_ATTACHMENTS_UNSUPPORTED");
-            var root = producer.CapturedOriginal == Entity.Null
-                ? ReadPlacementOutput(producer, point, graph, copyAreaNodes: false).Root
-                : ReadRelocationOutput(producer, point);
+            bool ownedPoint = producer.CapturedOriginal == Entity.Null && graph.RootNets == 1 && graph.RootAreas == 0 &&
+                graph.RootOutputNodes == 0 && IsSupportedRootLayout(graph);
+            Require(IsStandalone(graph) || ownedPoint, "BUILDING_ATTACHMENTS_UNSUPPORTED");
+            NativeDefinitionCommands.NewPlacement? placement = producer.CapturedOriginal == Entity.Null
+                ? ReadPlacementOutput(producer, point, graph, copyAreaNodes: false) : null;
+            var root = placement?.Root ?? ReadRelocationOutput(producer, point);
             if (BuildingRootGeneration.Current is not { } generation)
                 throw new Rejection("SDK_UNSUPPORTED");
             var commands = new List<NativeBuildingRootCommands.Command>(12);
@@ -628,7 +629,15 @@ namespace SkylinesLink.Mod.Native
             retainedValidation = owner;
             if (owner.Stage(generated, requireScope, out var staged, commands) is { } reason) throw new Rejection(reason);
             retainedSubmission = submission;
-            submission.Run(producer, owner, staged, generated, manager, requireScope);
+            RoadCandidateGraph? network = null;
+            if (ownedPoint)
+            {
+                var attachment = new NativeRoadNodes(world);
+                retainedNetwork = attachment;
+                try { network = attachment.PrepareOwnedPoint(placement!.Value.CopyCourses(), owner, () => { requireScope(); return true; }); }
+                catch (InvalidOperationException error) { throw new Rejection(NetworkReason(error.Message)); }
+            }
+            submission.Run(producer, owner, staged, generated, manager, requireScope, network: network);
         }
 
         private static ControlPoint GroundPoint(World world, EntityManager entities, Entity asset, PlaceableObjectData placement,
@@ -1014,6 +1023,8 @@ namespace SkylinesLink.Mod.Native
 
         private static string NetworkReason(string reason)
         {
+            if (reason is "BUILDING_ATTACHMENT_NOT_A_POINT" or "BUILDING_ATTACHMENT_POINT_UNCONFIRMED" or
+                "BUILDING_ATTACHMENT_OWNER_UNCONFIRMED" or "BUILDING_ATTACHMENT_COST_UNCONFIRMED") return reason;
             if (reason.EndsWith("WORK_LIMIT", StringComparison.Ordinal)) return "WORK_LIMIT";
             if (reason.EndsWith("SOURCE_BUSY", StringComparison.Ordinal)) return "SOURCE_BUSY";
             if (reason.EndsWith("SOURCE_UNAVAILABLE", StringComparison.Ordinal) || reason == "COMPOSITION_NOT_INITIALIZED") return "SOURCE_UNAVAILABLE";

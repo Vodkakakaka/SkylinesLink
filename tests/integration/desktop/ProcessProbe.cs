@@ -20,14 +20,14 @@ internal static class ProcessProbe
 
     public static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] is "hidden-game-parent" or "hidden-game-child" or "hidden-game-job-boundary" or "hidden-game-dpi-mismatch" or
+        if (args.Length > 0 && args[0] is "hidden-game-window" or "hidden-game-child" or "hidden-game-job-boundary" or "hidden-game-different-dpi" or
             "hidden-game-startup-visibility" or "hidden-game-visibility-fixture" or
             "hidden-game-launcher-fixture" or "hidden-game-worker-fixture" or "hidden-game-host-fixture")
-            return HiddenGameParentProbe.Run(args);
+            return QuietGameWindowProbe.Run(args);
         if (args.Length is 2 or 3 && args[0] == "game-launch-authority-fixture")
             return GameLaunchAuthorityProbe.Run(args[1], args.Length == 3 ? int.Parse(args[2], CultureInfo.InvariantCulture) : null);
         if (args.Length == 5 && args[0] == "visible-game-child")
-            return HiddenGameParentProbe.VisibleChild(args[1], args[2], args[3]);
+            return QuietGameWindowProbe.VisibleChild(args[1], args[2], args[3]);
         if (args.Length == 5 && args[0] == "claimed-probe-child")
             return args[2] == GameLaunchReceipt.ArgumentPrefix + args[1] && args[3] == "-hideWindow" &&
                 args[4].StartsWith(GameLaunchReceipt.WindowContainerArgumentPrefix, StringComparison.Ordinal) ? 23 : 2;

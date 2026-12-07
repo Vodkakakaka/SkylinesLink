@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-vehicle-selection-set-query:1",
+  "description": "替换确切线路的一栏车型选择。用当前车型选项的 selectionVersion 确认原值，空列表恢复该栏的原生自动选择。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "target": { "$ref": "#/$defs/TransportVehicleSelectionCommand" },
+    "submissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["scope", "target", "submissionKey"],
+  "additionalProperties": false,
+  "$defs": {
+    "TransportVehicleEntityRef": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "TransportVehicleSelectionVersion": { "type": "string", "minLength": 64, "maxLength": 64 },
+    "TransportVehicleSelectionCommand": {
+      "type": "object",
+      "properties": {
+        "line": { "$ref": "#/$defs/TransportVehicleEntityRef" },
+        "column": { "type": "string", "enum": ["primary", "secondary"] },
+        "expectedVersion": { "$ref": "#/$defs/TransportVehicleSelectionVersion" },
+        "models": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/TransportVehicleEntityRef" } }
+      },
+      "required": ["line", "column", "expectedVersion", "models"],
+      "additionalProperties": false
+    }
+  }
+}

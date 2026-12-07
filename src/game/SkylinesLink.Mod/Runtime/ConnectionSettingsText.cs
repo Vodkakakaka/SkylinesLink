@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
+using SkylinesLink.Application.Operations;
 using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Shared.Installation;
 
@@ -62,6 +64,20 @@ namespace SkylinesLink.Mod.Runtime
                 _ => "The source of the loaded mod could not be verified."
             };
             return text + "\n" + channel;
+        }
+
+        internal static string ProfileAccess((GrantScope Scope, bool HttpAuthorized)? profile, string? localeId)
+        {
+            bool chinese = IsSimplifiedChinese(localeId);
+            if (profile is not { } access || access.Scope == GrantScope.None)
+                return chinese ? "所选连接尚未授权。" : "The selected profile has no access.";
+            var permissions = new List<string>(3);
+            if ((access.Scope & GrantScope.Read) != 0) permissions.Add(chinese ? "读取" : "read");
+            if ((access.Scope & GrantScope.Write) != 0) permissions.Add(chinese ? "修改城市" : "edit the city");
+            if ((access.Scope & GrantScope.Control) != 0) permissions.Add(chinese ? "控制游戏" : "control the game");
+            return chinese
+                ? $"所选连接当前允许{string.Join("、", permissions)}。本机 HTTP {(access.HttpAuthorized ? "已授权" : "未授权")}。"
+                : $"The selected profile can {string.Join(", ", permissions)}. Local HTTP is {(access.HttpAuthorized ? "authorized" : "not authorized")}.";
         }
 
         // The caller selects this projection only for a completed, non-Ready result.

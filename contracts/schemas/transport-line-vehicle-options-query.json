@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-vehicle-options-query:1",
+  "description": "读取当前城市一条确切线路的可选车型。primary 和 secondary 独立分页，车型不按行配对。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "line": { "$ref": "#/$defs/EntityRef" },
+    "column": { "type": "string", "enum": ["primary", "secondary"] },
+    "optionOffset": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+  },
+  "required": ["scope", "line", "column", "optionOffset"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "EntityRef": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    }
+  }
+}

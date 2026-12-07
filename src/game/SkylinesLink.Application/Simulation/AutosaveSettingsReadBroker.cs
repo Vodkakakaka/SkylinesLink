@@ -53,7 +53,6 @@ namespace SkylinesLink.Application.Simulation
             new AutosaveSettingsResultUnavailable { Kind = "unavailable", Reason = reason });
 
         private protected override WorldContextSnapshot ScopeOf(AutosaveSettingsCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "settings";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
 
         private protected override JToken Encode(AutosaveSettingsCapture capture, CaptureWork work) => ContractCodec.EncodeAutosaveSettingsResult(

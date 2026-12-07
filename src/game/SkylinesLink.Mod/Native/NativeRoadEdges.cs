@@ -143,6 +143,14 @@ namespace SkylinesLink.Mod.Native
             return (read.Edges.Length, read.Connections);
         }
 
+        internal RoadCandidateGraph PrepareOwnedPoint(IReadOnlyList<RoadNodeCommands.Draft> drafts,
+            BuildingRootValidation.AttachmentOwner owner, Func<bool> isCurrent)
+        {
+            StageNodes(drafts, includeUpgrades: true, isCurrent);
+            composition = new NativeRoadComposition(world);
+            return composition.PrepareOwnedPoint(nodes!, drafts, owner, isCurrent);
+        }
+
         internal void ReadAttachedJointValidation(BuildingRootValidation.AttachmentOwner owner, Func<bool> isCurrent,
             FixedUpgradeAreaPlacement? jointAreas, bool includeCost, IReadOnlyList<RoadNodeCommands.Draft>? prepare)
         {

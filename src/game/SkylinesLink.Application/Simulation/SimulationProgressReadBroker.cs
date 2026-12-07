@@ -112,7 +112,6 @@ namespace SkylinesLink.Application.Simulation
         }
 
         private protected override WorldContextSnapshot ScopeOf(SimulationProgressCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "observed";
         private protected override JToken Encode(SimulationProgressCapture capture, CaptureWork work) => new JObject {
             ["kind"] = "observed",
             ["scope"] = new JObject {

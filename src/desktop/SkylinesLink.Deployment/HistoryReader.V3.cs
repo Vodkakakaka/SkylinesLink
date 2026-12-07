@@ -123,7 +123,8 @@ public static partial class HistoryReader
         ReadOperationAsync(NativeHistoryRequestV3 request, CancellationToken cancellation, bool includeZonePaint = false,
             bool includeRoadBuild = false, bool includeBuildingBuild = false, bool includeFixedUpgrade = false,
             bool includeRoadZoning = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
-            bool includeBuildingServiceDistrict = false)
+            bool includeBuildingServiceDistrict = false, bool includeLineFare = false, bool includeVehicleSelection = false,
+            bool includeLineService = false)
     {
         var frozen = FreezeRequestV3(request);
         if (frozen.Query is not NativeHistoryQueryV3Operation operation) throw InvalidRequest();
@@ -131,7 +132,7 @@ public static partial class HistoryReader
             frozen.ExpectedGrantEpoch, frozen.ExpectedProfileInstanceId, null,
             (format, bytes) => SelectOperationCheckpoint(format, bytes, frozen.EnvironmentId, operation.Selector,
                 includeZonePaint, includeRoadBuild, includeBuildingBuild, includeFixedUpgrade, includeRoadZoning, includeSignedUpgrade,
-                includeBuildingServicePolicy, includeBuildingServiceDistrict),
+                includeBuildingServicePolicy, includeBuildingServiceDistrict, includeLineFare, includeVehicleSelection, includeLineService),
             cancellation).ConfigureAwait(false);
         return (frozen, operation.Selector, captured.Subject, captured.Selection);
     }
@@ -328,6 +329,64 @@ public static partial class HistoryReader
             BuildingServicePolicyRecord = selected.BuildingServicePolicy, BuildingServiceDistrictRecord = selected.BuildingServiceDistrict };
     }
 
+    public static async Task<NativeOperationHistoryCaptureV23> CaptureOperationV23Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
+    {
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
+            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
+            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
+            includeLineFare: true).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        return new NativeOperationHistoryCaptureV23 { FormatVersion = 26, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+            AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
+            ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = selected.Source, Record = selected.Record,
+            SaveRecord = selected.Save, AutosaveRecord = selected.Autosave, SimulationRecord = selected.Simulation, AdvanceRecord = selected.Advance,
+            MilestoneRecord = selected.Milestone, DevelopmentRecord = selected.Development, LandPurchaseRecord = selected.LandPurchase,
+            LoadReasonCode = selected.LoadReasonCode, GameExitRecord = selected.GameExit, ProcessObservation = ObserveExitProcess(selected.GameExit),
+            ObjectNameRecord = selected.ObjectName, ZonePaintRecord = selected.ZonePaint, RoadBuildRecord = selected.RoadBuild,
+            BuildingBuildRecord = selected.BuildingBuild, FixedUpgradeRecord = selected.SignedUpgrade, RoadZoningRecord = selected.RoadZoning,
+            BuildingServicePolicyRecord = selected.BuildingServicePolicy, BuildingServiceDistrictRecord = selected.BuildingServiceDistrict,
+            TransportLineFareRecord = selected.LineFare };
+    }
+
+    public static async Task<NativeOperationHistoryCaptureV24> CaptureOperationV24Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
+    {
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
+            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
+            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
+            includeLineFare: true, includeVehicleSelection: true).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        return new NativeOperationHistoryCaptureV24 { FormatVersion = 27, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+            AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
+            ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = selected.Source, Record = selected.Record,
+            SaveRecord = selected.Save, AutosaveRecord = selected.Autosave, SimulationRecord = selected.Simulation, AdvanceRecord = selected.Advance,
+            MilestoneRecord = selected.Milestone, DevelopmentRecord = selected.Development, LandPurchaseRecord = selected.LandPurchase,
+            LoadReasonCode = selected.LoadReasonCode, GameExitRecord = selected.GameExit, ProcessObservation = ObserveExitProcess(selected.GameExit),
+            ObjectNameRecord = selected.ObjectName, ZonePaintRecord = selected.ZonePaint, RoadBuildRecord = selected.RoadBuild,
+            BuildingBuildRecord = selected.BuildingBuild, FixedUpgradeRecord = selected.SignedUpgrade, RoadZoningRecord = selected.RoadZoning,
+            BuildingServicePolicyRecord = selected.BuildingServicePolicy, BuildingServiceDistrictRecord = selected.BuildingServiceDistrict,
+            TransportLineFareRecord = selected.LineFare, TransportVehicleSelectionRecord = selected.VehicleSelection };
+    }
+
+    public static async Task<NativeOperationHistoryCaptureV25> CaptureOperationV25Async(NativeHistoryRequestV3 request, CancellationToken cancellation)
+    {
+        var (frozen, selector, subject, selected) = await ReadOperationAsync(request, cancellation, includeZonePaint: true,
+            includeRoadBuild: true, includeBuildingBuild: true, includeFixedUpgrade: true, includeRoadZoning: true,
+            includeSignedUpgrade: true, includeBuildingServicePolicy: true, includeBuildingServiceDistrict: true,
+            includeLineFare: true, includeVehicleSelection: true, includeLineService: true).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        return new NativeOperationHistoryCaptureV25 { FormatVersion = 28, EnvironmentId = frozen.EnvironmentId, ProfileId = frozen.ProfileId,
+            AuthorizationRecordRevision = subject.Revision, AuthorityEpoch = subject.AuthorityEpoch, GrantEpoch = subject.GrantEpoch,
+            ProfileInstanceId = subject.ProfileInstanceId, Selector = selector, Source = selected.Source, Record = selected.Record,
+            SaveRecord = selected.Save, AutosaveRecord = selected.Autosave, SimulationRecord = selected.Simulation, AdvanceRecord = selected.Advance,
+            MilestoneRecord = selected.Milestone, DevelopmentRecord = selected.Development, LandPurchaseRecord = selected.LandPurchase,
+            LoadReasonCode = selected.LoadReasonCode, GameExitRecord = selected.GameExit, ProcessObservation = ObserveExitProcess(selected.GameExit),
+            ObjectNameRecord = selected.ObjectName, ZonePaintRecord = selected.ZonePaint, RoadBuildRecord = selected.RoadBuild,
+            BuildingBuildRecord = selected.BuildingBuild, FixedUpgradeRecord = selected.SignedUpgrade, RoadZoningRecord = selected.RoadZoning,
+            BuildingServicePolicyRecord = selected.BuildingServicePolicy, BuildingServiceDistrictRecord = selected.BuildingServiceDistrict,
+            TransportLineFareRecord = selected.LineFare, TransportVehicleSelectionRecord = selected.VehicleSelection,
+            TransportLineServiceRecord = selected.LineService };
+    }
+
     private static RoadZoningRecord? LegacyRoadZoning(RoadZoningRecordV2? record)
     {
         if (record == null) return null;
@@ -373,7 +432,8 @@ public static partial class HistoryReader
         int format, byte[] bytes, string environment, OperationSelector selector,
         bool includeZonePaint = false, bool includeRoadBuild = false, bool includeBuildingBuild = false, bool includeFixedUpgrade = false,
         bool includeRoadZoning = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
-        bool includeBuildingServiceDistrict = false)
+        bool includeBuildingServiceDistrict = false, bool includeLineFare = false, bool includeVehicleSelection = false,
+        bool includeLineService = false)
     {
         if (format == 1)
         {
@@ -385,7 +445,8 @@ public static partial class HistoryReader
         if (!includeZonePaint && selection.ZonePaint != null || !includeRoadBuild && selection.RoadBuild != null ||
             !includeBuildingBuild && selection.BuildingBuild != null || !includeFixedUpgrade && selection.FixedUpgrade != null ||
             !includeRoadZoning && selection.RoadZoning != null || !includeBuildingServicePolicy && selection.BuildingServicePolicy != null ||
-            !includeBuildingServiceDistrict && selection.BuildingServiceDistrict != null)
+            !includeBuildingServiceDistrict && selection.BuildingServiceDistrict != null || !includeLineFare && selection.LineFare != null ||
+            !includeVehicleSelection && selection.VehicleSelection != null || !includeLineService && selection.LineService != null)
             throw new HistoryReadException(HistoryReadCode.Incompatible);
         return selection;
     }

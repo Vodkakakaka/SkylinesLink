@@ -18,7 +18,7 @@ namespace SkylinesLink.Application.Buildings
                 !PlacementDefinitionReadBroker.MatchesRoadObservation(query, observed)) return "ROAD_CANDIDATE_CHANGED";
 
             var result = (JObject)ContractCodec.EncodeRoadDefinitionResultV17(observed);
-            if (Compute(result) is not { } version) return "ROAD_CANDIDATE_UNCONFIRMED";
+            if (Compute(result) is not { } version) return UnavailableReason(result) ?? "ROAD_CANDIDATE_UNCONFIRMED";
             if (!string.Equals(expected, version, StringComparison.Ordinal)) return "ROAD_CANDIDATE_CHANGED";
             var composition = Composition(result)!;
             var validation = composition["geometry"]!["edgeValidation"]!;
@@ -26,6 +26,19 @@ namespace SkylinesLink.Application.Buildings
                 return "ROAD_VALIDATION_REJECTED";
             var quote = composition["constructionQuote"]!;
             return Math.Max(0L, (long)quote["treasury"]!) >= (long)quote["netAmount"]! ? null : "ROAD_FUNDS_INSUFFICIENT";
+        }
+
+        private static string? UnavailableReason(JObject result)
+        {
+            var split = result["split"] as JObject;
+            var nodes = split?["nodes"] as JObject;
+            var edges = nodes?["edges"] as JObject;
+            var composition = edges?["composition"] as JObject;
+            var geometry = composition?["geometry"] as JObject;
+            foreach (var stage in new[] { split, nodes, edges, composition, composition?["constructionQuote"], geometry,
+                geometry?["edgeValidation"], geometry?["lanePreview"] })
+                if ((string?)stage?["kind"] == "unavailable") return (string?)stage["reason"];
+            return null;
         }
 
         internal static string? Compute(JObject result)

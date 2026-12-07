@@ -862,7 +862,7 @@ for (const http of [false, true]) test(`命名写入 ${http ? 'HTTP' : 'stdio'} 
       return acceptance;
     }
     assert.equal(id, 'operations.get');
-    assert.equal(revision, '29');
+    assert.equal(revision, '32');
     assert.deepEqual(args, { selector, source: 'live' });
     return response;
   }, close: async () => {} }, true);

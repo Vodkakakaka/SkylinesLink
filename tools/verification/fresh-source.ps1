@@ -152,7 +152,10 @@ try {
     }
     $report.sourceFiles = $copied.Count
     Write-JsonFile (Join-Path $runRoot 'source-manifest.json') @($copied.ToArray())
-    $start = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh).Source)
+    $workerExecutable = (Get-Process -Id $PID -ErrorAction Stop).Path
+    if ([IO.Path]::GetFileNameWithoutExtension($workerExecutable) -ine 'pwsh' -or
+        !(Test-Path -LiteralPath $workerExecutable -PathType Leaf)) { throw 'The current PowerShell 7 executable is unavailable.' }
+    $start = [Diagnostics.ProcessStartInfo]::new($workerExecutable)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true

@@ -113,6 +113,9 @@ namespace SkylinesLink.Mod.Native
 
                 draft.SplitPiece = targets[index].Replacement.HasValue;
                 draft.RefreshesExistingOwner = targets[index].OriginalLanes != null;
+                if (preparation != null && draft.Parking is { } parking &&
+                    !parking.m_AdditionalStartNode.Equals(default(PathNode)) &&
+                    !MatchesEnd(parking.m_AdditionalStartNode, draft.Owner, draft.Prefab, anchors)) return Unconfirmed();
                 if (draft.Node)
                 {
                     if (draft.Edge.HasValue || connections?.TryAdd(entities, index, draft, lane, curve, ReadUses(draft)) != true) return Unconfirmed();
@@ -160,7 +163,7 @@ namespace SkylinesLink.Mod.Native
             if (draft.Car.HasValue) uses.Add("road");
             if (draft.Track.HasValue) uses.Add("track");
             if (draft.Pedestrian) uses.Add("pedestrian");
-            if (draft.Parking) uses.Add("parking");
+            if (draft.Parking.HasValue) uses.Add("parking");
             if (draft.Utility) uses.Add("utility");
             return uses;
         }
@@ -282,7 +285,8 @@ namespace SkylinesLink.Mod.Native
             internal Temp? Temp;
             internal CarLane? Car;
             internal TrackLane? Track;
-            internal bool HasOwnerTemp, Node, Master, Slave, Pedestrian, Parking, Utility, DisableCustomColor, SplitPiece;
+            internal Game.Net.ParkingLane? Parking;
+            internal bool HasOwnerTemp, Node, Master, Slave, Pedestrian, Utility, DisableCustomColor, SplitPiece;
             internal bool RefreshesExistingOwner;
 
             internal Draft(EntityArchetype archetype, bool prepare)
@@ -308,7 +312,7 @@ namespace SkylinesLink.Mod.Native
                     case MasterLane _: Master = true; break;
                     case SlaveLane _: Slave = true; break;
                     case Game.Net.PedestrianLane _: Pedestrian = true; break;
-                    case Game.Net.ParkingLane _: Parking = true; break;
+                    case Game.Net.ParkingLane parking: Parking = parking; break;
                     case Game.Net.UtilityLane _: Utility = true; break;
                     case PseudoRandomSeed _:
                     case NetCustomColorVariation _:
@@ -322,7 +326,9 @@ namespace SkylinesLink.Mod.Native
                         type.IsManagedType || type.IsCleanupComponent || info.HasBlobAssetRefs || info.WeakAssetRefOffsetCount != 0 ||
                         info.HasUnityObjectRefs || info.EntityOffsetCount != 0 && !(value is PrefabRef || value is Owner ||
                             value is Temp || value is CarLane carLane && carLane.m_AccessRestriction == Entity.Null ||
-                            value is TrackLane trackLane && trackLane.m_AccessRestriction == Entity.Null))
+                            value is TrackLane trackLane && trackLane.m_AccessRestriction == Entity.Null ||
+                            value is Game.Net.PedestrianLane pedestrian && pedestrian.m_AccessRestriction == Entity.Null ||
+                            value is Game.Net.ParkingLane parkingLane && parkingLane.m_AccessRestriction == Entity.Null))
                         return false;
                     assignments.Add((type, value));
                 }

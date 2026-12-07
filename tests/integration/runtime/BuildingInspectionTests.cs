@@ -97,7 +97,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check((string?)value["kind"] == "observed" && !broker.WhenIdle.IsCompleted, "delivery does not claim the actual publisher task ended");
                 publisher.Finish(); await Program.MustComplete(broker.WhenIdle);
                 context.EnterLoading();
-                Check((string?)broker.GetCurrentResult(value)["reason"] == "SCOPE_CHANGED", "sender acquisition rejects a completed observation after a loading boundary");
+                Check((string?)second.GetCurrentResult(value)["reason"] == "SCOPE_CHANGED", "sender acquisition rejects a completed observation after a loading boundary");
             }
             broker.Stop();
             context = Ready(); broker = new BuildingInspectionReadBroker(context);

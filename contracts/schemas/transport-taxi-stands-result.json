@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-taxi-stands-result:1",
+  "description": "原生非线路型出租车候客点的当前登记、候车数、起步费和车辆请求。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "taxiStands" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Stand" } }
+      },
+      "required": ["kind", "scope", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Stand": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "stand": { "$ref": "#/$defs/Entity" },
+        "owner": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+        "position": {
+          "type": ["array", "null"],
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": -2000000, "maximum": 2000000 },
+          "description": "世界位置，按 x、y、z 米排列。"
+        },
+        "waitingPassengers": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+        "startingFare": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "最近计算的起步费，以游戏货币计。" },
+        "needsVehicles": { "type": "boolean" },
+        "registeredVehicleSlots": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+        "dispatchRequestSlots": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+        "requestState": { "type": "string", "enum": ["none", "registered", "unresolved"] },
+        "request": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] }
+      },
+      "required": ["slot", "stand", "owner", "position", "waitingPassengers", "startingFare", "needsVehicles", "registeredVehicleSlots", "dispatchRequestSlots", "requestState", "request"],
+      "additionalProperties": false
+    }
+  }
+}

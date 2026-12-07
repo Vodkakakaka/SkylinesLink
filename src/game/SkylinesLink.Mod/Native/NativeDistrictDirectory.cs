@@ -7,7 +7,6 @@ using Game.Tools;
 using Game.UI;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
-using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Entry = SkylinesLink.Contracts.DistrictListResultDistrictsEntriesItem;
@@ -29,7 +28,7 @@ namespace SkylinesLink.Mod.Native
             int total = directory.CalculateEntityCount();
             if (offset > total) return Unavailable("DISTRICT_WINDOW_CHANGED");
             int length = Math.Min(EntityReadBroker.WindowSize, total - offset);
-            var entries = new List<Entry>(length);
+            List<Entry> entries;
             if (length > 0)
             {
                 var names = world.GetExistingSystemManaged<NameSystem>();
@@ -38,23 +37,10 @@ namespace SkylinesLink.Mod.Native
                 bool hasGeometry = geometryDependency.IsCompleted;
                 if (hasGeometry) geometryDependency.Complete();
 
-                using var chunks = directory.ToArchetypeChunkArray(Allocator.Temp);
-                var entityType = entities.GetEntityTypeHandle();
-                int skip = offset;
-                foreach (var chunk in chunks)
-                {
-                    if (skip >= chunk.Count)
-                    {
-                        skip -= chunk.Count;
-                        continue;
-                    }
-                    var districtEntities = chunk.GetNativeArray(entityType);
-                    for (int i = skip; i < districtEntities.Length && entries.Count < length; i++)
-                        entries.Add(ReadEntry(entities, names, districtEntities[i], offset + entries.Count, hasGeometry));
-                    if (entries.Count == length) break;
-                    skip = 0;
-                }
+                entries = NativeEntityRead.ReadPage(entities, directory, offset, length,
+                    (district, slot) => ReadEntry(entities, names, district, slot, hasGeometry));
             }
+            else entries = new(0);
 
             int end = offset + length;
             return new DistrictListResultDistricts {

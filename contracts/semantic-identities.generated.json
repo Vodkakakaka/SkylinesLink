@@ -405,7 +405,51 @@
     "urn:skylineslink:contract:industry-company-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:industry-company-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:industry-supply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:industry-supply-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:industry-supply-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-list-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-list-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-waypoints-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-waypoints-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-segments-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-segments-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-segment-path-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-segment-path-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-stop-lines-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-stop-lines-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-modes-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-modes-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicles-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicles-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-settings-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-settings-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-taxi-stands-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-taxi-stands-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-asset-resolve-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-asset-resolve-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-history-capture:23": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:24": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:31": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:29": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-fare-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-stops-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-stops-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-options-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-options-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-history-capture:24": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:25": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:32": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:30": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-options-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-vehicle-selection-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-list-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-waypoints-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-history-capture:25": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:26": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:33": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:31": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-service-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-modes-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-line-modes-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -443,7 +487,10 @@
       "26": "b6b0926cea7652f2c2346613cd51dbd54d8dd3b6b2fe21574214910b133b43df",
       "27": "3a672247dabf9a1eecf71aff1d42c3933e73a4f5eedb4a0941c56f6066908e5b",
       "28": "c651996a65744094b64bc3bdb976456ae2f2c2f3a09963716cd802219b8b3f2c",
-      "29": "91aa773a8e6c301c4ee085477bfcae36af5540eed86e2badf2752407556f2c82"
+      "29": "91aa773a8e6c301c4ee085477bfcae36af5540eed86e2badf2752407556f2c82",
+      "30": "a9fdf11f9e5dee2803ebde7ac07d725b9c1037b34e2f7aa6584dbebf7107f3c1",
+      "31": "c266bcc40ef1f0f634095be17650b32c3c2830174830e7b2e2f0c281661d8ab1",
+      "32": "4edbd6f795b6fcbd745953f346582b06424e00190d054c64eba665aedb3bc669"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -802,6 +849,55 @@
     },
     "industry.supply.get": {
       "1": "a800b20608b54d9f37038b596fb2bb836f4d9783851247ec48372f45574a8ea0"
+    },
+    "transport.lines.list": {
+      "1": "89caaac675c5f7aec81aae0595ef2d72eb8dde0375258d95b3adfca9448657b8",
+      "2": "de84e055bb047747ff1c0c2cabb36dafb2f3c3a0c9eed7cd3b962d3cc20b120c"
+    },
+    "transport.line.waypoints.get": {
+      "1": "1dc055f992c8be40c0c921f809d0f45d77d92851312df1158728619b2b612fb3",
+      "2": "bf7a481f6043119b7ca50c442ca4f26c48edc849439e763289b2858fe209b195"
+    },
+    "transport.line.segments.get": {
+      "1": "e67fc14560a178a63499a50a212c5d4048e76bab49b097e20226153d47a38de3"
+    },
+    "transport.segment.path.get": {
+      "1": "d9ebf9be8569436382c621f5770c3cb15b63925d9a9410c28f8d92a3b281ff71"
+    },
+    "transport.stop.lines.get": {
+      "1": "a49666b2e7018cf0907deec3f3a8642879f10523f192300596f607b191f1a10e"
+    },
+    "transport.line.modes.list": {
+      "1": "0051e3eba0569e6e0bbce528db740943c9caf5a99be263a60372034b7ef0ba02",
+      "2": "7e19ee5c57457024292eb6f78c2ac3ae6e2610e8286d09f45ed3fcb5e3479a91"
+    },
+    "transport.line.vehicles.get": {
+      "1": "84de764fe1fc9ce14aaa98b3baca88506222785af8709853469b8610a1e97a90"
+    },
+    "transport.line.settings.get": {
+      "1": "e81bab02d6a38b13479057d444334897abbf9a0f16a4cce91fc58ee9b71ef8c6"
+    },
+    "transport.taxi.stands.list": {
+      "1": "0d485947ad55a0fb7004abf61ee9b979152379b32b1fd61994ade84dd1f31884"
+    },
+    "assets.placement.resolve": {
+      "1": "b2215befa9b17b7b7942fb6db96ff292b384406f8cfab541e74e3657c8566843"
+    },
+    "transport.line.fare.set": {
+      "1": "1984a70b1c6ca55228be1e8d1a7a553c3eeec01ddfcfea9f81b97e0c8e70089f"
+    },
+    "transport.stops.list": {
+      "1": "cc1c965510ad7f88d83785e66c55e9f86c189857abc6b62712ebd5e27c9a55cf"
+    },
+    "transport.line.vehicle-options.get": {
+      "1": "f9d66d6e33f90d1e9c2a0de48934188f3c517a9ae3c2a9f6b2e7d6af07e6198d",
+      "2": "ab795f29160d2c5c6c714c71d74e4d46e2389d7444b9de1614d91d6f648df21f"
+    },
+    "transport.line.vehicle-selection.set": {
+      "1": "16a6676aa8740dcab92059048232fb8ecaf3006c57ab71effa6cb15e8fdbd0e6"
+    },
+    "transport.line.service.set": {
+      "1": "96fe5d08e6541c16ea088400a7101a1d3d8b020dda68ed9858d4cbef44daa0c2"
     }
   }
 }

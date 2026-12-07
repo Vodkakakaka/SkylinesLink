@@ -40,7 +40,6 @@ namespace SkylinesLink.Application.Simulation
         public ReadLease Capture() => Request(default);
 
         private protected override WorldContextSnapshot ScopeOf(MilestoneCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "state";
         private protected override JToken Unavailable(string reason) => CityOverviewQueryService.Unavailable(reason);
 
         private protected override JToken Encode(MilestoneCapture capture, CaptureWork work) => new JObject {

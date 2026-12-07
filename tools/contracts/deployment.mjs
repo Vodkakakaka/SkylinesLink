@@ -11,6 +11,9 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   names.push('operation-history-checkpoint-v21','native-operation-history-capture-v20');
   names.push('operation-history-checkpoint-v22','native-operation-history-capture-v21');
   names.push('operation-history-checkpoint-v23','native-operation-history-capture-v22');
+  names.push('operation-history-checkpoint-v24','native-operation-history-capture-v23');
+  names.push('operation-history-checkpoint-v25','native-operation-history-capture-v24');
+  names.push('operation-history-checkpoint-v26','native-operation-history-capture-v25');
   const selected=entries.filter(e=>names.includes(e.name));
   if(selected.length!==names.length)throw new Error('桌面契约子集不完整');
   const pascal=s=>s[0].toUpperCase()+s.slice(1), title=s=>s.split('-').map(pascal).join('');
@@ -129,6 +132,9 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs) {
   publicMethods.push('public static RoadZoningRecordV2 DecodeRoadZoningRecordV2(JsonElement value) { ValidateRoadZoningRecordV2(value); return ReadRoadZoningRecordV2(value); }');
   publicMethods.push('public static BuildingServicePolicyRecord DecodeBuildingServicePolicyRecord(JsonElement value) { ValidateBuildingServicePolicyRecord(value); return ReadBuildingServicePolicyRecord(value); }');
   publicMethods.push('public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(JsonElement value) { ValidateBuildingServiceDistrictRecord(value); return ReadBuildingServiceDistrictRecord(value); }');
+  publicMethods.push('public static TransportLineFareRecord DecodeTransportLineFareRecord(JsonElement value) { ValidateTransportLineFareRecord(value); return ReadTransportLineFareRecord(value); }');
+  publicMethods.push('public static TransportVehicleSelectionRecord DecodeTransportVehicleSelectionRecord(JsonElement value) { ValidateTransportVehicleSelectionRecord(value); return ReadTransportVehicleSelectionRecord(value); }');
+  publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   for(const part of ['Source','Record']) publicMethods.push('public static History'+part+' DecodeHistory'+part+'(JsonElement value) { ValidateHistory'+part+'(value); return ReadHistory'+part+'(value); }');
   const writable = selected.filter(e=>e.name==='activation-record'||e.name==='authorization-snapshot-v2'||e.name.startsWith('native-')&&e.name.includes('-capture'));

@@ -20,7 +20,6 @@ namespace SkylinesLink.Application.Buildings
                 capture.Reference.Index == query.Index && capture.Reference.Version == query.Version);
 
         private protected override WorldContextSnapshot ScopeOf(BuildingInspectionCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] != "unavailable";
         private protected override JToken Encode(BuildingInspectionCapture capture, CaptureWork work) => BuildingInspectionQueryService.Encode(capture);
         private protected override JToken Unavailable(string reason) => BuildingInspectionQueryService.Unavailable(reason);
     }

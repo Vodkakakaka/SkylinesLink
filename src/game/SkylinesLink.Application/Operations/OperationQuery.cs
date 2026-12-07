@@ -12,7 +12,8 @@ namespace SkylinesLink.Application.Operations
             bool includeZonePaint = false, bool includeRoadBuild = false, bool includeBuildingBuild = false,
             bool includeRoadReplacements = false, bool includeFixedUpgrade = false, bool includeRoadZoning = false,
             bool includeRoadZoningSettlement = false, bool includeSignedUpgrade = false, bool includeBuildingServicePolicy = false,
-            bool includeBuildingServiceDistrict = false)
+            bool includeBuildingServiceDistrict = false, bool includeTransportLineFare = false, bool includeVehicleSelection = false,
+            bool includeLineService = false)
         {
             var query = ContractCodec.DecodeOperationQueryV3(arguments);
             if (query.Source.HasValue && query.Source.Value == "history")
@@ -21,6 +22,33 @@ namespace SkylinesLink.Application.Operations
                 OperationHistorySource source = selected.Source.FormatVersion == 1
                     ? (OperationHistorySource)new OperationHistorySourceLegacy { Kind = "legacy", Checkpoint = selected.Source.ToContract() }
                     : new OperationHistorySourceMixed { Kind = "mixed", Checkpoint = selected.Source.ToContractV2() };
+                if (selected.LineService is { } serviceHistory)
+                {
+                    if (!includeLineService) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                    return ContractCodec.EncodeOperationLookupV31(new OperationLookupV31 { Selector = query.Selector,
+                        Result = new OperationLookupV31ResultHistory { Kind = "history", Access = "activeAuthority",
+                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
+                            Lookup = new OperationLookupV31ResultHistoryLookupTransportLineServiceFound {
+                                Kind = "transportLineServiceFound", Record = serviceHistory.ToContract() } } });
+                }
+                if (selected.VehicleSelection is { } selectionHistory)
+                {
+                    if (!includeVehicleSelection) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                    return ContractCodec.EncodeOperationLookupV30(new OperationLookupV30 { Selector = query.Selector,
+                        Result = new OperationLookupV30ResultHistory { Kind = "history", Access = "activeAuthority",
+                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
+                            Lookup = new OperationLookupV30ResultHistoryLookupTransportVehicleSelectionFound {
+                                Kind = "transportVehicleSelectionFound", Record = selectionHistory.ToContract() } } });
+                }
+                if (selected.LineFare is { } fareHistory)
+                {
+                    if (!includeTransportLineFare) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                    return ContractCodec.EncodeOperationLookupV29(new OperationLookupV29 { Selector = query.Selector,
+                        Result = new OperationLookupV29ResultHistory { Kind = "history", Access = "activeAuthority",
+                            Source = source, AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified",
+                            Lookup = new OperationLookupV29ResultHistoryLookupTransportLineFareFound {
+                                Kind = "transportLineFareFound", Record = fareHistory.ToContract() } } });
+                }
                 if (selected.BuildingServiceDistrict is { } districtHistory)
                 {
                     if (!includeBuildingServiceDistrict) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
@@ -145,6 +173,39 @@ namespace SkylinesLink.Application.Operations
             else if (query.Selector is OperationSelectorSubmissionKey key)
                 result = authority.Lookup(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject);
             else throw new InvalidOperationException("Unsupported operation selector.");
+            if (result.LineService is { } service)
+            {
+                if (!includeLineService) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                return ContractCodec.EncodeOperationLookupV31(new OperationLookupV31 { Selector = query.Selector,
+                    Result = new OperationLookupV31ResultLive { Kind = "live", InstanceId = instanceId,
+                        Lookup = new OperationLookupV31ResultLiveLookupTransportLineServiceFound {
+                            Kind = "transportLineServiceFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
+                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
+                            SourceContext = HistoryRecordSnapshot.WriteContext(service.Source),
+                            Target = service.Target.ToContract(), Receipt = service.Receipt?.ToContract() } } });
+            }
+            if (result.VehicleSelection is { } selection)
+            {
+                if (!includeVehicleSelection) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                return ContractCodec.EncodeOperationLookupV30(new OperationLookupV30 { Selector = query.Selector,
+                    Result = new OperationLookupV30ResultLive { Kind = "live", InstanceId = instanceId,
+                        Lookup = new OperationLookupV30ResultLiveLookupTransportVehicleSelectionFound {
+                            Kind = "transportVehicleSelectionFound", OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!,
+                            State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
+                            SourceContext = HistoryRecordSnapshot.WriteContext(selection.Source),
+                            Target = selection.Target.ToContract(), Receipt = selection.Receipt?.ToContract() } } });
+            }
+            if (result.LineFare is { } fare)
+            {
+                if (!includeTransportLineFare) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");
+                return ContractCodec.EncodeOperationLookupV29(new OperationLookupV29 { Selector = query.Selector,
+                    Result = new OperationLookupV29ResultLive { Kind = "live", InstanceId = instanceId,
+                        Lookup = new OperationLookupV29ResultLiveLookupTransportLineFareFound { Kind = "transportLineFareFound",
+                            OperationId = result.OperationId!, OriginInstanceId = result.OriginInstanceId!, State = result.State!,
+                            MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
+                            SourceContext = HistoryRecordSnapshot.WriteContext(fare.Source),
+                            Target = fare.Target.ToContract(), Receipt = fare.Receipt?.ToContract() } } });
+            }
             if (result.ServiceDistrict is { } district)
             {
                 if (!includeBuildingServiceDistrict) throw new OperationRejectedException("LOOKUP_REVISION_UNAVAILABLE");

@@ -207,7 +207,7 @@ namespace SkylinesLink.Mod.Native
                     draft.LocalConnect = true;
                 else if (expectedOwner.HasValue && type == typeof(Standalone) && kind == "AddComponent" && value == null)
                     draft.Standalone = true;
-                else if (type == typeof(NetNode) || type == typeof(Temp) || type == typeof(PrefabRef) || !NodeState(type))
+                else if (!NodeState(type, kind, value))
                     throw Failure();
                 else draft.Initialization?.Record(typeIndex, kind, value,
                     (bool)abi.Value(command, "ValueRequiresEntityFixup", typeof(bool)));
@@ -277,11 +277,12 @@ namespace SkylinesLink.Mod.Native
 
         // These native assignments remain in the private command buffer. Only
         // position, checked original identity and prefab facts leave this read.
-        private static bool NodeState(Type type) =>
+        private static bool NodeState(Type type, string kind, object? value) =>
             type == typeof(PseudoRandomSeed) || type == typeof(Orphan) || type == typeof(Standalone) ||
             type == typeof(Upgraded) || type == typeof(Elevation) || type == typeof(Fixed) ||
             type == typeof(LocalConnect) || type == typeof(Game.Net.OutsideConnection) || type == typeof(Game.Common.Native) ||
             type == typeof(Game.Buildings.ServiceUpgrade) || type == typeof(NetCondition) ||
+            type == typeof(Road) && kind == "SetComponent" && value is Road ||
             type == typeof(Updated) || type == typeof(Created);
 
         private static InvalidOperationException Failure() => new("ROAD_NODE_COMMANDS_UNQUALIFIED");

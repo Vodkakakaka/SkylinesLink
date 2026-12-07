@@ -51,7 +51,7 @@ namespace SkylinesLink.Mod.Native
                 return "ROAD_APPLY_SOURCE_UNAVAILABLE";
             if (!ObserveNetApplyPatches(allowMissingHarmony: true).Qualified) return "ROAD_APPLY_NATIVE_UNQUALIFIED";
             int count = graph.Nodes.Count + graph.Edges.Count + graph.Lanes.Count;
-            if (count is < 4 or > MaximumMembers || members.CalculateEntityCount() != count)
+            if (count < (graph.OwnedPointOnly ? 1 : 3) || count > MaximumMembers || members.CalculateEntityCount() != count)
                 return "ROAD_APPLY_MEMBERS_CHANGED";
             if (RoadApplyScope.Inspect(EntityManager, graph, allowOriginals) is not { } scope) return "ROAD_APPLY_GRAPH_UNSUPPORTED";
             using (var actual = members.ToEntityArray(Allocator.Temp))

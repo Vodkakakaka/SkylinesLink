@@ -32,7 +32,6 @@ namespace SkylinesLink.Application.Observation
                 resolved.Requested.Index == query.Object.Index && resolved.Requested.Version == query.Object.Version);
 
         private protected override WorldContextSnapshot ScopeOf(Sample capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "resolved";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
         private protected override JToken Encode(Sample capture, CaptureWork work) => ContractCodec.EncodeObjectNameResultV2(capture.Result);
 

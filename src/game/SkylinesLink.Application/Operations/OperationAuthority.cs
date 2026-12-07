@@ -171,6 +171,8 @@ namespace SkylinesLink.Application.Operations
             lock (sync) return AwaitAcceptedAsync(BeginOperation(key, target, subject, scheduled: false));
         }
 
+        private const string AdmissionBusy = "OPERATION_ADMISSION_BUSY";
+
         private Entry BeginOperation(SubmissionKey key, OperationTarget target, GrantSnapshot subject, bool scheduled, bool allowPruning = false,
             (string InstanceId, long Generation)? expectedScope = null, TaskSaveBinding? taskSave = null)
         {
@@ -178,7 +180,7 @@ namespace SkylinesLink.Application.Operations
                 source.InstanceId == expected.InstanceId && source.Generation == expected.Generation;
 
             Require(grants.Allows(subject, GrantScope.Control), "UNAUTHORIZED");
-            if (target is MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget)
+            if (target is MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget)
                 Require(expectedScope.HasValue, "CONTEXT_UNAVAILABLE");
             if (byKey.TryGetValue(key, out var known))
             {
@@ -189,8 +191,8 @@ namespace SkylinesLink.Application.Operations
                 return entry;
             }
             Require(complete && recoveryReady && journal.IsHealthy && !stopping, "JOURNAL_UNAVAILABLE");
-            Require(!retentionGate, retentionFailed ? "JOURNAL_UNAVAILABLE" : "BUSY");
-            Require(!ExplicitSaveRecoveryActive, "BUSY");
+            Require(!retentionGate, retentionFailed ? "JOURNAL_UNAVAILABLE" : AdmissionBusy);
+            Require(!ExplicitSaveRecoveryActive, AdmissionBusy);
             Require(contexts.TryGetValue(key.WriteContextId, out var write), "CONTEXT_UNKNOWN");
             Require(write!.Deadline > clock(), "CONTEXT_EXPIRED");
             var current = context.Read();
@@ -200,7 +202,7 @@ namespace SkylinesLink.Application.Operations
                 Require(allowPruning, "AUTOSAVE_PRUNING_NOT_ACKNOWLEDGED");
             Require(!write.Scoped || scheduled || target is LocalSaveTarget, "CONTEXT_UNAVAILABLE");
             if (target is not LoadTarget) Require(IsMixedJournal, "JOURNAL_UNAVAILABLE");
-            if (target is SimulationSpeedTarget or SimulationAdvanceTarget or MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget)
+            if (target is SimulationSpeedTarget or SimulationAdvanceTarget or MilestoneCloseTarget or DevelopmentUnlockTarget or LandPurchaseTarget or ObjectNameChangeTarget or ZonePaintTarget or RoadBuildTarget or RoadZoningTarget or BuildingBuildTarget or BuildingServicePolicyTarget or BuildingServiceDistrictTarget or TransportLineFareTarget or TransportVehicleSelectionTarget or TransportLineServiceTarget)
                 Require(scheduled && write.Source.State == "ready", "CONTEXT_UNAVAILABLE");
             if (target is LoadTarget { IsNativeContinue: true })
                 Require(scheduled && write.Source.State == "menu", "CONTEXT_UNAVAILABLE");
@@ -227,9 +229,19 @@ namespace SkylinesLink.Application.Operations
                         entries.Values.Any(prior => prior.Intent.Source.SameScope(write.Source) && prior.Durability == "durable" &&
                             prior.MutationFinal is SaveOperationFinished finish && previous.Matches(finish.Artifact)), "SAVE_TARGET_OUTSIDE_SCOPE");
             }
-            if (scheduled) Require(scheduledOperation == null && !entries.Values.Any(Fenced), "BUSY");
-            Require(write.Requests < OperationLimits.MaximumRequestsPerContext && entries.Count < OperationLimits.MaximumRetained && active < OperationLimits.MaximumActive, "BUSY");
-            var reservation = journal.TryReserveOperation(); Require(reservation != null, "BUSY");
+            if (scheduled) Require(scheduledOperation == null && !entries.Values.Any(Fenced), AdmissionBusy);
+            Require(write.Requests < OperationLimits.MaximumRequestsPerContext && active < OperationLimits.MaximumActive, AdmissionBusy);
+            if (entries.Count == OperationLimits.MaximumRetained)
+            {
+                _ = TryRetireAsync(forCapacity: true);
+                throw new OperationRejectedException(AdmissionBusy);
+            }
+            var reservation = journal.TryReserveOperation();
+            if (reservation == null)
+            {
+                _ = TryRetireAsync(forCapacity: true);
+                throw new OperationRejectedException(AdmissionBusy);
+            }
             var intent = new OperationIntent(Guid.NewGuid().ToString("N"), write.Source.InstanceId, key,
                 OperationCommandHash.Compute(write.Source, target, taskSave, taskSaveSource), subject.ProfileId, subject.AuthorityEpoch, subject.Epoch, write.Source, target,
                 IsMixedJournal ? subject.ProfileInstanceId : null, taskSave, taskSaveSource);
@@ -472,6 +484,18 @@ namespace SkylinesLink.Application.Operations
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,
                     servicePolicy: (entry.Intent.Source, policy, entry.MutationFinal as BuildingServicePolicyFinished));
+            if (entry.Intent.Target is TransportLineFareTarget fare)
+                return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
+                    entry.State, entry.MayHaveApplied, durability,
+                    lineFare: (entry.Intent.Source, fare, entry.MutationFinal as TransportLineFareFinished));
+            if (entry.Intent.Target is TransportLineServiceTarget lineService)
+                return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
+                    entry.State, entry.MayHaveApplied, durability,
+                    lineService: (entry.Intent.Source, lineService, entry.MutationFinal as TransportLineServiceFinished));
+            if (entry.Intent.Target is TransportVehicleSelectionTarget vehicleSelection)
+                return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
+                    entry.State, entry.MayHaveApplied, durability, vehicleSelection: (entry.Intent.Source, vehicleSelection,
+                        entry.MutationFinal as TransportVehicleSelectionFinished));
             if (entry.Intent.Target is BuildingServiceDistrictTarget district)
                 return new OperationLookupSnapshot("found", entry.Intent.OperationId, entry.Intent.OriginInstanceId,
                     entry.State, entry.MayHaveApplied, durability,

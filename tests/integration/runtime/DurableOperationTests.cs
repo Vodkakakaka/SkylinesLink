@@ -716,7 +716,7 @@ namespace SkylinesLink.RuntimeProbe
                 var keys = Enumerable.Range(0, 4).Select(i => new SubmissionKey(write, "request-" + i)).ToArray();
                 var accepted = new OperationLookupSnapshot[4];
                 for (int i = 0; i < 4; i++) accepted[i] = await f.Ops.SubmitAsync(keys[i], Target, f.Subject);
-                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(write, "overflow"), Target, f.Subject), "BUSY");
+                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(write, "overflow"), Target, f.Subject), "OPERATION_ADMISSION_BUSY");
                 Check((await f.Ops.SubmitAsync(keys[0], Target, f.Subject)).OperationId == accepted[0].OperationId && f.Journal.ReservedOperationCount == 4,
                     "dedupe precedes capacity and does not consume a fifth credit");
                 for (int i = 0; i < 4; i++)
@@ -757,7 +757,7 @@ namespace SkylinesLink.RuntimeProbe
                         NativeLoadInvocation.Started(Task.FromException<bool>(new InvalidOperationException("Synthetic native failure.")), Target)));
                     await f.Ops.DrainAsync(id);
                 }
-                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(f.Ops.IssueWriteContext(f.Subject), "over-retention"), Target, f.Subject), "BUSY");
+                Reject(() => f.Ops.SubmitAsync(new SubmissionKey(f.Ops.IssueWriteContext(f.Subject), "over-retention"), Target, f.Subject), "OPERATION_ADMISSION_BUSY");
                 Check((await f.Ops.SubmitAsync(first!, Target, f.Subject)).OperationId == firstId && f.Journal.ReservedOperationCount == 0,
                     "full retained journal keeps same-key identity with no extra writer");
                 await f.Reopen();

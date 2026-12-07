@@ -36,6 +36,7 @@ namespace SkylinesLink.Mod.Native
         private readonly World world;
         private NativeSystemRegistration<RoadCompositionSystem>? producer;
         private NativeSystemRegistration<RoadCompositionOutput>? output;
+        private RoadCompositionPreview? coldPreview;
         private NativeSystemRegistration<RoadNodeAlignmentSystem>? alignment;
         private NativeSystemRegistration<RoadPreviewReferenceSystem>? references;
         private NativeSystemRegistration<RoadGeometrySystem>? geometry;
@@ -53,7 +54,8 @@ namespace SkylinesLink.Mod.Native
 
         internal NativeRoadComposition(World world) { this.world = world; }
         internal bool ChargeConfirmed => payment?.ChargeConfirmed == true;
-        internal bool MayHaveReaders => producer?.Instance.MayHaveReaders == true || alignment?.Instance.MayHaveReaders == true ||
+        internal bool MayHaveReaders => producer?.Instance.MayHaveReaders == true || coldPreview?.MayHaveReaders == true ||
+            alignment?.Instance.MayHaveReaders == true ||
             references?.Instance.MayHaveReaders == true ||
             geometry?.Instance.MayHaveReaders == true || costing?.MayHaveReaders == true || payment?.NativeWorkMayReadSource == true ||
             netApply?.NativeWorkMayReadSource == true;
@@ -83,10 +85,30 @@ namespace SkylinesLink.Mod.Native
             if (boundary.Count != 0 || splitsExistingEdge)
                 InstallBoundary(entities, drafts, originalNodes, boundary, splitsExistingEdge);
             if (!isCurrent()) return Unavailable("COMPOSITION_SOURCE_UNAVAILABLE");
-            if (!Select(city)) return Unavailable("COMPOSITION_NOT_INITIALIZED");
+            var widths = new Dictionary<Entity, (float Width, bool Node)>();
+            if (Select(city) is { } selectionFailure)
+            {
+                // The edge decoder already verifies both pieces against the same native source.
+                bool isolatedSplit = splitsExistingEdge && pathEdges.Length == 1 && originalNodes.Count == 2 &&
+                    RoadEdgeCommands.IsSinglePrefabSplit(drafts);
+                if (selectionFailure != "COMPOSITION_NOT_INITIALIZED" || boundary.Count != 0 || hasMiddleConnections ||
+                    drafts.Count == 0 || (splitsExistingEdge ? !isolatedSplit : originalNodes.Count != 0))
+                    return Unavailable(selectionFailure);
+                var prefab = drafts[0].Prefab;
+                foreach (var draft in drafts)
+                    if (draft.Prefab != prefab || draft.Upgrade.HasValue ||
+                        draft.OriginalEdge != Entity.Null && (!isolatedSplit || !draft.Replacement.HasValue))
+                        return Unavailable(selectionFailure);
+                coldPreview = new RoadCompositionPreview(world);
+                try
+                {
+                    if (!coldPreview.Prepare(output!.Instance.BorrowPending(), prefab, edges!, isCurrent, widths, preparePublication: remember != null))
+                        return Unavailable("COMPOSITION_OUTPUT_UNCONFIRMED");
+                }
+                catch (Exception) { return Unavailable("COMPOSITION_OUTPUT_UNCONFIRMED"); }
+            }
 
             var parts = new List<Part>(pathEdges.Length);
-            var widths = new Dictionary<Entity, (float Width, bool Node)>();
             foreach (var pathEdge in pathEdges)
             {
                 if ((entities.GetComponentData<Temp>(pathEdge).m_Flags & TempFlags.Cancel) != 0)
@@ -94,36 +116,52 @@ namespace SkylinesLink.Mod.Native
                 var value = entities.GetComponentData<Composition>(pathEdge);
                 if (!TryWidth(entities, widths, value.m_Edge, false, out var edgeWidth) ||
                     !TryWidth(entities, widths, value.m_StartNode, true, out var startWidth) ||
-                    !TryWidth(entities, widths, value.m_EndNode, true, out var endWidth)) return Unavailable("COMPOSITION_NOT_INITIALIZED");
+                    !TryWidth(entities, widths, value.m_EndNode, true, out var endWidth)) return Unavailable("COMPOSITION_OUTPUT_UNCONFIRMED");
                 parts.Add(new Part { EdgeWidth = edgeWidth, StartWidth = startWidth, EndWidth = endWidth });
             }
             var observed = new Observed { Kind = "observed", Parts = parts };
             if (PlacementDefinitionReadBroker.IncludesCost(query))
             {
                 RoadBodyCost? body = null;
-                try
-                {
-                    observed.ConstructionQuote = NativeRoadQuote.Read(world, edges!, drafts, ownedNodes, originalNodes.Keys,
-                        pathEdges, () => isCurrent() && RunCost(ownedNodes, edges!), out body);
-                }
+                try { observed.ConstructionQuote = NativeRoadQuote.Read(world, edges!, drafts, ownedNodes, originalNodes.Keys,
+                    pathEdges, () => isCurrent() && RunCost(ownedNodes, edges!), out body); }
                 catch (Exception) { observed.ConstructionQuote = NativeRoadQuote.Unavailable("QUOTE_VALUE_UNCONFIRMED"); }
                 if (costing?.MayHaveReaders == true) return Unavailable("COMPOSITION_OUTPUT_UNCONFIRMED");
                 try { observed.RoadBodyCost = body ?? NativeRoadBodyCost.Read(entities, pathEdges); }
                 catch (Exception) { observed.RoadBodyCost = NativeRoadBodyCost.Unavailable("COST_VALUE_UNCONFIRMED"); }
             }
-            var laneDrafts = remember == null ? null : new List<RoadLaneCommands.Draft>();
             if (PlacementDefinitionReadBroker.IncludesGeometry(query))
             {
                 try { observed.Geometry = ReadGeometry(terrain, drafts, ownedNodes, pathEdges, originalNodes, widths,
-                    boundary, query, isCurrent, laneDrafts, hasMiddleConnections); }
+                    boundary, query, isCurrent, hasMiddleConnections); }
                 catch (Exception) { observed.Geometry = RoadGeometrySystem.Unavailable("GEOMETRY_OUTPUT_UNCONFIRMED"); }
             }
-            if (laneDrafts != null && laneDrafts.Count != 0)
+            if (remember != null && observed.Geometry is RoadDefinitionGeometryObserved { LanePreview: LaneObserved })
             {
-                preparedLanes = new List<Entity>(laneDrafts.Count);
-                remember!(new RoadCandidateGraph(this, world, ownedNodes, edges!, pathEdges, nodeDrafts, drafts, laneDrafts, preparedLanes));
+                // The preview supplies lane geometry for candidate comparison.
+                // Published roads get their actual lanes from the stock update.
+                remember(new RoadCandidateGraph(this, world, ownedNodes, edges!, pathEdges, nodeDrafts, drafts));
             }
             return observed;
+        }
+
+        internal RoadCandidateGraph PrepareOwnedPoint(Entity[] nodes, IReadOnlyList<RoadNodeCommands.Draft> drafts,
+            BuildingRootValidation.AttachmentOwner owner, Func<bool> isCurrent)
+        {
+            var entities = world.EntityManager;
+            if (!isCurrent() || !owner.Matches(entities) ||
+                !entities.TryGetComponent<Owner>(nodes[0], out var link) || link.m_Owner != Entity.Null)
+                throw new InvalidOperationException("BUILDING_ATTACHMENT_OWNER_UNCONFIRMED");
+            entities.SetComponentData(nodes[0], new Owner(owner.Direct));
+            entities.AddBuffer<ConnectedEdge>(nodes[0]);
+            AlignAttachedNodes(nodes, isCurrent, drafts);
+            var empty = Array.Empty<Entity>();
+            if (!NativeRoadQuote.ConfirmOwnedPointCost(entities, nodes[0], () => isCurrent() && RunCost(nodes, empty)))
+                throw new InvalidOperationException("BUILDING_ATTACHMENT_COST_UNCONFIRMED");
+            var prepared = new RoadCandidateGraph(this, world, nodes, empty, empty, drafts, Array.Empty<RoadEdgeCommands.Draft>(),
+                attachmentOwner: owner.Direct);
+            if (prepared.PrepareAttachedMembers() is { } reason) throw new InvalidOperationException(reason);
+            return prepared;
         }
 
         internal AttachedObservation ReadAttached(IReadOnlyList<RoadEdgeCommands.Draft> drafts,
@@ -143,7 +181,7 @@ namespace SkylinesLink.Mod.Native
             int connections = StageAttachedReferences(drafts, nodes, ownerBinding, isCurrent);
             AlignAttachedNodes(nodes, isCurrent, prepare);
             if (!isCurrent()) throw new InvalidOperationException("ATTACHED_COMPOSITION_SOURCE_UNAVAILABLE");
-            if (!Select(city)) throw new InvalidOperationException("COMPOSITION_NOT_INITIALIZED");
+            if (Select(city) != null) throw new InvalidOperationException("COMPOSITION_NOT_INITIALIZED");
             if (!isCurrent()) throw new InvalidOperationException("ATTACHED_COMPOSITION_SOURCE_UNAVAILABLE");
             var widths = new Dictionary<Entity, (float Width, bool Node)>();
             var parts = new List<(float Edge, float Start, float End)>(edges!.Length);
@@ -238,7 +276,7 @@ namespace SkylinesLink.Mod.Native
                 return NativeRoadEdgeValidation.Unavailable("EDGE_VALIDATION_SOURCE_UNAVAILABLE");
             if (Begin(isCurrent) is { } failure) return NativeRoadEdgeValidation.Unavailable(failure);
             AlignAttachedNodes(nodes, isCurrent);
-            if (!isCurrent() || !Select(city)) return NativeRoadEdgeValidation.Unavailable("EDGE_VALIDATION_OUTPUT_UNCONFIRMED");
+            if (!isCurrent() || Select(city) != null) return NativeRoadEdgeValidation.Unavailable("EDGE_VALIDATION_OUTPUT_UNCONFIRMED");
             var widths = new Dictionary<Entity, (float Width, bool Node)>();
             foreach (var edge in edges!)
                 if (!AdmitWidths(entities.GetComponentData<Composition>(edge)))
@@ -592,16 +630,16 @@ namespace SkylinesLink.Mod.Native
             }
         }
 
-        private bool Select(CityConfigurationSystem city)
+        private string? Select(CityConfigurationSystem city)
         {
             producer!.Instance.Run(edges!, output!.Instance, city);
-            return output.Instance.IsEmpty;
+            return output.Instance.SelectionFailure;
         }
 
         private RoadDefinitionGeometry ReadGeometry(TerrainSystem terrain, List<RoadEdgeCommands.Draft> drafts,
             Entity[] nodes, Entity[] path, Dictionary<Entity, Entity> originalNodes,
             Dictionary<Entity, (float Width, bool Node)> widths, List<RoadBoundaryEdge> boundary,
-            RoadDefinitionQueryV14 query, Func<bool> isCurrent, List<RoadLaneCommands.Draft>? laneDrafts, bool hasMiddleConnections)
+            RoadDefinitionQueryV14 query, Func<bool> isCurrent, bool hasMiddleConnections)
         {
             if (!isCurrent()) return RoadGeometrySystem.Unavailable("GEOMETRY_SOURCE_UNAVAILABLE");
             var entities = world.EntityManager;
@@ -635,7 +673,7 @@ namespace SkylinesLink.Mod.Native
             if (PlacementDefinitionReadBroker.IncludesLanes(query))
                 observed.LanePreview = hasMiddleConnections
                     ? NativeRoadLanePreview.Unavailable("LANE_INPUT_UNSUPPORTED")
-                    : ReadLanes(terrain, drafts, path, isCurrent, laneDrafts, out _);
+                    : ReadLanes(terrain, drafts, path, isCurrent, null, out _);
             if (PlacementDefinitionReadBroker.IncludesEdgeValidation(query))
                 observed.EdgeValidation = ReadEdgeValidation(terrain, drafts, path, isCurrent, originalNodes, boundary);
             return result;
@@ -746,7 +784,7 @@ namespace SkylinesLink.Mod.Native
             bool Admitted(Entity composition, bool node) => widths.TryGetValue(composition, out var value) && value.Node == node;
         }
 
-        private static bool TryWidth(EntityManager entities, Dictionary<Entity, (float Width, bool Node)> widths,
+        internal static bool TryWidth(EntityManager entities, Dictionary<Entity, (float Width, bool Node)> widths,
             Entity composition, bool node, out float width)
         {
             if (widths.TryGetValue(composition, out var previous))
@@ -977,7 +1015,7 @@ namespace SkylinesLink.Mod.Native
         {
             var entities = world.EntityManager;
             if (netApply?.Scope is not { } scope || query.CalculateEntityCount() != candidate.Edges.Count + 1 ||
-                !FreshBuildOrder(candidate.Path) || !scope.MatchesRecentState(entities, applied: false)) return false;
+                !candidate.OwnedPointOnly && !FreshBuildOrder(candidate.Path) || !scope.MatchesRecentState(entities, applied: false)) return false;
             using var actual = query.ToEntityArray(Allocator.Temp);
             int roots = 0;
             foreach (var member in actual)
@@ -1053,6 +1091,7 @@ namespace SkylinesLink.Mod.Native
             {
                 if (!ExactEdges(query, candidate.Edges)) return "ROAD_PAYMENT_MEMBERS_CHANGED";
                 if (!scope.MatchesRecentState(world.EntityManager, applied: false)) return "ROAD_APPLY_REFUND_UNCONFIRMED";
+                if (coldPreview != null && !coldPreview.CanPublish()) return "ROAD_COMPOSITION_PUBLICATION_UNAVAILABLE";
                 string? rejection = NativeRoadQuote.VerifyPreparedCost(candidate, observation, out int current);
                 return rejection ?? (current == cost ? null : "ROAD_COST_QUOTE_CHANGED");
             }
@@ -1121,6 +1160,9 @@ namespace SkylinesLink.Mod.Native
             RequireApplied(entities, all);
             // From here on cleanup cannot assume the members still belong to staging.
             activation = ActivationStage.Activating;
+            // Keep the raw declarations for the stock modification pipeline.
+            // Point the inactive edges at the shared entries before activation.
+            coldPreview?.Publish(output!.Instance.BorrowPending());
             RetireOriginals(entities, candidate, scope);
             RemoveMarkers(entities, nodes, edges, lanes);
             entities.RemoveComponent<Disabled>(all);
@@ -1202,7 +1244,8 @@ namespace SkylinesLink.Mod.Native
                 }
                 catch (Exception) { candidatesReleased = false; }
             }
-            return contextReleased && candidatesReleased && paymentReleased && netReleased && triggersReleased && applyOutputReleased &&
+            bool compositionsReleased = coldPreview == null || candidatesReleased && coldPreview.Release();
+            return contextReleased && candidatesReleased && compositionsReleased && paymentReleased && netReleased && triggersReleased && applyOutputReleased &&
                 costReleased && geometryReleased && producerReleased && outputReleased && alignmentReleased && referencesReleased;
         }
 
@@ -1241,16 +1284,18 @@ namespace SkylinesLink.Mod.Native
     {
         private readonly NativeRoadComposition owner;
         private readonly IReadOnlyList<RoadNodeCommands.Draft> nodeDrafts;
-        private readonly IReadOnlyList<RoadLaneCommands.Draft> laneDrafts;
-        private readonly List<Entity> preparedLanes;
+        private readonly IReadOnlyList<RoadLaneCommands.Draft>? laneDrafts;
+        private readonly List<Entity>? preparedLanes;
         internal World World { get; }
         internal IReadOnlyList<Entity> Nodes { get; }
         internal IReadOnlyList<Entity> Edges { get; }
         internal IReadOnlyList<Entity> Path { get; }
-        internal IReadOnlyList<Entity> Lanes => preparedLanes;
+        internal IReadOnlyList<Entity> Lanes => (IReadOnlyList<Entity>?)preparedLanes ?? Array.Empty<Entity>();
         internal IReadOnlyList<RoadEdgeCommands.Draft> Drafts { get; }
         internal Entity AttachmentOwner { get; }
         internal bool HasLinkedAttachment => AttachmentOwner != Entity.Null && Path.Count < Edges.Count;
+        internal bool OwnedPointOnly => AttachmentOwner != Entity.Null && Nodes.Count == 1 && Edges.Count == 0 &&
+            Path.Count == 0 && Lanes.Count == 0;
         internal NativeRoadComposition Composition => owner;
 
         internal IReadOnlyList<Entity> AttachedNodes()
@@ -1264,7 +1309,7 @@ namespace SkylinesLink.Mod.Native
 
         internal RoadCandidateGraph(NativeRoadComposition owner, World world, Entity[] nodes, Entity[] edges, Entity[] path,
             IReadOnlyList<RoadNodeCommands.Draft> nodeDrafts, IReadOnlyList<RoadEdgeCommands.Draft> drafts,
-            IReadOnlyList<RoadLaneCommands.Draft> laneDrafts, List<Entity> preparedLanes, Entity attachmentOwner = default)
+            IReadOnlyList<RoadLaneCommands.Draft>? laneDrafts = null, List<Entity>? preparedLanes = null, Entity attachmentOwner = default)
         {
             this.owner = owner; World = world; Nodes = nodes; Edges = edges; Path = path; this.nodeDrafts = nodeDrafts; Drafts = drafts;
             this.laneDrafts = laneDrafts; this.preparedLanes = preparedLanes;
@@ -1277,12 +1322,14 @@ namespace SkylinesLink.Mod.Native
             if (AttachmentOwner != Entity.Null || Path.Count is < 1 or > 32 || Edges.Count < Path.Count || Edges.Count > 96 ||
                 Nodes.Count < Path.Count + 1 || Nodes.Count > 51 ||
                 new HashSet<Entity>(Path).Count != Path.Count) return "ROAD_DRAFT_GRAPH_UNSUPPORTED";
-            return PrepareStructure() ?? NativeRoadQuote.VerifyPreparedCost(this, observation, out cost) ?? PrepareLanes(World.EntityManager);
+            return PrepareStructure() ?? NativeRoadQuote.VerifyPreparedCost(this, observation, out cost);
         }
 
         internal string? PrepareAttachedMembers()
         {
-            if (AttachmentOwner == Entity.Null || Path.Count is < 1 or > AttachedRoadNodePlan.CourseLimit ||
+            if (OwnedPointOnly) return PrepareStructure();
+            if (AttachmentOwner == Entity.Null || laneDrafts == null || preparedLanes == null ||
+                Path.Count is < 1 or > AttachedRoadNodePlan.CourseLimit ||
                 Path.Count > Edges.Count || Drafts.Count != Edges.Count ||
                 Nodes.Count < 2 || Nodes.Count + Edges.Count + laneDrafts.Count > RoadNetApplySystem.MaximumMembers)
                 return "ROAD_DRAFT_GRAPH_UNSUPPORTED";
@@ -1290,7 +1337,7 @@ namespace SkylinesLink.Mod.Native
                 if (i < Path.Count ? Path[i] != Edges[i] || Drafts[i].OriginalEdge != Entity.Null :
                     Drafts[i].OriginalEdge == Entity.Null)
                     return "ROAD_DRAFT_GRAPH_UNSUPPORTED";
-            return PrepareStructure() ?? PrepareLanes(World.EntityManager);
+            return PrepareStructure() ?? PrepareLanes(World.EntityManager, laneDrafts, preparedLanes);
         }
 
         private string? PrepareStructure()
@@ -1398,7 +1445,8 @@ namespace SkylinesLink.Mod.Native
             foreach (var node in Nodes)
             {
                 if (!entities.TryGetComponent<Owner>(node, out var owner) || owner.m_Owner != AttachmentOwner ||
-                    !entities.TryGetBuffer<ConnectedEdge>(node, true, out var links) || links.Length is < 1 or > 10) return false;
+                    !entities.TryGetBuffer<ConnectedEdge>(node, true, out var links) ||
+                    (OwnedPointOnly ? links.Length != 0 || !entities.HasComponent<Standalone>(node) : links.Length is < 1 or > 10)) return false;
                 actual += links.Length;
             }
             for (int i = 0; i < Edges.Count; i++)
@@ -1434,7 +1482,7 @@ namespace SkylinesLink.Mod.Native
             return count == 1;
         }
 
-        private string? PrepareLanes(EntityManager entities)
+        private static string? PrepareLanes(EntityManager entities, IReadOnlyList<RoadLaneCommands.Draft> laneDrafts, List<Entity> preparedLanes)
         {
             var archetypes = new Dictionary<EntityArchetype, EntityArchetype>();
             using var slots = new NativeArray<Entity>(laneDrafts.Count, Allocator.Temp);
@@ -1483,7 +1531,9 @@ namespace SkylinesLink.Mod.Native
     {
         protected override void OnCreate() { base.OnCreate(); Enabled = false; }
         protected override void OnUpdate() => throw new InvalidOperationException("Road composition preview must not play back.");
-        internal bool IsEmpty => PendingBuffers.Length == 1 && PendingBuffers[0].IsEmpty;
+        internal string? SelectionFailure => PendingBuffers.Length != 1 || !PendingBuffers[0].IsCreated ? "COMPOSITION_OUTPUT_UNCONFIRMED"
+            : PendingBuffers[0].IsEmpty ? null : "COMPOSITION_NOT_INITIALIZED";
+        internal EntityCommandBuffer BorrowPending() => PendingBuffers[0];
     }
 
     [DisableAutoCreation]

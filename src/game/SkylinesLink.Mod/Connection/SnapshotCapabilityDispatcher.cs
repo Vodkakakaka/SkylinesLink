@@ -95,6 +95,10 @@ namespace SkylinesLink.Mod.Connection
             this.autosaveSettings = autosaveSettings;
             this.enableSaves = enableSaves;
         }
+        private static DeferredCapabilityRead EntityResult(EntityReadBroker.ReadLease? read) => read == null
+            ? Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"))
+            : new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
+
         public DeferredCapabilityRead BeginRead(string capabilityId, string revision, JToken arguments, GrantSnapshot subject)
         {
             if (capabilityId == "game.launch.presentation.get" && revision == "1")
@@ -110,7 +114,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "原生定义需要当前加载的确切资产引用。");
                 if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = buildingDefinition.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "buildings.relocation.definition.get" && revision == "2")
             {
@@ -119,7 +123,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "建筑迁移定义需要当前加载代次和确切建筑引用。");
                 if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = buildingDefinition.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "buildings.upgrades.definition.get" && revision == "13")
             {
@@ -128,7 +132,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "建筑升级定义需要当前加载代次和确切升级引用。");
                 if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = buildingDefinition.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "network.road.definition.get" && revision == "17")
             {
@@ -137,7 +141,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "道路需要当前加载的确切资产、两个不同端点及有效边中参数。");
                 if (buildingDefinition == null) return Immediate(PlacementDefinitionReadBroker.RoadUnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = buildingDefinition.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildingDefinition.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "buildings.placement.preflight" && revision == "2")
             {
@@ -146,7 +150,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "前置检查需要当前加载的确切资产引用。");
                 if (buildingPlacement == null) return Immediate(BuildingPlacementReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = buildingPlacement.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildingPlacement.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "assets.placement.list" && revision == "2")
             {
@@ -155,7 +159,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "资产目录需要有效的加载代次与组引用。");
                 if (placementAssets == null) return Immediate(PlacementAssetReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = placementAssets.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, placementAssets.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if ((capabilityId, revision) is ("network.edges.search", "1") or ("buildings.search", "2"))
             {
@@ -166,40 +170,74 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "世界范围需要有效的三维边界，X/Z 各最多 1024 米。");
                 if (entityReads == null) return Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = entityReads.CaptureSearch(query);
-                return new DeferredCapabilityRead(read.Completion, read, entityReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
-            if ((capabilityId, revision) is ("network.node.get", "3") or ("network.edge.get", "4") or ("network.road.zoning.preflight", "4") or
-                ("network.lane.get", "1") or ("buildings.infrastructure.get", "1") or ("buildings.service-status.get", "3") or ("buildings.upgrades.list", "1") or
-                ("buildings.upgrades.preflight", "1") or ("buildings.service-districts.get", "1") or
-                ("buildings.garbage-transfers.get", "1") or ("districts.list", "1") or ("workplaces.get", "1") or ("network.asset.get", "1") or
-                ("utilities.overview.get", "1") or ("utilities.edge.get", "1") or ("utilities.facility.get", "1") or
-                ("utilities.outside.list", "1") or ("industry.resources.get", "1") or ("industry.company.get", "1") or ("industry.supply.get", "1"))
+            switch ((capabilityId, revision))
             {
-                if (entityReads == null) return Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
-                var read = capabilityId switch
-                {
-                    "network.edge.get" => entityReads.Capture(ContractCodec.DecodeNetworkEdgeQueryV2(arguments)),
-                    "network.road.zoning.preflight" => entityReads.Capture(ContractCodec.DecodeRoadZoningPreflightQuery(arguments)),
-                    "network.node.get" => entityReads.Capture(ContractCodec.DecodeNetworkNodeQuery(arguments)),
-                    "buildings.infrastructure.get" => entityReads.Capture(ContractCodec.DecodeBuildingInfrastructureQuery(arguments)),
-                    "buildings.service-status.get" => entityReads.Capture(ContractCodec.DecodeBuildingServiceStatusQueryV2(arguments)),
-                    "buildings.service-districts.get" => entityReads.Capture(ContractCodec.DecodeBuildingServiceDistrictsQuery(arguments)),
-                    "districts.list" => entityReads.Capture(ContractCodec.DecodeDistrictListQuery(arguments)),
-                    "buildings.garbage-transfers.get" => entityReads.Capture(ContractCodec.DecodeBuildingGarbageTransfersQuery(arguments)),
-                    "buildings.upgrades.list" => entityReads.Capture(ContractCodec.DecodeBuildingUpgradesQuery(arguments)),
-                    "buildings.upgrades.preflight" => entityReads.Capture(ContractCodec.DecodeBuildingUpgradePreflightQuery(arguments)),
-                    "workplaces.get" => entityReads.Capture(ContractCodec.DecodeWorkplaceQuery(arguments)),
-                    "network.asset.get" => entityReads.Capture(ContractCodec.DecodeNetworkAssetQuery(arguments)),
-                    "utilities.overview.get" => entityReads.Capture(ContractCodec.DecodeUtilityOverviewQuery(arguments)),
-                    "utilities.edge.get" => entityReads.Capture(ContractCodec.DecodeUtilityEdgeQuery(arguments)),
-                    "utilities.facility.get" => entityReads.Capture(ContractCodec.DecodeUtilityFacilityQuery(arguments)),
-                    "utilities.outside.list" => entityReads.Capture(ContractCodec.DecodeUtilityOutsideQuery(arguments)),
-                    "industry.resources.get" => entityReads.Capture(ContractCodec.DecodeIndustryResourceQuery(arguments)),
-                    "industry.company.get" => entityReads.Capture(ContractCodec.DecodeIndustryCompanyQuery(arguments)),
-                    "industry.supply.get" => entityReads.Capture(ContractCodec.DecodeIndustrySupplyQuery(arguments)),
-                    _ => entityReads.Capture(ContractCodec.DecodeNetworkLaneQuery(arguments))
-                };
-                return new DeferredCapabilityRead(read.Completion, read, entityReads.GetCurrentResult);
+                case ("network.node.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworkNodeQuery(arguments)));
+                case ("network.edge.get", "4"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworkEdgeQueryV2(arguments)));
+                case ("network.road.zoning.preflight", "4"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeRoadZoningPreflightQuery(arguments)));
+                case ("network.lane.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworkLaneQuery(arguments)));
+                case ("buildings.infrastructure.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingInfrastructureQuery(arguments)));
+                case ("buildings.service-status.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingServiceStatusQueryV2(arguments)));
+                case ("buildings.upgrades.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingUpgradesQuery(arguments)));
+                case ("buildings.upgrades.preflight", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingUpgradePreflightQuery(arguments)));
+                case ("buildings.service-districts.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingServiceDistrictsQuery(arguments)));
+                case ("buildings.garbage-transfers.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuildingGarbageTransfersQuery(arguments)));
+                case ("districts.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeDistrictListQuery(arguments)));
+                case ("transport.lines.list", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineListQuery(arguments)));
+                case ("transport.line.waypoints.get", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineWaypointsQuery(arguments)));
+                case ("transport.line.segments.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSegmentsQuery(arguments)));
+                case ("transport.segment.path.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportSegmentPathQuery(arguments)));
+                case ("transport.stop.lines.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopLinesQuery(arguments)));
+                case ("transport.line.modes.list", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineModesQueryV2(arguments)));
+                case ("transport.line.vehicles.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineVehiclesQuery(arguments)));
+                case ("transport.line.vehicle-options.get", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineVehicleOptionsQuery(arguments)));
+                case ("transport.line.settings.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSettingsQuery(arguments)));
+                case ("transport.stops.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopsQuery(arguments)));
+                case ("transport.taxi.stands.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportTaxiStandsQuery(arguments)));
+                case ("assets.placement.resolve", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodePlacementAssetResolveQuery(arguments)));
+                case ("workplaces.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeWorkplaceQuery(arguments)));
+                case ("network.asset.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworkAssetQuery(arguments)));
+                case ("utilities.overview.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeUtilityOverviewQuery(arguments)));
+                case ("utilities.edge.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeUtilityEdgeQuery(arguments)));
+                case ("utilities.facility.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeUtilityFacilityQuery(arguments)));
+                case ("utilities.outside.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeUtilityOutsideQuery(arguments)));
+                case ("industry.resources.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeIndustryResourceQuery(arguments)));
+                case ("industry.company.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeIndustryCompanyQuery(arguments)));
+                case ("industry.supply.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeIndustrySupplyQuery(arguments)));
             }
             if (capabilityId == "zoning.cells.get" && revision == "1")
             {
@@ -208,7 +246,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "分区格查询需要有效加载代次和每轴不超过 256 米的正范围。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "zoning.types.list" && revision == "1")
             {
@@ -217,7 +255,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "分区类型查询需要有效加载代次。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "zoning.lots.get" && revision == "1")
             {
@@ -226,7 +264,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "空置地块查询需要有效加载代次和互不重复的格块引用。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "zoning.paint.preflight" && revision == "2")
             {
@@ -235,7 +273,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "分区预检需要有效加载代次，以及每轴不超过 256 米的非自交多边形。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(selection);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "zoning.lot.assets.list" && revision == "1")
             {
@@ -244,7 +282,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "可生长资产查询需要有效加载代次和原页游标。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "zoning.lot.buildings.get" && revision == "1")
             {
@@ -253,7 +291,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "地块建筑查询需要有效加载代次。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "city.demand.get" && revision == "1")
             {
@@ -262,7 +300,7 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "需求查询需要有效加载代次。");
                 if (zoneReads == null) return Immediate(ZoneReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = zoneReads.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, zoneReads.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "objects.name.get" && revision == "2")
             {
@@ -271,40 +309,40 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "命名读取需要有效的实体引用与加载代次。");
                 if (objectNames == null) return Immediate(ObjectNameReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = objectNames.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, objectNames.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "game.maps.list" && revision == "4")
             {
                 var query = ContractCodec.DecodeNewGameMapListQuery(arguments);
                 if (newGameMaps == null) return Immediate(NewGameMapReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = newGameMaps.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, newGameMaps.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "saves.continue.get" && revision == "6")
             {
                 if (continueGame == null) return Immediate(ContinueGameReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = continueGame.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, continueGame.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "saves.autosave.get" && revision == "1")
             {
                 if (autosaveSettings == null) return Immediate(AutosaveSettingsReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = autosaveSettings.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, autosaveSettings.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "saves.list" && revision == "4")
             {
                 var query = ContractCodec.DecodeSaveListQuery(arguments);
                 if (saveList == null) return Immediate(SaveListReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = saveList.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, saveList.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "saves.local.fingerprint" && revision == "1")
             {
                 var query = ContractCodec.DecodeLocalSaveFingerprintQuery(arguments);
                 if (saveFingerprints == null) return Immediate(LocalSaveFingerprintReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = saveFingerprints.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, saveFingerprints.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "buildings.inspect" && revision == "2")
             {
@@ -313,7 +351,7 @@ namespace SkylinesLink.Mod.Connection
                 catch (ArgumentException) { throw new CapabilityFailure("INVALID_ARGUMENT", "建筑读取参数或加载代次不符合契约。"); }
                 if (buildings == null) return Immediate(BuildingInspectionQueryService.Unavailable("SOURCE_UNAVAILABLE"));
                 var read = buildings.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, buildings.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "city.overview" && revision == "2")
             {
@@ -321,39 +359,39 @@ namespace SkylinesLink.Mod.Connection
                     throw new CapabilityFailure("INVALID_ARGUMENT", "当前读取参数不符合契约。");
                 if (cityOverview == null) return Immediate(CityOverviewQueryService.Unavailable("SOURCE_UNAVAILABLE"));
                 var read = cityOverview.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, cityOverview.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "simulation.progress.get" && revision == "3")
             {
                 if (simulationProgress == null) return Immediate(SimulationProgressReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = simulationProgress.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, simulationProgress.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "milestones.get" && revision == "1")
             {
                 if (milestones == null) return Immediate(CityOverviewQueryService.Unavailable("SOURCE_UNAVAILABLE"));
                 var read = milestones.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, milestones.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "progression.get" && revision == "2")
             {
                 if (progression == null) return Immediate(CityOverviewQueryService.Unavailable("SOURCE_UNAVAILABLE"));
                 var read = progression.Capture();
-                return new DeferredCapabilityRead(read.Completion, read, progression.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "progression.land.get" && revision == "2")
             {
                 var query = ContractCodec.DecodeLandQuery(arguments);
                 if (land == null) return Immediate(LandReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = land.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, land.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "progression.development.list" && revision == "1")
             {
                 var query = ContractCodec.DecodeDevelopmentNodeQuery(arguments);
                 if (developmentNodes == null) return Immediate(DevelopmentNodeReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = developmentNodes.Capture(query);
-                return new DeferredCapabilityRead(read.Completion, read, developmentNodes.GetCurrentResult);
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "system.modules.get" && revision == "1")
             {
@@ -432,7 +470,7 @@ namespace SkylinesLink.Mod.Connection
                 }
                 catch (OperationRejectedException error) { throw Failure(error); }
             }
-            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29")
+            if (capabilityId == "operations.get" && revision is "13" or "14" or "15" or "16" or "17" or "18" or "19" or "20" or "21" or "22" or "23" or "24" or "25" or "26" or "27" or "28" or "29" or "30" or "31" or "32")
             {
                 try
                 {
@@ -444,7 +482,8 @@ namespace SkylinesLink.Mod.Connection
                         includeBuildingBuild: lookupVersion >= 22, includeRoadReplacements: lookupVersion >= 23, includeFixedUpgrade: lookupVersion >= 24,
                         includeRoadZoning: lookupVersion >= 25, includeRoadZoningSettlement: lookupVersion >= 26,
                         includeSignedUpgrade: lookupVersion >= 27, includeBuildingServicePolicy: lookupVersion >= 28,
-                        includeBuildingServiceDistrict: lookupVersion >= 29);
+                        includeBuildingServiceDistrict: lookupVersion >= 29, includeTransportLineFare: lookupVersion >= 30,
+                        includeVehicleSelection: lookupVersion >= 31, includeLineService: lookupVersion >= 32);
                 }
                 catch (OperationRejectedException error)
                 {
@@ -568,6 +607,38 @@ namespace SkylinesLink.Mod.Connection
                 var receipt = operations.BeginDevelopmentUnlock(new SubmissionKey(key.WriteContextId, key.RequestId), target, subject,
                     query.Scope.InstanceId, generation);
                 return WriteAcceptance(key, receipt);
+            }
+            if (capabilityId == "transport.line.fare.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_FARE_UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineFareSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new TransportLineFareTarget((int)query.Target.Line.Index, (int)query.Target.Line.Version,
+                    (int)query.Target.ExpectedAmount, (int)query.Target.DesiredAmount);
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginTransportLineFare(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "transport.line.service.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_LINE_SERVICE_UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineServiceSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginTransportLineService(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    new TransportLineServiceTarget(query.Target), subject, query.Scope.InstanceId, generation));
+            }
+            if (capabilityId == "transport.line.vehicle-selection.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE");
+                var query = ContractCodec.DecodeTransportLineVehicleSelectionSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                TransportVehicleSelectionTarget target;
+                try { target = new TransportVehicleSelectionTarget(query.Target); }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_ARGUMENT"); }
+                var key = new OperationSubmissionKey { WriteContextId = query.SubmissionKey.WriteContextId, RequestId = query.SubmissionKey.RequestId };
+                return WriteAcceptance(key, operations.BeginTransportVehicleSelection(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
             }
             if (capabilityId == "buildings.service-policy.set")
             {

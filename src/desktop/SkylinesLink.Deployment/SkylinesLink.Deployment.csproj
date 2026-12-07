@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../shared/Tasks/*.cs" Link="Shared/Tasks/%(Filename)%(Extension)" />
+    <Compile Include="../../shared/Operations/TransportVehicleSelectionIdentity.cs" Link="Shared/Operations/TransportVehicleSelectionIdentity.cs" />
     <Compile Include="../../shared/Installation/CoreInstallationPaths.cs" Link="Shared/Installation/CoreInstallationPaths.cs" />
     <Compile Include="../../shared/Installation/CorePayloadFiles.cs" Link="Shared/Installation/CorePayloadFiles.cs" />
     <Compile Include="../../shared/Installation/WindowsPrivateCreation.cs" Link="Shared/Installation/WindowsPrivateCreation.cs" />

@@ -55,13 +55,8 @@ namespace SkylinesLink.Mod.Native
             if (!RoadCourseSplitSystem.PatchesQualified())
                 return Unavailable("SPLIT_PATCH_UNSUPPORTED");
 
-            output = new RoadCourseSplitBuffer();
-            world.AddSystemManaged(output);
-            producer = new RoadCourseSplitSystem();
-            world.AddSystemManaged(producer);
-            if (!isCurrent()) return Unavailable("SPLIT_SOURCE_UNAVAILABLE");
             if (!TryReadEndpoint(entities, start, out var startAttachment) || !TryReadEndpoint(entities, end, out var endAttachment))
-                return Unavailable("SPLIT_INPUT_UNSUPPORTED");
+                return Unavailable("SPLIT_ENDPOINT_UNSUPPORTED");
 
             var tree = search.GetNetSearchTree(readOnly: true, out var treeWriters);
             var surface = water.GetSurfaceData(out var waterWriters);
@@ -74,8 +69,13 @@ namespace SkylinesLink.Mod.Native
             var guard = new CourseBounds(entities, MathUtils.Expand(MathUtils.Bounds(course.m_Curve.xz), geometry.m_DefaultWidth * 0.5f),
                 startAttachment, endAttachment);
             try { tree.Iterate(ref guard); }
-            catch (UnboundedCourse) { return Unavailable("SPLIT_INPUT_UNSUPPORTED"); }
+            catch (UnboundedCourse) { return Unavailable("SPLIT_CONTEXT_UNSUPPORTED"); }
 
+            if (!isCurrent()) return Unavailable("SPLIT_SOURCE_UNAVAILABLE");
+            output = new RoadCourseSplitBuffer();
+            world.AddSystemManaged(output);
+            producer = new RoadCourseSplitSystem();
+            world.AddSystemManaged(producer);
             input = entities.CreateEntity(ComponentType.ReadWrite<Disabled>(), ComponentType.ReadWrite<RoadCourseSplitInput>(),
                 ComponentType.ReadWrite<CreationDefinition>(), ComponentType.ReadWrite<NetCourse>(), ComponentType.ReadWrite<Updated>());
             entities.SetComponentData(input, creation);
@@ -167,6 +167,8 @@ namespace SkylinesLink.Mod.Native
             internal bool Touches(Entity entity, Edge endpoints) =>
                 original != Entity.Null && (edge ? entity == original : endpoints.m_Start == original || endpoints.m_End == original);
 
+            internal bool IsNode(Entity entity) => !edge && original != Entity.Null && original == entity;
+
             internal bool Recorded(Entity entity)
             {
                 if (edge) return true;
@@ -198,9 +200,16 @@ namespace SkylinesLink.Mod.Native
             {
                 if (++visits > 512) throw new UnboundedCourse();
                 if (!MathUtils.Intersect(bounds, item.m_Bounds.xz)) return;
-                if (++overlaps > MaxAdjacentEdges || !NativeEntityRead.Published(entities, entity) ||
-                    entities.HasComponent<Owner>(entity) || !entities.TryGetComponent<Edge>(entity, out var edge))
+                if (!NativeEntityRead.Published(entities, entity) || entities.HasComponent<Owner>(entity))
                     throw new UnboundedCourse();
+                // The native tree stores both nodes and edges. A declared
+                // endpoint is part of the covered topology alongside its edges.
+                if (!entities.TryGetComponent<Edge>(entity, out var edge))
+                {
+                    if (entities.HasComponent<NetNode>(entity) && (start.IsNode(entity) || end.IsNode(entity))) return;
+                    throw new UnboundedCourse();
+                }
+                if (++overlaps > MaxAdjacentEdges) throw new UnboundedCourse();
 
                 bool atStart = start.Touches(entity, edge), atEnd = end.Touches(entity, edge);
                 if (atStart == atEnd || !(atStart ? start : end).Recorded(entity)) throw new UnboundedCourse();

@@ -6,7 +6,7 @@ import { requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, 
   type GameExitQuery, type GameLaunchQuery, type GameLaunchReceiptQuery,
   } from '@skylineslink/contracts';
 import type { HistoryReader, HistoryReaderV3, OperationHistoryReader } from './history-reader.ts';
-import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector,
+import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector, isOperationLookupRevision,
   type ConnectionSubject, type OperationCapture, type OperationHistoryRequest, type OperationLookupRevision } from './history-result.ts';
 import { copyStopSelector, requireStopResult, requireStopDecisionLookup, offlineStopLookup } from './task-stop-result.ts';
 import { requireCaptureV3 } from './mixed-history-result.ts';
@@ -282,8 +282,7 @@ export class DiscoveredGameClient implements GameClient {
       const input = args as GameExitQuery;
       return this.#requestGameExit({ submissionKey: { ...input.submissionKey }, saveOperationId: input.saveOperationId }, combined);
     }
-    if (id !== 'operations.get' || revision !== '20' && revision !== '21' && revision !== '22' && revision !== '23' &&
-        revision !== '24' && revision !== '25' && revision !== '26' && revision !== '27' && revision !== '28' && revision !== '29') {
+    if (id !== 'operations.get' || !isOperationLookupRevision(revision)) {
       const game = await this.#live(combined);
       const response = game.call(id, revision, args, combined);
       const menuScoped = isMenuScopedRead(id, revision);

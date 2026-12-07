@@ -80,7 +80,7 @@ namespace SkylinesLink.Mod.Native
                 world.GetExistingSystemManaged<SimulationSystem>() is not { } simulation ||
                 !moving && triggers is not { Enabled: true } ||
                 moving != (generated.Temp.m_Original != Entity.Null) ||
-                network is { } graph && (!upgrading || graph.AttachmentOwner != root) ||
+                network is { } graph && ((!upgrading && !graph.OwnedPointOnly) || graph.AttachmentOwner != root) ||
                 upgrading && (moving || !owner.NativeParentStaged || binding.Direct != root || !BuildingRootApply.UpgradeOwnerPatchQualified ||
                     world.EntityManager.HasComponent<Disabled>(binding.Parent)) ||
                 world.GetExistingSystemManaged<ToolSystem>() is not { ignoreErrors: false } tools ||
@@ -97,7 +97,7 @@ namespace SkylinesLink.Mod.Native
             output.Add();
             requireScope();
             var debit = new ConstructionPaymentSystem();
-            debit.Configure(ComponentType.ReadOnly<StandaloneBuildingInput>(), network.HasValue ? null :
+            debit.Configure(ComponentType.ReadOnly<StandaloneBuildingInput>(), network.HasValue ? (ComponentType?)null :
                 upgrading ? ComponentType.ReadOnly<ServiceUpgrade>() : ComponentType.ReadOnly<Building>());
             payment = new NativeSystemRegistration<ConstructionPaymentSystem>(world, debit);
             payment.Add();

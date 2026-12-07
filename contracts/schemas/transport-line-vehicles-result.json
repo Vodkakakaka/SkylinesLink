@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-vehicles-result:1",
+  "description": "当前线路的独立车型选择槽，或通过车辆当前线路复核的登记槽。保留未知值和原版槽位。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "transportVehicleSelection" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "line": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "$ref": "#/$defs/Frame" },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/SelectionEntry" } }
+      },
+      "required": ["kind", "scope", "line", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "transportVehicles" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "line": { "$ref": "#/$defs/Entity" },
+        "simulationFrame": { "$ref": "#/$defs/Frame" },
+        "offset": { "$ref": "#/$defs/Slot" },
+        "totalSlots": { "$ref": "#/$defs/Slot" },
+        "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/VehicleEntry" } }
+      },
+      "required": ["kind", "scope", "line", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Frame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "state": { "type": "string", "enum": ["resolved", "unset", "unresolved"] },
+        "prefab": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+        "nativeId": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 }
+      },
+      "required": ["state", "prefab", "nativeId"],
+      "additionalProperties": false
+    },
+    "SelectionEntry": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "primary": { "$ref": "#/$defs/Model" },
+        "secondary": { "$ref": "#/$defs/Model" }
+      },
+      "required": ["slot", "primary", "secondary"],
+      "additionalProperties": false
+    },
+    "VehicleEntry": {
+      "type": "object",
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "vehicle": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] },
+        "model": { "anyOf": [{ "$ref": "#/$defs/Model" }, { "type": "null" }] },
+        "passengerActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
+        "cargoActivity": { "anyOf": [{ "$ref": "#/$defs/Activity" }, { "type": "null" }] },
+        "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["slot", "vehicle", "model", "passengerActivity", "cargoActivity", "reason"],
+      "additionalProperties": false
+    },
+    "Activity": {
+      "type": "object",
+      "properties": {
+        "enRoute": { "type": "boolean" },
+        "arriving": { "type": "boolean" },
+        "boarding": { "type": "boolean" },
+        "returning": { "type": "boolean" },
+        "leavingLine": { "type": "boolean" },
+        "testing": { "type": "boolean" }
+      },
+      "required": ["enRoute", "arriving", "boarding", "returning", "leavingLine", "testing"],
+      "additionalProperties": false
+    }
+  }
+}

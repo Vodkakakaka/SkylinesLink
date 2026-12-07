@@ -100,26 +100,36 @@ namespace SkylinesLink.Mod.Native
                 ComponentType.ReadOnly<GarbageFacilityData>(), ComponentType.ReadOnly<BuildingOptionData>());
             if (!Ready(readers)) return (new(SourceBusy), new(SourceBusy));
 
-            var inactive = entities.HasComponent<CityServiceUpkeep>(building) && entities.HasBuffer<Efficiency>(building)
-                ? FindPolicy(world, "Out of Service", BuildingOption.Inactive) : new PolicyChoice("NOT_SERVICE_FACILITY");
+            bool supportsInactive = entities.HasComponent<CityServiceUpkeep>(building) && entities.HasBuffer<Efficiency>(building);
             var prefab = ReadPrefab(entities, building);
-            if (prefab == Entity.Null) return (inactive, new(PrefabUnavailable));
-            // The normal building action checks the main prefab, not combined upgrade stats.
-            var emptying = entities.TryGetComponent<GarbageFacilityData>(prefab, out var garbage) && garbage.m_LongTermStorage
-                ? FindPolicy(world, "Empty", BuildingOption.Empty) : new PolicyChoice("NOT_LONG_TERM_GARBAGE_STORAGE");
+            // The normal building action checks the main prefab for long-term storage.
+            bool supportsEmptying = prefab != Entity.Null &&
+                entities.TryGetComponent<GarbageFacilityData>(prefab, out var garbage) && garbage.m_LongTermStorage;
+            PolicyPrefab? inactiveAsset = null, emptyingAsset = null;
+            // ActionsSection resolves these definitions from the current UI policy registry.
+            if ((supportsInactive || supportsEmptying) && world.GetExistingSystemManaged<UIInitializeSystem>()?.policies is { } policies)
+            {
+                foreach (var policy in policies)
+                {
+                    if (policy == null) continue;
+                    if (supportsInactive && policy.name == "Out of Service") inactiveAsset = policy;
+                    if (supportsEmptying && policy.name == "Empty") emptyingAsset = policy;
+                }
+            }
+
+            var prefabs = world.GetExistingSystemManaged<PrefabSystem>();
+            var inactive = supportsInactive ? ReadPolicy(entities, prefabs, inactiveAsset, BuildingOption.Inactive)
+                : new PolicyChoice("NOT_SERVICE_FACILITY");
+            var emptying = supportsEmptying ? ReadPolicy(entities, prefabs, emptyingAsset, BuildingOption.Empty)
+                : new PolicyChoice(prefab == Entity.Null ? PrefabUnavailable : "NOT_LONG_TERM_GARBAGE_STORAGE");
             return (inactive, emptying);
         }
 
-        private static PolicyChoice FindPolicy(World world, string name, BuildingOption option)
-        {
-            var entities = world.EntityManager;
-            return world.GetExistingSystemManaged<PrefabSystem>() is { } prefabs &&
-                prefabs.TryGetPrefab(new PrefabID(nameof(PolicyPrefab), name), out var policy) && policy is PolicyPrefab &&
-                prefabs.TryGetEntity(policy, out var entity) && NativeEntityRead.Published(entities, entity) &&
+        private static PolicyChoice ReadPolicy(EntityManager entities, PrefabSystem? prefabs, PolicyPrefab? policy, BuildingOption option) =>
+            prefabs != null && policy != null && prefabs.TryGetEntity(policy, out var entity) && NativeEntityRead.Published(entities, entity) &&
                 entities.HasComponent<PolicyData>(entity) && entities.TryGetComponent<BuildingOptionData>(entity, out var data) &&
-                data.m_OptionMask == 1u << (int)option
+                (data.m_OptionMask & (1u << (int)option)) != 0
                 ? new PolicyChoice("eligible", entity) : new PolicyChoice("POLICY_UNAVAILABLE");
-        }
 
         internal readonly struct PolicyChoice
         {

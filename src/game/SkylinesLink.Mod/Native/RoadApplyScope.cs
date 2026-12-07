@@ -65,7 +65,9 @@ namespace SkylinesLink.Mod.Native
             {
                 if (!Member(node, out var temp) || !entities.HasComponent<Node>(node) || entities.HasComponent<Edge>(node) ||
                     entities.HasComponent<Lane>(node) || !MatchesOwner(node, temp) || !entities.TryGetBuffer<ConnectedEdge>(node, true, out var links) ||
-                    links.Length is < 1 or > 10) return null;
+                    (graph.OwnedPointOnly
+                        ? links.Length != 0 || temp.m_Original != Entity.Null || temp.m_Cost != 0 || temp.m_Value != 0
+                        : links.Length is < 1 or > 10)) return null;
                 bool replacement = RoadMidEdgeAnchor.IsReplacementNode(temp);
                 if (replacement ? owned || links.Length != 3 : !RoadCandidateGraph.Supported(temp) || !owned && temp.m_Original == Entity.Null && links.Length > 2)
                     return null;

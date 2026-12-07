@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-line-modes-query:1",
+  "description": "查询当前加载的原生运输面板线路方式配置。从 modeOffset 0 开始，沿 nextOffset 续读。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "modeOffset": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+  },
+  "required": ["scope", "modeOffset"],
+  "additionalProperties": false
+}

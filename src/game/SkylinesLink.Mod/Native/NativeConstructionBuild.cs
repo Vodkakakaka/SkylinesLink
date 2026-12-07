@@ -36,6 +36,9 @@ namespace SkylinesLink.Mod.Native
         internal static bool AttachedAreaGeneration => reviewed || parkAdventures;
         internal static bool AttachedAreaHeights => parkAdventures;
         internal static bool ZoneApply => reviewed || parkAdventures;
+#if SKYLINESLINK_INTEGRATION_PROBE
+        internal static bool RouteOutputPlayback => parkAdventures;
+#endif
 
         internal static bool Game(Module module) => reviewed && ReferenceEquals(module, game);
         internal static bool Entities(Module module) => reviewed && ReferenceEquals(module, entities);

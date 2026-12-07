@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -101,22 +100,12 @@ namespace SkylinesLink.Application.Context
             StartPublisher(work);
         }
 
-        /// <summary>发送线程在冻结响应前调用；同代身份富化不使已采样事实失效。</summary>
-        public JToken GetCurrentResult(JToken result)
+        private JToken CurrentResult(CaptureWork work, JToken result)
         {
-            if (result == null) throw new ArgumentNullException(nameof(result));
-            if (!HasResultScope(result)) return result;
-            var scope = result["scope"];
-            string? instance = (string?)scope?["instanceId"];
-            string? generationText = (string?)scope?["generation"];
-            bool parsed = long.TryParse(generationText, NumberStyles.None, CultureInfo.InvariantCulture, out long generation);
             lock (sync)
             {
-                if (stopped || context.IsStopped) return Unavailable("STOPPED");
-                var current = context.Read();
-                if (!parsed || !CanReadState(current.State) || current.Generation != generation || current.InstanceId != instance)
-                    return Unavailable("SCOPE_CHANGED");
-                return result;
+                string? reason = ScopeFailure(work);
+                return reason == null ? result : Unavailable(reason);
             }
         }
 
@@ -178,7 +167,7 @@ namespace SkylinesLink.Application.Context
                         // Each consumer owns its DOM. The final slot can take the encoded original.
                         result = index + 1 == work.AddedConsumers ? encoded : encoded.DeepClone();
                     }
-                    lease.TryComplete(GetCurrentResult(result));
+                    lease.TryComplete(CurrentResult(work, result));
                 }
                 // Keep the current lease owned if encoding throws. Finish sees
                 // it after the real publisher faults and terminates its waiter.
@@ -244,7 +233,6 @@ namespace SkylinesLink.Application.Context
         private protected virtual bool SameQuery(TQuery current, TQuery requested) => true;
         private protected virtual bool MatchesCapture(TQuery query, TCapture capture) => true;
         private protected abstract WorldContextSnapshot ScopeOf(TCapture capture);
-        private protected abstract bool HasResultScope(JToken result);
         private protected abstract JToken Encode(TCapture capture, CaptureWork work);
         private protected abstract JToken Unavailable(string reason);
 
@@ -268,22 +256,30 @@ namespace SkylinesLink.Application.Context
         public sealed class ReadLease : IDisposable
         {
             private readonly TaskCompletionSource<JToken> completion = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-            private ScopedReadBroker<TQuery, TCapture>? owner;
+            private readonly ScopedReadBroker<TQuery, TCapture>? owner;
             private CaptureWork? work;
             private int cancelled;
             internal ReadLease(ScopedReadBroker<TQuery, TCapture> owner, CaptureWork work) { this.owner = owner; this.work = work; }
             private ReadLease(JToken result) { completion.TrySetResult(result); }
             internal static ReadLease Completed(JToken result) => new ReadLease(result);
             public Task<JToken> Completion => completion.Task;
+            /// <summary>冻结响应前核对采样归属。立即拒绝的读取没有采样。</summary>
+            public JToken GetCurrentResult(JToken result)
+            {
+                if (owner == null) return result;
+                var capture = Volatile.Read(ref work);
+                if (capture == null) throw new OperationCanceledException();
+                return owner.CurrentResult(capture, result);
+            }
+
             internal bool IsCancelled => Volatile.Read(ref cancelled) != 0;
             internal void TryComplete(JToken result) => completion.TrySetResult(result);
             public void Dispose()
             {
                 if (Interlocked.Exchange(ref cancelled, 1) != 0) return;
                 completion.TrySetCanceled();
-                var current = Interlocked.Exchange(ref owner, null);
                 var capture = Interlocked.Exchange(ref work, null);
-                if (current != null && capture != null) current.Cancel(capture);
+                if (capture != null) owner!.Cancel(capture);
             }
         }
     }

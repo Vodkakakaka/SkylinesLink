@@ -52,7 +52,7 @@ namespace SkylinesLink.Mod.Native
             if (boundary.Count != 0) InstallBoundary(entities, drafts, originals, boundary, splitsExistingEdge: false);
             var staged = edges![0];
             var desired = (draft.Upgrade ?? default).m_Flags;
-            if (!isCurrent() || !Select(city) || !entities.TryGetComponent<Composition>(staged, out var after) ||
+            if (!isCurrent() || Select(city) != null || !entities.TryGetComponent<Composition>(staged, out var after) ||
                 (entities.GetComponentData<Temp>(staged).m_Flags & TempFlags.Cancel) != 0 ||
                 !ZoningCompositionCompatible(entities, before, after, desired))
                 return "ZONING_COMPOSITION_UNCONFIRMED";

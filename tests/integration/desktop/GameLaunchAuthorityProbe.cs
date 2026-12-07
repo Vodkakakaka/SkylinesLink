@@ -121,7 +121,7 @@ internal static class GameLaunchAuthorityProbe
 
         var failed = request with { RequestId = Guid.NewGuid() };
         using (var claim = GameLaunchAuthority.Claim(package, failed, token, Combined))
-        using (var failedParent = new HiddenGameParent())
+        using (var failedParent = new GameWindowStartup())
         {
             try
             {
@@ -138,7 +138,7 @@ internal static class GameLaunchAuthorityProbe
         RejectReplay(failed);
 
         var launch = request with { RequestId = Guid.NewGuid() };
-        using var parent = new HiddenGameParent();
+        using var parent = new GameWindowStartup();
         string child = Environment.ProcessPath!;
         try
         {
@@ -199,16 +199,16 @@ internal static class GameLaunchAuthorityProbe
         }
         RejectReplay(prepared);
         var attached = request with { RequestId = Guid.NewGuid() };
-        HiddenGameParentProbe.VerifyAuthorizedWorker(attached, token, Receipt(attached), Combined);
+        QuietGameWindowProbe.VerifyAuthorizedWorker(attached, token, Receipt(attached), Combined);
         var hiddenOnly = request with { RequestId = Guid.NewGuid() };
-        HiddenGameParentProbe.VerifyAuthorizedWorker(hiddenOnly, token, Receipt(hiddenOnly), GameLaunchMode.HideWindow);
+        QuietGameWindowProbe.VerifyAuthorizedWorker(hiddenOnly, token, Receipt(hiddenOnly), GameLaunchMode.HideWindow);
         foreach (var mode in new[] { GameLaunchMode.None, GameLaunchMode.LowPower })
         {
             var worker = request with { RequestId = Guid.NewGuid() };
-            HiddenGameParentProbe.VerifyVisibleWorker(worker, token, Receipt(worker), mode);
+            QuietGameWindowProbe.VerifyVisibleWorker(worker, token, Receipt(worker), mode);
         }
-        var incompatibleWindow = request with { RequestId = Guid.NewGuid() };
-        HiddenGameParentProbe.VerifyAuthorizedWorker(incompatibleWindow, token, Receipt(incompatibleWindow), Combined, dpiMismatch: true);
+        var differentDpiWindow = request with { RequestId = Guid.NewGuid() };
+        QuietGameWindowProbe.VerifyAuthorizedWorker(differentDpiWindow, token, Receipt(differentDpiWindow), Combined, differentDpi: true);
         checks++;
         if (runningFixture.HasValue)
         {
@@ -228,7 +228,7 @@ internal static class GameLaunchAuthorityProbe
         else Console.WriteLine(JsonSerializer.Serialize(new { checks, pending = request.RequestId.ToString("N"),
             prepared = prepared.RequestId.ToString("N"), failed = failed.RequestId.ToString("N"),
             exited = launch.RequestId.ToString("N"), attached = attached.RequestId.ToString("N"),
-            dpiMismatch = incompatibleWindow.RequestId.ToString("N") }));
+            differentDpi = differentDpiWindow.RequestId.ToString("N") }));
         return 0;
     }
 }

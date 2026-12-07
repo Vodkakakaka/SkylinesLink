@@ -11,49 +11,28 @@ using SkylinesLink.Shared.Processes;
 
 namespace SkylinesLink.Launcher;
 
-// The creating thread owns this window and pumps it until game exit or a
-// separately verified handoff. The process observation is never a kill owner.
-internal sealed class HiddenGameParent : IDisposable
+// The worker pins the game's first hidden top-level window. Only the game
+// can change that window's DWM and shell state.
+internal sealed class GameWindowStartup : IDisposable
 {
-    private const uint DirectChild = 5, ParentAncestor = 1, RootAncestor = 2, WindowShown = 0x8002;
-    private const int WindowStyle = -16, ExtendedWindowStyle = -20, UnityUserData = -21;
-    private const uint NoActivate = 0x08000000;
-    private const uint ChildStyle = 0x40000000, PopupStyle = 0x80000000;
-    private static readonly IntPtr PerMonitorV2 = new(-4);
+    private const uint RootAncestor = 2, WindowShown = 0x8002, PopupStyle = 0x80000000, CloakedAttribute = 14;
+    private const int ExtendedWindowStyle = -20, UnityUserData = -21;
+    private const long NoActivate = 0x08000000, ToolWindow = 0x80, AppWindow = 0x40000;
     private readonly uint thread = GetCurrentThreadId();
     private IntPtr window, attachedWindow;
     private WindowsProcessObservation? child;
     private uint processId, attachedThread;
+    private long offeredAt;
     private GameLaunchAttachment attachmentOutcome;
     private WinEventCallback? startupCallback;
-    private IntPtr startupHook, attachingWindow;
-    private bool startupShown, startupShowUnresolved;
+    private IntPtr startupHook;
+    private bool startupShown, startupShowUnresolved, cloakedShowObserved;
 
-    internal HiddenGameParent()
+    internal GameWindowStartup()
     {
-        IntPtr previousDpi = SetThreadDpiAwarenessContext(PerMonitorV2);
-        if (previousDpi == IntPtr.Zero) throw new Win32Exception();
-        try
-        {
-            window = CreateWindowExW(NoActivate | 0x80, "Static", "", PopupStyle, 0, 0, 1, 1,
-                IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-            if (window == IntPtr.Zero) throw new Win32Exception();
-            if (!AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), PerMonitorV2) ||
-                IsWindowVisible(window))
-            {
-                ReleaseWindow();
-                throw new InvalidOperationException("The hidden parent visibility or DPI context could not be confirmed.");
-            }
-        }
-        finally
-        {
-            if (SetThreadDpiAwarenessContext(previousDpi) == IntPtr.Zero)
-            {
-                int error = Marshal.GetLastPInvokeError();
-                if (window != IntPtr.Zero) ReleaseWindow();
-                throw new Win32Exception(error);
-            }
-        }
+        window = CreateWindowExW((uint)(NoActivate | ToolWindow), "Static", "", PopupStyle, 0, 0, 1, 1,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        if (window == IntPtr.Zero) throw new Win32Exception();
     }
 
     internal uint ProcessId => processId;
@@ -87,7 +66,7 @@ internal sealed class HiddenGameParent : IDisposable
                 observeStartup: ObserveStartupVisibility);
     }
 
-    internal GameLaunchAttachment TryEmbed()
+    internal GameLaunchAttachment ObserveAttachment()
     {
         RequireOwner();
         if (window == IntPtr.Zero || IsWindowVisible(window)) return FinishAttachment(GameLaunchAttachment.Rejected);
@@ -95,10 +74,9 @@ internal sealed class HiddenGameParent : IDisposable
         if (attachedWindow != IntPtr.Zero)
         {
             if (attachmentOutcome == GameLaunchAttachment.Unconfirmed) return ConfirmAttachment();
-            return MatchesAttachedWindow(attachedWindow) && GetParent(attachedWindow) == window
+            return MatchesAttachedWindow(attachedWindow) && IsHeld(attachedWindow)
                 ? GameLaunchAttachment.Attached : GameLaunchAttachment.Rejected;
         }
-        if (attachmentOutcome != GameLaunchAttachment.Unconfirmed) return attachmentOutcome;
         if (!ReadStartupVisibility(out var startupFailure)) return GameLaunchAttachment.Unconfirmed;
         if (startupFailure.HasValue) return FinishAttachment(startupFailure.Value);
         if (CreationTime <= 0 || child?.HasExited != false) return GameLaunchAttachment.Unconfirmed;
@@ -112,58 +90,16 @@ internal sealed class HiddenGameParent : IDisposable
         if ((GetWindowLongPtrW(candidate, UnityUserData).ToInt64() & 1) == 0) return GameLaunchAttachment.Unconfirmed;
         if ((GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & NoActivate) == 0)
             return FinishAttachment(GameLaunchAttachment.Rejected);
-        IntPtr originalParent = GetAncestor(candidate, ParentAncestor);
-        var childDpi = GetWindowDpiAwarenessContext(candidate);
-        if (childDpi == IntPtr.Zero) return GameLaunchAttachment.Unconfirmed;
-        if (GetParent(candidate) != IntPtr.Zero) return FinishAttachment(GameLaunchAttachment.Rejected);
-        if (!AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), childDpi))
-            return FinishAttachment(GameLaunchAttachment.DpiMismatch);
-
-        uint originalStyle = ReadStyle(candidate);
-        uint childStyle = (originalStyle & ~PopupStyle) | ChildStyle;
-        if ((originalStyle & ChildStyle) != 0 || child?.HasExited != false ||
-            GetWindowThreadProcessId(candidate, out owner) != candidateThread || owner != ProcessId ||
-            GetParent(candidate) != IntPtr.Zero || GetAncestor(candidate, ParentAncestor) != originalParent ||
-            !GetWindowRect(candidate, out var originalBounds)) return GameLaunchAttachment.Unconfirmed;
-        int width = originalBounds.Right - originalBounds.Left, height = originalBounds.Bottom - originalBounds.Top;
-        if (width <= 0 || height <= 0) return GameLaunchAttachment.Unconfirmed;
-        const uint keepOrderAndActivation = 0x0004 | 0x0010;
-        if (!SetWindowPos(window, IntPtr.Zero, originalBounds.Left, originalBounds.Top, width, height, keepOrderAndActivation) ||
-            !GetClientRect(window, out var client) || client.Right - client.Left != width || client.Bottom - client.Top != height)
+        if (GetParent(candidate) != IntPtr.Zero || GetAncestor(candidate, RootAncestor) != candidate)
             return FinishAttachment(GameLaunchAttachment.Rejected);
-        if (IsWindowVisible(candidate)) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
-        if (!ReadStartupVisibility(out var beforeAttach)) return GameLaunchAttachment.Unconfirmed;
-        if (beforeAttach.HasValue) return FinishAttachment(beforeAttach.Value);
-        // Once a native write was entered, never replay it on an uncertain outcome.
-        attachingWindow = candidate;
-        attachmentOutcome = GameLaunchAttachment.Rejected;
-        uint previousStyle = WriteStyle(candidate, childStyle);
-        if (previousStyle != originalStyle)
-        {
-            RestoreUnattachedStyle(candidate, candidateThread, originalParent, childStyle, previousStyle);
-            throw new InvalidOperationException("The game window style changed during attachment.");
-        }
-        IntPtr previousParent = SetParent(candidate, window);
-        int attachError = Marshal.GetLastPInvokeError();
-        if (child?.HasExited == false &&
-            GetWindowThreadProcessId(candidate, out owner) == candidateThread && owner == ProcessId &&
-            GetParent(candidate) == window && !IsWindowVisible(candidate) &&
-            AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(candidate), childDpi) &&
-            (ReadStyle(candidate) & (ChildStyle | PopupStyle)) == ChildStyle)
-        {
-            // The game can resize while applying its native display settings.
-            // The handoff uses the window's current bounds after this ownership check.
-            var role = (originalStyle & PopupStyle) == 0
-                ? GameLaunchReceipt.OverlappedWindowRole : GameLaunchReceipt.PopupWindowRole;
-            if (!SetPropW(window, GameLaunchReceipt.EmbeddedWindowRoleProperty, new IntPtr(role))) throw new Win32Exception();
-            attachedThread = candidateThread;
-            attachedWindow = candidate;
-            attachmentOutcome = GameLaunchAttachment.Unconfirmed;
-            return ConfirmAttachment();
-        }
-        RestoreUnattachedStyle(candidate, candidateThread, originalParent, childStyle, originalStyle);
-        if (previousParent == IntPtr.Zero && attachError != 0) throw new Win32Exception(attachError);
-        throw new InvalidOperationException("The game window attachment could not be confirmed.");
+        if (!ReadStartupVisibility(out var beforeHold)) return GameLaunchAttachment.Unconfirmed;
+        if (beforeHold.HasValue) return FinishAttachment(beforeHold.Value);
+        attachedThread = candidateThread;
+        attachedWindow = candidate;
+        offeredAt = Stopwatch.GetTimestamp();
+        if (!SetPropW(window, GameLaunchReceipt.CloakedGameWindowProperty, candidate))
+            return FinishAttachment(GameLaunchAttachment.Rejected);
+        return GameLaunchAttachment.Unconfirmed;
     }
 
     private GameLaunchAttachment ConfirmAttachment()
@@ -172,15 +108,17 @@ internal sealed class HiddenGameParent : IDisposable
         bool observed = ReadStartupVisibility(out var failure);
         if (exposed) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
         if (failure.HasValue) return FinishAttachment(failure.Value);
-        if (!scanned || !MatchesAttachedWindow(attachedWindow) || GetParent(attachedWindow) != window ||
-            IsWindowVisible(window) || IsWindowVisible(attachedWindow) || (ReadStyle(attachedWindow) & (ChildStyle | PopupStyle)) != ChildStyle)
+        if (!MatchesAttachedWindow(attachedWindow) || GetParent(attachedWindow) != IntPtr.Zero ||
+            GetPropW(attachedWindow, GameLaunchReceipt.CloakShowsFromTickProperty).ToInt64() == GameLaunchReceipt.CloakStartupRejected ||
+            Stopwatch.GetElapsedTime(offeredAt) >= TimeSpan.FromMinutes(2))
             return FinishAttachment(GameLaunchAttachment.Rejected);
-        return observed ? FinishAttachment(GameLaunchAttachment.Attached) : GameLaunchAttachment.Unconfirmed;
+        return scanned && observed && cloakedShowObserved && IsWindowVisible(attachedWindow) && IsHeld(attachedWindow)
+            ? FinishAttachment(GameLaunchAttachment.Attached) : GameLaunchAttachment.Unconfirmed;
     }
 
     private void ObserveStartupVisibility(uint exactProcess)
     {
-        startupCallback = (_, _, target, objectId, childId, _, _) =>
+        startupCallback = (_, _, target, objectId, childId, _, time) =>
         {
             // OBJID_WINDOW and CHILDID_SELF describe this HWND, not an accessible control.
             if (target == IntPtr.Zero || objectId != 0 || childId != 0) return;
@@ -188,10 +126,14 @@ internal sealed class HiddenGameParent : IDisposable
             if (GetWindowThreadProcessId(target, out uint owner) == 0 || owner != exactProcess || root == IntPtr.Zero)
                 startupShowUnresolved = true;
             else if (root == target)
-                startupShown = true;
-            else if (target == attachingWindow)
-                // Delivery can follow reparenting. The current ancestor alone
-                // cannot prove this window was a child when it was shown.
+            {
+                long marker = GetPropW(target, GameLaunchReceipt.CloakShowsFromTickProperty).ToInt64();
+                if (cloakedShowObserved || target != attachedWindow || marker <= 0 ||
+                    unchecked((int)(time - (uint)(marker - 1))) < 0 || !IsHeld(target))
+                    startupShown = true;
+                else cloakedShowObserved = true;
+            }
+            else if (target == attachedWindow)
                 startupShowUnresolved = true;
         };
         const uint outOfContext = 0;
@@ -209,8 +151,8 @@ internal sealed class HiddenGameParent : IDisposable
 
     private GameLaunchAttachment FinishAttachment(GameLaunchAttachment outcome)
     {
-        if (outcome == GameLaunchAttachment.VisibleStartupWindow &&
-            !SetPropW(window, GameLaunchReceipt.VisibleStartupWindowProperty, new IntPtr(1))) throw new Win32Exception();
+        if (!SetPropW(window, GameLaunchReceipt.WindowStartupOutcomeProperty, new IntPtr((int)outcome)))
+            throw new Win32Exception();
         StopStartupVisibilityObservation();
         return attachmentOutcome = outcome;
     }
@@ -219,7 +161,6 @@ internal sealed class HiddenGameParent : IDisposable
     {
         if (startupHook != IntPtr.Zero && !UnhookWinEvent(startupHook)) throw new Win32Exception();
         startupHook = IntPtr.Zero;
-        attachingWindow = IntPtr.Zero;
         GC.KeepAlive(startupCallback);
         startupCallback = null;
     }
@@ -237,7 +178,8 @@ internal sealed class HiddenGameParent : IDisposable
                 return true;
             // Any owned top-level window can expose this launch before Unity's
             // graphics-ready bit. A later hidden main window cannot erase it.
-            if (IsWindowVisible(candidate)) { exposed = true; return false; }
+            if (IsWindowVisible(candidate) && (candidate != attachedWindow || !IsHeld(candidate)))
+            { exposed = true; return false; }
             if (name == null) return true;
             name.Clear();
             if (GetClassNameW(candidate, name, name.Capacity) == 0) { ambiguous = true; return true; }
@@ -251,35 +193,13 @@ internal sealed class HiddenGameParent : IDisposable
         return complete;
     }
 
-    private void RestoreUnattachedStyle(IntPtr candidate, uint candidateThread, IntPtr originalParent, uint expected, uint original)
-    {
-        if (child?.HasExited == false && GetWindowThreadProcessId(candidate, out uint owner) == candidateThread &&
-            owner == ProcessId && GetAncestor(candidate, ParentAncestor) == originalParent &&
-            !IsWindowVisible(candidate) && ReadStyle(candidate) == expected)
-            _ = WriteStyle(candidate, original);
-    }
-
-    private static uint ReadStyle(IntPtr candidate)
-    {
-        IntPtr style = GetWindowLongPtrW(candidate, WindowStyle);
-        int error = Marshal.GetLastPInvokeError();
-        if (style == IntPtr.Zero && error != 0) throw new Win32Exception(error);
-        return unchecked((uint)style.ToInt64());
-    }
-
-    private static uint WriteStyle(IntPtr candidate, uint style)
-    {
-        IntPtr previous = SetWindowLongPtrW(candidate, WindowStyle, new IntPtr(unchecked((int)style)));
-        int error = Marshal.GetLastPInvokeError();
-        if (previous == IntPtr.Zero && error != 0) throw new Win32Exception(error);
-        return unchecked((uint)previous.ToInt64());
-    }
-
     internal bool TryReleaseAfterHandoff(IntPtr candidate)
     {
         RequireOwner();
         if (window == IntPtr.Zero || !MatchesAttachedWindow(candidate) ||
-            GetParent(candidate) != IntPtr.Zero || GetWindow(window, DirectChild) != IntPtr.Zero) return false;
+            GetParent(candidate) != IntPtr.Zero || !IsWindowVisible(candidate) ||
+            DwmGetWindowAttribute(candidate, CloakedAttribute, out uint flags, sizeof(uint)) != 0 || flags != 0 ||
+            (GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & NoActivate) != 0) return false;
         ReleaseWindow();
         return true;
     }
@@ -305,6 +225,12 @@ internal sealed class HiddenGameParent : IDisposable
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
         { return false; }
+    }
+
+    private static bool IsHeld(IntPtr candidate)
+    {
+        return DwmGetWindowAttribute(candidate, CloakedAttribute, out uint flags, sizeof(uint)) == 0 && flags == 1 &&
+            (GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & (AppWindow | ToolWindow)) == ToolWindow;
     }
 
     private bool MatchesAttachedWindow(IntPtr candidate) =>
@@ -368,7 +294,7 @@ internal sealed class HiddenGameParent : IDisposable
         if (window != IntPtr.Zero)
         {
             if (ProcessId != 0 && child?.HasExited != true)
-                throw new InvalidOperationException("The parent still belongs to a running or unobserved process.");
+                throw new InvalidOperationException("The startup window still belongs to a running or unobserved process.");
             StopStartupVisibilityObservation();
             ReleaseWindow();
         }
@@ -378,8 +304,8 @@ internal sealed class HiddenGameParent : IDisposable
 
     private void ReleaseWindow()
     {
-        RemovePropW(window, GameLaunchReceipt.EmbeddedWindowRoleProperty);
-        RemovePropW(window, GameLaunchReceipt.VisibleStartupWindowProperty);
+        RemovePropW(window, GameLaunchReceipt.CloakedGameWindowProperty);
+        RemovePropW(window, GameLaunchReceipt.WindowStartupOutcomeProperty);
         if (!DestroyWindow(window)) throw new Win32Exception();
         window = IntPtr.Zero;
         attachedWindow = IntPtr.Zero;
@@ -387,11 +313,9 @@ internal sealed class HiddenGameParent : IDisposable
 
     private void RequireOwner()
     {
-        if (thread != GetCurrentThreadId()) throw new InvalidOperationException("The parent window belongs to another thread.");
+        if (thread != GetCurrentThreadId()) throw new InvalidOperationException("The startup window belongs to another thread.");
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Rectangle { internal int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
     private struct Message
     {
@@ -413,19 +337,14 @@ internal sealed class HiddenGameParent : IDisposable
     private static extern bool SetPropW(IntPtr handle, string name, IntPtr value);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern IntPtr RemovePropW(IntPtr handle, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr GetPropW(IntPtr handle, string name);
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmGetWindowAttribute(IntPtr handle, uint attribute, out uint value, int size);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool IsWindowVisible(IntPtr handle);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool GetClientRect(IntPtr handle, out Rectangle rect);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool GetWindowRect(IntPtr handle, out Rectangle rect);
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetParent(IntPtr handle);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetAncestor(IntPtr handle, uint flags);
-    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
-    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern IntPtr GetWindowLongPtrW(IntPtr window, int index);
-    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)] private static extern IntPtr SetWindowLongPtrW(IntPtr window, int index, IntPtr value);
     private delegate bool EnumWindow(IntPtr window, IntPtr parameter);
     private delegate void WinEventCallback(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time);
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
@@ -436,7 +355,6 @@ internal sealed class HiddenGameParent : IDisposable
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool EnumWindows(EnumWindow callback, IntPtr parameter);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetClassNameW(IntPtr window, StringBuilder name, int capacity);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetWindow(IntPtr handle, uint relation);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     private static extern uint MsgWaitForMultipleObjectsEx(uint count, ref IntPtr handles, uint milliseconds, uint wakeMask, uint flags);

@@ -141,6 +141,13 @@ historyNames.add('operation-lookup-v27');
 historyNames.add('operation-history-checkpoint-v23');
 historyNames.add('native-operation-history-capture-v22');
 historyNames.add('operation-lookup-v28');
+historyNames.add('operation-history-checkpoint-v24');
+historyNames.add('native-operation-history-capture-v23');
+historyNames.add('operation-lookup-v29');
+for (const name of ['operation-history-checkpoint-v25','native-operation-history-capture-v24',
+  'operation-lookup-v30','transport-line-vehicle-selection-set-query',
+  'operation-history-checkpoint-v26','native-operation-history-capture-v25',
+  'operation-lookup-v31','transport-line-service-set-query']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -684,7 +691,19 @@ const servicePolicyRecord=servicePolicyCheckpoint.model.properties.buildingServi
 const serviceDistrictRecord=entries.find(e=>e.name==='operation-history-checkpoint-v23').model.properties.buildingServiceDistrictRecords.items;
 for (const name of ['ServiceBuilding','BuildingServicePolicyCommand'])
   sameShape(schemaNamed('building-service-policy-set-query').$defs[name], servicePolicyCheckpoint.schema.$defs[name], 'ServicePolicy/'+name);
+const lineFareRecord=entries.find(e=>e.name==='operation-history-checkpoint-v24').model.properties.transportLineFareRecords.items;
+const vehicleSelectionRecord=entries.find(e=>e.name==='operation-history-checkpoint-v25').model.properties.transportVehicleSelectionRecords.items;
+const lineServiceRecord=entries.find(e=>e.name==='operation-history-checkpoint-v26').model.properties.transportLineServiceRecords.items;
 const sharedTypes={HistorySource:checkpointModel.properties.source,HistoryRecord:checkpointModel.properties.records.items,
+  TransportLineServiceCommand:lineServiceRecord.properties.target,
+  TransportLineServiceRecord:lineServiceRecord,
+  TransportLineServiceReceipt:lineServiceRecord.properties.receipt,
+  TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
+  TransportVehicleSelectionRecord:vehicleSelectionRecord,
+  TransportVehicleSelectionReceipt:vehicleSelectionRecord.properties.receipt,
+  TransportLineFareCommand:lineFareRecord.properties.target,
+  TransportLineFareRecord:lineFareRecord,
+  TransportLineFareReceipt:lineFareRecord.properties.receipt,
   BuildingServiceDistrictCommand:serviceDistrictRecord.properties.target,
   BuildingServiceDistrictRecord:serviceDistrictRecord,
   BuildingServiceDistrictReceipt:serviceDistrictRecord.properties.receipt,
@@ -807,7 +826,6 @@ const identities=reconcileContractIdentities(currentIdentities,
   JSON.parse(fs.readFileSync(path.join(root,'contracts/semantic-identities.generated.json'),'utf8')));
 const pascal=s=>s.split(/[^a-zA-Z0-9]+/).filter(Boolean).map(v=>v[0].toUpperCase()+v.slice(1)).join('');
 const q=JSON.stringify;
-const jsLiteral = value => Array.isArray(value) ? '['+value.map(jsLiteral).join(',')+']' : value && typeof value === 'object' ? '{'+Object.entries(value).map(([k,v])=>'['+q(k)+']:'+jsLiteral(v)).join(',')+'}' : q(value);
 function tsType(s) {
   let t;
   switch(s.type){
@@ -822,14 +840,40 @@ function tsType(s) {
   }
   return s.nullable?'('+t+') | null':t;
 }
+const tsHeader = '// 此文件由 tools/contracts/generate.mjs 生成；修改源 schema / 声明后重新生成。';
+function tsDataTable(name, type, adapterImport, entries) {
+  // Shared values are immutable. Keep member order because validation reports the first failure.
+  const references = new Map();
+  const constants = [];
+  function reference(value) {
+    if (value === null || typeof value !== 'object') return q(value);
+    const expression = Array.isArray(value)
+      ? '[' + value.map(reference).join(',') + ']'
+      : '{' + Object.entries(value).map(([key, child]) => '[' + q(key) + ']:' + reference(child)).join(',') + '}';
+    const known = references.get(expression);
+    if (known !== undefined) return known;
+    const id = 'value' + references.size;
+    references.set(expression, id);
+    constants.push('const ' + id + ' = ' + expression + ' as const;');
+    return id;
+  }
+
+  const root = reference(Object.fromEntries(entries));
+  return [tsHeader, adapterImport, ...constants, 'export const ' + name + ': ' + type + ' = deepFreeze(' + root + ');', ''].join('\n');
+}
+const tsSchemaDocuments = tsDataTable('schemaById', 'Readonly<Record<string, Readonly<Record<string, unknown>>>>',
+  "import { deepFreeze } from './runtime.js';", entries.map(e => [e.schema.$id, e.schema]));
+const tsValidationModels = tsDataTable('models', 'Readonly<Record<string, SchemaNode>>',
+  "import { deepFreeze, type SchemaNode } from './runtime.js';", entries.map(e => [e.schema.$id, e.model]));
 const ts = [
-  '// 此文件由 tools/contracts/generate.mjs 生成；修改源 schema / 声明后重新生成。',
+  tsHeader,
   "import { createValidator, deepFreeze, ContractValidationError } from './runtime.js';",
-  "import type { JsonValue, SchemaNode, CapabilityDeclaration, RegisteredBinding } from './runtime.js';",
+  "import type { JsonValue, CapabilityDeclaration, RegisteredBinding } from './runtime.js';",
+  "import { schemaById } from './schema-documents.generated.js';",
+  "import { models } from './validation-models.generated.js';",
   "export * from './runtime.js';",
+  "export { schemaById };",
   'export const schemaIds = '+q(Object.fromEntries(entries.map(e=>[pascal(e.name),e.schema.$id])))+' as const;',
-  'export const schemaById: Readonly<Record<string, Readonly<Record<string, unknown>>>> = deepFreeze('+jsLiteral(Object.fromEntries(entries.map(e=>[e.schema.$id,e.schema])))+');',
-  'const models: Readonly<Record<string, SchemaNode>> = deepFreeze('+jsLiteral(Object.fromEntries(entries.map(e=>[e.schema.$id,e.model])))+');',
   'const declarations: readonly CapabilityDeclaration[] = deepFreeze('+q(declarations)+');',
   'export const validateContract = createValidator(models, schemaById, declarations);',
   'export function requireContract(id: string, value: unknown, binding?: RegisteredBinding): void { const result=validateContract(id,value,binding); if(!result.valid)throw new ContractValidationError(result.issues); }',
@@ -972,6 +1016,8 @@ const outputs=new Map([
   ['src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs',generateDeployment(entries,sharedTypes,historyLimitsCs)],
   ['contracts/ts/private-history-limits.generated.ts','// <auto-generated/>\nexport const privateHistoryLimits = Object.freeze('+JSON.stringify(historyLimits)+' as const);\n'],
   ['contracts/ts/index.ts',ts],
+  ['contracts/ts/schema-documents.generated.ts',tsSchemaDocuments],
+  ['contracts/ts/validation-models.generated.ts',tsValidationModels],
   ['contracts/cs/SkylinesLink.Contracts/ControlTransportProfile.generated.cs',controlProfileCs],
   ['contracts/cs/SkylinesLink.Contracts/ContractCatalog.generated.cs',catalogCs],
   ['contracts/cs/SkylinesLink.Contracts/ContractModels.generated.cs',modelsCs],

@@ -38,7 +38,6 @@ namespace SkylinesLink.Application.Simulation
         private protected override bool MatchesCapture(LocalSaveFingerprintQuery query, LocalSaveFingerprintCapture capture) =>
             query.MetadataAssetId == capture.MetadataAssetId && query.MaximumBytes == capture.MaximumBytes;
         private protected override WorldContextSnapshot ScopeOf(LocalSaveFingerprintCapture capture) => capture.Scope;
-        private protected override bool HasResultScope(JToken result) => (string?)result["kind"] == "found";
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
 
         private protected override JToken Encode(LocalSaveFingerprintCapture capture, CaptureWork work)

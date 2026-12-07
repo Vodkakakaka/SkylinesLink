@@ -582,6 +582,9 @@ namespace SkylinesLink.Mod.Native
             internal static Abi ForDirectObjectGeneration() => new Abi(NativeConstructionBuild.DirectObjectGeneration);
             internal static Abi ForDirectObjectApply() => new Abi(NativeConstructionBuild.DirectObjectApply);
             internal static Abi ForZoneApply() => new Abi(NativeConstructionBuild.ZoneApply);
+#if SKYLINESLINK_INTEGRATION_PROBE
+            internal static Abi ForRouteOutputPlayback() => new Abi(NativeConstructionBuild.RouteOutputPlayback);
+#endif
 
             private Abi(bool supported)
             {
