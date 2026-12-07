@@ -6,7 +6,7 @@
 
 `pnpm build:core` 仅在准确干净的 Git checkout 中执行，并要求 `artifacts/host`、`artifacts/nativeaot`、`artifacts/dotnet` 及 `artifacts/developer-core` 均不存在。已有开发输出会明确拒绝，不删除、不复用、不把当前 HEAD 贴到旧二进制上。先在独立工作树通过现有 pnpm 冻结安装准备依赖；官方 Mod 工具链仍须正常可用。该命令会实际依次构建 Host、NativeAOT Launcher/Setup 和普通 Release Mod，不部署或启动游戏。不要与其他构建共享输出目录。
 
-组装只消费本轮固定输出路径。构建前后还核对实际 MSBuild `Compile/EmbeddedResource/AdditionalFiles` 项与 Git 文件集合，并拒绝源码目录中未跟踪的编译/脚本输入；Mod 的 `Library` 仅作为工程明确排除的官方生成状态，不能靠 Git 忽略规则获得编译资格。外部 SDK、游戏程序集和锁定包仍属于明确工具链依赖，这不是整个机器的密闭构建证明。
+组装只消费本轮固定输出路径。构建前后核对 MSBuild 实际求值的 `ProjectReference`、`Compile`、`EmbeddedResource` 和 `AdditionalFiles`。项目引用按准确路径对照同一份依赖声明，编译输入逐项对照 Git 文件，前后比较实际依赖图及输入路径摘要。源码目录不允许未跟踪的编译或脚本输入。Mod 的 `Library` 由工程明确排除。外部 SDK、游戏程序集和锁定包仍由已声明的工具链提供。
 
 `inspect-core-inputs.ps1` 使用 BCL PEReader/MetadataReader 检查程序集身份、AssemblyRef、正式 BuildMode 属性与 CodeView，不反射加载或执行游戏 DLL。完整 informational version 必须对应本次产品版本及准确 commit；它不会仅凭数值 AssemblyVersion 把不同 prerelease 混为一版。元数据与 SHA-256/大小在同一个只读句柄下取得，后续复制字节必须一致。四个自有托管程序集的实际依赖必须符合当前有限关系；游戏、Unity 和 Newtonsoft.Json 仍由游戏提供，不复制进候选。IntegrationProbe、未知 DLL 或文件、错版程序集、实际本机 PDB 路径均拒绝。当前普通 Mod 的 Burst 后处理没有编译自有方法，生成的空 Burst 产物和 PDB 留在开发构建目录。玩家包只纳入实际使用的模组程序集、运行文件和许可。nvm 的受管 Node 入口仅在最开始解析为真实版本 exe，再按固定官方 SHA/许可核验与复制；其他路径的重解析限制不放宽。
 
@@ -14,7 +14,7 @@
 
 复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 与 Gitee 发行页共用的同一精简安装包，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
 
-两处交付输入均通过后才在 Core 之外写 `validation.json`，记录准确 commit、Git tree、Core 清单和安装 ZIP 的 SHA-256、实际程序集闭包与验收范围。构建与组装前后复核 HEAD 和工作树。失败材料留供诊断。本步骤只生成本机制品，后续按 OpenSpec 验证实际安装、平台接受与订阅回读。干净 NativeAOT 发布会在构建根生成自有 Deployment 共享库的 PDB，Core 仍排除全部 PDB。
+两处交付输入均通过后才在 Core 之外写 `validation.json`，记录准确 commit、Git tree、Core 清单和安装 ZIP 的 SHA-256、实际工程引用图、实际程序集闭包与验收范围。构建与组装前后复核 HEAD 和工作树。失败材料留供诊断。实际安装、平台接受与订阅回读按 OpenSpec 另行验收。干净 NativeAOT 发布会在构建根生成自有 Deployment 共享库的 PDB，Core 排除全部 PDB。
 
 `pnpm verify:release-source` 供 CI 和发行准备复用 Core 的源码检查。它对准确干净的待发行提交核文件集合、归档内 Git blob 和脱敏规则，并报告源码归档哈希。临时检出需要完整普通索引，忽略工作区变化的索引标记会被拒绝。开发测试、调试符号、构建报告和源码归档留在开发与发行验证流程，玩家从发行页下载精简安装包。
 

@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { allowsAssemblyReference } from '../architecture/check.mjs';
 
 export function meetsMinimumVersion(actual, minimum) {
   const current = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(actual);
@@ -18,12 +19,6 @@ const brandingSources = new Set([
   'assets/branding/app-icon-1024.png', 'assets/branding/app-icon-256.png',
   'assets/branding/wordmark-en.png', 'assets/branding/wordmark-zh-CN.png', 'assets/branding/city-link-concept.png',
 ]);
-const internalEdges = {
-  'SkylinesLink.Contracts': [],
-  'SkylinesLink.Application': ['SkylinesLink.Contracts'],
-  'SkylinesLink.Infrastructure': ['SkylinesLink.Contracts', 'SkylinesLink.Application'],
-  'SkylinesLink.Mod': ['SkylinesLink.Contracts', 'SkylinesLink.Application', 'SkylinesLink.Infrastructure'],
-};
 const framework = new Set(['mscorlib', 'netstandard', 'System', 'System.Core', 'Newtonsoft.Json']);
 const game = new Set([
   'Game', 'Colossal.Collections', 'Colossal.Core', 'Colossal.IO.AssetDatabase', 'Colossal.Logging', 'Colossal.Localization',
@@ -39,7 +34,7 @@ export function validateManagedClosure(records, assemblyVersion, informationalVe
       || record.buildMode !== null || record.probeTypePresent !== false || !/^[a-f0-9]{32}$/.test(record.moduleId)
       || record.moduleId === '0'.repeat(32)) throw new Error('CORE_MANAGED_IDENTITY');
     for (const dependency of record.references) {
-      if (internalEdges[record.name].includes(dependency) || framework.has(dependency)) continue;
+      if (allowsAssemblyReference(record.name, dependency) || framework.has(dependency)) continue;
       if (record.name === 'SkylinesLink.Mod' && game.has(dependency)) continue;
       throw new Error('CORE_ASSEMBLY_REFERENCE');
     }

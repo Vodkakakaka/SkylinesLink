@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { allowsProjectReference, managedProjectPaths } from '../architecture/check.mjs';
 import { nodeRuntimeExecutable, verifyNodeRuntime } from './runtime-inputs.mjs';
 import { managedNames, managedComponentIndex, meetsMinimumVersion, rejectPrivatePrefixes, requireInspectedBytes, validateManagedClosure, validateOutputInventory, validateSourcePath } from './core-policy.mjs';
 
@@ -159,18 +160,27 @@ async function trackedInputs(tracked) {
     }
   }
   for (const directory of ['src', 'contracts', 'tools']) await walk(directory);
-  const projects = ['contracts/cs/SkylinesLink.Contracts/SkylinesLink.Contracts.csproj',
-    ...['Application', 'Infrastructure', 'Mod'].map(name => `src/game/SkylinesLink.${name}/SkylinesLink.${name}.csproj`),
-    ...['Deployment', 'Launcher', 'Setup'].map(name => `src/desktop/SkylinesLink.${name}/SkylinesLink.${name}.csproj`)];
-  let compileInputs = 0;
-  for (const project of projects) {
-    const evaluated = JSON.parse(run('dotnet', ['msbuild', project, '-nologo', '-p:Configuration=Release', '-p:SkylinesLinkIntegrationProbe=false', '-getItem:Compile,EmbeddedResource,AdditionalFiles']));
-    for (const kind of ['Compile', 'EmbeddedResource', 'AdditionalFiles']) for (const item of evaluated.Items[kind]) {
-      if (!known.has(relative(root, item.FullPath).replaceAll('\\', '/'))) throw new Error('CORE_UNTRACKED_COMPILE_INPUT');
-      compileInputs++;
+  const inputs = ['Compile', 'EmbeddedResource', 'AdditionalFiles'];
+  const requestedItems = [...inputs, 'ProjectReference'];
+  const inputIdentity = createHash('sha256');
+  const projectDependencies = {};
+  let inputCount = 0;
+  for (const project of managedProjectPaths) {
+    const evaluated = JSON.parse(run('dotnet', ['msbuild', project, '-nologo', '-p:Configuration=Release',
+      '-p:SkylinesLinkIntegrationProbe=false', '-getItem:' + requestedItems.join(',')]));
+    for (const kind of requestedItems) {
+      const paths = evaluated.Items[kind].map(item => relative(root, item.FullPath).replaceAll('\\', '/')).sort();
+      if (paths.some(path => !known.has(path))) throw new Error('CORE_UNTRACKED_COMPILE_INPUT');
+      if (kind === 'ProjectReference') {
+        if (paths.some(path => !allowsProjectReference(project, path))) throw new Error('CORE_PROJECT_REFERENCE');
+        projectDependencies[project] = paths;
+      } else {
+        inputIdentity.update(JSON.stringify([project, kind, paths]));
+        inputCount += paths.length;
+      }
     }
   }
-  return compileInputs;
+  return { inputCount, inputIdentity: inputIdentity.digest('hex'), projectDependencies };
 }
 
 async function helpers() {
@@ -216,7 +226,7 @@ export async function buildCore() {
   run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/build/publish-desktop.ps1'], false);
   run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/build/build-mod.ps1', '-Configuration', 'Release'], false);
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
-  if (await trackedInputs(tracked) !== compileInputs) throw new Error('CORE_COMPILE_INPUTS_CHANGED');
+  if (JSON.stringify(await trackedInputs(tracked)) !== JSON.stringify(compileInputs)) throw new Error('CORE_COMPILE_INPUTS_CHANGED');
 
   const contract = await helpers();
   if (contract.productVersion !== pkg.version || !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(pkg.version)) throw new Error('CORE_PRODUCT_VERSION');
@@ -291,7 +301,9 @@ export async function buildCore() {
   const installerFact = await fingerprint(installer, privatePrefixes);
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
   const report = { kind: 'core-candidate', sourceCommit, sourceTree: git('rev-parse', 'HEAD^{tree}'), version: pkg.version,
-    platform: 'win-x64', coreManifestSha256: manifestFact.sha256, payloadFiles: files.length, sourceFiles: tracked.length, evaluatedCompileInputs: compileInputs,
+    platform: 'win-x64', coreManifestSha256: manifestFact.sha256, payloadFiles: files.length, sourceFiles: tracked.length,
+    evaluatedCompileInputs: compileInputs.inputCount, evaluatedCompileInputsSha256: compileInputs.inputIdentity,
+    projectDependencies: compileInputs.projectDependencies,
     totalBytes: files.reduce((total, file) => total + file.size, 0), images, setupVerified: true, sourceArchiveSha256,
     marketplaceContent: 'core', installer: { path: installerName, ...installerFact },
     privacyCheck: 'tracked file policy, PE debug-path boundary and local workspace/user-prefix scan only; complete publication review still required',

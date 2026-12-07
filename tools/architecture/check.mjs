@@ -3,16 +3,42 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const projectEdges = {
-  'SkylinesLink.Contracts': [],
-  'SkylinesLink.Application': ['SkylinesLink.Contracts'],
-  'SkylinesLink.Infrastructure': ['SkylinesLink.Application', 'SkylinesLink.Contracts'],
-  'SkylinesLink.Mod': ['SkylinesLink.Application', 'SkylinesLink.Infrastructure', 'SkylinesLink.Contracts'],
-  'SkylinesLink.Deployment': [],
-  'SkylinesLink.Launcher': ['SkylinesLink.Deployment'],
-  'SkylinesLink.Setup': ['SkylinesLink.Deployment'],
+const projects = {
+  'SkylinesLink.Contracts': { directory: 'contracts/cs', dependencies: [] },
+  'SkylinesLink.Application': { directory: 'src/game', dependencies: ['SkylinesLink.Contracts'] },
+  'SkylinesLink.Infrastructure': { directory: 'src/game', dependencies: ['SkylinesLink.Application'] },
+  'SkylinesLink.Mod': { directory: 'src/game', dependencies: ['SkylinesLink.Application', 'SkylinesLink.Infrastructure'] },
+  'SkylinesLink.Deployment': { directory: 'src/desktop', dependencies: [] },
+  'SkylinesLink.Launcher': { directory: 'src/desktop', dependencies: ['SkylinesLink.Deployment'] },
+  'SkylinesLink.Setup': { directory: 'src/desktop', dependencies: ['SkylinesLink.Deployment'] },
 };
+const projectFile = name => `${projects[name].directory}/${name}/${name}.csproj`;
+export const managedProjectPaths = Object.freeze(Object.keys(projects).map(projectFile));
+const compiledDependencies = new Map();
+for (const [name, project] of Object.entries(projects)) {
+  const closure = new Set();
+  for (const dependency of project.dependencies) {
+    if (!compiledDependencies.has(dependency)) throw new Error(`项目依赖须先声明且无环 ${name} -> ${dependency}`);
+    closure.add(dependency);
+    for (const transitive of compiledDependencies.get(dependency)) closure.add(transitive);
+  }
+  compiledDependencies.set(name, closure);
+}
+export function allowsAssemblyReference(project, dependency) {
+  return compiledDependencies.get(project)?.has(dependency) === true;
+}
+export function allowsProjectReference(path, dependency) {
+  const name = path.split('/').at(-1).slice(0, -'.csproj'.length);
+  return Object.hasOwn(projects, name) && path === projectFile(name) &&
+    projects[name].dependencies.some(project => projectFile(project) === dependency);
+}
 const domains = new Set(['Networks', 'Zoning', 'Buildings', 'UtilitiesIndustry', 'Transport', 'Economy', 'Simulation', 'Terrain', 'View']);
+
+function projectReferences(path, text) {
+  const uncommented = text.replace(/<!--[\s\S]*?-->/g, '');
+  return Array.from(uncommented.matchAll(/<ProjectReference\b[^>]*?\bInclude\s*=\s*(['"])([^'"]+)\1/gi),
+    match => relative(root, resolve(root, dirname(path), match[2].replaceAll('\\', '/'))).replaceAll('\\', '/'));
+}
 
 // 有限规则约束实际引用和导入；编译器继续负责类型解析。
 export function inspectSource(path, text) {
@@ -20,10 +46,10 @@ export function inspectSource(path, text) {
   const report = (rule) => findings.push({ path, rule });
   if (path.endsWith('.csproj')) {
     const project = path.split('/').at(-1).replace('.csproj', '');
-    if (!(project in projectEdges)) return findings;
-    for (const match of text.matchAll(/<ProjectReference\s+Include="([^"]+)"/g)) {
-      const dependency = match[1].replaceAll('\\', '/').split('/').at(-1).replace('.csproj', '');
-      if (!projectEdges[project].includes(dependency)) report(`禁止工程依赖 ${project} -> ${dependency}`);
+    if (!Object.hasOwn(projects, project)) return findings;
+    if (path !== projectFile(project)) report(`工程路径与声明不符 ${project}`);
+    for (const dependency of projectReferences(path, text)) {
+      if (!allowsProjectReference(path, dependency)) report(`禁止工程依赖 ${project} -> ${dependency}`);
     }
     if (project !== 'SkylinesLink.Mod' && /CSII_|Mod\.(?:props|targets)|<Reference\b[^>]*Include="(?:Game|Colossal|Unity)/.test(text)) {
       report('游戏依赖只能由 Mod 工程解析');
@@ -83,8 +109,9 @@ async function collect(directory) {
 export async function checkArchitecture() {
   const paths = [...await collect('contracts/cs'), ...await collect('contracts/ts'), ...await collect('src')];
   const findings = [];
-  for (const path of paths) findings.push(...inspectSource(path, await readFile(resolve(root, path), 'utf8')));
   if (paths.length === 0) throw new Error('没有可核对的源码，不能报告架构通过');
+  for (const path of paths) findings.push(...inspectSource(path, await readFile(resolve(root, path), 'utf8')));
+  for (const path of managedProjectPaths) if (!paths.includes(path)) findings.push({ path, rule: '缺少交付工程' });
   return { paths: paths.length, findings };
 }
 
