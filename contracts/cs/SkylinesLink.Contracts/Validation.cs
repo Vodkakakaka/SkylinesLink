@@ -62,14 +62,12 @@ namespace SkylinesLink.Contracts
     public sealed class CapabilityDeclaration
     {
         public string Id { get; }
-        public string ToolName { get; }
         public string SchemaRevision { get; }
-        public string Description { get; }
         public string Effect { get; }
         public string InputId { get; }
         public string OutputId { get; }
-        public CapabilityDeclaration(string id, string toolName, string schemaRevision, string description, string effect, string inputId, string outputId)
-        { Id = id; ToolName = toolName; SchemaRevision = schemaRevision; Description = description; Effect = effect; InputId = inputId; OutputId = outputId; }
+        public CapabilityDeclaration(string id, string schemaRevision, string effect, string inputId, string outputId)
+        { Id = id; SchemaRevision = schemaRevision; Effect = effect; InputId = inputId; OutputId = outputId; }
     }
     internal static class ContractValidator
     {
@@ -96,16 +94,8 @@ namespace SkylinesLink.Contracts
             return integer.Sign < 0 ? double.NegativeInfinity : double.PositiveInfinity;
         }
 
-        private static bool SameJson(JToken a, JToken b)
-        {
-            if (IsNumber(a) && IsNumber(b)) return ReadNumber(a) == ReadNumber(b);
-            if (a.Type != b.Type) return false;
-            if (a is JObject ao && b is JObject bo) return ao.Count == bo.Count && ao.Properties().All(p => bo.TryGetValue(p.Name, StringComparison.Ordinal, out var other) && SameJson(p.Value, other));
-            if (a is JArray aa && b is JArray ba) return aa.Count == ba.Count && aa.Zip(ba, SameJson).All(x => x);
-            return JToken.DeepEquals(a, b);
-        }
         internal static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding,
-            IReadOnlyDictionary<string, SchemaNode> models, Func<string, JToken?> parseSchema, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
+            IReadOnlyDictionary<string, SchemaNode> models, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
         {
             var issues = new List<ValidationIssue>();
             bool Error(string path, string code) { if (issues.Count == 0) issues.Add(new ValidationIssue(path, code)); return false; }
@@ -138,12 +128,6 @@ namespace SkylinesLink.Contracts
                     case "object":
                         if (!(v is JObject obj)) return Error(path, "TYPE");
                         if (obj.Count > s.MaxProperties) return Error(path, "PROPERTIES");
-                        if (s.Boundary == "schemaDocument")
-                        {
-                            var sid = obj["$id"]?.Type == JTokenType.String ? obj["$id"]!.Value<string>() : null;
-                            var expected = sid == null ? null : parseSchema(sid);
-                            return expected != null && SameJson(expected, obj) || Error(path, "SCHEMA_DOCUMENT");
-                        }
                         if (s.Boundary != null)
                         {
                             var cid = binding?.CapabilityId; var revision = binding?.SchemaRevision;

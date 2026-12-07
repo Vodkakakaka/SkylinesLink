@@ -7,7 +7,7 @@ var root = Directory.GetCurrentDirectory();
 var file = args.Length == 0 ? Path.Combine(root, "contracts", "fixtures", "cases.json") : args[0];
 var cases = (JArray)JToken.Parse(File.ReadAllText(file));
 if (args.Length == 0)
-    foreach (var name in new[] { "operation-v2-cases.json", "operation-journal-cases.json", "operation-v3-cases.json", "operation-journal-v2-cases.json", "history-cases.json", "mixed-history-cases.json", "journal-control-cases.json", "guidance-cases.json", "authorization-v2-cases.json", "mixed-journal-cases.json", "journal-control-v2-cases.json", "task-stop-cases.json", "module-runtime-cases.json", "building-inspection-cases.json" })
+    foreach (var name in new[] { "operation-v2-cases.json", "operation-journal-cases.json", "operation-v3-cases.json", "operation-journal-v2-cases.json", "history-cases.json", "mixed-history-cases.json", "journal-control-cases.json", "authorization-v2-cases.json", "mixed-journal-cases.json", "journal-control-v2-cases.json", "task-stop-cases.json", "module-runtime-cases.json", "building-inspection-cases.json" })
         foreach (var entry in (JArray)JToken.Parse(File.ReadAllText(Path.Combine(root, "contracts", "fixtures", name)))) cases.Add(entry);
 var failures = new List<string>();
 var results = new JArray();
@@ -75,12 +75,6 @@ foreach (var entry in cases)
             SchemaIds.OperationLookupV34 => ContractCodec.EncodeOperationLookupV34(ContractCodec.DecodeOperationLookupV34(value!)),
             SchemaIds.JournalControl => ContractCodec.EncodeJournalControl(ContractCodec.DecodeJournalControl(value!)),
             SchemaIds.JournalControlV2 => ContractCodec.EncodeJournalControlV2(ContractCodec.DecodeJournalControlV2(value!)),
-            SchemaIds.GuidanceSearchQuery => ContractCodec.EncodeGuidanceSearchQuery(ContractCodec.DecodeGuidanceSearchQuery(value!)),
-            SchemaIds.GuidanceSearchResult => ContractCodec.EncodeGuidanceSearchResult(ContractCodec.DecodeGuidanceSearchResult(value!)),
-            SchemaIds.GuidanceQuery => ContractCodec.EncodeGuidanceQuery(ContractCodec.DecodeGuidanceQuery(value!)),
-            SchemaIds.GuidanceDocument => ContractCodec.EncodeGuidanceDocument(ContractCodec.DecodeGuidanceDocument(value!)),
-            SchemaIds.CapabilityQuery => ContractCodec.EncodeCapabilityQuery(ContractCodec.DecodeCapabilityQuery(value!)),
-            SchemaIds.CapabilityDescription => ContractCodec.EncodeCapabilityDescription(ContractCodec.DecodeCapabilityDescription(value!)),
             SchemaIds.OperationHistoryCheckpoint => ContractCodec.EncodeOperationHistoryCheckpoint(ContractCodec.DecodeOperationHistoryCheckpoint(value!)),
             SchemaIds.OperationHistoryCheckpointV2 => ContractCodec.EncodeOperationHistoryCheckpointV2(ContractCodec.DecodeOperationHistoryCheckpointV2(value!)),
             SchemaIds.NativeHistoryRequestV3 => ContractCodec.EncodeNativeHistoryRequestV3(ContractCodec.DecodeNativeHistoryRequestV3(value!)),
@@ -108,21 +102,10 @@ var nonCanonicalNull = new JObject { ["selector"] = new JObject { ["kind"] = "op
 var nullOutcome = ContractCatalog.Validate(SchemaIds.OperationQueryV2, nonCanonicalNull);
 if (nullOutcome.Valid || nullOutcome.Issues.FirstOrDefault()?.Code != "TYPE") failures.Add("String/null in-memory token was not rejected as TYPE");
 var historyEncoding = HistoryCodecChecks.Run(root, failures);
-var returnedSchema = (JObject)ContractCatalog.GetSchema(SchemaIds.ContextV6);
-returnedSchema["required"] = new JArray();
-var freshSchema = (JObject)ContractCatalog.GetSchema(SchemaIds.ContextV6);
-var description = new JObject
-{
-    ["capabilityId"] = "system.context",
-    ["schemaRevision"] = "6",
-    ["inputSchema"] = ContractCatalog.GetSchema(SchemaIds.Empty),
-    ["outputSchema"] = new JObject(freshSchema.Properties().Reverse())
-};
-if (!ContractCatalog.Validate(SchemaIds.CapabilityDescription, description).Valid)
-    failures.Add("Reordered schema properties or a mutation to the previously returned schema changed document validation");
-description["outputSchema"] = returnedSchema;
-if (ContractCatalog.Validate(SchemaIds.CapabilityDescription, description).Issues.FirstOrDefault()?.Code != "SCHEMA_DOCUMENT")
-    failures.Add("Modified schema array was accepted as the declared document");
+var hostOnlyRequest = new JObject { ["kind"] = "request", ["requestId"] = "metadata", ["capabilityId"] = "capabilities.describe",
+    ["schemaRevision"] = "1", ["arguments"] = new JObject { ["capabilityId"] = "system.context" } };
+if (ContractCatalog.Validate(SchemaIds.WireRequest, hostOnlyRequest).Issues.FirstOrDefault()?.Code != "UNKNOWN_CAPABILITY")
+    failures.Add("Host schema metadata crossed into the game pipe catalogue");
 // Desktop consumes the same explicit authorization2 schema, including rejected
 // shapes; profile hex encoding and identity uniqueness belong to its consumer.
 foreach (var sample in JArray.Parse(File.ReadAllText(Path.Combine(root, "contracts", "fixtures", "authorization-v2-cases.json"))))

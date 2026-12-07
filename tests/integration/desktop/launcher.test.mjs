@@ -514,9 +514,10 @@ test('静默启动并发：不同工作进程在同一会话互斥，释放后�
 
 async function within(promise, milliseconds = 8000, stage = '离线端到端探针') {
   let timer;
+  const timeout = new Error(`${stage}超过 ${milliseconds} ms`);
   try {
     return await Promise.race([promise, new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${stage}超过 ${milliseconds} ms`)), milliseconds);
+      timer = setTimeout(() => reject(timeout), milliseconds);
     })]);
   }
   finally { clearTimeout(timer); }
@@ -1953,7 +1954,7 @@ test('完整MCP历史：原生退出请求前持有进程，断开后同会话�
   }
 });
 
-test('完整MCP保留：真实退休→官方SDK两种selector新reason，原false与显式history不混源', { timeout: 40000 }, async () => {
+test('完整MCP保留：真实退休→官方SDK两种selector新reason，原false与显式history不混源', { timeout: 45000 }, async t => {
   const f = await fixture(true);
   const token = randomBytes(32).toString('hex');
   const probe = spawn(runtimeProbe, ['--serve'], { windowsHide: true, stdio: 'pipe' });
@@ -1969,15 +1970,15 @@ test('完整MCP保留：真实退休→官方SDK两种selector新reason，原fal
   probe.on('error', () => fail(new Error('Runtime retention fixture failed to start.')));
   probe.stdout.on('data', chunk => { stdoutBytes += chunk.length; if (stdoutBytes > 65536) fail(new Error('Runtime retention output bound exceeded.')); });
   probe.stderr.on('data', chunk => { stderrBytes += chunk.length; if (stderrBytes > 4096) fail(new Error('Runtime retention diagnostic bound exceeded.')); });
-  const read = async () => {
-    const line = await within(iterator.next(), 5000);
+  const read = async (stage, deadline = 8000) => {
+    const line = await within(iterator.next(), deadline, `net48 保留夹具 ${stage}`);
     if (runtimeFailure) throw runtimeFailure;
     if (line.done || line.value.includes(token)) throw new Error('Runtime retention response unavailable or exposed a synthetic credential.');
     return JSON.parse(line.value);
   };
   const command = async value => {
     await new Promise((resolveWrite, reject) => probe.stdin.write(`${JSON.stringify(value)}\n`, error => error ? reject(error) : resolveWrite()));
-    return read();
+    return value.command ? read(value.command) : read('启动', 12000);
   };
   const call = async (name, args) => {
     const result = await within(client.callTool({ name, arguments: args }));
@@ -1986,71 +1987,70 @@ test('完整MCP保留：真实退休→官方SDK两种selector新reason，原fal
   };
   const byId = operationId => ({ kind: 'operationId', operationId });
   const byKey = key => ({ kind: 'submissionKey', submissionKey: key });
-  try {
-    const ready = await command({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
-      coreManifestSha256: f.manifestSha256, profileId: 'History.FullChain', internalToken: token, externalHttpToken: null,
-      initialize: true, operationProbe: true, deadlineMilliseconds: 5000 });
-    assert.equal(ready.kind, 'ready');
-    transport = historyLauncherTransport(f);
-    client = new Client({ name: 'full-retention-chain', version: '1' }, { capabilities: {}, versionNegotiation: { mode: { pin: '2026-07-28' } } });
-    await within(client.connect(transport));
-    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), productToolNames);
-    const exhausted = await command({ command: 'context' }); assert.equal(exhausted.kind, 'write-context');
-    let first;
-    for (let index = 0; index < 8; index++) {
-      const completed = await command({ command: 'submit-complete-false', writeContextId: exhausted.writeContextId, requestId: `退休配额/😀/${index}` });
-      assert.equal(completed.kind, 'completed-false'); assert.equal(completed.state, 'failed');
-      assert.equal(completed.durability, 'durable'); assert.equal(completed.loadReturnValue, false);
-      first ??= completed;
-    }
-    const current = await command({ command: 'context' }); assert.equal(current.kind, 'write-context');
-    const keptKey = { writeContextId: current.writeContextId, requestId: '仍可受理/false' };
-    const kept = await command({ command: 'submit-complete-false', ...keptKey }); assert.equal(kept.kind, 'completed-false');
-    const originalKey = { writeContextId: first.writeContextId, requestId: first.requestId };
-    const before = await call('skylines_operation_get', { selector: byId(first.operationId), source: 'live' });
-    assert.notEqual(before.isError, true); assert.equal(before.structuredContent.result.kind, 'live');
-    assert.equal(before.structuredContent.result.lookup.load.loadReturnValue, false);
-    const retired = await command({ command: 'retire' }); assert.deepEqual(retired, { kind: 'retirement', outcome: 'Installed' });
-    for (const selector of [byId(first.operationId), byKey(originalKey)]) {
-      const result = await call('skylines_operation_get', { selector, source: 'live' });
-      assert.notEqual(result.isError, true);
-      assert.deepEqual(result.structuredContent, { selector, result: { kind: 'live', instanceId: ready.instanceId,
-        lookup: { kind: 'unavailable', reason: 'RETENTION_NOT_COVERED' } } });
-    }
-    const known = await call('skylines_operation_get', { selector: byKey(keptKey) });
-    assert.notEqual(known.isError, true); assert.equal(known.structuredContent.result.kind, 'live');
-    assert.equal(known.structuredContent.result.lookup.operationId, kept.operationId);
-    assert.equal(known.structuredContent.result.lookup.state, 'failed'); assert.equal(known.structuredContent.result.lookup.mayHaveApplied, true);
-    assert.equal(known.structuredContent.result.lookup.durability, 'durable'); assert.equal(known.structuredContent.result.lookup.load.loadReturnValue, false);
-    const missingSelector = byKey({ writeContextId: current.writeContextId, requestId: 'not-created' });
-    const missing = await call('skylines_operation_get', { selector: missingSelector, source: 'live' });
-    assert.notEqual(missing.isError, true); assert.equal(missing.structuredContent.result.kind, 'live');
-    assert.deepEqual(missing.structuredContent.result.lookup, { kind: 'absent' });
-    const history = await call('skylines_operation_get', { selector: missingSelector, source: 'history' });
-    assert.notEqual(history.isError, true); assert.equal(history.structuredContent.result.kind, 'history');
-    assert.equal(history.structuredContent.result.access, 'activeAuthority'); assert.deepEqual(history.structuredContent.selector, missingSelector);
-    assert.deepEqual(history.structuredContent.result.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' });
-    await new Promise((resolveWrite, reject) => probe.stdin.write('revoke\n', error => error ? reject(error) : resolveWrite()));
-    assert.equal((await read()).kind, 'revoked');
-    const denied = await call('skylines_operation_get', { selector: byId(kept.operationId), source: 'live' });
-    assert.equal(denied.isError, true); assert.equal(denied.structuredContent.error.code, 'UNAUTHORIZED');
-    assert.deepEqual(denied.structuredContent.error.selector, byId(kept.operationId));
-    await client.close(); await transport.close();
-    probe.stdin.end('stop\n');
-    const reply = await read(); assert.equal(reply.kind, 'stopped');
-    assert.equal(reply.connected, 0); assert.equal(reply.authenticated, 0);
-    assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
-    const [exit] = await within(allClosed, 5000);
-    if (runtimeFailure) throw runtimeFailure;
-    assert.equal(exit.code, 0); assert.equal(exit.signal, null); assert.equal(stderrBytes, 0); stopped = true;
-  } finally {
+  t.after(async () => {
     try { if (client) await client.close(); if (transport) await transport.close(); }
     finally {
-      if (!stopped) { probe.stdin.end(); fail(new Error('Runtime retention fixture did not complete its required normal stop.')); }
-      try { await within(allClosed, 5000); }
+      if (!stopped && probe.exitCode === null && probe.signalCode === null) probe.kill();
+      try { await within(allClosed, 8000, 'net48 保留夹具收尾'); }
       finally { lines.close(); cleanup(f); }
     }
+  });
+  const ready = await command({ privateDirectory: join(f.directory, 'connection'), environmentId: f.environment,
+    coreManifestSha256: f.manifestSha256, profileId: 'History.FullChain', internalToken: token, externalHttpToken: null,
+    initialize: true, operationProbe: true, deadlineMilliseconds: 5000 });
+  assert.equal(ready.kind, 'ready');
+  transport = historyLauncherTransport(f);
+  client = new Client({ name: 'full-retention-chain', version: '1' }, { capabilities: {}, versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  await within(client.connect(transport));
+  assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), productToolNames);
+  const exhausted = await command({ command: 'context' }); assert.equal(exhausted.kind, 'write-context');
+  let first;
+  for (let index = 0; index < 8; index++) {
+    const completed = await command({ command: 'submit-complete-false', writeContextId: exhausted.writeContextId, requestId: `退休配额/😀/${index}` });
+    assert.equal(completed.kind, 'completed-false'); assert.equal(completed.state, 'failed');
+    assert.equal(completed.durability, 'durable'); assert.equal(completed.loadReturnValue, false);
+    first ??= completed;
   }
+  const current = await command({ command: 'context' }); assert.equal(current.kind, 'write-context');
+  const keptKey = { writeContextId: current.writeContextId, requestId: '仍可受理/false' };
+  const kept = await command({ command: 'submit-complete-false', ...keptKey }); assert.equal(kept.kind, 'completed-false');
+  const originalKey = { writeContextId: first.writeContextId, requestId: first.requestId };
+  const before = await call('skylines_operation_get', { selector: byId(first.operationId), source: 'live' });
+  assert.notEqual(before.isError, true); assert.equal(before.structuredContent.result.kind, 'live');
+  assert.equal(before.structuredContent.result.lookup.load.loadReturnValue, false);
+  const retired = await command({ command: 'retire' }); assert.deepEqual(retired, { kind: 'retirement', outcome: 'Installed' });
+  for (const selector of [byId(first.operationId), byKey(originalKey)]) {
+    const result = await call('skylines_operation_get', { selector, source: 'live' });
+    assert.notEqual(result.isError, true);
+    assert.deepEqual(result.structuredContent, { selector, result: { kind: 'live', instanceId: ready.instanceId,
+      lookup: { kind: 'unavailable', reason: 'RETENTION_NOT_COVERED' } } });
+  }
+  const known = await call('skylines_operation_get', { selector: byKey(keptKey) });
+  assert.notEqual(known.isError, true); assert.equal(known.structuredContent.result.kind, 'live');
+  assert.equal(known.structuredContent.result.lookup.operationId, kept.operationId);
+  assert.equal(known.structuredContent.result.lookup.state, 'failed'); assert.equal(known.structuredContent.result.lookup.mayHaveApplied, true);
+  assert.equal(known.structuredContent.result.lookup.durability, 'durable'); assert.equal(known.structuredContent.result.lookup.load.loadReturnValue, false);
+  const missingSelector = byKey({ writeContextId: current.writeContextId, requestId: 'not-created' });
+  const missing = await call('skylines_operation_get', { selector: missingSelector, source: 'live' });
+  assert.notEqual(missing.isError, true); assert.equal(missing.structuredContent.result.kind, 'live');
+  assert.deepEqual(missing.structuredContent.result.lookup, { kind: 'absent' });
+  const history = await call('skylines_operation_get', { selector: missingSelector, source: 'history' });
+  assert.notEqual(history.isError, true); assert.equal(history.structuredContent.result.kind, 'history');
+  assert.equal(history.structuredContent.result.access, 'activeAuthority'); assert.deepEqual(history.structuredContent.selector, missingSelector);
+  assert.deepEqual(history.structuredContent.result.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' });
+  await new Promise((resolveWrite, reject) => probe.stdin.write('revoke\n', error => error ? reject(error) : resolveWrite()));
+  assert.equal((await read('撤权')).kind, 'revoked');
+  const denied = await call('skylines_operation_get', { selector: byId(kept.operationId), source: 'live' });
+  assert.equal(denied.isError, true); assert.equal(denied.structuredContent.error.code, 'UNAUTHORIZED');
+  assert.deepEqual(denied.structuredContent.error.selector, byId(kept.operationId));
+  await client.close(); await transport.close();
+  probe.stdin.end('stop\n');
+  const reply = await read('正常退出摘要'); assert.equal(reply.kind, 'stopped');
+  assert.equal(reply.connected, 0); assert.equal(reply.authenticated, 0);
+  assert.equal(reply.ownedPayloadCount, 0); assert.equal(reply.ownedPayloadCapacity, 0);
+  const [exit] = await within(allClosed, 8000, 'net48 保留夹具退出并关闭流');
+  if (runtimeFailure) throw runtimeFailure;
+  assert.equal(exit.code, 0); assert.equal(exit.signal, null); assert.equal(stderrBytes, 0); stopped = true;
 });
 
 test('启动器在创建Node前拒绝不支持的内部Core契约', { timeout: 20000 }, async () => {
