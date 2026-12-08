@@ -142,7 +142,15 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
     assert.deepEqual(help.defaults, { profile: 'local', environment: 'default' });
     assert.ok(help.commands.doctor);
     assert.ok(help.commands['call TOOL [--json OBJECT | --json-file PATH | --json-stdin]']);
-    assert.deepEqual(invoke(0, 'tools').tools.map(tool => tool.name).sort(), productToolNames);
+    const tools = invoke(0, 'tools').tools;
+    assert.deepEqual(tools.map(tool => tool.name).sort(), productToolNames);
+    assert.ok(help.commands['tools [--match TEXT] [--effect read|write]']);
+    assert.deepEqual(invoke(0, 'tools', '--effect', 'write', '--match', 'TRANSPORT.LINE').tools,
+      tools.filter(tool => tool.effect === 'write' && tool.id.includes('transport.line')));
+    assert.ok(invoke(0, 'tools', '--match', '删线').tools.some(tool => tool.id === 'operations.get'));
+    assert.deepEqual(invoke(0, 'tools', '--match', 'no-such-tool-376a').tools, []);
+    assert.equal(invoke(2, 'tools', '--effect', 'write', '--effect', 'read').error.code, 'CLI_USAGE');
+    assert.equal(invoke(2, 'tools', '--match').error.code, 'CLI_USAGE');
 
     const buildingDefinition = invoke(0, 'describe', 'buildings.placement.definition.get');
     assert.equal(buildingDefinition.effect, 'read');

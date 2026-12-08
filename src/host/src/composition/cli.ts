@@ -40,6 +40,33 @@ async function readArgumentsStdin() {
   return bytes.subarray(0, used);
 }
 
+const toolsUsage = 'tools [--match TEXT] [--effect read|write]';
+
+function listTools(options: readonly string[]) {
+  let match: string | undefined;
+  let effect: 'read' | 'write' | undefined;
+  for (let i = 0; i < options.length; i += 2) {
+    const option = options[i];
+    const value = options[i + 1];
+    if (option === '--match' && match === undefined && value?.trim() && !value.startsWith('--')) {
+      match = value.trim().toLowerCase();
+    } else if (option === '--effect' && effect === undefined && (value === 'read' || value === 'write')) {
+      effect = value;
+    } else {
+      return error('CLI_USAGE', 'Use --cli ' + toolsUsage + '.');
+    }
+  }
+  const tools = productCapabilities.filter(capability =>
+    (effect === undefined || capability.effect === effect) &&
+    (match === undefined || capability.id.toLowerCase().includes(match) ||
+      capability.toolName.toLowerCase().includes(match) || capability.description.toLowerCase().includes(match)),
+  ).map(capability => ({
+    name: capability.toolName, id: capability.id, revision: capability.schemaRevision, effect: capability.effect,
+    description: capability.description,
+  }));
+  return { exitCode: 0, body: { ok: true, version: productVersion, tools } };
+}
+
 export async function runCli(args: readonly string[], game: GameClient, signal: AbortSignal) {
   const [command = 'help', name, inputOption, input] = args;
   if ((command === 'help' || command === '--help') && args.length <= 1) {
@@ -49,22 +76,17 @@ export async function runCli(args: readonly string[], game: GameClient, signal: 
       commands: {
         doctor: 'Check the active installation from the fixed Launcher. Returns a shareable JSON report without starting the game or Host.',
         'authorize-local-control': 'Apply the first local Control connection after explicit player authorization. Available through the fixed Launcher while the game is closed.',
-        tools: 'List the tool names, capability IDs, effects and current revisions.',
+        [toolsUsage]: 'List tool names, capability IDs, effects and revisions. Search names and descriptions with --match.',
         'describe TOOL': 'Return the input and output JSON schemas for a tool name or capability ID.',
         'call TOOL [--json OBJECT | --json-file PATH | --json-stdin]': 'Call one tool through the shared Host handler. Arguments default to {}. With --json-stdin, pipe one UTF-8 object and close stdin.',
       },
-      examples: ['--cli tools', '--cli describe game.launch', '--cli call skylines_context',
+      examples: ['--cli tools --match saves --effect read', '--cli describe game.launch', '--cli call skylines_context',
         '--cli call saves.continue.get', '--cli describe saves.reopen', '--cli describe game.new'],
       exits: { '0': 'Result returned', '1': 'Tool or launcher error', '2': 'Invalid command or input', '3': 'Host startup failed',
         '4': 'Cleanup incomplete', '74': 'Result delivery failed', '124': 'Deadline expired', '130': 'Interrupted' },
     } };
   }
-  if (command === 'tools' && args.length === 1) {
-    return { exitCode: 0, body: { ok: true, version: productVersion, tools: productCapabilities.map(capability => ({
-      name: capability.toolName, id: capability.id, revision: capability.schemaRevision, effect: capability.effect,
-      description: capability.description,
-    })) } };
-  }
+  if (command === 'tools') return listTools(args.slice(1));
   const fromStdin = args.length === 3 && inputOption === '--json-stdin';
   const fromArgument = args.length === 4 && input !== undefined && (inputOption === '--json' || inputOption === '--json-file');
   if (!name || (command === 'describe' ? args.length !== 2 :

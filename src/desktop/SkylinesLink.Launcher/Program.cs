@@ -62,7 +62,8 @@ try
     var (node, host, historyReader) = package.RequireHostRuntime();
     var arguments = new[] { host, "--transport", cli ? "cli" : httpPort.HasValue ? "http" : "stdio", "--profile", profile, "--environment", environment,
         "--core-manifest-sha256", package.ManifestSha256, "--history-reader", historyReader };
-    using var gameLaunch = new GameLaunchBridge(environment, profile, package);
+    using var gameLaunch = !cli || i < args.Length && args[i] == "call"
+        ? new GameLaunchBridge(environment, profile, package) : null;
     if (cli)
     {
         bool readInput = args.Length - i == 3 && args[i] == "call" && args[i + 2] == "--json-stdin";

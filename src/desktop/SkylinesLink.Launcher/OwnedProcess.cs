@@ -15,7 +15,7 @@ internal static class OwnedProcess
 {
     private static readonly byte[] MissingCliResult = "{\"ok\":false,\"error\":{\"code\":\"CLI_RESULT_UNAVAILABLE\",\"message\":\"No result was received. Check any attempted operation using its original key.\"}}\n"u8.ToArray();
 
-    public static int RunCli(string executable, IReadOnlyList<string> arguments, string workingDirectory, GameLaunchBridge gameLaunch, bool readInput)
+    public static int RunCli(string executable, IReadOnlyList<string> arguments, string workingDirectory, GameLaunchBridge? gameLaunch, bool readInput)
     {
         using var capture = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         using var output = new SafeFileHandle(capture.ClientSafePipeHandle.DangerousGetHandle(), ownsHandle: false);
@@ -23,7 +23,7 @@ internal static class OwnedProcess
             ? DuplicateStandardHandle(-10, forChild: true) : WindowsOwnedChild.OpenNull();
         using var error = WindowsOwnedChild.OpenNull();
         using var child = WindowsOwnedChild.CreateSuspended(executable, arguments, workingDirectory, input, output, error,
-            gameLaunch.BuildHostEnvironment());
+            gameLaunch?.BuildHostEnvironment());
         capture.DisposeLocalCopyOfClientHandle();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         using var timeout = deadline.Token.Register(() => child.Terminate(124));
@@ -31,7 +31,7 @@ internal static class OwnedProcess
         Console.CancelKeyPress += cancel;
         try
         {
-            gameLaunch.Start(child.ProcessId);
+            gameLaunch?.Start(child.ProcessId);
             child.Resume();
             using var response = new MemoryStream();
             var buffer = new byte[8192];
