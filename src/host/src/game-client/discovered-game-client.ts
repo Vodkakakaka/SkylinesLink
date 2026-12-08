@@ -33,6 +33,7 @@ import { isMenuScopedRead, requireMenuReadScope } from './read-scope.ts';
 import type { ExitProcessWatch } from './exit-process-watch.ts';
 import type { GameLaunchClient } from './game-launch-client.ts';
 
+const launchStart = capabilities.find(capability => capability.id === 'game.launch')!;
 const launchReceipt = capabilities.find(capability => capability.id === 'game.launch.get')!;
 const launchPresentation = capabilities.find(capability => capability.id === 'game.launch.presentation.get')!;
 
@@ -102,7 +103,7 @@ export class DiscoveredGameClient implements GameClient {
   async call(id: string, revision: string, args: unknown, signal: AbortSignal): Promise<unknown> {
     const combined = AbortSignal.any([signal, this.#lifetime.signal]);
     this.#checkOpen(combined);
-    if (id === 'game.launch' && revision === '1') {
+    if (id === launchStart.id && revision === launchStart.schemaRevision) {
       requireContract(schemaIds.GameLaunchQuery, args);
       if (!this.dependencies.launch)
         throw new GameClientError('LAUNCH_START_UNAVAILABLE', '当前 Launcher 未提供启动通道。');

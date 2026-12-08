@@ -41,7 +41,7 @@ On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could
 
 For a save workflow, first call `skylines_context`. At the main menu, read `saves.continue.get` to inspect the native Continue candidate, `saves.list` to find a particular save, or `game.maps.list` to find a new-game map. Choose the matching operation based on the requested outcome and the returned facts. Read the original operation receipt to verify native completion and the target city becoming ready. Then refresh `skylines_context` before referring to city objects. Use the receipt state to track the operation and the current loading generation to scope object references. For an original submission key, describe `operations.get` and pass its `submissionKey` selector. `game.launch.get` queries a launch request by its original ID. An unreadable receipt has an unknown outcome. Keep the original ID for follow-up.
 
-If the receipt records a visible startup window or cannot confirm attachment, keep that request ID. The launch observation can report an unverifiable show event, changed window conditions, failed window transfer, or timeout. After connection, `game.launch.presentation.get` reads the current window and presentation state, including any attachment issue the game observed. Use `game.launch.release` on the same ID when the player asks to take over.
+The launch and lookup commands return the same receipt. Immediately after creation, window attachment can still be unconfirmed. If the receipt records a visible startup window or cannot confirm attachment, keep that request ID. The launch observation can report an unverifiable show event, changed window conditions, failed window transfer, or timeout. After connection, `game.launch.presentation.get` reads the current window and presentation state, including any attachment issue the game observed. Use `game.launch.release` on the same ID when the player asks to take over.
 
 `GAME_ALREADY_RUNNING` means a Cities2 process already exists. Check the current game or wait for it to exit. `GAME_TARGET_UNVERIFIED` means the current user’s native data record could not be matched to a registered Steam installation. `GAME_LOCAL_MOD_REMOVED` means the selected data directory contains a local removal record and the mod needs to be restored from the installer. Each check takes place before a new process is created.
 
@@ -192,7 +192,7 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 
 处理存档时先调用 `skylines_context`。在主菜单，用 `saves.continue.get` 确认原版“继续”候选，用 `saves.list` 查指定档案，或用 `game.maps.list` 查新游戏地图。按玩家要求及返回的事实选择对应动作。按原操作回执核对原生加载结果和目标就绪，再重新读取 `skylines_context`。用操作状态判断进度，用当前加载代次定位城市对象。按原提交键查操作时，用 `describe operations.get` 查看 `submissionKey` 选择器的形状。启动请求用 `game.launch.get` 按原请求 ID 查询。回执无法核实时返回结果未知，后续仍用原 ID 核对。
 
-如果回执记有启动露窗或挂接未确认，沿用原请求 ID。启动回查会区分显示事件无法核验、窗口条件变化、移交失败和等待超时。连上游戏后用 `game.launch.presentation.get` 读取当前窗口、呈现状态和游戏已观察到的挂接失败阶段。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
+启动和回查共用同一个回执格式。进程刚创建时可能还未确认窗口挂接。如果记有启动露窗或挂接未确认，沿用原请求 ID。启动回查会区分显示事件无法核验、窗口条件变化、移交失败和等待超时。连上游戏后用 `game.launch.presentation.get` 读取当前窗口、呈现状态和游戏已观察到的挂接失败阶段。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
 
 `GAME_ALREADY_RUNNING` 表示已有 Cities2 进程，可查询当前游戏或等原进程退出。`GAME_TARGET_UNVERIFIED` 表示当前用户的原生数据记录和 Steam 登记的游戏安装无法匹配。`GAME_LOCAL_MOD_REMOVED` 表示所选游戏数据目录有本地模组卸载记录，需要用安装包恢复本地模组。三种情况都发生在创建新进程前。
 

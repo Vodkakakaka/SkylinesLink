@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net';
-import type { GameLaunchQuery, GameLaunchReceiptResult, GameLaunchReceiptResultV4 } from '@skylineslink/contracts';
+import type { GameLaunchQuery, GameLaunchReceiptResultV4 } from '@skylineslink/contracts';
 import { readAuthorizationProfile, type DiscoverySelection } from './discovery.ts';
 import { GameClientError } from './game-client.ts';
 
@@ -21,14 +21,12 @@ export class GameLaunchClient {
     return this.#request(lookupHeader, requestId, signal, expected);
   }
 
-  async start(query: GameLaunchQuery, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResult> {
+  async start(query: GameLaunchQuery, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV4> {
     const header = 1 | (query.hideWindow ? 0x10 : 0) | (query.lowPower ? 0x20 : 0);
-    const { requestId, result } = await this.#request(header, query.requestId, signal, expected);
-    if (result.kind === 'not-started')
-      throw new GameClientError('GAME_LAUNCH_NOT_STARTED', '本次请求未启动游戏。可按原请求 ID 回查，并检查游戏是否已运行及当前 Steam 会话。');
-    if (result.kind !== 'created') return { requestId, result };
-    const { kind, pid, createdAtUtc, processState } = result;
-    return { requestId, result: { kind, pid, createdAtUtc, processState } };
+    const receipt = await this.#request(header, query.requestId, signal, expected);
+    if (receipt.result.kind === 'not-started')
+      throw new GameClientError('GAME_LAUNCH_NOT_STARTED', '本次请求未启动游戏。可按原请求 ID 回查，并检查当前 Steam 会话。');
+    return receipt;
   }
 
   async #request(header: number, requestId: string, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV4> {

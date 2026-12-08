@@ -399,11 +399,11 @@
     {
       "id": "game.launch",
       "toolName": "skylines_game_launch",
-      "schemaRevision": "1",
-      "description": "需要 Control，仅在玩家明确要求启动游戏时使用。用同一个请求 ID 显式选择隐藏（含静音）和低功耗。创建回执表示进程已创建。用原 ID 回查，用游戏上下文确认菜单，再按玩家要求新建、选档或继续。",
+      "schemaRevision": "2",
+      "description": "需要 Control，仅在玩家明确要求启动游戏时使用。用同一个请求 ID 显式选择隐藏（含静音）和低功耗。创建与回查使用同一回执。挂接或菜单未就绪时沿原 ID 核对，再按玩家要求新建、选档或继续。",
       "effect": "write",
       "input": "game-launch-query",
-      "output": "game-launch-receipt-result"
+      "output": "game-launch-receipt-result-v4"
     },
     {
       "id": "game.launch.get",

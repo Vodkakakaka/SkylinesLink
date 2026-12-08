@@ -65,7 +65,7 @@ internal static class ProcessProbe
             if (target == null) return 2;
             try
             {
-                target.RequireGameLaunchAvailable();
+                if (target.HasLocalRemovalRecord()) return 27;
                 if (args.Length == 4) CorePackage.RequireNoPendingLocalUpdate(CorePackage.EnvironmentRoot(args[3]));
                 return 0;
             }

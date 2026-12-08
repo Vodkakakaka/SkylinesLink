@@ -815,17 +815,14 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
       assert.equal(created.structuredContent.result.kind, 'created');
       assert.equal(created.structuredContent.result.processState, 'not-running');
       assert.match(created.structuredContent.result.createdAtUtc, /\.\d{7}Z$/);
-      const { windowAttachment, ...creation } = created.structuredContent.result;
-      assert.equal(windowAttachment, 'unconfirmed');
+      assert.equal(created.structuredContent.result.windowAttachment, 'unconfirmed');
       for (const requestId of [sample.attached, sample.differentDpi]) {
         const observed = await lookup(client, requestId);
         assert.notEqual(observed.isError, true);
         assert.equal(observed.structuredContent.requestId, requestId);
         assert.equal(observed.structuredContent.result.processState, 'not-running');
         assert.equal(observed.structuredContent.result.windowAttachment, 'attached');
-        const { windowAttachment: _, ...originalCreation } = observed.structuredContent.result;
-        assert.deepEqual((await launch(client, requestId, true, true)).structuredContent,
-          { requestId, result: originalCreation });
+        assert.deepEqual((await launch(client, requestId, true, true)).structuredContent, observed.structuredContent);
       }
       assert.deepEqual(pending.structuredContent, { requestId: sample.pending, result: { kind: 'outcome-unknown' } });
       const staged = { requestId: sample.prepared, result: { kind: 'outcome-unknown' } };
@@ -845,8 +842,7 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
         assert.deepEqual((await launch(client, requestId, true, true)).structuredContent, uncertain);
         assert.deepEqual(await readFile(path), previous);
       }
-      assert.deepEqual((await launch(client, sample.exited, false, true)).structuredContent,
-        { requestId: sample.exited, result: creation });
+      assert.deepEqual((await launch(client, sample.exited, false, true)).structuredContent, created.structuredContent);
       assert.deepEqual((await launch(client, sample.pending, true, false)).structuredContent, pending.structuredContent);
     }
     const cli = spawnSync(launcher, ['--cli', ...argumentsForLauncher, 'call', 'game.launch.get',
@@ -866,7 +862,10 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
 
     holder = await boundaryProbe('hold-file', join(directory, 'authority.lock'));
     const blocked = await launch(http.client, missing, true, true);
-    assert.equal(blocked.structuredContent.error.code, 'GAME_LAUNCH_NOT_STARTED');
+    // With the claim lock held, the worker may first find an earlier local
+    // preflight refusal. Claim contention itself is tested with the real lock.
+    assert.ok(['GAME_LAUNCH_NOT_STARTED', 'GAME_TARGET_UNVERIFIED', 'GAME_LOCAL_MOD_REMOVED', 'GAME_ALREADY_RUNNING']
+      .includes(blocked.structuredContent.error.code));
     assert.equal(blocked.structuredContent.error.mayHaveApplied, false);
     assert.deepEqual((await lookup(stdio, missing)).structuredContent, { requestId: missing, result: { kind: 'no-receipt' } });
     await holder.stop(); holder = undefined;

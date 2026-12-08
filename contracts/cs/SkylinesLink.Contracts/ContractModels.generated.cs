@@ -828,11 +828,6 @@ public sealed class GameLaunchReceiptResultV4ResultNotStarted : GameLaunchReceip
 public sealed class GameLaunchReceiptResultV4ResultOutcomeUnknown : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; }
 public sealed class GameLaunchReceiptResultV4ResultNoReceipt : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; }
 public sealed class GameLaunchReceiptResultV4 { public string RequestId { get; set; } = default!; public GameLaunchReceiptResultV4Result Result { get; set; } = default!; }
-public abstract class GameLaunchReceiptResultResult { internal GameLaunchReceiptResultResult() {} }
-public sealed class GameLaunchReceiptResultResultCreated : GameLaunchReceiptResultResult { public string Kind { get; set; } = default!; public long Pid { get; set; } public string CreatedAtUtc { get; set; } = default!; public string ProcessState { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultResultOutcomeUnknown : GameLaunchReceiptResultResult { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultResultNoReceipt : GameLaunchReceiptResultResult { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResult { public string RequestId { get; set; } = default!; public GameLaunchReceiptResultResult Result { get; set; } = default!; }
 public sealed class GameLaunchReleaseResult { public string RequestId { get; set; } = default!; public string Status { get; set; } = default!; }
 public sealed class IndustryCompanyQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
 public sealed class IndustryCompanyQueryBuilding { public long Index { get; set; } public long Version { get; set; } }
