@@ -8,7 +8,7 @@ namespace SkylinesLink.Shared.Processes
     internal enum GameLaunchMode : byte { None = 0, HideWindow = 1, LowPower = 2 }
     internal enum GameLaunchAttachment : byte
     {
-        Unconfirmed = 0, NotRequested = 1, Attached = 2, VisibleStartupWindow = 3, DpiMismatch = 4, Rejected = 5
+        Unconfirmed = 0, NotRequested = 1, Attached = 2, VisibleStartupWindow = 3, Rejected = 5
     }
     internal enum GameLaunchExecution { Unknown, Prepared, Released, NotStarted }
 
@@ -29,9 +29,9 @@ namespace SkylinesLink.Shared.Processes
         internal const string CloakShowsFromTickProperty = "SkylinesLink.CloakShowsFromTick";
         internal const string WindowStartupOutcomeProperty = "SkylinesLink.WindowStartupOutcome";
         internal const int CloakStartupRejected = -1;
-        private const uint LegacyMagic = 0x31474c53, ModeMagic = 0x32474c53, AttachmentMagic = 0x33474c53, Magic = 0x34474c53;
-        private const int DigestBytes = 32, ProfileBytes = 16, LegacyIntentBytes = 68, CreationBytes = 12;
-        private const int IntentBytes = LegacyIntentBytes + 1, ReceiptBytes = IntentBytes + CreationBytes + 1;
+        private const uint Magic = 0x34474c53;
+        private const int DigestBytes = 32, ProfileBytes = 16, IntentBytes = 69, CreationBytes = 12;
+        private const int ReceiptBytes = IntentBytes + CreationBytes + 1;
         // SLG4 retains a single mutable byte. Attachment observations imply release.
         private const byte Prepared = 0x80, NotStarted = 0x81;
 
@@ -140,40 +140,43 @@ namespace SkylinesLink.Shared.Processes
         internal static GameLaunchReceipt? Read(Stream input)
         {
             long length = input.Length;
-            if (length < LegacyIntentBytes || length > ReceiptBytes) return null;
+            if (length != IntentBytes && length != ReceiptBytes) return null;
             using var reader = new BinaryReader(input, Encoding.UTF8, leaveOpen: true);
-            uint format = reader.ReadUInt32();
-            if (format != Magic && format != AttachmentMagic && format != ModeMagic && format != LegacyMagic) return null;
-            int intentBytes = LegacyIntentBytes + (format != LegacyMagic ? 1 : 0);
-            bool hasStatus = format == Magic || format == AttachmentMagic;
-            int createdBytes = intentBytes + CreationBytes + (hasStatus ? 1 : 0);
-            if (length < intentBytes || length > createdBytes) return null;
+            if (reader.ReadUInt32() != Magic) return null;
             string core = Hex(reader.ReadBytes(DigestBytes));
             string profile = Hex(reader.ReadBytes(ProfileBytes));
             long authority = reader.ReadInt64();
             long grant = reader.ReadInt64();
-            if (authority <= 0 || grant <= 0) return null;
-            // The original worker always applied both selections.
-            var mode = format != LegacyMagic ? (GameLaunchMode)reader.ReadByte() : GameLaunchMode.HideWindow | GameLaunchMode.LowPower;
-            if (!IsSupportedMode(mode)) return null;
-            uint pid = length == createdBytes ? reader.ReadUInt32() : 0;
-            long created = length == createdBytes ? reader.ReadInt64() : 0;
-            byte status = hasStatus && length == createdBytes ? reader.ReadByte() : (byte)0;
+            var mode = (GameLaunchMode)reader.ReadByte();
+            if (authority <= 0 || grant <= 0 || !IsSupportedMode(mode)) return null;
+            bool hidden = (mode & GameLaunchMode.HideWindow) != 0;
+            var attachment = hidden ? GameLaunchAttachment.Unconfirmed : GameLaunchAttachment.NotRequested;
+            if (length == IntentBytes)
+                return new GameLaunchReceipt(core, profile, authority, grant, mode, 0, 0, GameLaunchExecution.Unknown, attachment);
+
+            uint pid = reader.ReadUInt32();
+            long created = reader.ReadInt64();
+            byte status = reader.ReadByte();
+            bool hasProcess = pid is > 0 and <= int.MaxValue && created > 0;
             var observation = (GameLaunchAttachment)status;
-            var attachment = (mode & GameLaunchMode.HideWindow) == 0 ? GameLaunchAttachment.NotRequested :
-                IsObservedAttachment(observation) ? observation : GameLaunchAttachment.Unconfirmed;
-            var execution = GameLaunchExecution.Unknown;
-            if (format == Magic && status == NotStarted) execution = GameLaunchExecution.NotStarted;
-            else if (pid > 0 && created > 0)
+            GameLaunchExecution execution;
+            if (status == NotStarted && (hasProcess || pid == 0 && created == 0))
+                execution = GameLaunchExecution.NotStarted;
+            else if (!hasProcess)
+                return null;
+            else if (status == Prepared)
+                execution = GameLaunchExecution.Prepared;
+            else if (status == 0 || hidden && IsObservedAttachment(observation))
             {
-                if (format == Magic && status == Prepared) execution = GameLaunchExecution.Prepared;
-                else if (format != Magic || status == 0 || IsObservedAttachment(observation)) execution = GameLaunchExecution.Released;
+                execution = GameLaunchExecution.Released;
+                if (hidden) attachment = observation;
             }
+            else return null;
             return new GameLaunchReceipt(core, profile, authority, grant, mode, pid, created, execution, attachment);
         }
 
         private static bool IsObservedAttachment(GameLaunchAttachment value) =>
-            value is >= GameLaunchAttachment.Attached and <= GameLaunchAttachment.Rejected;
+            value is GameLaunchAttachment.Attached or GameLaunchAttachment.VisibleStartupWindow or GameLaunchAttachment.Rejected;
 
         private static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
     }

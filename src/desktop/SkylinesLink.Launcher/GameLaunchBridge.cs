@@ -136,6 +136,8 @@ internal sealed class GameLaunchBridge(string environment, string profile, CoreP
             };
             return new(GameLaunchState.Created, receipt.ProcessId, receipt.CreationTime, state, receipt.WindowAttachment);
         }
+        catch (HistoryReadException error) when (error.Code == HistoryReadCode.CorruptStore)
+        { return GameLaunchReply.Unknown; }
         catch (Exception error) when (error is HistoryReadException or IOException or UnauthorizedAccessException or
             InvalidDataException or ArgumentException or System.Text.Json.JsonException)
         { return new(GameLaunchState.ReceiptUnavailable); }

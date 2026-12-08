@@ -831,6 +831,14 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
       assert.equal(denied.code, 'GAME_LAUNCH_NOT_STARTED');
       assert.equal(denied.mayHaveApplied, false);
       assert.deepEqual(unknown.structuredContent, { requestId: missing, result: { kind: 'no-receipt' } });
+      for (const requestId of sample.unreadable) {
+        const path = join(directory, `game-launch-${requestId}.receipt`);
+        const previous = await readFile(path);
+        const uncertain = { requestId, result: { kind: 'outcome-unknown' } };
+        assert.deepEqual((await lookup(client, requestId)).structuredContent, uncertain);
+        assert.deepEqual((await launch(client, requestId, true, true)).structuredContent, uncertain);
+        assert.deepEqual(await readFile(path), previous);
+      }
       assert.deepEqual((await launch(client, sample.exited, false, true)).structuredContent,
         { requestId: sample.exited, result: creation });
       assert.deepEqual((await launch(client, sample.pending, true, false)).structuredContent, pending.structuredContent);

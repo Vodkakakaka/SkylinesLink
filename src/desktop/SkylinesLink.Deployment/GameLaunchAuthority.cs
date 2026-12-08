@@ -68,13 +68,16 @@ internal sealed class GameLaunchAuthority : IDisposable
         // A live Mod owns authority.lock and can still replace its authorization snapshot.
         var authorization = connection.OpenAuthorizationSnapshot();
         VerifyControl(authorization, caller, internalToken);
-        GameLaunchReceipt? receipt;
-        try { receipt = GameLaunchReceipt.Read(connection.OpenLaunchReceipt(caller.RequestId)); }
-        catch (HistoryReadException error) when (error.Code == HistoryReadCode.HistoryMissing) { receipt = null; }
+        FileStream? file;
+        try { file = connection.OpenLaunchReceipt(caller.RequestId); }
+        catch (HistoryReadException error) when (error.Code == HistoryReadCode.HistoryMissing) { file = null; }
+        var receipt = file == null ? null : GameLaunchReceipt.Read(file);
         connection.RecheckAuthorizationSnapshot(authorization);
-        return receipt != null && receipt.CoreSha256 == caller.CoreSha256 &&
-            receipt.ProfileInstanceId == caller.ProfileInstanceId && receipt.GrantEpoch == caller.GrantEpoch &&
-            receipt.AuthorityEpoch <= caller.AuthorityEpoch ? receipt : null;
+        if (file != null && receipt == null) throw new HistoryReadException(HistoryReadCode.CorruptStore);
+        if (receipt != null && (receipt.CoreSha256 != caller.CoreSha256 || receipt.ProfileInstanceId != caller.ProfileInstanceId ||
+            receipt.GrantEpoch != caller.GrantEpoch || receipt.AuthorityEpoch > caller.AuthorityEpoch))
+            throw new HistoryReadException(HistoryReadCode.SubjectChanged);
+        return receipt;
     }
 
     private static string RequestRoot(CorePackage package, GameLaunchIdentity identity, string internalToken)

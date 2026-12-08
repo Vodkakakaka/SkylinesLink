@@ -225,10 +225,23 @@ internal static class GameLaunchAuthorityProbe
                 exited = launch.RequestId.ToString("N"), running = running.RequestId.ToString("N"),
                 processId = runningFixture.Value, creationTime = fixture.CreationTime.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         }
-        else Console.WriteLine(JsonSerializer.Serialize(new { checks, pending = request.RequestId.ToString("N"),
-            prepared = prepared.RequestId.ToString("N"), failed = failed.RequestId.ToString("N"),
-            exited = launch.RequestId.ToString("N"), attached = attached.RequestId.ToString("N"),
-            differentDpi = differentDpiWindow.RequestId.ToString("N") }));
+        else
+        {
+            string UnreadableReceipt(byte[] contents)
+            {
+                var identity = request with { RequestId = Guid.NewGuid() };
+                using (GameLaunchAuthority.Claim(package, identity, token, Combined)) { }
+                File.WriteAllBytes(Receipt(identity), contents);
+                return identity.RequestId.ToString("N");
+            }
+            byte[] legacy = receipt.AsSpan().ToArray();
+            legacy[3] = (byte)'3';
+            var unreadable = new[] { UnreadableReceipt(legacy), UnreadableReceipt(receipt.AsSpan(0, 81).ToArray()) };
+            Console.WriteLine(JsonSerializer.Serialize(new { checks, pending = request.RequestId.ToString("N"),
+                prepared = prepared.RequestId.ToString("N"), failed = failed.RequestId.ToString("N"),
+                exited = launch.RequestId.ToString("N"), attached = attached.RequestId.ToString("N"),
+                differentDpi = differentDpiWindow.RequestId.ToString("N"), unreadable }));
+        }
         return 0;
     }
 }
