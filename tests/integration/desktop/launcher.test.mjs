@@ -726,8 +726,12 @@ test('静默启动回查：按原请求区分未确认、原进程存活、退�
 
     const aliased = randomBytes(16).toString('hex');
     await link(filename(sample.running), filename(aliased));
-    try { assert.deepEqual(await lookup(aliased), noProcess(6)); }
-    finally { await unlink(filename(aliased)); }
+    try {
+      assert.deepEqual(await lookup(aliased), noProcess(3));
+      const startAlias = launchFrame(0x31, aliased, profile, authorization.authorityEpoch);
+      assert.deepEqual(await exchangeLaunch(run, startAlias), noProcess(3));
+      assert.deepEqual(await readFile(filename(sample.running)), runningFile);
+    } finally { await unlink(filename(aliased)); }
     assert.deepEqual(await lookup(sample.running, { ...profile, internalToken: '0'.repeat(64) }), noProcess(6));
     profile.profileInstanceId = randomBytes(16).toString('hex');
     profile.grantEpoch = ++authorization.recordRevision;
