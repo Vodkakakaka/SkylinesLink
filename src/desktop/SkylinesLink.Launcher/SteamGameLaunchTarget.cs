@@ -88,14 +88,13 @@ internal sealed class SteamGameLaunchTarget : IDisposable
         finally { player?.Dispose(); }
     }
 
-    internal void RequireSameSessionAndStoppedGame()
+    internal bool IsGameStoppedInSameSession()
     {
         SteamSession current = ReadSession();
         if (steam.HasExited != false || current.ProcessId != session.ProcessId || current.Account != session.Account ||
             !StringComparer.OrdinalIgnoreCase.Equals(current.Executable, session.Executable))
             throw new InvalidOperationException("The Steam session changed before game creation.");
-        if (GameInstallTargets.IsGameRunning())
-            throw new InvalidOperationException("Cities: Skylines II is already running.");
+        return !GameInstallTargets.IsGameRunning();
     }
 
     private static SteamSession ReadSession()

@@ -10,14 +10,21 @@ namespace SkylinesLink.Launcher;
 // The caller runs this outside the Host Job.
 internal static class GameLaunchWorker
 {
-    internal static (bool Attached, bool HandedOff, uint? ExitCode) RunInstalled(GameLaunchIdentity identity, string token,
-        GameLaunchMode mode, Action<GameLaunchReply> acknowledge)
+    internal static void RunInstalled(GameLaunchIdentity identity, string token, GameLaunchMode mode, Action<GameLaunchReply> acknowledge)
     {
-        var installation = GameInstallTargets.ResolveSteamLaunch() ??
-            throw new InvalidDataException("The registered game and its existing player data could not be matched.");
-        if (GameInstallTargets.IsGameRunning()) throw new InvalidOperationException("Cities: Skylines II is already running.");
+        if (GameInstallTargets.IsGameRunning())
+        {
+            acknowledge(new(GameLaunchState.GameAlreadyRunning));
+            return;
+        }
+        var installation = GameInstallTargets.ResolveSteamLaunch();
+        if (installation == null)
+        {
+            acknowledge(new(GameLaunchState.GameTargetUnverified));
+            return;
+        }
         bool hide = (mode & GameLaunchMode.HideWindow) != 0;
-        return Run(identity, token, mode, installation.GameExecutable, installation.GameDirectory,
+        Run(identity, token, mode, installation.GameExecutable, installation.GameDirectory,
             hide ? ["--noSplash"] : [], installation, acknowledge);
     }
 
@@ -42,10 +49,18 @@ internal static class GameLaunchWorker
             using (var target = installation == null ? null : SteamGameLaunchTarget.Open(installation))
             using (var creationSlot = target == null ? null : GameInstallTargets.AcquireCreationSlot())
             {
-                installation?.RequireGameLaunchAvailable();
+                if (installation?.HasLocalRemovalRecord() == true)
+                {
+                    acknowledge?.Invoke(new(GameLaunchState.LocalModRemoved));
+                    return default;
+                }
                 CorePackage.RequireNoPendingLocalUpdate(CorePackage.EnvironmentRoot(identity.Environment));
                 using var package = CorePackage.OpenActive(identity.Environment);
-                target?.RequireSameSessionAndStoppedGame();
+                if (target?.IsGameStoppedInSameSession() == false)
+                {
+                    acknowledge?.Invoke(new(GameLaunchState.GameAlreadyRunning));
+                    return default;
+                }
                 using var authority = GameLaunchAuthority.Claim(package, identity, token, mode);
                 if (hide)
                 {
@@ -53,7 +68,7 @@ internal static class GameLaunchWorker
                     if (target != null && verifiedPlayer == null)
                     {
                         authority.RecordNotStarted();
-                        acknowledge?.Invoke(GameLaunchReply.HiddenStartupUnavailable);
+                        acknowledge?.Invoke(new(GameLaunchState.HiddenStartupUnavailable));
                         return (false, false, null);
                     }
                     try { startup = new GameWindowStartup(); }

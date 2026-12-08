@@ -43,6 +43,8 @@ For a save workflow, first call `skylines_context`. At the main menu, read `save
 
 If the receipt records a visible startup window or cannot confirm attachment, keep that request ID. The launch observation can report an unverifiable show event, changed window conditions, failed window transfer, or timeout. After connection, `game.launch.presentation.get` reads the current window and presentation state, including any attachment issue the game observed. Use `game.launch.release` on the same ID when the player asks to take over.
 
+`GAME_ALREADY_RUNNING` means a Cities2 process already exists. Check the current game or wait for it to exit. `GAME_TARGET_UNVERIFIED` means the current user’s native data record could not be matched to a registered Steam installation. `GAME_LOCAL_MOD_REMOVED` means the selected data directory contains a local removal record and the mod needs to be restored from the installer. Each check takes place before a new process is created.
+
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` means the Launcher could not verify native hidden startup for the installed Unity player, so it recorded the request before creating a game process. A verified fatal startup dialog can be closed by the Launcher. Use the original receipt to check the resulting process state.
 
 ### Local Streamable HTTP
@@ -191,6 +193,8 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 处理存档时先调用 `skylines_context`。在主菜单，用 `saves.continue.get` 确认原版“继续”候选，用 `saves.list` 查指定档案，或用 `game.maps.list` 查新游戏地图。按玩家要求及返回的事实选择对应动作。按原操作回执核对原生加载结果和目标就绪，再重新读取 `skylines_context`。用操作状态判断进度，用当前加载代次定位城市对象。按原提交键查操作时，用 `describe operations.get` 查看 `submissionKey` 选择器的形状。启动请求用 `game.launch.get` 按原请求 ID 查询。回执无法核实时返回结果未知，后续仍用原 ID 核对。
 
 如果回执记有启动露窗或挂接未确认，沿用原请求 ID。启动回查会区分显示事件无法核验、窗口条件变化、移交失败和等待超时。连上游戏后用 `game.launch.presentation.get` 读取当前窗口、呈现状态和游戏已观察到的挂接失败阶段。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
+
+`GAME_ALREADY_RUNNING` 表示已有 Cities2 进程，可查询当前游戏或等原进程退出。`GAME_TARGET_UNVERIFIED` 表示当前用户的原生数据记录和 Steam 登记的游戏安装无法匹配。`GAME_LOCAL_MOD_REMOVED` 表示所选游戏数据目录有本地模组卸载记录，需要用安装包恢复本地模组。三种情况都发生在创建新进程前。
 
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` 表示无法确认当前 Unity 播放器支持原生隐藏启动，原请求记录为尚未创建游戏进程。Launcher 可对本次启动中已确认归属的致命错误弹窗请求正常关闭。用原回执查询进程结果。
 

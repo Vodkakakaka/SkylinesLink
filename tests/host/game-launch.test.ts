@@ -22,6 +22,7 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
   const sockets = new Set<Socket>();
   const signal = new AbortController();
   const interrupted = new AbortController();
+  let admissionFailure: number | undefined;
   const server = createServer(socket => {
     sockets.add(socket);
     socket.once('close', () => { sockets.delete(socket); });
@@ -39,6 +40,12 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
       input.fill(0);
       if (observed.length === 6) { interrupted.abort(); return; }
       const result = Buffer.alloc(14);
+      if (admissionFailure !== undefined) {
+        result[0] = admissionFailure;
+        admissionFailure = undefined;
+        socket.write(result);
+        return;
+      }
       result[0] = observed.length === 5 ? 7 : observed.length === 7 ? 3 : 1;
       if (observed.length >= 8) {
         result[0] = 2;
@@ -84,6 +91,18 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
       assert.equal(result.processState, 'not-running');
       assert.equal(result.windowAttachment, reason);
     }
+    for (const [status, code] of [
+      [8, 'GAME_ALREADY_RUNNING'],
+      [9, 'GAME_TARGET_UNVERIFIED'],
+      [10, 'GAME_LOCAL_MOD_REMOVED'],
+    ] as const) {
+      admissionFailure = status;
+      await assert.rejects(launch.start({ requestId, hideWindow: true, lowPower: true }, signal.signal),
+        error => error instanceof GameClientError && error.code === code && !error.mayHaveApplied);
+    }
+    admissionFailure = 8;
+    await assert.rejects(launch.lookup(requestId, signal.signal),
+      error => error instanceof GameClientError && error.code === 'LAUNCH_LOOKUP_UNAVAILABLE');
   } finally {
     signal.abort(); interrupted.abort();
     for (const socket of sockets) socket.destroy();

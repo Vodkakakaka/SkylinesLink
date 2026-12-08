@@ -101,8 +101,7 @@ internal sealed class GameLaunchBridge(string environment, string profile, CoreP
         using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token);
         dispatch.CancelAfter(TimeSpan.FromSeconds(18));
         var result = await GameLaunchWorkerCommand.StartAsync(environment, profile, package.ManifestSha256, request, dispatch.Token);
-        if (result.State is not (GameLaunchState.NotStarted or GameLaunchState.WorkerUnavailable or
-            GameLaunchState.HiddenStartupUnavailable)) return result;
+        if (result.State is GameLaunchState.Created or GameLaunchState.Unknown) return result;
 
         // Another Launcher can consume the same ID after our first read. Never report its
         // result as a rejection just because this worker did not create the process.

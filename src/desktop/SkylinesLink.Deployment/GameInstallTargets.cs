@@ -199,10 +199,9 @@ internal sealed record GameInstallTarget(string GameDirectory, string UserDataDi
     internal string ModsDirectory => Path.Combine(UserDataDirectory, "Mods");
     internal string RemovedLocalModDirectory => Path.Combine(UserDataDirectory, ".skylineslink-removed");
 
-    internal void RequireGameLaunchAvailable()
+    internal bool HasLocalRemovalRecord()
     {
-        try { _ = File.GetAttributes(RemovedLocalModDirectory); }
-        catch (FileNotFoundException) { return; }
-        throw new InvalidOperationException("本地天际互联模组已移除或尚未恢复，请先完成安装。");
+        try { _ = File.GetAttributes(RemovedLocalModDirectory); return true; }
+        catch (FileNotFoundException) { return false; }
     }
 }

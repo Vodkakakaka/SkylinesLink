@@ -88,7 +88,7 @@ internal static class ProcessProbe
             var installation = GameInstallTargets.ResolveSteamLaunch();
             if (installation == null) return 2;
             using var target = SteamGameLaunchTarget.Open(installation);
-            target.RequireSameSessionAndStoppedGame();
+            if (!target.IsGameStoppedInSameSession()) return 2;
             using var player = target.OpenVerifiedHiddenPlayer();
             Console.WriteLine(JsonSerializer.Serialize(new { bound = true, nativeHiddenStartup = player != null }));
             return player != null ? 0 : 2;

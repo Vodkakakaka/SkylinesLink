@@ -126,8 +126,14 @@ function readReply(reply: Buffer, start: boolean): GameLaunchReceiptResultV4['re
     if (!start && reply[0] === 5) return { kind: 'no-receipt' };
     if (reply[0] === 1) return { kind: 'not-started' };
     if (start && (reply[0] === 4 || reply[0] === 6)) throw startUnavailable();
-    if (start && reply[0] === 7)
-      throw new GameClientError('LAUNCH_NATIVE_HIDE_UNAVAILABLE', '本次未创建游戏进程。当前游戏播放器的原生隐藏能力尚未确认。');
+    if (start) {
+      switch (reply[0]) {
+        case 7: throw new GameClientError('LAUNCH_NATIVE_HIDE_UNAVAILABLE', '本次未创建游戏进程。当前游戏播放器的原生隐藏能力尚未确认。');
+        case 8: throw new GameClientError('GAME_ALREADY_RUNNING', '检测到现有 Cities2 进程。查询当前游戏状态，或等原进程退出后重新发起启动。');
+        case 9: throw new GameClientError('GAME_TARGET_UNVERIFIED', '无法将当前用户的原生游戏数据记录与 Steam 登记的游戏安装匹配。');
+        case 10: throw new GameClientError('GAME_LOCAL_MOD_REMOVED', '当前游戏数据目录有本地模组卸载记录。请用安装包恢复本地模组。');
+      }
+    }
   }
   if (start) return { kind: 'outcome-unknown' };
   throw unavailable();

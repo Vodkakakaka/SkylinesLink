@@ -10,7 +10,11 @@ using SkylinesLink.Shared.Processes;
 namespace SkylinesLink.Launcher;
 
 internal enum GameLaunchRequest : byte { Start = 1, ReadReceipt = 2 }
-internal enum GameLaunchState : byte { NotStarted = 1, Created = 2, Unknown = 3, WorkerUnavailable = 4, ReceiptMissing = 5, ReceiptUnavailable = 6, HiddenStartupUnavailable = 7 }
+internal enum GameLaunchState : byte
+{
+    NotStarted = 1, Created = 2, Unknown = 3, WorkerUnavailable = 4, ReceiptMissing = 5, ReceiptUnavailable = 6,
+    HiddenStartupUnavailable = 7, GameAlreadyRunning = 8, GameTargetUnverified = 9, LocalModRemoved = 10
+}
 internal enum GameLaunchProcessState : byte { Unconfirmed = 0, Running = 1, NotRunning = 2 }
 
 internal readonly record struct GameLaunchReply(GameLaunchState State, uint ProcessId = 0, long CreationTime = 0,
@@ -20,7 +24,6 @@ internal readonly record struct GameLaunchReply(GameLaunchState State, uint Proc
     internal static readonly GameLaunchReply NotStarted = new(GameLaunchState.NotStarted);
     internal static readonly GameLaunchReply Unknown = new(GameLaunchState.Unknown);
     internal static readonly GameLaunchReply WorkerUnavailable = new(GameLaunchState.WorkerUnavailable);
-    internal static readonly GameLaunchReply HiddenStartupUnavailable = new(GameLaunchState.HiddenStartupUnavailable);
 }
 
 internal static class GameLaunchWire
@@ -70,13 +73,12 @@ internal static class GameLaunchWire
         var state = (GameLaunchState)frame[0];
         uint pid = BinaryPrimitives.ReadUInt32LittleEndian(frame[1..5]);
         long created = BinaryPrimitives.ReadInt64LittleEndian(frame[5..13]);
-        return state switch
-        {
-            GameLaunchState.Created when pid != 0 && created > 0 => new(state, pid, created),
-            GameLaunchState.NotStarted when pid == 0 && created == 0 => GameLaunchReply.NotStarted,
-            GameLaunchState.HiddenStartupUnavailable when pid == 0 && created == 0 => GameLaunchReply.HiddenStartupUnavailable,
-            _ => GameLaunchReply.Unknown
-        };
+        if (state == GameLaunchState.Created && pid != 0 && created > 0) return new(state, pid, created);
+        if (pid != 0 || created != 0) return GameLaunchReply.Unknown;
+        return state is GameLaunchState.NotStarted or GameLaunchState.HiddenStartupUnavailable or
+            GameLaunchState.GameAlreadyRunning or GameLaunchState.GameTargetUnverified or GameLaunchState.LocalModRemoved
+            ? new(state)
+            : GameLaunchReply.Unknown;
     }
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
