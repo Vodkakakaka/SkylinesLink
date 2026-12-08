@@ -1,7 +1,6 @@
 import { open } from 'node:fs/promises';
-import { productCapabilities } from '../catalog/catalog.ts';
+import type { Capability } from '../catalog/catalog.ts';
 import type { GameClient } from '../game-client/game-client.ts';
-import { createToolHandlers } from '../mcp/server.ts';
 import { productVersion } from '../shared/identity.ts';
 import { parseRawContractJson } from '../shared/json-budget.ts';
 import { probeLimits } from '../shared/limits.ts';
@@ -42,7 +41,7 @@ async function readArgumentsStdin() {
 
 const toolsUsage = 'tools [--match TEXT] [--effect read|write]';
 
-function listTools(options: readonly string[]) {
+function listTools(catalogue: readonly Capability[], options: readonly string[]) {
   let match: string | undefined;
   let effect: 'read' | 'write' | undefined;
   for (let i = 0; i < options.length; i += 2) {
@@ -56,7 +55,7 @@ function listTools(options: readonly string[]) {
       return error('CLI_USAGE', 'Use --cli ' + toolsUsage + '.');
     }
   }
-  const tools = productCapabilities.filter(capability =>
+  const tools = catalogue.filter(capability =>
     (effect === undefined || capability.effect === effect) &&
     (match === undefined || capability.id.toLowerCase().includes(match) ||
       capability.toolName.toLowerCase().includes(match) || capability.description.toLowerCase().includes(match)),
@@ -67,7 +66,7 @@ function listTools(options: readonly string[]) {
   return { exitCode: 0, body: { ok: true, version: productVersion, tools } };
 }
 
-export async function runCli(args: readonly string[], game: GameClient, signal: AbortSignal) {
+export async function runCli(args: readonly string[], openGame: () => Promise<GameClient>, signal: AbortSignal) {
   const [command = 'help', name, inputOption, input] = args;
   if ((command === 'help' || command === '--help') && args.length <= 1) {
     return { exitCode: 0, body: { ok: true, version: productVersion,
@@ -86,7 +85,8 @@ export async function runCli(args: readonly string[], game: GameClient, signal: 
         '4': 'Cleanup incomplete', '74': 'Result delivery failed', '124': 'Deadline expired', '130': 'Interrupted' },
     } };
   }
-  if (command === 'tools') return listTools(args.slice(1));
+  const { productCapabilities } = await import('../catalog/catalog.ts');
+  if (command === 'tools') return listTools(productCapabilities, args.slice(1));
   const fromStdin = args.length === 3 && inputOption === '--json-stdin';
   const fromArgument = args.length === 4 && input !== undefined && (inputOption === '--json' || inputOption === '--json-file');
   if (!name || (command === 'describe' ? args.length !== 2 :
@@ -121,7 +121,8 @@ export async function runCli(args: readonly string[], game: GameClient, signal: 
   catch { return error('INVALID_JSON', 'Supply one bounded UTF-8 JSON object using --json, --json-file or --json-stdin.'); }
   const checked = capability.validateInput(invocation);
   if (!checked.valid) return error('INVALID_ARGUMENTS', 'The input does not match the tool schema.', checked.issues);
-  const handler = createToolHandlers({ game })(capability);
+  const { createToolHandlers } = await import('../mcp/server.ts');
+  const handler = createToolHandlers({ game: await openGame() })(capability);
   const result = await handler(invocation as Record<string, unknown>, { mcpReq: { id: 0, signal } });
   return { exitCode: result.isError ? 1 : 0, body: { ok: !result.isError, tool: capability.toolName,
     result: result.structuredContent ?? { content: result.content } } };

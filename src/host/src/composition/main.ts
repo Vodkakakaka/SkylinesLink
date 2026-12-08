@@ -1,12 +1,7 @@
-import { startStdioHost } from '../mcp/transports/stdio.ts';
-import { DiscoveredGameClient } from '../game-client/discovered-game-client.ts';
-import { discoverHttpConnection, watchHttpAuthorization } from '../game-client/discovery.ts';
+import type { DiscoveredGameClient, DiscoveredGameDependencies } from '../game-client/discovered-game-client.ts';
 import { GameClientError } from '../game-client/game-client.ts';
 import { parseHostOptions } from './options.ts';
-import { connectStdioRelay, type StdioRelay } from './stdio-relay.ts';
-import { NativeHistoryReader } from '../game-client/history-reader.ts';
-import { startExitProcessWatch } from '../game-client/exit-process-watch.ts';
-import { GameLaunchClient } from '../game-client/game-launch-client.ts';
+import type { StdioRelay } from './stdio-relay.ts';
 
 async function main() {
   let options: ReturnType<typeof parseHostOptions>;
@@ -15,7 +10,7 @@ async function main() {
   let relay: StdioRelay | undefined;
   let game: DiscoveredGameClient | undefined;
   let host: { closed: Promise<void>; close(): Promise<void> } | undefined;
-  let authorizationWatch: Awaited<ReturnType<typeof watchHttpAuthorization>> | undefined;
+  let authorizationWatch: Awaited<ReturnType<typeof import('../game-client/discovery.ts').watchHttpAuthorization>> | undefined;
   const stopped = new AbortController();
   const stop = () => {
     stopped.abort();
@@ -24,21 +19,37 @@ async function main() {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   try {
-    if (options.transport === 'stdio') relay = await connectStdioRelay(options.stdioRelay, 5000, stopped.signal);
+    if (options.transport === 'stdio') {
+      const { connectStdioRelay } = await import('./stdio-relay.ts');
+      relay = await connectStdioRelay(options.stdioRelay, 5000, stopped.signal);
+    }
     const nativeEntry = options.historyReader;
     const selection = { ...options, userProfile: process.env.USERPROFILE ?? '' };
-    const http = options.transport === 'http' ? await discoverHttpConnection(selection) : undefined;
     const launchPipe = process.env.SKYLINESLINK_LAUNCH_PIPE;
-    game = new DiscoveredGameClient(selection, {
-      ...(nativeEntry ? { historyReader: new NativeHistoryReader(nativeEntry), observeExit: processId => startExitProcessWatch(nativeEntry, processId) } : {}),
-      ...(launchPipe ? { launch: new GameLaunchClient(launchPipe, selection) } : {}),
-      ...(http ? { httpGrant: { ...http.handoff, externalHttpToken: http.authorization.token } } : {}),
-    });
+    async function openGame(httpGrant?: DiscoveredGameDependencies['httpGrant']) {
+      const { DiscoveredGameClient } = await import('../game-client/discovered-game-client.ts');
+      const dependencies: DiscoveredGameDependencies = {};
+      if (nativeEntry) {
+        const { NativeHistoryReader } = await import('../game-client/history-reader.ts');
+        const { startExitProcessWatch } = await import('../game-client/exit-process-watch.ts');
+        dependencies.historyReader = new NativeHistoryReader(nativeEntry);
+        dependencies.observeExit = processId => startExitProcessWatch(nativeEntry, processId);
+      }
+      if (launchPipe) {
+        const { GameLaunchClient } = await import('../game-client/game-launch-client.ts');
+        dependencies.launch = new GameLaunchClient(launchPipe, selection);
+      }
+      if (httpGrant) dependencies.httpGrant = httpGrant;
+      stopped.signal.throwIfAborted();
+      const opened = new DiscoveredGameClient(selection, dependencies);
+      game = opened;
+      return opened;
+    }
     if (options.transport === 'cli') {
       const { runCli } = await import('./cli.ts');
-      const result = await runCli(options.command, game, stopped.signal);
+      const result = await runCli(options.command, openGame, stopped.signal);
       let cleanupIncomplete = false;
-      try { await game.close(); } catch { cleanupIncomplete = true; }
+      try { await game?.close(); } catch { cleanupIncomplete = true; }
       const body = cleanupIncomplete ? { ...result.body, cleanupIncomplete } : result.body;
       await new Promise<void>((resolve, reject) => {
         process.stdout.write(JSON.stringify(body) + '\n', error => error ? reject(error) : resolve());
@@ -46,26 +57,29 @@ async function main() {
       process.exitCode = cleanupIncomplete ? 4 : result.exitCode;
       return;
     }
-    if (options.transport === 'http' && http) {
+    if (options.transport === 'http') {
+      const { discoverHttpConnection, watchHttpAuthorization } = await import('../game-client/discovery.ts');
+      const http = await discoverHttpConnection(selection);
       const { connection, authorization } = http;
+      const linkedGame = await openGame({ ...http.handoff, externalHttpToken: authorization.token });
       let verifiedLive = false;
       if (connection) {
-        try { await game.open(connection, stopped.signal); verifiedLive = true; }
+        try { await linkedGame.open(connection, stopped.signal); verifiedLive = true; }
         catch (error) {
           if (!(error instanceof GameClientError) || error.code !== 'GAME_ENDPOINT_MISSING') throw error;
         }
       }
       authorizationWatch = await watchHttpAuthorization(selection, http.handoff, authorization.token);
-      const handoff = { ...http.handoff, get authorityEpoch() { return game?.subject?.authorityEpoch ?? http.handoff.authorityEpoch; } };
+      const handoff = { ...http.handoff, get authorityEpoch() { return linkedGame.subject?.authorityEpoch ?? http.handoff.authorityEpoch; } };
       const signal = AbortSignal.any([authorizationWatch.signal, stopped.signal]);
       const { startHttpHost } = await import('../mcp/transports/http.ts');
       const { waitForHttpDrain } = await import('../mcp/transports/http-handoff.ts');
-      const listen = { game, authorization, port: options.port, handoff, authorizationSignal: signal };
+      const listen = { game: linkedGame, authorization, port: options.port, handoff, authorizationSignal: signal };
       try { host = await startHttpHost(listen); }
       catch (error) {
         if ((error as NodeJS.ErrnoException)?.code !== 'EADDRINUSE' || !verifiedLive) throw error;
         const gameEnded = new AbortController();
-        const unsubscribe = game.onGameClosing(() => gameEnded.abort(new GameClientError('GAME_UNAVAILABLE', '等待端口期间游戏连接已关闭。')));
+        const unsubscribe = linkedGame.onGameClosing(() => gameEnded.abort(new GameClientError('GAME_UNAVAILABLE', '等待端口期间游戏连接已关闭。')));
         try {
           if (!await waitForHttpDrain(options.port, authorization.token, handoff, AbortSignal.any([signal, gameEnded.signal]))) throw error;
         } finally { unsubscribe(); }
@@ -77,7 +91,8 @@ async function main() {
         }
       }
     } else {
-      host = startStdioHost({ game }, relay!.input, relay!.output);
+      const { startStdioHost } = await import('../mcp/transports/stdio.ts');
+      host = startStdioHost({ game: await openGame() }, relay!.input, relay!.output);
     }
     if (stopped.signal.aborted) await host.close();
     await host.closed;
