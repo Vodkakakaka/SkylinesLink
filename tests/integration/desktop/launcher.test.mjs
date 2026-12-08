@@ -2409,12 +2409,17 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
     await unlink(f.destination);
 
     await mkdir(stage);
-    await writeFile(join(stage, '.core-sha256'), hash(f.manifest));
-    await writeFile(join(stage, 'SkylinesLink.Mod.dll'), 'partial');
+    const unfinishedMarker = join(stage, '.core-sha256.next');
+    await writeFile(unfinishedMarker, 'partial marker');
     const occupied = join(f.directory, 'activation.next');
     await mkdir(occupied);
     assert.throws(install, error => error.status === 1 && /activation/.test(error.stderr));
+    await assert.rejects(readFile(unfinishedMarker), { code: 'ENOENT' });
+    assert.equal(await readFile(join(stage, '.core-sha256'), 'utf8'), hash(f.manifest));
     await assert.rejects(readdir(destination), { code: 'ENOENT' });
+
+    await writeFile(join(stage, 'SkylinesLink.Mod.dll'), 'partial payload');
+    assert.throws(install, error => error.status === 1 && /activation/.test(error.stderr));
     assert.deepEqual(await readFile(join(stage, 'SkylinesLink.Mod.dll')), await readFile(join(f.source, 'mod/SkylinesLink.Mod.dll')));
     await rmdir(occupied);
 
@@ -2736,6 +2741,25 @@ test('离线准备：白名单、中文空格路径、重复复用，保留原�
     assert.match(prepare(f), /^already-prepared\r?\n/);
     assert.equal(await readFile(join(f.directory, 'activation.json'), 'utf8'), f.activation);
     assert.equal((await readdir(f.directory)).includes('connection'), false);
+  } finally { cleanup(f); }
+});
+
+test('离线准备：未发布的归属清单可以重写，夹带其他内容时保留现场', async () => {
+  const f = await preparationFixture();
+  try {
+    await mkdir(f.stage, { recursive: true });
+    const slot = join(f.stage, 'preparation-manifest.next');
+    await writeFile(slot, '{partial');
+    const unrelated = join(f.stage, 'keep.txt');
+    await writeFile(unrelated, 'preserve');
+    assert.throws(() => prepare(f));
+    assert.equal(await readFile(slot, 'utf8'), '{partial');
+    assert.equal(await readFile(unrelated, 'utf8'), 'preserve');
+
+    await unlink(unrelated);
+    assert.match(prepare(f), /^prepared\r?\n/);
+    assert.deepEqual(await readFile(join(f.destination, 'core-manifest.json')), f.manifest);
+    assert.deepEqual((await readdir(f.destination)).sort(), ['core-manifest.json', 'host']);
   } finally { cleanup(f); }
 });
 

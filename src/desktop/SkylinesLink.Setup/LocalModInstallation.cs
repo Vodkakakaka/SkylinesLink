@@ -12,6 +12,7 @@ namespace SkylinesLink.Setup;
 internal static partial class LocalModInstallation
 {
     private const string Marker = ".core-sha256";
+    private const string MarkerSlot = ".core-sha256.next";
     private const string LocalDirectory = "SkylinesLink";
     private const string StageDirectory = ".skylineslink-install";
 
@@ -123,8 +124,7 @@ internal static partial class LocalModInstallation
                 }
                 catch { marker.Dispose(); throw; }
             }
-            using var entries = Directory.EnumerateFileSystemEntries(stage).GetEnumerator();
-            if (entries.MoveNext()) throw new InvalidDataException("暂存目录非空且缺少 Core 归属");
+            PreparationFiles.RequireUnpublishedDirectory(stage, MarkerSlot);
         }
         if (requireOwnedStage)
             throw new InvalidDataException("本地更新缺少本次暂存目录的归属记录");
@@ -139,11 +139,12 @@ internal static partial class LocalModInstallation
         if (!resuming)
         {
             // Core preparation can outlast an external writer's directory creation.
-            using var entries = Directory.EnumerateFileSystemEntries(stage).GetEnumerator();
-            if (entries.MoveNext()) throw new InvalidDataException("暂存目录非空且缺少 Core 归属");
-            using var marker = paths.OpenWritable(Path.Combine(stage, Marker), createNew: true);
+            PreparationFiles.RequireUnpublishedDirectory(stage, MarkerSlot);
+            using var marker = paths.OpenWritable(Path.Combine(stage, MarkerSlot), canRename: true);
+            marker.SetLength(0);
             marker.Write(identity);
             marker.Flush(true);
+            paths.PublishFile(marker, Path.Combine(stage, Marker));
         }
         ValidateFileNames(stage, assets);
         foreach (var item in assets)

@@ -42,27 +42,23 @@ internal static class CorePreparation
 
         // 自报清单不能扩大恢复归属；仅允许本次已核源清单中的路径。
         step = "inspect-preparation";
-        ValidateTree(destination, package, paths, preparing: true);
-        var preparationPath = Path.Combine(destination, "preparation-manifest.json");
-        var hasPreparation = File.Exists(preparationPath);
-        if (!hasPreparation)
-        {
-            using var entries = Directory.EnumerateFileSystemEntries(destination).GetEnumerator();
-            if (entries.MoveNext())
-                throw new InvalidDataException("缺少准备清单但暂存目录非空");
-        }
-        using var manifest = paths.OpenWritable(preparationPath, createNew: !hasPreparation, canRename: true);
+        string preparationPath = Path.Combine(destination, CorePackage.PreparationManifestName);
+        bool hasPreparation = File.Exists(preparationPath);
+        if (hasPreparation) ValidateTree(destination, package, paths, preparing: true);
+        else PreparationFiles.RequireUnpublishedDirectory(destination, CorePackage.PreparationSlotName);
+
         step = "write-preparation-manifest";
+        string workingPath = hasPreparation ? preparationPath : Path.Combine(destination, CorePackage.PreparationSlotName);
+        using var manifest = paths.OpenWritable(workingPath, canRename: true);
         if (!hasPreparation)
         {
+            manifest.SetLength(0);
             package.CopyManifestTo(manifest);
             manifest.Flush(true);
+            paths.PublishFile(manifest, preparationPath);
         }
-        else
-        {
-            if (manifest.Length > 1024 * 1024 || !HashMatches(manifest, package.ManifestSha256))
-                throw new InvalidDataException("准备清单损坏或不匹配");
-        }
+        else if (manifest.Length > CorePackage.MaximumManifestBytes || !HashMatches(manifest, package.ManifestSha256))
+            throw new InvalidDataException("准备清单损坏或不匹配");
 
         foreach (var file in package.Manifest.Files)
         {
@@ -120,7 +116,7 @@ internal static class CorePreparation
     internal static void ValidateTree(string root, CorePackage package, PreparationFiles paths, bool preparing,
         List<string>? removalDirectories = null)
     {
-        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { preparing ? "preparation-manifest.json" : "core-manifest.json" };
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { preparing ? CorePackage.PreparationManifestName : "core-manifest.json" };
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in package.Manifest.Files)
         {

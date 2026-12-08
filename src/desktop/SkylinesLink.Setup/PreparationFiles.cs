@@ -83,6 +83,13 @@ internal sealed class PreparationFiles : IDisposable
         catch { handle.Dispose(); throw; }
     }
 
+    public static void RequireUnpublishedDirectory(string directory, string slotName)
+    {
+        foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+            if (!Path.GetFileName(entry).Equals(slotName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("未确认归属的安装目录存在其他条目");
+    }
+
     public void PublishFile(FileStream file, string destination, bool replaceExisting = false)
         => Publish(file.SafeFileHandle, destination, replaceExisting);
 

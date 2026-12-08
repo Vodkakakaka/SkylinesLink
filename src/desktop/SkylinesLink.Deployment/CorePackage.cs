@@ -12,6 +12,8 @@ namespace SkylinesLink.Deployment;
 public sealed class CorePackage : IDisposable
 {
     internal const int MaximumManifestBytes = 1024 * 1024;
+    internal const string PreparationManifestName = "preparation-manifest.json";
+    internal const string PreparationSlotName = "preparation-manifest.next";
     private const long MaximumCoreBytes = 1024L * 1024 * 1024;
     private readonly Dictionary<string, FileStream> filePins = new(StringComparer.OrdinalIgnoreCase);
     private FileStream? manifestPin;
@@ -56,7 +58,8 @@ public sealed class CorePackage : IDisposable
                 if (total > MaximumCoreBytes) throw new InvalidDataException("核心制品超出当前验证预算");
                 var firstSegment = item.Path.Split('/')[0];
                 if (firstSegment.Equals("core-manifest.json", StringComparison.OrdinalIgnoreCase)
-                    || firstSegment.Equals("preparation-manifest.json", StringComparison.OrdinalIgnoreCase)
+                    || firstSegment.Equals(PreparationManifestName, StringComparison.OrdinalIgnoreCase)
+                    || firstSegment.Equals(PreparationSlotName, StringComparison.OrdinalIgnoreCase)
                     || !declared.Add(item.Path)) throw new InvalidDataException("清单存在重复或自引用文件");
                 string path = ResolveCorePath(package.Root, item.Path);
                 if (hostRuntimeOnly && !IsHostRuntimeFile(item.Path)) continue;
