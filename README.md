@@ -8,8 +8,6 @@ SkylinesLink connects players, their AI assistants and **Cities: Skylines II**. 
 
 SkylinesLink gives AI clients structured game facts, authorized actions, mod integrations, and verifiable receipts. It reuses existing game actions and adds capabilities where play requires them. Clients can plan around the current save and use retained task and operation IDs to pick up work after a load.
 
-**Developer preview: [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases).** Source downloads include a commit-bound manifest, checksums and validation summary. See the [preview guide](docs/development/preview.md) for the source layout, build commands and known limitations. There is no game-validated player installation release yet. Source archives are contributor downloads, not player installation packages.
-
 ![SkylinesLink original city-connection concept illustration; not a game screenshot](assets/branding/city-link-concept.png)
 
 *Original concept illustration. [Identity assets and provenance](assets/branding/README.md); this image does not depict game runtime or implemented UI.*
@@ -55,7 +53,6 @@ The reviewed Node executable distributed to players is a separate input with an 
 
 - [Architecture and component responsibilities](docs/architecture.md)
 - [Development toolchain and minimum versions](docs/development/toolchain.md)
-- [Developer preview, source layout and known limitations](docs/development/preview.md)
 - [Licensing and brand boundaries](docs/governance/licensing.md)
 - [Publication privacy](docs/governance/publication-privacy.md)
 - [Original identity assets and concept artwork](assets/branding/README.md)

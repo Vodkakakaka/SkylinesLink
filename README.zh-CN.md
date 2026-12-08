@@ -8,8 +8,6 @@ SkylinesLink 连接玩家、AI 助手和**《城市：天际线 II》**。你可
 
 SkylinesLink 向 AI 客户端提供结构化游戏事实、获准的操作、模组适配和可核回执。已有动作直接复用，游玩所需的缺口由项目补齐。客户端可以围绕当前存档规划，换档或重载后按原任务和操作身份核对并接续。
 
-**开发者预览版：[GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases)。** 源码下载附准确提交清单、校验值及验证摘要。源码结构、构建命令和已知限制见[预览版说明](docs/development/preview.md)。目前尚无经过游戏验收的玩家安装发行版，源码归档是贡献者下载内容，不是玩家安装包。
-
 ![SkylinesLink 原创城市互联概念插画，非游戏截图](assets/branding/city-link-concept.png)
 
 *原创概念插画。[标志素材与来源](assets/branding/README.md)；图片不代表游戏实机或已实现界面。*
