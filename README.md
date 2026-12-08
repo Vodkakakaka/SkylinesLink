@@ -14,11 +14,11 @@ SkylinesLink gives AI clients structured game facts, authorized actions, mod int
 
 ## Current status
 
-SkylinesLink is in development. On Windows, the installed Launcher has started the game in quiet mode and loaded the save selected by the game's Continue menu. In temporary cities, the installed CLI has connected roads at existing endpoints and along existing road segments, zoned vacant frontage, and built a water tower with its attached network node. Actual costs and native results were checked. Original submission keys still resolved after normal game exit.
+SkylinesLink is in development. Earlier Windows candidates loaded the save selected by the game's Continue menu, saved and reloaded a test city, and recovered receipts by their original keys after the process exited. In temporary cities, the installed CLI connected roads at existing endpoints and along existing road segments, zoned vacant frontage, and built a water tower with its attached network node. Actual costs and game results were checked.
 
 AI clients can discover the same tools through CLI or MCP, read their schemas, and check original operation receipts. The current source offers scoped city and building facts, public service and utility observations, and transport reads for lines, stops and registered vehicles. Local task records track the work explicitly delegated to the game. [Architecture and CLI examples](docs/architecture.md) · [Capability declarations](contracts/capabilities.json)
 
-Previous Windows candidates have saved and reloaded a test city and recovered receipts by their original keys. The first player release is pending clean-machine installation, cold startup through city load, player handoff in the same process, and performance across city sizes. [Installer and recovery commands](src/desktop/README.md#玩家首装)
+Earlier quiet startup runs reached a temporary city and exited normally. A later run failed to attach the hidden window and exited with an engine error. The first player release still needs clean-machine installation and verification of quiet startup through city load, normal exit, player handoff in the same process, and performance across city sizes. [Installer and recovery commands](src/desktop/README.md#玩家首装)
 
 ## Architecture and product goals
 
