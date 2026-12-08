@@ -105,7 +105,7 @@ Use `transport.lines.list` with the current `scope` and `lineOffset: 0` to find 
 
 Use `transport.line.modes.list` with `modeOffset: 0` to check native passenger and cargo modes and their unlock states. Each mode has a registered count and up to four exact asset references, with their lock states and native snapping distances in meters. Follow `nextOffset` for more modes. For more assets on the same mode page, keep `modeOffset` and advance `lineAssetOffset` by four until each needed mode's count is covered.
 
-Use `transport.route.preflight` with a current `lineAsset`, `service`, and the ordered `stops` from `transport.stops.list`. Repeated visits remain separate. The last stop connects back to the first. Each row reports its native qualifications and distance to the next stop when both positions are available. Compare that distance with `minimumWaypointDistance`. Inspect the actual line segments for computed paths.
+Use `transport.route.preflight` with a current `lineAsset`, `service`, and the ordered `stops` from `transport.stops.list`. Repeated visits remain separate. The last stop connects back to the first. Each row reports its native qualifications and distance to the next stop when both positions are available. `nextMeetsMinimumDistance` compares the result with the minimum for the selected line asset. An unknown position yields null. Inspect the actual line segments for computed paths.
 
 For an existing line, `transport.line.segments.get` with `segmentOffset: 0` returns the directed links. Pass a returned `segment` to `transport.segment.path.get` with `page: null`. Continue with `page.offset` set to `nextOffset` and `page.pathRevision` set to the returned `pathRevision`. If you get `TRANSPORT_PATH_CHANGED`, discard the assembled pages and restart. The revision tracks the native buffer and its observed path state. A path whose ready positions no longer match the current endpoints reports `stale` and retains its observed elements. Use `transport.stop.lines.get` with an exact `stop` and `routeOffset: 0` to find registered lines and waypoint slots. Keep the current `scope` for every call.
 
@@ -256,7 +256,7 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 
 用 `transport.line.modes.list` 和 `modeOffset: 0` 查客货运输方式及对应解锁状态。每项给出登记的线路资产总数和至多四个确切资产引用，附各自的锁状态和以米计的原生吸附距离。按 `nextOffset` 继续读方式。要读同页方式的后续资产，保持 `modeOffset` 并每次将 `lineAssetOffset` 增加 4，直至读完所需方式。
 
-用 `transport.route.preflight` 检查当前 `lineAsset`、客货用途 `service` 和从 `transport.stops.list` 取得的有序 `stops`。重复停靠按各次独立返回，末站回到首站。每项给出原生资格问题和两站位置都可用时的下一站距离，可与 `minimumWaypointDistance` 对照。实际寻路结果从已建线路的区段读取。
+用 `transport.route.preflight` 检查当前 `lineAsset`、客货用途 `service` 和从 `transport.stops.list` 取得的有序 `stops`。重复停靠按各次独立返回，末站回到首站。每项给出原生资格问题及下一站距离。`nextMeetsMinimumDistance` 标明是否达到线路资产的最小站距，任一位置未知时返回 null。实际寻路结果从已建线路的区段读取。
 
 已有线路可用 `transport.line.segments.get` 和 `segmentOffset: 0` 查看有向区段。将返回的 `segment` 交给 `transport.segment.path.get`，首请求传 `page: null`。续读时把 `nextOffset` 用作 `page.offset`，并原样传入 `page.pathRevision`。若返回 `TRANSPORT_PATH_CHANGED`，丢弃已拼接的各页，从第一页重读。版本跟踪原生缓冲与已观测的路径状态。上次就绪位置与当前端点不符时返回 `stale`，保留已观测的路径元素。用确切 `stop` 和 `routeOffset: 0` 调用 `transport.stop.lines.get`，反查登记线路和途经点槽位。每次调用使用当前 `scope`。
 

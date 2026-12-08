@@ -6,7 +6,7 @@ using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Unity.Entities;
 using Unity.Mathematics;
-using StopEntry = SkylinesLink.Contracts.TransportRoutePreflightResultTransportRoutePreflightStopsItem;
+using StopEntry = SkylinesLink.Contracts.TransportRoutePreflightResultV2TransportRoutePreflightStopsItem;
 using RouteStop = Game.Routes.TransportStop;
 using Transform = Game.Objects.Transform;
 
@@ -14,7 +14,7 @@ namespace SkylinesLink.Mod.Native
 {
     internal static class NativeTransportRoutePreflight
     {
-        internal static TransportRoutePreflightResult Capture(EntityManager entities, Entity lineAsset, EntityReadQuery request, uint frame)
+        internal static TransportRoutePreflightResultV2 Capture(EntityManager entities, Entity lineAsset, EntityReadQuery request, uint frame)
         {
             using var facts = entities.CreateEntityQuery(ComponentType.ReadOnly<RouteData>(), ComponentType.ReadOnly<TransportLineData>(),
                 ComponentType.ReadOnly<Locked>(), ComponentType.ReadOnly<RouteStop>(), ComponentType.ReadOnly<ConnectedRoute>(),
@@ -46,23 +46,28 @@ namespace SkylinesLink.Mod.Native
                 var stop = new Entity { Index = reference.Index, Version = reference.Version };
                 string? issue = ReadStop(entities, stop, line.m_TransportType, cargo, out var position);
                 if (i == 0) first = position;
-                else stops[i - 1].NextDistance = Distance(previous, position);
+                else SetNextLeg(stops[i - 1], previous, position, minimumDistance);
                 previous = position;
                 stops.Add(new StopEntry {
                     Slot = i, Stop = new() { Index = reference.Index, Version = reference.Version }, Issue = issue,
                     Position = position is float3 point ? new() { X = point.x, Y = point.y, Z = point.z } : null,
                 });
             }
-            stops[stops.Count - 1].NextDistance = Distance(previous, first);
-            return new TransportRoutePreflightResultTransportRoutePreflight {
+            SetNextLeg(stops[stops.Count - 1], previous, first, minimumDistance);
+            return new TransportRoutePreflightResultV2TransportRoutePreflight {
                 Kind = "transportRoutePreflight", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 LineAsset = new() { Index = lineAsset.Index, Version = lineAsset.Version }, Service = request.TransportView!, Mode = mode,
                 SimulationFrame = frame, MinimumWaypointDistance = minimumDistance, Stops = stops
             };
         }
 
-        private static double? Distance(float3? from, float3? to) =>
-            from is float3 a && to is float3 b ? math.distance(a, b) : (double?)null;
+        private static void SetNextLeg(StopEntry stop, float3? from, float3? to, float minimumDistance)
+        {
+            if (from is not float3 start || to is not float3 end) return;
+            float distance = math.distance(start, end);
+            stop.NextDistance = distance;
+            stop.NextMeetsMinimumDistance = distance >= minimumDistance;
+        }
 
         private static string? ReadStop(EntityManager entities, Entity stop, TransportType mode, bool cargo, out float3? position)
         {
@@ -80,6 +85,6 @@ namespace SkylinesLink.Mod.Native
             return position.HasValue ? null : "STOP_POSITION_UNAVAILABLE";
         }
 
-        internal static TransportRoutePreflightResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static TransportRoutePreflightResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

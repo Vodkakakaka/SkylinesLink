@@ -480,7 +480,8 @@
     "urn:skylineslink:contract:operation-lookup:35": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-route-preflight-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-route-preflight-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:game-launch-presentation-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:game-launch-presentation-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-route-preflight-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -950,7 +951,8 @@
       "1": "02e6f5b765633a8aef5b030e0e94152cc26ddd8b6b1b4837637edd375131b280"
     },
     "transport.route.preflight": {
-      "1": "eb304863d1bf739100c8812e76227fac595238bd6df4e86dcbef5a3234b53391"
+      "1": "eb304863d1bf739100c8812e76227fac595238bd6df4e86dcbef5a3234b53391",
+      "2": "bda5d7d8a721987f14e2bb8ddf240233db70b4bd506b6efbea80d326d3c0f05f"
     }
   }
 }

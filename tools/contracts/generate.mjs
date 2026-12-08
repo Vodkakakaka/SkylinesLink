@@ -730,10 +730,12 @@ const declarations=currentIdentities.declarations;
 // result is a wire response, not a persisted checkpoint or journal record.
 const lookupOutputId = declarations.find(capability => capability.id === 'operations.get').outputId;
 historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name);
-// The retired storage documents still participate in identity and source-shape checks.
-const retiredStorageNames = new Set(['journal-control', 'operation-journal-record', 'operation-journal-record-v2']);
+// Source-only revisions participate in identity and shape checks without entering either runtime.
+const sourceOnlyNames = new Set([
+  'journal-control', 'operation-journal-record', 'operation-journal-record-v2', 'transport-route-preflight-result',
+]);
 const runtimeEntries = entries.filter(({ name, schema }) =>
-  !retiredStorageNames.has(name) &&
+  !sourceOnlyNames.has(name) &&
   (!schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId) &&
   (!name.startsWith('operation-history-checkpoint') || name === currentCheckpointName));
 // Public guides and schema descriptions are served by Host directly. The game

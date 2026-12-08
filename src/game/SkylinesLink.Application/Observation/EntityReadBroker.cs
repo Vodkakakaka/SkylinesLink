@@ -227,7 +227,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehiclesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehicleOptionsResultV3 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineSettingsResultV2 result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, TransportRoutePreflightResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, TransportRoutePreflightResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportStopsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportTaxiStandsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, PlacementAssetResolveResult result) : this(scope, (object)result) { }
@@ -312,7 +312,7 @@ namespace SkylinesLink.Application.Observation
             current.Bounds?.Min == requested.Bounds?.Min && current.Bounds?.Max == requested.Bounds?.Max;
 
         private static bool MatchesRouteStops(IReadOnlyList<(int Index, int Version)> requested,
-            IReadOnlyList<TransportRoutePreflightResultTransportRoutePreflightStopsItem> observed)
+            IReadOnlyList<TransportRoutePreflightResultV2TransportRoutePreflightStopsItem> observed)
         {
             if (requested.Count != observed.Count) return false;
             for (int i = 0; i < observed.Count; i++)
@@ -343,7 +343,7 @@ namespace SkylinesLink.Application.Observation
                 TransportLineVehiclesResultUnavailable _ => query.Kind == EntityReadKind.TransportLineVehicles,
                 TransportLineVehicleOptionsResultV3Unavailable _ => query.Kind == EntityReadKind.TransportLineVehicleOptions,
                 TransportLineSettingsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineSettings,
-                TransportRoutePreflightResultUnavailable _ => query.Kind == EntityReadKind.TransportRoutePreflight,
+                TransportRoutePreflightResultV2Unavailable _ => query.Kind == EntityReadKind.TransportRoutePreflight,
                 TransportStopsResultUnavailable _ => query.Kind == EntityReadKind.TransportStops,
                 TransportTaxiStandsResultUnavailable _ => query.Kind == EntityReadKind.TransportTaxiStands,
                 PlacementAssetResolveResultUnavailable _ => query.Kind == EntityReadKind.PlacementAssetResolve,
@@ -420,7 +420,7 @@ namespace SkylinesLink.Application.Observation
                         options.Scope.Generation, options.Line.Index, options.Line.Version),
                 TransportLineSettingsResultV2TransportLineSettings settings => query.Kind == EntityReadKind.TransportLineSettings &&
                     query.IncludeAllocation == (settings.Allocation != null) && query.MatchesReference(settings.Scope.InstanceId, settings.Scope.Generation, settings.Line.Index, settings.Line.Version),
-                TransportRoutePreflightResultTransportRoutePreflight route => query.Kind == EntityReadKind.TransportRoutePreflight &&
+                TransportRoutePreflightResultV2TransportRoutePreflight route => query.Kind == EntityReadKind.TransportRoutePreflight &&
                     query.MatchesReference(route.Scope.InstanceId, route.Scope.Generation, route.LineAsset.Index, route.LineAsset.Version) &&
                     route.Service == query.TransportView && MatchesRouteStops(query.RouteStops!, route.Stops),
                 TransportStopsResultTransportStops stops => query.Kind == EntityReadKind.TransportStops &&
@@ -502,7 +502,7 @@ namespace SkylinesLink.Application.Observation
             TransportLineVehiclesResult vehicles => ContractCodec.EncodeTransportLineVehiclesResult(vehicles),
             TransportLineVehicleOptionsResultV3 options => ContractCodec.EncodeTransportLineVehicleOptionsResultV3(options),
             TransportLineSettingsResultV2 settings => ContractCodec.EncodeTransportLineSettingsResultV2(settings),
-            TransportRoutePreflightResult route => ContractCodec.EncodeTransportRoutePreflightResult(route),
+            TransportRoutePreflightResultV2 route => ContractCodec.EncodeTransportRoutePreflightResultV2(route),
             TransportStopsResult stops => ContractCodec.EncodeTransportStopsResult(stops),
             TransportTaxiStandsResult stands => ContractCodec.EncodeTransportTaxiStandsResult(stands),
             PlacementAssetResolveResult placement => ContractCodec.EncodePlacementAssetResolveResult(placement),
