@@ -557,7 +557,6 @@ const developmentHistoryModel=entries.find(e=>e.name==='operation-history-checkp
 const native3QueryModel=entries.find(e=>e.name==='native-history-request-v3').model.properties.query;
 const nativeTaskResultModel=entries.find(e=>e.name==='native-task-capture').model.properties.result;
 const selectorModel=entries.find(e=>e.name==='operation-query-v3').model.properties.selector;
-const journalControlModel=entries.find(e=>e.name==='journal-control').model;
 const guidanceSearchModel=entries.find(e=>e.name==='guidance-search-result').model;
 const mixedJournalModel=entries.find(e=>e.name==='operation-journal-record-v3').model;
 const mixedCreated=mixedJournalModel.properties.entry.branches.find(branch=>branch.properties.kind.const==='taskCreated');
@@ -694,7 +693,6 @@ const sharedTypes={HistoryRecord:checkpointModel.properties.records.items,
   HistoryContext:checkpointModel.properties.records.items.properties.sourceContext,
   HistoryLoad:checkpointModel.properties.records.items.properties.load,OperationSelector:selectorModel,
   OperationSubmissionKey:selectorModel.branches[1].properties.submissionKey,
-  JournalSourceCut:journalControlModel.properties.entry.branches.find(branch=>branch.properties.kind.const==='preparing').properties.source,
   JournalSourceCutV2:mixedControlModel.properties.entry.branches.find(branch=>branch.properties.kind.const==='preparing').properties.source,
   OperationActorIdentity:mixedJournalModel.properties.entry.branches.find(branch=>branch.properties.kind.const==='accepted').properties.actorIdentity,
   TaskDecision:mixedCreated.properties.decision,TaskDecisionActor:mixedCreated.properties.decision.properties.actor,
@@ -732,7 +730,10 @@ const declarations=currentIdentities.declarations;
 // result is a wire response, not a persisted checkpoint or journal record.
 const lookupOutputId = declarations.find(capability => capability.id === 'operations.get').outputId;
 historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name);
+// The retired storage documents still participate in identity and source-shape checks.
+const retiredStorageNames = new Set(['journal-control', 'operation-journal-record', 'operation-journal-record-v2']);
 const runtimeEntries = entries.filter(({ name, schema }) =>
+  !retiredStorageNames.has(name) &&
   (!schema.$id.startsWith('urn:skylineslink:contract:operation-lookup:') || schema.$id === lookupOutputId) &&
   (!name.startsWith('operation-history-checkpoint') || name === currentCheckpointName));
 // Public guides and schema descriptions are served by Host directly. The game
@@ -910,7 +911,7 @@ function encode(s,v,depth=0) {
   const inner=s.type==='null'?'JValue.CreateNull()':['string','integer','number','boolean'].includes(s.type)?'new JValue('+v+')':s.type==='array'?'new JArray('+v+'.Select(x'+depth+' => '+encode(s.items,'x'+depth,depth+1)+'))':s.boundary?v+'.DeepClone()':'Write'+s.csName+'('+v+')';
   return s.nullable?'('+v+' == null ? JValue.CreateNull() : '+inner+')':inner;
 }
-for(const e of managedEntries)register(e.model,pascal(e.name),historyNames.has(e.name)||e.name==='journal-control'||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
+for(const e of managedEntries)register(e.model,pascal(e.name),historyNames.has(e.name)||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
 const modelsCs=[...managedHeader,...classes,'}',''].join('\n');
 const codecCs=[...managedHeader,'public static class ContractCodec {',...methods];
 for(const e of managedEntries) {

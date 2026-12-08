@@ -7,7 +7,7 @@ var root = Directory.GetCurrentDirectory();
 var file = args.Length == 0 ? Path.Combine(root, "contracts", "fixtures", "cases.json") : args[0];
 var cases = (JArray)JToken.Parse(File.ReadAllText(file));
 if (args.Length == 0)
-    foreach (var name in new[] { "operation-v2-cases.json", "operation-journal-cases.json", "operation-v3-cases.json", "operation-journal-v2-cases.json", "history-cases.json", "mixed-history-cases.json", "journal-control-cases.json", "authorization-v2-cases.json", "mixed-journal-cases.json", "journal-control-v2-cases.json", "task-stop-cases.json", "module-runtime-cases.json", "building-inspection-cases.json" })
+    foreach (var name in new[] { "operation-v2-cases.json", "operation-v3-cases.json", "history-cases.json", "mixed-history-cases.json", "authorization-v2-cases.json", "mixed-journal-cases.json", "journal-control-v2-cases.json", "task-stop-cases.json", "module-runtime-cases.json", "building-inspection-cases.json" })
         foreach (var entry in (JArray)JToken.Parse(File.ReadAllText(Path.Combine(root, "contracts", "fixtures", name)))) cases.Add(entry);
 var failures = new List<string>();
 var results = new JArray();
@@ -73,15 +73,12 @@ foreach (var entry in cases)
             SchemaIds.TaskStopDecisionQuery => ContractCodec.EncodeTaskStopDecisionQuery(ContractCodec.DecodeTaskStopDecisionQuery(value!)),
             SchemaIds.TaskStopDecisionLookup => ContractCodec.EncodeTaskStopDecisionLookup(ContractCodec.DecodeTaskStopDecisionLookup(value!)),
             SchemaIds.OperationLookupV35 => ContractCodec.EncodeOperationLookupV35(ContractCodec.DecodeOperationLookupV35(value!)),
-            SchemaIds.JournalControl => ContractCodec.EncodeJournalControl(ContractCodec.DecodeJournalControl(value!)),
             SchemaIds.JournalControlV2 => ContractCodec.EncodeJournalControlV2(ContractCodec.DecodeJournalControlV2(value!)),
             SchemaIds.OperationHistoryCheckpointV30 => ContractCodec.EncodeOperationHistoryCheckpointV30(ContractCodec.DecodeOperationHistoryCheckpointV30(value!)),
             SchemaIds.NativeHistoryRequestV3 => ContractCodec.EncodeNativeHistoryRequestV3(ContractCodec.DecodeNativeHistoryRequestV3(value!)),
             SchemaIds.NativeTaskCapture => ContractCodec.EncodeNativeTaskCapture(ContractCodec.DecodeNativeTaskCapture(value!)),
             SchemaIds.NativeOperationCapture => ContractCodec.EncodeNativeOperationCapture(ContractCodec.DecodeNativeOperationCapture(value!)),
-            SchemaIds.OperationJournalRecordV2 => ContractCodec.EncodeOperationJournalRecordV2(ContractCodec.DecodeOperationJournalRecordV2(value!)),
             SchemaIds.OperationJournalRecordV3 => ContractCodec.EncodeOperationJournalRecordV3(ContractCodec.DecodeOperationJournalRecordV3(value!)),
-            SchemaIds.OperationJournalRecord => ContractCodec.EncodeOperationJournalRecord(ContractCodec.DecodeOperationJournalRecord(value!)),
             _ => null
         };
         if (encoded != null && !SemanticEqual(value!, encoded)) failures.Add(name + ": connection typed round-trip changed content");
@@ -105,6 +102,14 @@ var hostOnlyRequest = new JObject { ["kind"] = "request", ["requestId"] = "metad
     ["schemaRevision"] = "1", ["arguments"] = new JObject { ["capabilityId"] = "system.context" } };
 if (ContractCatalog.Validate(SchemaIds.WireRequest, hostOnlyRequest).Issues.FirstOrDefault()?.Code != "UNKNOWN_CAPABILITY")
     failures.Add("Host schema metadata crossed into the game pipe catalogue");
+var retiredJournalSchemas = new[] {
+    "urn:skylineslink:contract:journal-control:1",
+    "urn:skylineslink:contract:operation-journal-record:1",
+    "urn:skylineslink:contract:operation-journal-record:2"
+};
+foreach (string id in retiredJournalSchemas)
+    if (ContractCatalog.Validate(id, new JObject()).Issues.FirstOrDefault()?.Code != "UNKNOWN_SCHEMA")
+        failures.Add("Retired storage schema crossed into the game catalogue: " + id);
 // Desktop consumes the same explicit authorization2 schema, including rejected
 // shapes; profile hex encoding and identity uniqueness belong to its consumer.
 foreach (var sample in JArray.Parse(File.ReadAllText(Path.Combine(root, "contracts", "fixtures", "authorization-v2-cases.json"))))

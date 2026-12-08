@@ -148,7 +148,7 @@ Read 主体用 `tasks.create.get:2` 和原键读回决定。默认活动来源�
 
 开发期的平铺日志、版本 1 控制槽和版本 2 业务帧已退役。遇到无法恢复的格式或损坏的活动区时，保留私有文件原样并报告对应的不可用状态。
 
-`fixtures/operation-v2-cases.json`、`operation-journal-cases.json` 保留旧结构样本；`operation-v3-cases.json`、`operation-journal-v2-cases.json` 覆盖当前字段、true/false/null、旧形状拒绝及当前能力绑定。四组同时由 TS 和 C# 契约入口消费，C# 额外执行实际 typed codec 往返。Host 另验证请求/结果关联；错误输出省略只读调用的 `mayHaveApplied`，保留已验证的原 selector，不将读取错误误作原操作结果。
+`fixtures/mixed-journal-cases.json` 与 `journal-control-v2-cases.json` 覆盖当前记录和控制槽，C# 契约探针执行强类型往返。退役格式的规范原件只用于源代码生成阶段的身份及形状核对。Host 校验请求和响应的关联，只读错误保留已验证的原选择器。
 
 ## 验证和限制
 
