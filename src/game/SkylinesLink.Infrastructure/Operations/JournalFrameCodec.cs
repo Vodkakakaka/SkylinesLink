@@ -19,30 +19,51 @@ namespace SkylinesLink.Infrastructure.Operations
 
     internal static partial class JournalFrameCodec
     {
+        private const int HeaderBytes = 12, DigestBytes = 32;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private static byte[] EncodeDocument(JObject document, string schemaId, byte version, int maximumPayload, out int length)
         {
             if (!ContractCatalog.Validate(schemaId, document).Valid) throw new InvalidDataException("Journal record contract invalid.");
-            var frame = new byte[maximumPayload + 44];
+            using var target = new FrameBuffer(maximumPayload);
             try
             {
-                int payloadLength;
-                using (var target = new MemoryStream(frame, 12, maximumPayload, true, false))
-                {
-                    target.SetLength(0);
-                    using (var text = new StreamWriter(target, Utf8, 256, true))
-                    using (var json = new JsonTextWriter(text) { CloseOutput = false, Formatting = Formatting.None })
-                    { document.WriteTo(json); json.Flush(); text.Flush(); }
-                    payloadLength = checked((int)target.Length);
-                }
+                using (var text = new StreamWriter(target, Utf8, 256, true))
+                using (var json = new JsonTextWriter(text) { CloseOutput = false, Formatting = Formatting.None })
+                { document.WriteTo(json); json.Flush(); text.Flush(); }
+                int payloadEnd = checked((int)target.Length);
+                byte[] frame = target.GetBuffer();
                 frame[0] = (byte)'S'; frame[1] = (byte)'L'; frame[2] = (byte)'J'; frame[3] = (byte)'O'; frame[4] = version;
-                uint size = checked((uint)payloadLength);
+                uint size = checked((uint)(payloadEnd - HeaderBytes));
                 for (int i = 0; i < 4; i++) frame[8 + i] = (byte)(size >> (8 * i));
-                using (var sha = SHA256.Create()) Buffer.BlockCopy(sha.ComputeHash(frame, 0, 12 + payloadLength), 0, frame, 12 + payloadLength, 32);
-                length = payloadLength + 44;
+                using (var sha = SHA256.Create()) Buffer.BlockCopy(sha.ComputeHash(frame, 0, payloadEnd), 0, frame, payloadEnd, DigestBytes);
+                length = payloadEnd + DigestBytes;
                 return frame;
             }
-            catch { Array.Clear(frame, 0, frame.Length); throw; }
+            catch { Array.Clear(target.GetBuffer(), 0, target.Capacity); throw; }
+        }
+
+        private sealed class FrameBuffer : MemoryStream
+        {
+            private readonly int limit;
+
+            internal FrameBuffer(int maximumPayload) : base(1024)
+            {
+                limit = HeaderBytes + maximumPayload + DigestBytes;
+                Position = HeaderBytes;
+            }
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                int required = checked((int)Position + count + DigestBytes);
+                if (required > limit) throw new InvalidDataException("Journal frame length exceeds its payload budget.");
+                if (required > Capacity)
+                {
+                    byte[] previous = GetBuffer();
+                    Capacity = Math.Min(limit, Math.Max(required, Capacity * 2));
+                    Array.Clear(previous, 0, previous.Length);
+                }
+                base.Write(buffer, offset, count);
+            }
         }
 
         internal static JournalRecord? Read(Stream source)

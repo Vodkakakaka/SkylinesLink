@@ -47,7 +47,14 @@ namespace SkylinesLink.RuntimeProbe
                 foreach (var record in records)
                 {
                     var frame = JournalFrameCodec.Encode(record, out int length);
-                    try { Check(frame[4] == record.SchemaRevision, "mixed encoder preserves the explicit frame revision"); stream.Write(frame, 0, length); }
+                    try
+                    {
+                        Check(frame[4] == record.SchemaRevision, "mixed encoder preserves the explicit frame revision");
+                        if (JournalFrameCodec.IsTaskMetadata(record.Entry))
+                            Check(frame.Length >= length && frame.Length < JournalFrameCodec.MaximumMetadataFrame,
+                                "short task metadata retains only its encoded frame and spare capacity");
+                        stream.Write(frame, 0, length);
+                    }
                     finally { Array.Clear(frame, 0, frame.Length); }
                 }
                 stream.Position = 0; JournalRecord? value;
