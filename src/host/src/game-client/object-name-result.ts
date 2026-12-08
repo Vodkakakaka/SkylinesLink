@@ -1,4 +1,4 @@
-import { requireContract, schemaIds, type ObjectNameChangeQuery, type ObjectNameQuery, type ObjectNameResultV2 } from '@skylineslink/contracts';
+import { requireContract, schemaIds, type ObjectNameQuery, type ObjectNameResultV2 } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { validReadScope } from './read-scope.ts';
 
@@ -10,12 +10,6 @@ export function readObjectNameQuery(value: unknown): ObjectNameQuery {
   return { scope: { ...query.scope }, object: { ...query.object } };
 }
 
-export function copyObjectNameChangeQuery(value: unknown): ObjectNameChangeQuery {
-  requireContract(schemaIds.ObjectNameChangeQuery, value);
-  const query = value as ObjectNameChangeQuery;
-  return { ...query, scope: { ...query.scope }, object: { ...query.object }, expectedTarget: { ...query.expectedTarget },
-    submissionKey: { ...query.submissionKey } };
-}
 
 export function requireObjectNameResult(query: ObjectNameQuery, value: unknown, instanceId?: string): ObjectNameResultV2 {
   const invalid = () => new GameClientError('INVALID_GAME_RESULT', '命名回包与原对象、加载代次或作用范围不符。');

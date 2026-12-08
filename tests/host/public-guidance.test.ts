@@ -842,8 +842,9 @@ for (const [capability, expectedRevision, tool, input] of [
   let echoWrongKey = false;
   const server = createMcpServer({ game: { call: async (id, revision, args) => {
     assert.equal(id, capability); assert.equal(revision, expectedRevision); assert.deepEqual(args, query);
-    return { acceptance: 'pending', operationId: echoWrongKey ? 'other-operation' : 'original-operation',
-      submissionKey: echoWrongKey ? { ...query.submissionKey, requestId: 'other' } : query.submissionKey };
+    const forwarded = (args as { submissionKey: { requestId: string } }).submissionKey;
+    if (echoWrongKey) forwarded.requestId = 'other';
+    return { acceptance: 'pending', operationId: echoWrongKey ? 'other-operation' : 'original-operation', submissionKey: forwarded };
   }, close: async () => {} } });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'mutation-receipt-test', version: '1' }, { capabilities: {} });

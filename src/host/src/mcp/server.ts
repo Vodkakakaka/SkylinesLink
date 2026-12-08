@@ -6,8 +6,19 @@ import {
   type CallToolResult,
   type RequestId,
 } from '@modelcontextprotocol/server';
-import type { AutosaveSettingsQuery, CapabilityDescription, LocalSaveFingerprintQuery, LocalSaveFingerprintResult, SaveListQuery, SaveListResultV4, NewGameMapListQuery, NewGameMapListResult, NewGameQuery, OperationSelector, OperationQueryV3, SaveContinueQuery, SaveCreateQueryV3, SaveCreateResult, SaveOverwriteQueryV2, SaveOverwriteRecoveryQuery, SaveOverwriteRecoveryResult, SaveReopenQueryV5, SimulationSpeedQuery, TaskCreateQuery, TaskCreateResult, TaskGoalQuery, TaskGoalReviseQuery, TaskSubmissionDecisionQuery,
-  SimulationAdvanceQuery, SimulationAdvanceCancelQuery, SimulationAdvanceCancelResult, MilestoneCloseQuery, LandPurchaseQuery, LandQuery, LandStateV2, DevelopmentUnlockQuery, DevelopmentNodeQuery, TaskResumeQuery, TaskResumeEvidenceV6, TaskWriteContext, TaskWriteContextQuery, ContinueGameResultV6, GameExitQuery, RoadBuildQuery, RoadZoningCommitQueryV2, BuildingBuildQuery, BuildingRelocationWriteQuery, FixedUpgradeInstallQueryV2, ZonePaintCommitQuery, ZoneLotsQuery, ZoneLotsResult, ZoneLotAssetsQuery, ZoneLotAssetsResult } from '@skylineslink/contracts';
+import {
+  schemaIds,
+  type CapabilityDescription, type ContinueGameResultV6, type DevelopmentNodeQuery,
+  type LandQuery, type LandStateV2, type LocalSaveFingerprintQuery, type LocalSaveFingerprintResult,
+  type NewGameMapListQuery, type NewGameMapListResult, type OperationSelector, type OperationQueryV3,
+  type SaveCreateResult, type SaveListQuery, type SaveListResultV4,
+  type SaveOverwriteRecoveryQuery, type SaveOverwriteRecoveryResult, type SimulationAdvanceQuery,
+  type SimulationAdvanceCancelQuery, type SimulationAdvanceCancelResult, type SimulationSpeedQuery,
+  type TaskCreateQuery, type TaskCreateResult, type TaskGoalQuery, type TaskGoalReviseQuery,
+  type TaskResumeQuery, type TaskResumeEvidenceV6, type TaskSubmissionDecisionQuery,
+  type TaskWriteContext, type TaskWriteContextQuery, type ZoneLotsQuery, type ZoneLotsResult,
+  type ZoneLotAssetsQuery, type ZoneLotAssetsResult,
+} from '@skylineslink/contracts';
 import { copySelector, requireOperationLookup, operationLookupRevision } from '../game-client/history-result.ts';
 import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError, type GameClient } from '../game-client/game-client.ts';
@@ -28,7 +39,7 @@ import { requireProgression } from '../game-client/progression-result.ts';
 import { copyLandQuery, requireLandState } from '../game-client/land-result.ts';
 import { copyDevelopmentNodeQuery, requireDevelopmentNodePage } from '../game-client/development-node-result.ts';
 import { copyBuildingInspectionQuery, requireBuildingInspection } from '../game-client/building-inspection-result.ts';
-import { readObjectNameQuery, requireObjectNameResult, copyObjectNameChangeQuery } from '../game-client/object-name-result.ts';
+import { readObjectNameQuery, requireObjectNameResult } from '../game-client/object-name-result.ts';
 import { clonePlacementAssetsQuery, copyPlacementAssetsQuery, requirePlacementAssetsPage } from '../game-client/placement-assets-result.ts';
 import { cloneBuildingPlacementQuery, readBuildingPlacementQuery, requireBuildingPlacementPreflight } from '../game-client/building-placement-result.ts';
 import { cloneBuildingDefinitionQuery, readBuildingDefinitionQuery, requireBuildingDefinitionResult,
@@ -103,6 +114,7 @@ export function createToolHandlers(options: HostOptions) {
   return (capability: Capability) => {
     const localRead = localReads.resolve(capability);
     const entityBinding = entityReadBinding(capability.id, capability.schemaRevision);
+    const returnsOperationReceipt = capability.effect === 'write' && capability.outputSchema.$id === schemaIds.SaveCreateResult;
     return async (args: Record<string, unknown>, context: ToolInvocation): Promise<CallToolResult> => {
       options.lifecycle?.handlerStarted(context.mcpReq.id, context.mcpReq.signal);
       let release: (() => void) | undefined;
@@ -116,37 +128,11 @@ export function createToolHandlers(options: HostOptions) {
       const isPresentationRead = capability.id === 'game.launch.presentation.get';
       const simulationSpeed = capability.id === 'simulation.speed.set' && capability.schemaRevision === '1' ? args as SimulationSpeedQuery : undefined;
       const simulationAdvance = capability.id === 'simulation.advance' && capability.schemaRevision === '1' ? args as SimulationAdvanceQuery : undefined;
-      const scopedWrite = capability.schemaRevision === '1' &&
-        (capability.id === 'milestones.close' || capability.id === 'progression.development.unlock' || capability.id === 'progression.land.purchase')
-        ? args as MilestoneCloseQuery | DevelopmentUnlockQuery | LandPurchaseQuery : undefined;
-      const nameChange = capability.id === 'objects.name.set' && capability.schemaRevision === '1'
-        ? copyObjectNameChangeQuery(args) : undefined;
-      const settingChange = (capability.id === 'buildings.service-policy.set' || capability.id === 'buildings.service-district.set' ||
-          capability.id === 'transport.line.fare.set' || capability.id === 'transport.line.vehicle-selection.set' ||
-          capability.id === 'transport.line.service.set' || capability.id === 'transport.line.vehicle-count.set' ||
-          capability.id === 'transport.line.delete' || capability.id === 'transport.line.color.set') &&
-          capability.schemaRevision === '1'
-        ? structuredClone(args as import('@skylineslink/contracts').BuildingServicePolicySetQuery |
-            import('@skylineslink/contracts').BuildingServiceDistrictSetQuery |
-            import('@skylineslink/contracts').TransportLineFareSetQuery |
-            import('@skylineslink/contracts').TransportLineVehicleSelectionSetQuery |
-            import('@skylineslink/contracts').TransportLineServiceSetQuery |
-            import('@skylineslink/contracts').TransportLineVehicleCountSetQuery) : undefined;
-      const candidateWrite = (capability.schemaRevision === '1' &&
-        (capability.id === 'zoning.paint' || capability.id === 'network.road.build' || capability.id === 'buildings.build' ||
-          capability.id === 'buildings.relocate') ||
-        capability.schemaRevision === '2' && (capability.id === 'network.road.zoning.set' || capability.id === 'buildings.upgrades.install'))
-        ? structuredClone(args as ZonePaintCommitQuery | RoadBuildQuery | RoadZoningCommitQueryV2 | BuildingBuildQuery | BuildingRelocationWriteQuery | FixedUpgradeInstallQueryV2) : undefined;
-      const scheduledWrite = simulationSpeed ?? simulationAdvance ?? nameChange ?? settingChange ?? candidateWrite ?? (scopedWrite && { ...scopedWrite, scope: { ...scopedWrite.scope } }) ?? ((
-        (capability.id === 'saves.autosave.set' || capability.id === 'saves.continue' || capability.id === 'game.new' || capability.id === 'game.exit') && capability.schemaRevision === '1' ||
-        capability.id === 'saves.overwrite' && capability.schemaRevision === '2' ||
-        capability.id === 'saves.create' && capability.schemaRevision === '3' ||
-        capability.id === 'saves.reopen' && capability.schemaRevision === '5')
-        ? args as SaveCreateQueryV3 | SaveOverwriteQueryV2 | SaveReopenQueryV5 | SaveContinueQuery | NewGameQuery | GameExitQuery | AutosaveSettingsQuery : undefined);
-      const operationKey = scheduledWrite && { ...scheduledWrite.submissionKey };
-      if (scheduledWrite && operationKey) {
+      // Only the original key is needed after handing the validated request to the game.
+      const operationKey = returnsOperationReceipt ? { ...(args as Pick<SaveCreateResult, 'submissionKey'>).submissionKey } : undefined;
+      if (operationKey) {
         source = 'live';
-        args = { ...scheduledWrite, submissionKey: { ...operationKey } };
+        args = { ...args, submissionKey: { ...operationKey } };
       }
       const recoverSave = capability.id === 'saves.overwrite.recover' && capability.schemaRevision === '1'
         ? args as SaveOverwriteRecoveryQuery : undefined;
@@ -290,7 +276,7 @@ export function createToolHandlers(options: HostOptions) {
         const result = localRead ? localRead(args)
           : await options.game.call(capability.id, capability.schemaRevision, args, context.mcpReq.signal);
         if (localRead) context.mcpReq.signal.throwIfAborted();
-        if (capability.effect === 'write' && !scheduledWrite && !selectedWrite) operationId = typeof result === 'object' && result !== null && 'operationId' in result
+        if (capability.effect === 'write' && !operationKey && !selectedWrite) operationId = typeof result === 'object' && result !== null && 'operationId' in result
           && typeof result.operationId === 'string' && result.operationId.length <= 128 ? result.operationId : undefined;
         if (goalQuery) requireTaskGoalLookup(goalQuery, result);
         else if (submissionQuery) {
@@ -381,11 +367,11 @@ export function createToolHandlers(options: HostOptions) {
           if (issued.instanceId !== taskContext.instanceId || issued.generation !== taskContext.generation)
             throw new GameClientError('INVALID_GAME_RESULT', '写入上下文与请求的游戏实例或加载代次不符。');
         }
-        if ((isTaskCreate || scheduledWrite) && key) {
+        if ((isTaskCreate || operationKey) && key) {
           const echoed = (result as TaskCreateResult | SaveCreateResult).submissionKey;
           if (echoed.writeContextId !== key.writeContextId || echoed.requestId !== key.requestId)
             throw new GameClientError('INVALID_GAME_RESULT', '受理回执与原提交键不符。', true);
-          if (scheduledWrite) operationId = (result as SaveCreateResult).operationId;
+          if (operationKey) operationId = (result as SaveCreateResult).operationId;
         }
         if (isStop) requireStopResult(taskSelector!, result);
         if (isStopRead) requireStopDecisionLookup({ ...taskSelector!, source: source ?? 'live' }, result);
