@@ -123,9 +123,8 @@ namespace SkylinesLink.RuntimeProbe
             var notReady = Create(source: new WorldContextSnapshot("instance", 1, "loading", null));
             Check(JournalFactsFold.Fold(Records(notReady)).ValidRecordCount == 1,
                 "valid loading-context shape does not qualify Task creation for an unobserved city");
-            var metadata2 = new[] { new JournalRecord(1, "probe", new StoreOpened("store")), new JournalRecord(2, "probe", Create()) };
-            Check(JournalFactsFold.Fold(metadata2).ValidRecordCount == 1 && JournalFactsFold.Fold(metadata2).Tasks.Count == 0,
-                "metadata cannot enter the mixed path marked as record 2");
+            Invalid(() => new JournalRecord(2, "probe", Create(), 2),
+                "Task metadata cannot be constructed with the retired frame revision");
             foreach (var source in new[] { new WorldContextSnapshot("later", 9, "menu", null), new WorldContextSnapshot("later", 9, "loading", null),
                 new WorldContextSnapshot("later", 9, "ready", "other-city"), new WorldContextSnapshot("later", 9, "unavailable", null) })
             {
