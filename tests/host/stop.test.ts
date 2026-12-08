@@ -10,7 +10,7 @@ import { capabilities, schemaIds, requireContract, type TaskStopSelector, type T
 import { startStdioHost, JsonLineBudget } from '../../src/host/src/mcp/transports/stdio.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { BoundedTransport } from '../../src/host/src/mcp/transports/bounded-transport.ts';
-import { WorkBudget } from '../../src/host/src/mcp/server.ts';
+import { WorkBudget } from '../../src/host/src/tool-handlers.ts';
 import { probeLimits, type TransportLimits } from '../../src/host/src/shared/limits.ts';
 import { ControlClassifier, MessageRate, controlTransportProfile } from '../../src/host/src/shared/control-admission.ts';
 import { requireStopResult, requireStopDecisionLookup } from '../../src/host/src/game-client/task-stop-result.ts';

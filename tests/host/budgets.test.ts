@@ -15,7 +15,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { randomBytes } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { createMcpServer, WorkBudget } from '../../src/host/src/mcp/server.ts';
+import { createMcpServer } from '../../src/host/src/mcp/server.ts';
+import { WorkBudget } from '../../src/host/src/tool-handlers.ts';
 import { NamedPipeGameClient } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { parseHostOptions, isDeploymentIdentifier } from '../../src/host/src/composition/options.ts';

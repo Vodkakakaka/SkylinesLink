@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises';
 import type { Capability } from '../catalog/catalog.ts';
 import type { GameClient } from '../game-client/game-client.ts';
 import { productVersion } from '../shared/identity.ts';
-import { parseRawContractJson } from '../shared/json-budget.ts';
+import { measureJson, parseRawContractJson } from '../shared/json-budget.ts';
 import { probeLimits } from '../shared/limits.ts';
 
 function error(code: string, message: string, details?: unknown) {
@@ -121,9 +121,12 @@ export async function runCli(args: readonly string[], openGame: () => Promise<Ga
   catch { return error('INVALID_JSON', 'Supply one bounded UTF-8 JSON object using --json, --json-file or --json-stdin.'); }
   const checked = capability.validateInput(invocation);
   if (!checked.valid) return error('INVALID_ARGUMENTS', 'The input does not match the tool schema.', checked.issues);
-  const { createToolHandlers } = await import('../mcp/server.ts');
-  const handler = createToolHandlers({ game: await openGame() })(capability);
-  const result = await handler(invocation as Record<string, unknown>, { mcpReq: { id: 0, signal } });
-  return { exitCode: result.isError ? 1 : 0, body: { ok: !result.isError, tool: capability.toolName,
-    result: result.structuredContent ?? { content: result.content } } };
+  const { createToolHandlers } = await import('../tool-handlers.ts');
+  const game = { call: async (...args: Parameters<GameClient['call']>) => (await openGame()).call(...args) };
+  const handler = createToolHandlers({ game }, (result, isError, tool, limits) => {
+    const body = { ok: !isError, tool: tool.toolName, result };
+    if (!isError) measureJson(body, limits);
+    return { exitCode: isError ? 1 : 0, body };
+  })(capability);
+  return await handler(invocation as Record<string, unknown>, { mcpReq: { id: 0, signal } });
 }

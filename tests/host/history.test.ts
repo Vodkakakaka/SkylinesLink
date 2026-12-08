@@ -17,7 +17,7 @@ import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-c
 import { historyAge, offlineLookup, requireOperationCapture, requireOperationLookup,
   type OperationCapture, type OperationHistoryRequest } from '../../src/host/src/game-client/history-result.ts';
 import { requireTaskCapture } from '../../src/host/src/game-client/mixed-history-result.ts';
-import { WorkBudget } from '../../src/host/src/mcp/server.ts';
+import { WorkBudget } from '../../src/host/src/tool-handlers.ts';
 import { startStdioHost } from '../../src/host/src/mcp/transports/stdio.ts';
 import { parseHostOptions } from '../../src/host/src/composition/options.ts';
 import { historyCapture, taskCapture, taskRequest, historyQuery, activeLookup, operationCapture } from './history-values.ts';

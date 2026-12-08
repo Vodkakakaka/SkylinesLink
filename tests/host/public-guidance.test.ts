@@ -7,7 +7,9 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { InMemoryTransport, type CallToolResult } from '@modelcontextprotocol/server';
 import { capabilities, schemaIds, requireContract } from '../../contracts/ts/index.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
-import { createMcpServer, WorkBudget } from '../../src/host/src/mcp/server.ts';
+import { createMcpServer } from '../../src/host/src/mcp/server.ts';
+import { WorkBudget } from '../../src/host/src/tool-handlers.ts';
+import { runCli } from '../../src/host/src/composition/cli.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { LocalReads } from '../../src/host/src/guidance/local-reads.ts';
 import { measureJson } from '../../src/host/src/shared/json-budget.ts';
@@ -928,7 +930,11 @@ test('本地处理器精确绑定；共享工作预算及本地结果错误不�
     await server.connect(serverTransport); await client.connect(clientTransport);
     const release = work.acquire();
     try { assert.equal(errorCode(await call(client, local.toolName, {})), 'BUSY'); } finally { release(); }
-    assert.notEqual((await call(client, local.toolName, {})).isError, true);
+    const mcp = await call(client, local.toolName, {});
+    assert.notEqual(mcp.isError, true);
+    const cli = await runCli(['call', local.id], async () => assert.fail('local CLI must not open the game client'),
+      new AbortController().signal);
+    assert.deepEqual(cli, { exitCode: 0, body: { ok: true, tool: local.toolName, result: mcp.structuredContent } });
     assert.equal(work.active, 0); assert.equal(calls, 0);
   } finally { await client.close(); await server.close(); }
   const invalid = createMcpServer({ capabilities: [{ ...local, validateOutput: () => ({ valid: false, issues: [] }) }],

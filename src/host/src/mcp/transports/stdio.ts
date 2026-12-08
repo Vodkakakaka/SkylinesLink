@@ -2,7 +2,8 @@ import { Transform, type Writable, type Readable, type TransformCallback } from 
 import { finished } from 'node:stream/promises';
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import { deserializeMessage } from '@modelcontextprotocol/server';
-import { createMcpServer, WorkBudget, type HostOptions } from '../server.ts';
+import { createMcpServer } from '../server.ts';
+import { WorkBudget, type HostOptions } from '../../tool-handlers.ts';
 import { BoundedTransport } from './bounded-transport.ts';
 import { checkRawJson } from '../../shared/json-budget.ts';
 import { probeLimits, TransportBudgetError, validateLimits, type TransportLimits } from '../../shared/limits.ts';
