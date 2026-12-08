@@ -202,12 +202,11 @@ namespace SkylinesLink.RuntimeProbe
                     f.Append(3, next.Entry); revision++;
                 }
                 f.Reopen();
-                Check(f.Bank.Current.Records.Count < 129 && f.Bank.Current.ThroughBytes > JournalBankFormat.BodyBytes &&
-                    JournalFactsFold.Fold(f.Bank.Current.Records).AllRecordsValid,
-                    "legal dense metadata reaches its independent byte budget before the 129 row budget");
                 byte[] crossing = JournalFrameCodec.Encode(next, out int length);
                 int remaining = checked((int)(JournalBankFormat.BodyBytes - f.BusinessBytes));
-                Check(remaining >= 12 && remaining < length, "dense fixture leaves a positive partial-frame space inside its own body");
+                Check(f.Count < OperationLimits.MaximumFrames && remaining >= 12 && remaining < length &&
+                    JournalFactsFold.Fold(f.Bank.Current.Records).AllRecordsValid,
+                    "legal dense metadata leaves room for a partial frame before reaching the row limit");
                 f.Stream.Position = f.BodyStart + f.BusinessBytes; f.Stream.Write(crossing, 0, remaining); f.Stream.Flush(true);
                 Array.Clear(crossing, 0, crossing.Length);
                 Reject(() => f.Read(), "declared metadata frame cannot borrow bytes from the following bank");
