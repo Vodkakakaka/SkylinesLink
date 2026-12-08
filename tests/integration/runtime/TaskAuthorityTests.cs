@@ -1547,7 +1547,7 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "live save authority shares admission, flush, native fence and terminal ownership";
             var target = new LocalSaveTarget("Current local save", 4096);
             using (var legacy = new Fixture(incompatibleJournal: true))
-                await Reject(() => legacy.Ops.SubmitLocalSaveAsync(legacy.Key("legacy-save"), target, legacy.Subject), "JOURNAL_UNAVAILABLE");
+                await Reject(() => legacy.Ops.SubmitLocalSaveAsync(new SubmissionKey("retired-context", "save"), target, legacy.Subject), "JOURNAL_UNAVAILABLE");
             using (var flush = new ControlledFlush())
             using (var f = new Fixture(flush))
             {
@@ -2253,12 +2253,14 @@ namespace SkylinesLink.RuntimeProbe
             }
         }
 
+        private static readonly byte[] RetiredJournalPrefix = { (byte)'S', (byte)'L', (byte)'J', (byte)'O', 2 };
+
         private static async Task TaskReadFamilyQualification()
         {
-            Program.Stage = "Task reads reject the existing Legacy family without changing its original journal";
+            Program.Stage = "Task reads reject an incompatible journal under the current authorization";
             using (var f = new Fixture(incompatibleJournal: true))
             {
-                byte[] original = f.ReadJournalBytes(); var subject = f.Subject;
+                var subject = f.Subject;
                 var key = new SubmissionKey("unissued", "missing-task-decision");
                 Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy,
                     "the retired flat format yields no writable journal or Task coverage");
@@ -2276,7 +2278,8 @@ namespace SkylinesLink.RuntimeProbe
                 RejectRead(() => f.Ops.LookupTaskDecision(key, controller), "UNAUTHORIZED");
                 RejectRead(() => f.Ops.ReadTaskGoal("not-created", 1, TaskGoalSection.Title, 0, 128, controller), "UNAUTHORIZED");
                 RejectRead(() => f.Ops.LookupTasks(controller), "UNAUTHORIZED");
-                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy && original.SequenceEqual(f.ReadJournalBytes()),
+                await Program.MustComplete(f.Ops.CloseAsync());
+                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy && RetiredJournalPrefix.SequenceEqual(f.ReadJournalBytes()),
                     "Read authority is checked before journal availability and no Task request changes the incompatible file");
             }
         }
@@ -3150,7 +3153,7 @@ namespace SkylinesLink.RuntimeProbe
                 if (incompatibleJournal)
                 {
                     using (var file = boundary.CreatePrivateFile(Path.Combine(boundary.DirectoryPath, "operations.journal")))
-                        file.Write(new byte[] { (byte)'S', (byte)'L', (byte)'J', (byte)'O', 2 }, 0, 5);
+                        file.Write(RetiredJournalPrefix, 0, RetiredJournalPrefix.Length);
                 }
                 Journal = new OperationJournal(boundary, lease, EnvironmentId, initializeNew: !incompatibleJournal, durability: observing);
                 Context = new WorldContextTracker(Guid.NewGuid().ToString("N")); Ready("city-a");
