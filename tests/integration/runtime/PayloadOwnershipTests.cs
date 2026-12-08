@@ -69,7 +69,9 @@ namespace SkylinesLink.RuntimeProbe
                 catch (EndOfStreamException) { checks++; }
                 Check(budget.Read().Capacity == 0, "failed payload fill releases reservation");
             }
-            using (var owner = OwnedPayload.FromUtf8("failed", budget))
+            Program.Expect<ArgumentException>(() => OwnedPayload.FromUtf8("失败🚆", 11, budget)); checks++;
+            Check(budget.Read().Capacity == 0, "an invalid measured length releases the payload reservation");
+            using (var owner = OwnedPayload.FromUtf8("失败🚆", 10, budget))
             using (var reader = owner.TryAcquireReader()!)
             using (var failed = new DelayedWriteStream())
             {

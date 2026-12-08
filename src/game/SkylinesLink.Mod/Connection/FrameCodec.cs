@@ -89,7 +89,11 @@ namespace SkylinesLink.Mod.Connection
             uint length = checked((uint)frame.PayloadBytes);
             header[8] = (byte)length; header[9] = (byte)(length >> 8); header[10] = (byte)(length >> 16); header[11] = (byte)(length >> 24);
             OwnedPayload payload;
-            try { payload = OwnedPayload.FromUtf8(frame.Json, payloadBudget ?? new CapacityBudget(1, limits.MaximumPayloadBytes)); }
+            try
+            {
+                payload = OwnedPayload.FromUtf8(frame.Json, frame.PayloadBytes,
+                    payloadBudget ?? new CapacityBudget(1, limits.MaximumPayloadBytes));
+            }
             catch (PayloadCapacityException) { throw new PipeProtocolException("PAYLOAD_BUDGET"); }
             using (payload)
             using (var reader = payload.TryAcquireReader()!)

@@ -16,12 +16,16 @@ namespace SkylinesLink.Mod.Runtime
 
         private OwnedPayload(PayloadState state) { this.state = state; owns = true; }
 
-        public static OwnedPayload FromUtf8(string value, CapacityBudget budget, int maximumReaders = 4)
+        internal static OwnedPayload FromUtf8(string value, int payloadBytes, CapacityBudget budget, int maximumReaders = 4)
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
-            int length = StrictUtf8.GetByteCount(value);
-            var state = Allocate(length, budget, maximumReaders);
-            try { StrictUtf8.GetBytes(value, 0, value.Length, state.Bytes!, 0); return new OwnedPayload(state); }
+            var state = Allocate(payloadBytes, budget, maximumReaders);
+            try
+            {
+                if (StrictUtf8.GetBytes(value, 0, value.Length, state.Bytes!, 0) != payloadBytes)
+                    throw new ArgumentException("The measured UTF-8 length does not match the text.", nameof(payloadBytes));
+                return new OwnedPayload(state);
+            }
             catch { state.Retire(); throw; }
         }
 
