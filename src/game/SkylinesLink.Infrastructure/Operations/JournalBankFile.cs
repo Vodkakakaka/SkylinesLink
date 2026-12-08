@@ -150,24 +150,13 @@ namespace SkylinesLink.Infrastructure.Operations
                     if (id != null && kept.Contains(id) || taskId != null && keptTasks.Contains(taskId))
                         seed.Add(new JournalRecord(seed.Count + 1, environment, original.Entry, original.SchemaRevision));
                 }
-                string seedDigest = SeedDigest(seed, out long seedBytes);
-                var next = new JournalGenerationControl { Kind = "generation", ContainerId = selection.Root.ContainerId, EnvironmentId = environment,
-                    Bank = target, Generation = generation, StoreId = store, Source = cut, SeedFrameCount = seed.Count, SeedBytes = seedBytes,
-                    SeedDigest = seedDigest, RetentionApplied = source.Descriptor.RetentionApplied || kept.Count < originals.Count || keptTasks.Count < originalTasks.Count };
-                preparing = Encode(new JournalPreparingControl { Kind = "preparing", ContainerId = selection.Root.ContainerId, EnvironmentId = environment,
-                    TargetBank = target, TargetGeneration = generation, TargetStoreId = store, Source = cut });
-                descriptor = Encode(next);
-                string descriptorDigest = JournalBankFormat.Digest(descriptor, descriptor.Length);
-                seal = Encode(new JournalSealControl { Kind = "seal", ContainerId = selection.Root.ContainerId, EnvironmentId = environment, Source = cut,
-                    SuccessorBank = target, SuccessorGeneration = generation, SuccessorStoreId = store, SuccessorDescriptorDigest = descriptorDigest });
-                activation = Encode(Activation(next, descriptorDigest, JournalBankFormat.Digest(seal, seal.Length)));
                 var preserved = new JournalRotationResult(JournalRotationOutcome.CurrentPreserved,
                     new ConfirmedJournalPrefix(source.Records, source.Records.Count, source.ThroughBytes,
                         source.Descriptor.CompactedSeedFrames), source.Descriptor.RetentionApplied);
-                var installed = new JournalRotationResult(JournalRotationOutcome.Installed,
-                    new ConfirmedJournalPrefix(seed, seed.Count, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
                 if (stopRequested()) return Preserved(cut, preserved);
 
+                preparing = Encode(new JournalPreparingControl { Kind = "preparing", ContainerId = selection.Root.ContainerId, EnvironmentId = environment,
+                    TargetBank = target, TargetGeneration = generation, TargetStoreId = store, Source = cut });
                 long targetStart = JournalBankFormat.BankStart(target);
                 Write(targetStart, preparing, preparing.Length); Flush();
                 if (stopRequested()) return Preserved(cut, preserved);
@@ -185,15 +174,19 @@ namespace SkylinesLink.Infrastructure.Operations
                     Flush();
                     if (stopRequested()) return Preserved(cut, preserved);
                 }
-                long written = 0;
-                foreach (var record in seed)
-                {
-                    byte[] frame = JournalFrameCodec.Encode(record, out int length);
-                    try { Write(targetStart + JournalBankFormat.BodyOffset + written, frame, length); written += length; }
-                    finally { Clear(frame); }
-                    if (stopRequested()) return Preserved(cut, preserved);
-                }
-                Require(written == seedBytes, "written seed extent");
+                if (WriteSeed(targetStart + JournalBankFormat.BodyOffset, seed, stopRequested) is not { } written)
+                    return Preserved(cut, preserved);
+                var (seedBytes, seedDigest) = written;
+                var next = new JournalGenerationControl { Kind = "generation", ContainerId = selection.Root.ContainerId, EnvironmentId = environment,
+                    Bank = target, Generation = generation, StoreId = store, Source = cut, SeedFrameCount = seed.Count, SeedBytes = seedBytes,
+                    SeedDigest = seedDigest, RetentionApplied = source.Descriptor.RetentionApplied || kept.Count < originals.Count || keptTasks.Count < originalTasks.Count };
+                descriptor = Encode(next);
+                string descriptorDigest = JournalBankFormat.Digest(descriptor, descriptor.Length);
+                seal = Encode(new JournalSealControl { Kind = "seal", ContainerId = selection.Root.ContainerId, EnvironmentId = environment, Source = cut,
+                    SuccessorBank = target, SuccessorGeneration = generation, SuccessorStoreId = store, SuccessorDescriptorDigest = descriptorDigest });
+                activation = Encode(Activation(next, descriptorDigest, JournalBankFormat.Digest(seal, seal.Length)));
+                var installed = new JournalRotationResult(JournalRotationOutcome.Installed,
+                    new ConfirmedJournalPrefix(seed, seed.Count, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
                 Write(targetStart, descriptor, descriptor.Length); Flush();
                 // Prepared 的实际完整读取还核原链复制与零尾；不是仅凭编码成功承认交接。
                 var preparedSelection = Read();
@@ -257,23 +250,28 @@ namespace SkylinesLink.Infrastructure.Operations
         { RequireHeld(lease); T result = read(); RequireHeld(lease); return result; }
         private static void RequireHeld(EnvironmentLease lease) => lease.WhileHeld(() => true);
 
-        private string SeedDigest(IReadOnlyList<JournalRecord> seed, out long totalBytes)
+        private (long Bytes, string Digest)? WriteSeed(long bodyStart, IReadOnlyList<JournalRecord> seed, Func<bool> stopRequested)
         {
-            totalBytes = 0;
-            using (var sha = SHA256.Create())
+            Require(seed.Count <= OperationLimits.MaximumFrames, "seed frame capacity");
+            long written = 0;
+            using var sha = SHA256.Create();
+            foreach (var record in seed)
             {
-                foreach (var record in seed)
+                byte[] frame = JournalFrameCodec.Encode(record, out int length);
+                try
                 {
-                    byte[] frame = JournalFrameCodec.Encode(record, out int length);
-                    try { totalBytes = checked(totalBytes + length); sha.TransformBlock(frame, 0, length, frame, 0); }
-                    finally { Clear(frame); }
+                    Require(length <= JournalBankFormat.BodyBytes - written, "seed byte capacity");
+                    Write(bodyStart + written, frame, length);
+                    sha.TransformBlock(frame, 0, length, frame, 0);
+                    written += length;
                 }
-                Require(totalBytes <= JournalBankFormat.BodyBytes && seed.Count <= OperationLimits.MaximumFrames, "seed capacity");
-                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-                var text = new StringBuilder(64);
-                foreach (byte part in sha.Hash!) text.Append(part.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
-                return text.ToString();
+                finally { Clear(frame); }
+                if (stopRequested()) return null;
             }
+            sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            var text = new StringBuilder(64);
+            foreach (byte part in sha.Hash!) text.Append(part.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+            return (written, text.ToString());
         }
         private static void Clear(byte[]? value) { if (value != null) Array.Clear(value, 0, value.Length); }
         private static void Require(bool condition, string detail)

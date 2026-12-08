@@ -159,7 +159,7 @@ test('Native完整性/权限：损坏、旧格式、未激活授权、同token�
     for (const profile of legacy.profiles) delete profile.profileInstanceId;
     const legacyBytes = Buffer.from(JSON.stringify(legacy));
     await writeFile(join(f.connection, 'authorization.json'), legacyBytes);
-    await rejected(f, 86);
+    await rejected(f, 87);
     assert.deepEqual(await readFile(join(f.connection, 'authorization.json')), legacyBytes, 'read-only history cannot fabricate or persist an old profile identity');
     await writeFile(join(f.connection, 'authorization.json'), JSON.stringify(f.authorization));
     for (const object of ['connection', 'authorization.json']) {

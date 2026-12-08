@@ -313,6 +313,24 @@ namespace SkylinesLink.RuntimeProbe
         {
             using (var f = new Fixture())
             {
+                Seed(f);
+                string oldStore = f.Bank.Current.Descriptor.StoreId;
+                int oldCount = f.Count, flushes = f.Durability.Calls;
+                long targetBody = JournalBankFormat.BankStart(1) + JournalBankFormat.BodyOffset;
+                var plan = new JournalRotationPlan(oldStore, oldCount, new[] { "kept-op" }, new[] { "kept-task" });
+                var stopped = f.Bank.Rotate(plan, () => f.Durability.Calls > flushes && f.Stream.Position > targetBody,
+                    () => throw new InvalidOperationException("Incomplete seed must not admit the seal."));
+                Check(stopped.Outcome == JournalRotationOutcome.CurrentPreserved && f.Durability.Calls == flushes + 1,
+                    "stopping during the first seed frame leaves Preparing and keeps the source authoritative");
+                f.Reopen();
+                Check(f.Bank.Current.Descriptor.StoreId == oldStore && f.Bank.Current.Records.Count == oldCount,
+                    "reopening during partial seed copy preserves the full original prefix");
+                var completed = f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
+                Check(completed.Outcome == JournalRotationOutcome.Installed && f.Bank.Current.Records.Count == 8,
+                    "a new rotation clears the abandoned target and installs the exact retained prefix");
+            }
+            using (var f = new Fixture())
+            {
                 Seed(f); string oldStore = f.Bank.Current.Descriptor.StoreId; int oldCount = f.Count;
                 f.Durability.FailAfter(3); // Empty target: Preparing, Prepared, then the actual source seal Flush.
                 Reject(() => f.Rotate(new[] { "kept-op" }, new[] { "kept-task" }), "lost actual seal Flush acknowledgement does not report installation");
