@@ -137,7 +137,7 @@ SkylinesLink 仍在开发。当前可用动作以工具清单为准。读取城�
 本连接已声明的能力以当前工具列表和能力说明为准。正常接入仍沿用 AI 客户端自己的 MCP 连接流程；指引不会修改其设置，也不保证客户端自动阅读或遵循。`,
   },
   {
-    guideId: 'operation-status', revision: '39', language: 'en',
+    guideId: 'operation-status', revision: '40', language: 'en',
     title: 'Read operation status, uncertainty and history',
     summary: 'Query the original identity, preserve real execution facts, and interpret live, retained and historical coverage without replaying an uncertain operation.',
     capabilityRefs: operationRefs,
@@ -174,15 +174,15 @@ An explicit local manual save that succeeds and binds its file sets the native Q
 
 New saves omit the preview by default. Set \`capturePreview\` to \`true\` to request a native preview. Keep this choice with the original submission key. If preparation fails, the receipt identifies the preview failure and records that the save never started. An unsupported graphics device or failed allocation can still allow an ordinary save with a new key and no preview. The verified package receipt reports \`SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW\` for an explicit empty reference and \`SAVE_ARTIFACT_VERIFIED_WITH_PREVIEW\` for a matching packaged texture. Inconclusive preview evidence is separate from the verified package.
 
-To find a save in the main menu or a ready city, use \`skylines_saves_list\` with \`cursor: null\` and \`limit: 16\`. Pass each \`nextCursor\` unchanged as the next request’s \`cursor\`, including on empty pages. A null value ends the list. Restart from the first page after \`LIST_CHANGED\` or \`SCOPE_CHANGED\`. Compare \`cityId\`, \`lastModified\`, \`metadataAssetId\` and \`cloudStorage\` to select the intended save. A null \`cloudStorage\` identifies a local save. \`readOnly\` reports the native read-only state. Overwriting requires a writable manual local save.
+To find a save in the main menu or a ready city, use \`skylines_saves_list\` with \`cursor: null\` and \`limit: 16\`. Pass each \`nextCursor\` unchanged as the next request’s \`cursor\`, including on empty pages. A null value ends the list. Restart from the first page after \`LIST_CHANGED\` or \`SCOPE_CHANGED\`. Compare \`cityId\`, \`lastModified\`, \`metadataAssetId\` and \`cloudStorage\` to select the intended save. A named \`cloudStorage\` identifies a cloud save. A row that includes \`referenceCandidateVersion\` identifies a reference save, even when its version is null. The remaining rows are local saves. \`readOnly\` reports the native read-only state. Overwriting requires a writable manual local save.
 
-For exact-version reopen, call \`skylines_local_save_fingerprint\` with the selected asset ID and a read budget in \`maximumBytes\`. Pass the returned \`fingerprint\` to \`skylines_save_reopen\`. The fingerprint names the version observed when the file was opened. Reopen checks it against the selected asset again.
+To reopen an exact local version, call \`skylines_local_save_fingerprint\` with the selected asset ID and a read budget in \`maximumBytes\`. Pass the returned \`fingerprint\` to \`skylines_save_reopen\`. The fingerprint names the version observed when the file was opened. Reopen checks it against the selected asset again.
 
 To overwrite a manual local save explicitly, use \`skylines_save_overwrite\` with its name, asset ID, exact fingerprint and the current city write context. The target must be the current loaded source or an artifact verified in this loading scope. The game checks the old version in its save queue. \`SAVE_OVERWRITE_ORIGINAL_RESTORED\` means the failed save left the original package restored and recognized. \`SAVE_OVERWRITE_ORIGINAL_VERIFIED\` confirms recovery of the exact original and preserves the recorded save outcome. For \`SAVE_OVERWRITE_RECOVERY_RETAINED\`, preserve the original key and its recovery files.
 
 Use \`skylines_save_overwrite_recover\` with the original operation ID and a current write context to attempt recovery without restarting. Repeat the same request to read its status. After resolving a conflict, use a new write context. A verified recovery keeps the original save outcome available through \`skylines_operation_get\`.
 
-Use the page scope or \`system.context\` to issue a write context with \`skylines_task_context_issue\`. Call \`skylines_save_reopen\` with a new submission key and the chosen asset ID. For a cloud save, pass its \`cloudStorage\`, \`fingerprint: null\` and the row’s \`cloudCandidateVersion\` when available. If the cloud version is missing or the receipt reports \`LOAD_TARGET_CHANGED\`, refresh the selection. Omit the version when the user wants the current cloud copy. For a local save, pass a verified package fingerprint or \`null\` for the current package. For a reference save, pass its referenceCandidateVersion with fingerprint set to null. Refresh the list if that field is null or the candidate changes. Check the original operation for completion and get a new write context before changing the new world.
+Use the page scope or \`system.context\` to issue a write context with \`skylines_task_context_issue\`. Call \`skylines_save_reopen\` with a new submission key and the chosen asset ID. For a cloud save, pass its \`cloudStorage\`, \`fingerprint: null\` and the row’s \`cloudCandidateVersion\` when available. If the cloud version is missing or the receipt reports \`LOAD_TARGET_CHANGED\`, refresh the selection. Omit the version when the user wants the current cloud copy. For a local save, pass a verified package fingerprint or \`null\` for the current package. For a reference save, pass its \`referenceCandidateVersion\` with \`fingerprint: null\`. Refresh the list if that field is null or the candidate changes. Check the original operation for completion and get a new write context before changing the new world.
 
 For a load receipt with \`LOADED_PLAYTHROUGH_MISMATCH\`, read \`system.context\` to identify the current city before resuming work. Keep the original submission key and pause writes until the player’s intended save is clear.
 
@@ -209,7 +209,7 @@ To revise the goal, obtain the current write context and confirm the existing go
 A stop receipt records a task control decision. \`pending\` does not mean every action has stopped, and even a persisted decision does not undo effects or prove physical work has drained. It does not pause the AI model, the conversation or the whole game. Legacy authorities report \`TASKS_UNAVAILABLE\`.`,
   },
   {
-    guideId: 'operation-status', revision: '39', language: 'zh-CN',
+    guideId: 'operation-status', revision: '40', language: 'zh-CN',
     title: '理解操作状态、不确定性与历史记录',
     summary: '用原身份查询操作，保留实际执行事实，正确区分活动、保留与历史覆盖，避免重放结果不明的操作。',
     capabilityRefs: operationRefs,
@@ -247,15 +247,15 @@ A stop receipt records a task control decision. \`pending\` does not mean every 
 
 新建档默认省略缩略图。将 \`capturePreview\` 设为 \`true\` 可请求原版缩略图。选择随原提交键保留。预览准备失败时，回执给出原因及未调用保存的状态。设备不支持或分配失败时，可用新提交键请求无缩略图保存。包内元数据明确省略缩略图时报告 \`SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW\`，核到匹配的包内纹理时报告 \`SAVE_ARTIFACT_VERIFIED_WITH_PREVIEW\`。证据不足时保留缩略图未确认和已核的存档包。
 
-在主菜单或就绪城市查找存档时，用 \`skylines_saves_list\`，从 \`cursor: null\`、\`limit: 16\` 开始。即使是空页，也将上一页的 \`nextCursor\` 原样传给下一页的 \`cursor\`，返回 null 时结束。收到 \`LIST_CHANGED\` 或 \`SCOPE_CHANGED\` 后从首页重读。结合 \`cityId\`、\`lastModified\`、\`metadataAssetId\` 和 \`cloudStorage\` 选档。\`cloudStorage\` 为空时表示本地存档，\`readOnly\` 为原版只读状态。覆盖需选择具备写入资格的本地手动档。
+在主菜单或就绪城市查找存档时，用 \`skylines_saves_list\`，从 \`cursor: null\`、\`limit: 16\` 开始。即使是空页，也将上一页的 \`nextCursor\` 原样传给下一页的 \`cursor\`，返回 null 时结束。收到 \`LIST_CHANGED\` 或 \`SCOPE_CHANGED\` 后从首页重读。结合 \`cityId\`、\`lastModified\`、\`metadataAssetId\` 和 \`cloudStorage\` 选档。\`cloudStorage\` 有名称时是云档。条目含 \`referenceCandidateVersion\` 时是参考档，版本为 null 时仍是参考档。其余条目为本地档，\`readOnly\` 表示原版只读状态。覆盖需选择具备写入资格的本地手动档。
 
-按确切版本重开时，先用 \`skylines_local_save_fingerprint\` 传入所选资产 ID 和读取额度 \`maximumBytes\`，再把返回的 \`fingerprint\` 交给 \`skylines_save_reopen\`。指纹标识打开文件时所见的版本，重开时会再次核对。
+按确切版本重开本地档时，先用 \`skylines_local_save_fingerprint\` 传入所选资产 ID 和读取额度 \`maximumBytes\`，再把返回的 \`fingerprint\` 交给 \`skylines_save_reopen\`。指纹标识打开文件时所见的版本，重开时会再次核对。
 
 显式覆盖手动本地档时，用 \`skylines_save_overwrite\` 提交档名、资产 ID、确切指纹和当前城市写入上下文。目标必须是当前加载来源或同次加载内已核验的成品。原生队列再核所见旧版本。\`SAVE_OVERWRITE_ORIGINAL_RESTORED\` 表示保存失败后原档已恢复并被游戏识别。\`SAVE_OVERWRITE_ORIGINAL_VERIFIED\` 表示原档恢复已核验，并保留原覆盖结果。收到 \`SAVE_OVERWRITE_RECOVERY_RETAINED\` 时保留原提交键和恢复文件。
 
 游戏运行期间可用 \`skylines_save_overwrite_recover\`，凭原操作 ID 和当前写入上下文主动恢复。同样的参数返回本次尝试状态。解除冲突后用新写入上下文重试。核验完成后，原覆盖结果仍可通过 \`skylines_operation_get\` 查询。
 
-使用列表页的作用域或 \`system.context\`，用 \`skylines_task_context_issue\` 签发上下文。用新提交键和选中的资产 ID 调用 \`skylines_save_reopen\`。云档传入该条的 \`cloudStorage\`、\`fingerprint: null\` 及可用的 \`cloudCandidateVersion\`。版本未确认或收到 \`LOAD_TARGET_CHANGED\` 时重新查看候选。用户要打开当前云端副本时可以省略候选版本。本地档传入已核验的包指纹或以 \`null\` 打开当前包。参考档传该条的 referenceCandidateVersion，fingerprint 为 null。字段为 null 或候选变化时重新读取列表。按原键查询结果，并在修改城市前为新代次签发上下文。
+使用列表页的作用域或 \`system.context\`，用 \`skylines_task_context_issue\` 签发上下文。用新提交键和选中的资产 ID 调用 \`skylines_save_reopen\`。云档传入该条的 \`cloudStorage\`、\`fingerprint: null\` 及可用的 \`cloudCandidateVersion\`。版本未确认或收到 \`LOAD_TARGET_CHANGED\` 时重新查看候选。用户要打开当前云端副本时可以省略候选版本。本地档传入已核验的包指纹或以 \`null\` 打开当前包。参考档传该条的 \`referenceCandidateVersion\` 和 \`fingerprint: null\`。字段为 null 或候选变化时重新读取列表。按原键查询结果，并在修改城市前为新代次签发上下文。
 
 读档回执为 \`LOADED_PLAYTHROUGH_MISMATCH\` 时，保留原提交键，用 \`system.context\` 查看当前城市。确认玩家要进入的存档后，再继续写入。
 

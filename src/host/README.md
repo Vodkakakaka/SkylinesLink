@@ -32,7 +32,7 @@ pnpm --filter @skylineslink/host test
 
 ## 原操作查询
 
-`skylines_operation_get` 使用原操作 ID 或提交键查询，默认读活动记录，显式选择 `history` 时读已发布终态。`skylines_saves_list` 从主菜单或就绪城市读取原版本地档和云档。`skylines_save_reopen` 用 Control 和当前写入上下文按资产 ID 加载，本地档可传确切 `fingerprint`，云档传列表给出的 `cloudStorage` 和 null 指纹。`skylines_save_create` 使用就绪城市范围。提交回执报告受理状态，超时或断连后继续查询原操作。[契约说明](../../contracts/README.md)
+`skylines_operation_get` 使用原操作 ID 或提交键查询，默认读活动记录，显式选择 `history` 时读已发布终态。`skylines_saves_list` 从主菜单或就绪城市读取原版本地档、云档和参考档。`skylines_save_reopen` 用 Control 和当前写入上下文按资产 ID 加载，本地档可传确切 `fingerprint`，云档传列表给出的 `cloudStorage` 和 `fingerprint: null`。含 `referenceCandidateVersion` 的是参考档，重开时传有效候选版本和 `fingerprint: null`。`skylines_save_create` 使用就绪城市范围。提交回执报告受理状态，超时或断连后继续查询原操作。[契约说明](../../contracts/README.md)
 
 只读错误描述本次查询，不附`mayHaveApplied:false`否定原操作。Host保留已验证selector，只从当前schema／语义核验通过的回执附加关联ID；输出预算失败仍保原关联。按ID查询收到不同ID、错误的selector／来源关联均拒绝；历史originInstanceId与当前实例不同可合法。已选live的失败不静默转历史，仅原有显式历史入口在权威busy时可在同一期限使用活动来源；不重连／换实例。测试提交工具仍只在离线fixture，产品Task Stop使用独立Control资格及有界通道，持久停止决定不等于原生工作已结束。
 
