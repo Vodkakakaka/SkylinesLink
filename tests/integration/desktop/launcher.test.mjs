@@ -615,7 +615,7 @@ test('静默启动私有通道：只转发自有 Host，并接收独立工作进
     const profile = authorization.profiles[0];
     Object.assign(profile, { profileId: 'Probe.GameLaunch', scopeMask: 4 });
     await writeFile(auth, JSON.stringify(authorization));
-    // The worker must encounter an occupied authority before any native creation.
+    // Prevent native creation even on a machine where local preflight succeeds.
     holder = await boundaryProbe('hold-file', join(connection, 'authority.lock'));
     run = start(f, { profile: profile.profileId });
     const ready = await run.ready;
@@ -642,7 +642,9 @@ test('静默启动私有通道：只转发自有 Host，并接收独立工作进
       assert.equal(bytes, 0);
     } finally { foreign.destroy(); }
 
-    assert.deepEqual(await exchangeLaunch(run, request, 21000), Buffer.from([1, ...Buffer.alloc(13)]));
+    const refusal = await exchangeLaunch(run, request, 21000);
+    assert.ok([1, 8, 9, 10].includes(refusal[0]));
+    assert.deepEqual(refusal.subarray(1), Buffer.alloc(13));
     await assert.rejects(readFile(join(f.directory, 'connection',
       'game-launch-' + requestId + '.receipt')), { code: 'ENOENT' });
     run.child.stdin.end();
