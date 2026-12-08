@@ -245,17 +245,23 @@ namespace SkylinesLink.RuntimeProbe
                         if (scenario == "unknownMode") { file.Position = 68; file.WriteByte(4); }
                         boundary.FlushToDisk(file);
                     }
-                    if (scenario is "legacy" or "legacy3")
+                    if (scenario is "legacy1" or "legacy2" or "legacy3")
                     {
                         byte[] current = File.ReadAllBytes(path);
-                        current[3] = (byte)(scenario == "legacy" ? '1' : '3');
-                        File.WriteAllBytes(path, scenario == "legacy" ? current.Take(68).Concat(current.Skip(69).Take(12)).ToArray() : current);
+                        current[3] = (byte)scenario[6];
+                        byte[] retired = scenario switch
+                        {
+                            "legacy1" => current.Take(68).Concat(current.Skip(69).Take(12)).ToArray(),
+                            "legacy2" => current.Take(81).ToArray(),
+                            _ => current
+                        };
+                        File.WriteAllBytes(path, retired);
                     }
                     byte[] receipt = File.ReadAllBytes(path);
                     root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, launchRequest: launch ? id : Guid.Empty);
                     using (var writer = scenario == "valid" ? new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read) : null)
                         Check(await root.StartAsync(), scenario + " leaves ordinary connection startup available");
-                    bool accepted = scenario is "valid" or "prepared" or "hiddenOnly" or "lowPowerOnly" or "plain" or "legacy" or "legacy3";
+                    bool accepted = scenario is "valid" or "prepared" or "hiddenOnly" or "lowPowerOnly" or "plain";
                     var verified = root.Launch;
                     Check((accepted ? verified?.RequestId == id && verified?.Mode == mode : verified == null) &&
                         receipt.SequenceEqual(File.ReadAllBytes(path)), scenario + " preserves the verified launch identity and mode");
@@ -274,7 +280,7 @@ namespace SkylinesLink.RuntimeProbe
 
                 await StartWithReceipt("ordinary", false);
                 foreach (string outcome in new[] { "wrongCore", "wrongProfile", "oldAuthority", "oldGrant", "wrongProcess", "wrongCreation",
-                    "intentOnly", "trailing", "unknownMode", "plain", "hiddenOnly", "lowPowerOnly", "legacy", "legacy3",
+                    "intentOnly", "trailing", "unknownMode", "plain", "hiddenOnly", "lowPowerOnly", "legacy1", "legacy2", "legacy3",
                     "prepared", "notStarted", "valid", "readOnly" })
                     await StartWithReceipt(outcome, true);
             }
