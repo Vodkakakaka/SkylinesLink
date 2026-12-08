@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using SkylinesLink.Deployment.Generated;
 using SkylinesLink.Shared.Operations;
@@ -21,7 +20,6 @@ internal static partial class HistoryCheckpointV2
     internal const int MaximumPayloadBytes = MaximumFileBytes - 44;
     private const int MaximumJournalFrames = 129;
     private const int FixedProjectionAllowance = PrivateHistoryLimits.FixedProjectionAllowance;
-    private static readonly UTF8Encoding Utf8 = new(false, true);
 
     // The caller owns the returned document and must dispose it after copying
     // its selected bounded result. No whole-document DTO tree is materialized.
@@ -39,8 +37,7 @@ internal static partial class HistoryCheckpointV2
         SHA256.HashData(frame.AsSpan(0, frame.Length - 32), digest);
         if (!CryptographicOperations.FixedTimeEquals(digest, frame.AsSpan(frame.Length - 32))) throw Corrupt();
 
-        string json = Utf8.GetString(frame, 12, checked((int)length));
-        var document = DeploymentContract.ParseCurrentHistoryCheckpoint(json);
+        var document = DeploymentContract.ParseCurrentHistoryCheckpoint(frame.AsMemory(12, checked((int)length)));
         try
         {
             var payload = document.RootElement;

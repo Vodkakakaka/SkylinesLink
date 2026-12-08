@@ -19,7 +19,7 @@ internal static class HistoryCodecChecks
             bool valid;
             try
             {
-                if (id == SchemaIds.OperationHistoryCheckpointV30) { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(json); }
+                if (id == SchemaIds.OperationHistoryCheckpointV30) { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(json)); }
                 else if (id == SchemaIds.NativeHistoryRequestV3) Desktop.DeploymentContract.ParseNativeHistoryRequestV3(json);
                 else if (id == SchemaIds.NativeTaskCapture) Desktop.DeploymentContract.ParseNativeTaskCapture(json);
                 else Desktop.DeploymentContract.ParseNativeOperationCapture(json);
@@ -35,7 +35,7 @@ internal static class HistoryCodecChecks
         try
         {
             ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV30, largePrivateDocument);
-            using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(largePrivateDocument);
+            using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(largePrivateDocument));
             if (document.RootElement.GetProperty("base").GetProperty("source").GetProperty("formatVersion").GetInt32() != 2)
                 failures.Add("Private checkpoint profile changed its source format.");
         }
@@ -53,7 +53,7 @@ internal static class HistoryCodecChecks
         var gameRecord = gameBase.Records[0];
         Desktop.HistorySourceV2 desktopSource;
         Desktop.HistoryRecord desktopRecord;
-        using (var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(checkpoint.ToString(Formatting.None)))
+        using (var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(checkpoint.ToString(Formatting.None))))
         {
             var history = document.RootElement.GetProperty("base");
             desktopSource = Desktop.DeploymentContract.DecodeHistorySourceV2(history.GetProperty("source"));
@@ -68,7 +68,7 @@ internal static class HistoryCodecChecks
         if (query.Source.HasValue) failures.Add("Absent source was replaced by an injected default.");
         var bad = (JObject)checkpoint.DeepClone();
         ((JArray)bad["base"]!["records"]!).Add(new JObject { ["invalidTail"] = true });
-        try { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(bad.ToString(Formatting.None)); failures.Add("Full checkpoint validation skipped invalid tail."); }
+        try { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(bad.ToString(Formatting.None))); failures.Add("Full checkpoint validation skipped invalid tail."); }
         catch (FormatException) { }
         try { ContractCodec.DecodeOperationHistoryCheckpointV30(bad); failures.Add("Game checkpoint validation skipped invalid tail."); }
         catch (ContractValidationException) { }
@@ -122,7 +122,7 @@ internal static class HistoryCodecChecks
             checkpointBytes = output.ToArray();
         }
         if (checkpointBytes.Length + 44 > PrivateHistoryLimits.MaximumFileBytes) failures.Add("32 unique control-character records exceeded the candidate SLHC limit.");
-        using (var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(new UTF8Encoding(false, true).GetString(checkpointBytes)))
+        using (var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(checkpointBytes))
             if (document.RootElement.GetProperty("base").GetProperty("records").GetArrayLength() != 32) failures.Add("Worst checkpoint lost records.");
         return new JObject { ["stjNonBmpCaptureBytes"] = unicodeBytes.Length, ["stjControlCaptureBytes"] = controlBytes.Length,
             ["newtonsoftDefaultControlCheckpointPayloadBytes"] = checkpointBytes.Length, ["slhcFileBytesIncluding44ByteFrame"] = checkpointBytes.Length + 44,

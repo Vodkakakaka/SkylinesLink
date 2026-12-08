@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 namespace SkylinesLink.Deployment.Generated {
 public static class PrivateHistoryLimits { public const int MaximumSourceBytes = 2097152; public const int FixedProjectionAllowance = 266240; public const int MaximumFileBytes = 6557696; public const int MaximumTextBytes = 6557652; public const int CurrentMixedRevision = 30; }
@@ -1043,7 +1044,8 @@ public static CoreManifest ParseCoreManifest(string json) { using var doc=ParseD
 public static NativeHistoryRequestV3 ParseNativeHistoryRequestV3(string json) { using var doc=ParseDocument(json); ValidateNativeHistoryRequestV3(doc.RootElement); return ReadNativeHistoryRequestV3(doc.RootElement); }
 public static NativeOperationCapture ParseNativeOperationCapture(string json) { using var doc=ParseDocument(json); ValidateNativeOperationCapture(doc.RootElement); return ReadNativeOperationCapture(doc.RootElement); }
 public static NativeTaskCapture ParseNativeTaskCapture(string json) { using var doc=ParseDocument(json); ValidateNativeTaskCapture(doc.RootElement); return ReadNativeTaskCapture(doc.RootElement); }
-public static JsonDocument ParseCurrentHistoryCheckpoint(string json) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(json); var doc=JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { ValidateOperationHistoryCheckpointV30(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }
+private static readonly UTF8Encoding CheckpointEncoding = new UTF8Encoding(false, true);
+public static JsonDocument ParseCurrentHistoryCheckpoint(ReadOnlyMemory<byte> utf8) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(CheckpointEncoding.GetString(utf8.Span)); var doc=JsonDocument.Parse(utf8,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { ValidateOperationHistoryCheckpointV30(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }
 public static HistorySourceV2 DecodeHistorySourceV2(JsonElement value) { ValidateHistorySourceV2(value); return ReadHistorySourceV2(value); }
 public static SaveHistoryRecord DecodeSaveHistoryRecord(JsonElement value) { ValidateSaveHistoryRecord(value); return ReadSaveHistoryRecord(value); }
 public static AutosaveHistoryRecord DecodeAutosaveHistoryRecord(JsonElement value) { ValidateAutosaveHistoryRecord(value); return ReadAutosaveHistoryRecord(value); }

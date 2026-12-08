@@ -72,6 +72,17 @@ test('真实混合日志发布设置回执，Launcher 按原键和 ID 只读回�
     assert.equal(saved.value.lookup.record.receipt.reasonCode, 'SAVE_ARTIFACT_VERIFIED_WITHOUT_PREVIEW');
     assert.deepEqual(await readFile(history), raw);
 
+    const malformed = Buffer.from(raw);
+    const textOffset = malformed.indexOf(Buffer.from(JSON.stringify(verified.operationId)), 12);
+    assert.ok(textOffset >= 12 && textOffset < malformed.length - 33);
+    malformed[textOffset + 1] = 0xc0;
+    digest(malformed.subarray(0, -32)).copy(malformed, malformed.length - 32);
+    await writeFile(history, malformed);
+    const rejectedUtf8 = await read(oldLoad);
+    assert.equal(rejectedUtf8.code, 87);
+    assert.equal(rejectedUtf8.bytes.length, 0);
+    assert.deepEqual(await readFile(history), malformed);
+
     for (const change of [
       bad => { bad.autosaveRecords[0].submissionKey = ready.operationKey; },
       bad => { bad.autosaveRecords[0].receipt.applied = verified.target.expected; },
