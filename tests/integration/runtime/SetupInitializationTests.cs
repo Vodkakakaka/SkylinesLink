@@ -103,7 +103,7 @@ namespace SkylinesLink.RuntimeProbe
                     Check(activation.SequenceEqual(File.ReadAllBytes(fixture.ActivationPath)), "runner/readback does not fabricate installation writes");
                     Check(!Directory.GetFiles(Path.GetDirectoryName(fixture.SetupPath)!, "*.dll").Any(),
                         "the copied Framework fixture ran without copying product dependencies beside it");
-                    fixture.CheckReleased();
+                    fixture.CheckReleased(afterSetupExit: true);
                 }
                 finally { run.RequestStop(); await run.Completion; }
             }
@@ -132,7 +132,7 @@ namespace SkylinesLink.RuntimeProbe
                         Check(result.Installation == PreparedInstallationState.MatchesSource && !result.Ready,
                             "a failed run still reads existing installation facts without claiming successful execution");
                     }
-                    fixture.CheckReleased();
+                    fixture.CheckReleased(afterSetupExit: true);
                 }
                 finally { run.RequestStop(); await run.Completion; }
             }
@@ -150,7 +150,7 @@ namespace SkylinesLink.RuntimeProbe
                     Check(result.ProcessCause == "OUTPUT_LIMIT" && !result.Ready, "combined child output crosses the stop threshold without becoming a captured log");
                     Check(run.Read().OutputBytes > 32768 && run.Read().ChildExited && run.Read().ReadersJoined && run.Read().LiveBufferBytes == 0,
                         "overflow joins both readers and reports actual observed bytes including in-flight reads");
-                    fixture.CheckReleased();
+                    fixture.CheckReleased(afterSetupExit: true);
                 }
                 finally { run.RequestStop(); await run.Completion; }
             }

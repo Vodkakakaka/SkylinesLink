@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -185,15 +186,30 @@ namespace SkylinesLink.RuntimeProbe
                 File.WriteAllText(ActivationPath, new JObject { ["productId"] = "skylineslink", ["version"] = Release,
                     ["coreManifestSha256"] = ManifestHash }.ToString(Newtonsoft.Json.Formatting.None), new UTF8Encoding(false));
             }
-            internal void CheckReleased()
+            internal void CheckReleased(bool afterSetupExit = false)
             {
                 foreach (string path in PinnedFiles.Where(File.Exists))
                 {
-                    try { using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
-                    catch (IOException)
+                    // Only the executable actually mapped by Setup may have a
+                    // brief sharing delay after confirmed child and reader exit.
+                    var release = afterSetupExit && path == SetupPath ? Stopwatch.StartNew() : null;
+                    while (true)
                     {
-                        Program.Stage += "; pinned-file=" + path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-                        throw;
+                        try
+                        {
+                            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                            break;
+                        }
+                        catch (IOException error) when (release != null && release.ElapsedMilliseconds < 2000 &&
+                            error.HResult == unchecked((int)0x80070020))
+                        {
+                            Thread.Sleep(25);
+                        }
+                        catch (IOException)
+                        {
+                            Program.Stage += "; pinned-file=" + path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
+                            throw;
+                        }
                     }
                 }
             }
