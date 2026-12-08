@@ -726,6 +726,11 @@ for(const [name,model] of Object.entries({
 const allowedBoundaries = new Set(['wire-request:/properties/arguments:registeredInput','wire-result:/properties/result:registeredOutput','capability-description:/properties/inputSchema:schemaDocument','capability-description:/properties/outputSchema:schemaDocument']);
 for (const b of config.boundaries) if (!allowedBoundaries.has(b.schema+':'+b.path+':'+b.kind)) throw new Error('边界专用值不允许用于普通DTO');
 const declarations=currentIdentities.declarations;
+const launchBridgeTools = ['game.launch', 'game.launch.get'].flatMap(id => {
+  const capability = declarations.find(value => value.id === id);
+  if (!capability) throw new Error('启动通道缺少能力声明：' + id);
+  return [capability.id, capability.toolName];
+});
 // Former lookup documents still anchor source/identity checks above. A lookup
 // result is a wire response, not a persisted checkpoint or journal record.
 const lookupOutputId = declarations.find(capability => capability.id === 'operations.get').outputId;
@@ -950,7 +955,7 @@ const outputs=new Map([
   ['tests/contracts/FixtureContracts.generated.cs',fixtureCs],
   ['contracts/cs/SkylinesLink.Contracts/StrictJsonSyntax.generated.cs',syntaxTemplate.replace('__NAMESPACE__','SkylinesLink.Contracts')],
   ['src/desktop/SkylinesLink.Deployment/Generated/StrictJsonSyntax.generated.cs',syntaxTemplate.replace('__NAMESPACE__','SkylinesLink.Deployment.Generated')],
-  ['src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs',generateDeployment(runtimeEntries,sharedTypes,historyLimitsCs,currentCheckpointName)],
+  ['src/desktop/SkylinesLink.Deployment/Generated/DeploymentContracts.generated.cs',generateDeployment(runtimeEntries,sharedTypes,historyLimitsCs,currentCheckpointName,launchBridgeTools)],
   ['contracts/ts/index.ts',ts],
   ['contracts/ts/schema-documents.generated.ts',tsSchemaDocuments],
   ['contracts/ts/validation-models.generated.ts',tsValidationModels],

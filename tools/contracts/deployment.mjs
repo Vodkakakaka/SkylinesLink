@@ -1,7 +1,7 @@
 import { modelTypeShape as shape } from './profile.mjs';
 
 // Emit only models consumed by desktop code; no game or reflection dependency.
-export function generateDeployment(entries, sharedTypes, historyLimitsCs, currentCheckpointName) {
+export function generateDeployment(entries, sharedTypes, historyLimitsCs, currentCheckpointName, launchBridgeTools) {
   const names = [
     'core-manifest', 'activation-record', 'authorization-snapshot-v2',
     'native-history-request-v3', 'native-task-capture',
@@ -138,5 +138,6 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
     'private static void StringValue(string? value,int minimum,int maximum,string? constant,string[]? choices) { if(value==null) throw Invalid(); var length=0; for(var i=0;i<value.Length;i++,length++) { if(char.IsHighSurrogate(value[i])) { if(++i>=value.Length || !char.IsLowSurrogate(value[i])) throw Invalid(); } else if(char.IsLowSurrogate(value[i])) throw Invalid(); } if(length<minimum || length>maximum || constant!=null && value!=constant || choices!=null && !choices.Contains(value,StringComparer.Ordinal)) throw Invalid(); }',
     'private static void Number(JsonElement t,double minimum,double maximum,bool integer) { if(t.ValueKind != JsonValueKind.Number || !t.TryGetDouble(out var n)) throw Invalid(); NumberValue(n,minimum,maximum,integer); }',
     'private static void NumberValue(double n,double minimum,double maximum,bool integer) { if(!double.IsFinite(n) || n<minimum || n>maximum || integer && (Math.Truncate(n)!=n || Math.Abs(n)>9007199254740991d)) throw Invalid(); }',
+    'internal static bool UsesGameLaunchBridge(string tool) => tool is '+launchBridgeTools.map(quote).join(' or ')+';',
     ...methods,...publicMethods,'}','}',''].join('\n');
 }

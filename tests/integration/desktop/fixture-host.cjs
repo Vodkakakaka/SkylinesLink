@@ -11,6 +11,10 @@ async function main() {
     await new Promise(resolve => process.stdout.write(JSON.stringify({ ok: true, value: 'a'.repeat(192 * 1024) }) + '\n', resolve));
     process.exit(0);
   }
+  if (values.transport === 'cli' && values.profile === 'Probe.GameLaunch' && positionals[0] === 'call') {
+    console.log(JSON.stringify({ launchBridge: Boolean(process.env.SKYLINESLINK_LAUNCH_PIPE) }));
+    return;
+  }
   const nonce = values['stdio-relay'];
   if (values.transport !== 'stdio' || !/^[a-f0-9]{32}$/.test(nonce ?? '')) throw new Error('Explicit relay required');
   const input = createConnection(`\\\\.\\pipe\\skylineslink-stdio-${nonce}-in`);

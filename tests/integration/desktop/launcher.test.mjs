@@ -345,6 +345,18 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
   } finally { cleanup(f); }
 });
 
+test('CLI 只为启动和原请求回查分配启动管道', async () => {
+  const f = await fixture();
+  try {
+    const invoke = tool => JSON.parse(execFileSync(launcher,
+      ['--cli', '--profile', 'Probe.GameLaunch', '--environment', f.environment, 'call', tool],
+      { encoding: 'utf8', windowsHide: true, timeout: 10000, env: { ...process.env, SKYLINESLINK_LAUNCH_PIPE: '' } }));
+    for (const tool of ['game.launch', 'skylines_game_launch', 'game.launch.get', 'skylines_game_launch_get'])
+      assert.deepEqual(invoke(tool), { launchBridge: true });
+    assert.deepEqual(invoke('system.context'), { launchBridge: false });
+  } finally { cleanup(f); }
+});
+
 test('CLI 返回有界结果，stdout 停读后按期退出', async () => {
   const f = await fixture();
   const children = [];
