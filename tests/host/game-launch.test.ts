@@ -40,6 +40,12 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
       if (observed.length === 6) { interrupted.abort(); return; }
       const result = Buffer.alloc(14);
       result[0] = observed.length === 5 ? 7 : observed.length === 7 ? 3 : 1;
+      if (observed.length >= 8) {
+        result[0] = 2;
+        result.writeUInt32LE(128, 1);
+        result.writeBigInt64LE(133864000000000000n, 5);
+        result[13] = ((observed.length - 2) << 4) | 2;
+      }
       socket.write(result);
     });
   });
@@ -72,6 +78,12 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
     assert.equal(observed.length, 6);
     assert.deepEqual(await launch.lookup(requestId, signal.signal), original);
     assert.deepEqual(observed.slice(5), [{ header: 0x31, requestId }, { header: 2, requestId }]);
+    for (const reason of ['visibility-unverified', 'window-state-changed', 'window-offer-failed', 'attachment-timed-out']) {
+      const { result } = await launch.lookup(requestId, signal.signal);
+      assert.equal(result.kind, 'created');
+      assert.equal(result.processState, 'not-running');
+      assert.equal(result.windowAttachment, reason);
+    }
   } finally {
     signal.abort(); interrupted.abort();
     for (const socket of sockets) socket.destroy();

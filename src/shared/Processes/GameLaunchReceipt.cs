@@ -8,7 +8,15 @@ namespace SkylinesLink.Shared.Processes
     internal enum GameLaunchMode : byte { None = 0, HideWindow = 1, LowPower = 2 }
     internal enum GameLaunchAttachment : byte
     {
-        Unconfirmed = 0, NotRequested = 1, Attached = 2, VisibleStartupWindow = 3, Rejected = 5
+        Unconfirmed = 0,
+        NotRequested = 1,
+        Attached = 2,
+        VisibleStartupWindow = 3,
+        Rejected = 5,
+        VisibilityUnverified = 6,
+        WindowStateChanged = 7,
+        WindowOfferFailed = 8,
+        AttachmentTimedOut = 9
     }
     internal enum GameLaunchExecution { Unknown, Prepared, Released, NotStarted }
 
@@ -176,7 +184,9 @@ namespace SkylinesLink.Shared.Processes
         }
 
         private static bool IsObservedAttachment(GameLaunchAttachment value) =>
-            value is GameLaunchAttachment.Attached or GameLaunchAttachment.VisibleStartupWindow or GameLaunchAttachment.Rejected;
+            value is GameLaunchAttachment.Attached or GameLaunchAttachment.VisibleStartupWindow or GameLaunchAttachment.Rejected or
+                GameLaunchAttachment.VisibilityUnverified or GameLaunchAttachment.WindowStateChanged or
+                GameLaunchAttachment.WindowOfferFailed or GameLaunchAttachment.AttachmentTimedOut;
 
         private static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
     }

@@ -733,6 +733,7 @@ historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name
 // Source-only revisions participate in identity and shape checks without entering either runtime.
 const sourceOnlyNames = new Set([
   'journal-control', 'operation-journal-record', 'operation-journal-record-v2', 'transport-route-preflight-result',
+  'game-launch-receipt-result-v2', 'game-launch-receipt-result-v3',
 ]);
 const runtimeEntries = entries.filter(({ name, schema }) =>
   !sourceOnlyNames.has(name) &&

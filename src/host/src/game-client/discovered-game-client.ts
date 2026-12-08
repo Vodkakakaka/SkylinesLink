@@ -107,7 +107,7 @@ export class DiscoveredGameClient implements GameClient {
         throw new GameClientError('LAUNCH_START_UNAVAILABLE', '当前 Launcher 未提供启动通道。');
       return this.dependencies.launch.start(args as GameLaunchQuery, combined, this.dependencies.httpGrant ?? this.#subject);
     }
-    if (id === 'game.launch.get' && revision === '3') {
+    if (id === 'game.launch.get' && revision === '4') {
       requireContract(schemaIds.GameLaunchReceiptQuery, args);
       if (!this.dependencies.launch)
         throw new GameClientError('LAUNCH_LOOKUP_UNAVAILABLE', '当前 Launcher 未提供启动回执通道。');

@@ -69,13 +69,13 @@ internal sealed class GameWindowStartup : IDisposable
     internal GameLaunchAttachment ObserveAttachment()
     {
         RequireOwner();
-        if (window == IntPtr.Zero || IsWindowVisible(window)) return FinishAttachment(GameLaunchAttachment.Rejected);
+        if (window == IntPtr.Zero || IsWindowVisible(window)) return FinishAttachment(GameLaunchAttachment.WindowStateChanged);
         if (attachmentOutcome is not (GameLaunchAttachment.Unconfirmed or GameLaunchAttachment.Attached)) return attachmentOutcome;
         if (attachedWindow != IntPtr.Zero)
         {
             if (attachmentOutcome == GameLaunchAttachment.Unconfirmed) return ConfirmAttachment();
             return MatchesAttachedWindow(attachedWindow) && IsHeld(attachedWindow)
-                ? GameLaunchAttachment.Attached : GameLaunchAttachment.Rejected;
+                ? GameLaunchAttachment.Attached : GameLaunchAttachment.WindowStateChanged;
         }
         if (!ReadStartupVisibility(out var startupFailure)) return GameLaunchAttachment.Unconfirmed;
         if (startupFailure.HasValue) return FinishAttachment(startupFailure.Value);
@@ -88,17 +88,16 @@ internal sealed class GameWindowStartup : IDisposable
         if (candidateThread == 0 || owner != ProcessId) return GameLaunchAttachment.Unconfirmed;
         if (IsWindowVisible(candidate)) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
         if ((GetWindowLongPtrW(candidate, UnityUserData).ToInt64() & 1) == 0) return GameLaunchAttachment.Unconfirmed;
-        if ((GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & NoActivate) == 0)
-            return FinishAttachment(GameLaunchAttachment.Rejected);
-        if (GetParent(candidate) != IntPtr.Zero || GetAncestor(candidate, RootAncestor) != candidate)
-            return FinishAttachment(GameLaunchAttachment.Rejected);
+        if ((GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & NoActivate) == 0 ||
+            GetParent(candidate) != IntPtr.Zero || GetAncestor(candidate, RootAncestor) != candidate)
+            return FinishAttachment(GameLaunchAttachment.WindowStateChanged);
         if (!ReadStartupVisibility(out var beforeHold)) return GameLaunchAttachment.Unconfirmed;
         if (beforeHold.HasValue) return FinishAttachment(beforeHold.Value);
         attachedThread = candidateThread;
         attachedWindow = candidate;
         offeredAt = Stopwatch.GetTimestamp();
         if (!SetPropW(window, GameLaunchReceipt.CloakedGameWindowProperty, candidate))
-            return FinishAttachment(GameLaunchAttachment.Rejected);
+            return FinishAttachment(GameLaunchAttachment.WindowOfferFailed);
         return GameLaunchAttachment.Unconfirmed;
     }
 
@@ -108,10 +107,12 @@ internal sealed class GameWindowStartup : IDisposable
         bool observed = ReadStartupVisibility(out var failure);
         if (exposed) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
         if (failure.HasValue) return FinishAttachment(failure.Value);
-        if (!MatchesAttachedWindow(attachedWindow) || GetParent(attachedWindow) != IntPtr.Zero ||
-            GetPropW(attachedWindow, GameLaunchReceipt.CloakShowsFromTickProperty).ToInt64() == GameLaunchReceipt.CloakStartupRejected ||
-            Stopwatch.GetElapsedTime(offeredAt) >= TimeSpan.FromMinutes(2))
+        if (!MatchesAttachedWindow(attachedWindow) || GetParent(attachedWindow) != IntPtr.Zero)
+            return FinishAttachment(GameLaunchAttachment.WindowStateChanged);
+        if (GetPropW(attachedWindow, GameLaunchReceipt.CloakShowsFromTickProperty).ToInt64() == GameLaunchReceipt.CloakStartupRejected)
             return FinishAttachment(GameLaunchAttachment.Rejected);
+        if (Stopwatch.GetElapsedTime(offeredAt) >= TimeSpan.FromMinutes(2))
+            return FinishAttachment(GameLaunchAttachment.AttachmentTimedOut);
         return scanned && observed && cloakedShowObserved && IsWindowVisible(attachedWindow) && IsHeld(attachedWindow)
             ? FinishAttachment(GameLaunchAttachment.Attached) : GameLaunchAttachment.Unconfirmed;
     }
@@ -145,7 +146,7 @@ internal sealed class GameWindowStartup : IDisposable
     {
         bool drained = DispatchPendingMessages();
         failure = startupShown ? GameLaunchAttachment.VisibleStartupWindow :
-            startupShowUnresolved ? GameLaunchAttachment.Rejected : null;
+            startupShowUnresolved ? GameLaunchAttachment.VisibilityUnverified : null;
         return drained || failure.HasValue;
     }
 

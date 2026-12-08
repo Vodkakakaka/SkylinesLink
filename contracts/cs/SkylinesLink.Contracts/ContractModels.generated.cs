@@ -822,17 +822,12 @@ public sealed class GameExitQuery { public OperationSubmissionKey SubmissionKey 
 public sealed class GameLaunchPresentationResult { public string RequestId { get; set; } = default!; public string Stage { get; set; } = default!; public string? AttachmentIssue { get; set; } = default!; public bool? HideWindowRequested { get; set; } public bool? LowPowerRequested { get; set; } public long? SampledAtUnixMs { get; set; } public bool? WindowHidden { get; set; } public double? ListenerVolume { get; set; } public bool? RunInBackground { get; set; } public long? TargetFrameRate { get; set; } public long? VSyncCount { get; set; } public bool? CloudsOff { get; set; } public bool? CascadeShadowsOff { get; set; } public bool? SsaoOff { get; set; } public bool? SsgiOff { get; set; } public bool? SsrOff { get; set; } }
 public sealed class GameLaunchQuery { public string RequestId { get; set; } = default!; public bool HideWindow { get; set; } public bool LowPower { get; set; } }
 public sealed class GameLaunchReceiptQuery { public string RequestId { get; set; } = default!; }
-public abstract class GameLaunchReceiptResultV2Result { internal GameLaunchReceiptResultV2Result() {} }
-public sealed class GameLaunchReceiptResultV2ResultCreated : GameLaunchReceiptResultV2Result { public string Kind { get; set; } = default!; public long Pid { get; set; } public string CreatedAtUtc { get; set; } = default!; public string ProcessState { get; set; } = default!; public string WindowAttachment { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV2ResultOutcomeUnknown : GameLaunchReceiptResultV2Result { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV2ResultNoReceipt : GameLaunchReceiptResultV2Result { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV2 { public string RequestId { get; set; } = default!; public GameLaunchReceiptResultV2Result Result { get; set; } = default!; }
-public abstract class GameLaunchReceiptResultV3Result { internal GameLaunchReceiptResultV3Result() {} }
-public sealed class GameLaunchReceiptResultV3ResultCreated : GameLaunchReceiptResultV3Result { public string Kind { get; set; } = default!; public long Pid { get; set; } public string CreatedAtUtc { get; set; } = default!; public string ProcessState { get; set; } = default!; public string WindowAttachment { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV3ResultNotStarted : GameLaunchReceiptResultV3Result { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV3ResultOutcomeUnknown : GameLaunchReceiptResultV3Result { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV3ResultNoReceipt : GameLaunchReceiptResultV3Result { public string Kind { get; set; } = default!; }
-public sealed class GameLaunchReceiptResultV3 { public string RequestId { get; set; } = default!; public GameLaunchReceiptResultV3Result Result { get; set; } = default!; }
+public abstract class GameLaunchReceiptResultV4Result { internal GameLaunchReceiptResultV4Result() {} }
+public sealed class GameLaunchReceiptResultV4ResultCreated : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; public long Pid { get; set; } public string CreatedAtUtc { get; set; } = default!; public string ProcessState { get; set; } = default!; public string WindowAttachment { get; set; } = default!; }
+public sealed class GameLaunchReceiptResultV4ResultNotStarted : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; }
+public sealed class GameLaunchReceiptResultV4ResultOutcomeUnknown : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; }
+public sealed class GameLaunchReceiptResultV4ResultNoReceipt : GameLaunchReceiptResultV4Result { public string Kind { get; set; } = default!; }
+public sealed class GameLaunchReceiptResultV4 { public string RequestId { get; set; } = default!; public GameLaunchReceiptResultV4Result Result { get; set; } = default!; }
 public abstract class GameLaunchReceiptResultResult { internal GameLaunchReceiptResultResult() {} }
 public sealed class GameLaunchReceiptResultResultCreated : GameLaunchReceiptResultResult { public string Kind { get; set; } = default!; public long Pid { get; set; } public string CreatedAtUtc { get; set; } = default!; public string ProcessState { get; set; } = default!; }
 public sealed class GameLaunchReceiptResultResultOutcomeUnknown : GameLaunchReceiptResultResult { public string Kind { get; set; } = default!; }

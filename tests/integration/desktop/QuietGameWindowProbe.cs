@@ -331,7 +331,7 @@ internal static class QuietGameWindowProbe
                     return result != GameLaunchAttachment.Unconfirmed;
                 }, launcher);
                 bool visible = result == GameLaunchAttachment.VisibleStartupWindow;
-                bool rejected = result == GameLaunchAttachment.Rejected;
+                bool rejected = result is GameLaunchAttachment.Rejected or GameLaunchAttachment.VisibilityUnverified;
                 bool expected = exposure switch
                 {
                     "attachment-backlog" => result == GameLaunchAttachment.Attached && observedPendingAttachment,
@@ -351,7 +351,7 @@ internal static class QuietGameWindowProbe
             }
             if (exposure != null)
             {
-                var expected = exposure == "destroyed-auxiliary" ? GameLaunchAttachment.Rejected : GameLaunchAttachment.VisibleStartupWindow;
+                var expected = exposure == "destroyed-auxiliary" ? GameLaunchAttachment.VisibilityUnverified : GameLaunchAttachment.VisibleStartupWindow;
                 if (launcher.ObserveAttachment() != expected || launcher.ObserveAttachment() != expected || launcher.AttachedWindow != IntPtr.Zero ||
                     QuietGameWindow.ReadStartupOutcome(launcher.Handle) != expected) return 3;
                 leave.Set();

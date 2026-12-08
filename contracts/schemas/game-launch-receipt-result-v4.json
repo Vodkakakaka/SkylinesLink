@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:game-launch-receipt-result:4",
+  "description": "按原请求读取进程启动决定及随后观测。created 确认启动线程已放行。回执缺失或未知时保留原请求 ID。",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "created" },
+            "pid": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "createdAtUtc": {
+              "type": "string",
+              "minLength": 28,
+              "maxLength": 28,
+              "description": "UTC 创建时间，保留 Windows 的七位小数秒精度。"
+            },
+            "processState": {
+              "type": "string",
+              "enum": ["running", "not-running", "unconfirmed"],
+              "maxLength": 11
+            },
+            "windowAttachment": {
+              "type": "string",
+              "enum": ["unconfirmed", "not-requested", "attached", "visible-startup-window", "rejected", "visibility-unverified", "window-state-changed", "window-offer-failed", "attachment-timed-out"],
+              "maxLength": 22,
+              "description": "原请求的挂接观测。attached 指当时挂接，visible-startup-window 指观察到露窗，visibility-unverified 指有无法核对归属的显示事件，window-state-changed 指窗口身份或挂接资格变化，window-offer-failed 指无法将窗口交给游戏线程，attachment-timed-out 指游戏未在期限内确认，rejected 指游戏线程明确拒绝。"
+            }
+          },
+          "required": ["kind", "pid", "createdAtUtc", "processState", "windowAttachment"],
+          "additionalProperties": false
+        },
+        {
+          "description": "已记录本次请求在启动线程放行前失败。该请求 ID 已使用。",
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "not-started" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "outcome-unknown" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "no-receipt" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": ["requestId", "result"],
+  "additionalProperties": false
+}

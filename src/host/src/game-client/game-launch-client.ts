@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net';
-import type { GameLaunchQuery, GameLaunchReceiptResult, GameLaunchReceiptResultV3 } from '@skylineslink/contracts';
+import type { GameLaunchQuery, GameLaunchReceiptResult, GameLaunchReceiptResultV4 } from '@skylineslink/contracts';
 import { readAuthorizationProfile, type DiscoverySelection } from './discovery.ts';
 import { GameClientError } from './game-client.ts';
 
@@ -17,7 +17,7 @@ export class GameLaunchClient {
 
   waitForIdle(): Promise<void> | undefined { return this.#pending; }
 
-  lookup(requestId: string, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV3> {
+  lookup(requestId: string, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV4> {
     return this.#request(lookupHeader, requestId, signal, expected);
   }
 
@@ -31,7 +31,7 @@ export class GameLaunchClient {
     return { requestId, result: { kind, pid, createdAtUtc, processState } };
   }
 
-  async #request(header: number, requestId: string, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV3> {
+  async #request(header: number, requestId: string, signal: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV4> {
     const start = header !== lookupHeader;
     const unavailableHere = start ? startUnavailable : unavailable;
     if (requestId === '00000000000000000000000000000000')
@@ -52,7 +52,7 @@ export class GameLaunchClient {
     finally { if (this.#pending === pending) this.#pending = undefined; }
   }
 
-  async #exchange(header: number, requestId: string, signal: AbortSignal, bounded: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV3> {
+  async #exchange(header: number, requestId: string, signal: AbortSignal, bounded: AbortSignal, expected?: ReceiptGrant): Promise<GameLaunchReceiptResultV4> {
     const start = header !== lookupHeader;
     const unavailableHere = start ? startUnavailable : unavailable;
     let reply: Buffer;
@@ -104,12 +104,15 @@ function exchange(pipe: string, request: Buffer, signal: AbortSignal, onWrite: (
   });
 }
 
-function readReply(reply: Buffer, start: boolean): GameLaunchReceiptResultV3['result'] {
+function readReply(reply: Buffer, start: boolean): GameLaunchReceiptResultV4['result'] {
   const pid = reply.readUInt32LE(1);
   const ticks = reply.readBigInt64LE(5);
   const states = reply.readUInt8(13);
   const processState = (['unconfirmed', 'running', 'not-running'] as const)[states & 0x0f];
-  const windowAttachment = (['unconfirmed', 'not-requested', 'attached', 'visible-startup-window', 'dpi-mismatch', 'rejected'] as const)[states >> 4];
+  const windowAttachment = ([
+    'unconfirmed', 'not-requested', 'attached', 'visible-startup-window', undefined, 'rejected',
+    'visibility-unverified', 'window-state-changed', 'window-offer-failed', 'attachment-timed-out',
+  ] as const)[states >> 4];
   if (reply[0] === 2 && pid > 0 && pid <= 2147483647 && ticks > 0n && processState && windowAttachment) {
     const unixTicks = ticks - 116444736000000000n;
     if (unixTicks >= 0n && unixTicks <= 2534023007999999999n) {

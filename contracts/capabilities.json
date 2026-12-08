@@ -408,11 +408,11 @@
     {
       "id": "game.launch.get",
       "toolName": "skylines_game_launch_get",
-      "schemaRevision": "3",
-      "description": "需要 Control。按原启动请求 ID 查询已放行、明确未启动或结果未知的决定，以及可取得的进程与窗口观测。游戏尚未连接时也可查询。回执缺失或结果未知时保留原 ID 复查。",
+      "schemaRevision": "4",
+      "description": "需要 Control。用原启动请求 ID 回查进程结果及窗口挂接状态。可区分露窗、显示事件无法核验、窗口条件变化、移交失败和等待超时。游戏尚未连接时也能查询。结果未知时保留原 ID。",
       "effect": "read",
       "input": "game-launch-receipt-query",
-      "output": "game-launch-receipt-result-v3"
+      "output": "game-launch-receipt-result-v4"
     },
     {
       "id": "game.launch.release",
