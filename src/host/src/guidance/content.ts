@@ -11,88 +11,38 @@ export interface PublicGuideTranslation {
   readonly capabilityRefs: readonly { readonly capabilityId: string; readonly schemaRevision: string }[];
 }
 
-const lookup = productCapabilities.find(capability => capability.id === 'operations.get');
-if (lookup === undefined) throw new Error('操作回查能力未登记。');
-const operationLookupRef = { capabilityId: lookup.id, schemaRevision: lookup.schemaRevision };
+function references(...ids: string[]): PublicGuideTranslation['capabilityRefs'] {
+  return ids.map(id => {
+    const capability = productCapabilities.find(candidate => candidate.id === id);
+    if (capability === undefined) throw new Error('Missing public guide capability: ' + id);
+    return { capabilityId: capability.id, schemaRevision: capability.schemaRevision };
+  });
+}
 
-const foundationRefs = [
-  { capabilityId: 'system.context', schemaRevision: '6' },
-  operationLookupRef,
-  { capabilityId: 'guidance.search', schemaRevision: '1' },
-  { capabilityId: 'guidance.get', schemaRevision: '1' },
-  { capabilityId: 'capabilities.describe', schemaRevision: '1' },
-] as const;
-const taskAdmissionRefs = [
-  { capabilityId: 'tasks.context.issue', schemaRevision: '1' },
-  { capabilityId: 'tasks.create', schemaRevision: '1' },
-  { capabilityId: 'tasks.create.get', schemaRevision: '2' },
-  { capabilityId: 'tasks.goal.get', schemaRevision: '1' },
-  { capabilityId: 'tasks.goal.revise', schemaRevision: '1' },
-  { capabilityId: 'tasks.goal.revise.get', schemaRevision: '1' },
-] as const;
-const operationRefs = [
-  operationLookupRef,
-  { capabilityId: 'simulation.speed.set', schemaRevision: '1' },
-  { capabilityId: 'simulation.advance', schemaRevision: '1' },
-  { capabilityId: 'simulation.advance.cancel', schemaRevision: '1' },
-  { capabilityId: 'saves.create', schemaRevision: '3' },
-  { capabilityId: 'saves.overwrite', schemaRevision: '2' },
-  { capabilityId: 'saves.overwrite.recover', schemaRevision: '1' },
-  { capabilityId: 'saves.list', schemaRevision: '4' },
-  { capabilityId: 'saves.local.fingerprint', schemaRevision: '1' },
-  { capabilityId: 'saves.autosave.get', schemaRevision: '1' },
-  { capabilityId: 'saves.autosave.set', schemaRevision: '1' },
-  { capabilityId: 'saves.reopen', schemaRevision: '5' },
-  ...taskAdmissionRefs.filter(reference => reference.capabilityId === 'tasks.create.get' || reference.capabilityId === 'tasks.goal.revise.get'),
-  { capabilityId: 'tasks.stop', schemaRevision: '1' },
-  { capabilityId: 'tasks.stop.get', schemaRevision: '1' },
-] as const;
-const gettingStartedRefs = [...foundationRefs, { capabilityId: 'tasks.list', schemaRevision: '2' }, { capabilityId: 'system.modules.get', schemaRevision: '1' },
-  { capabilityId: 'city.overview', schemaRevision: '2' },
-  { capabilityId: 'milestones.get', schemaRevision: '1' }, { capabilityId: 'milestones.close', schemaRevision: '1' },
-  { capabilityId: 'progression.get', schemaRevision: '2' },
-  { capabilityId: 'progression.land.get', schemaRevision: '2' },
-  { capabilityId: 'progression.land.purchase', schemaRevision: '1' },
-  { capabilityId: 'progression.development.list', schemaRevision: '1' },
-  { capabilityId: 'progression.development.unlock', schemaRevision: '1' },
-  { capabilityId: 'simulation.progress.get', schemaRevision: '3' }] as const;
-const moduleRefs = [
-  { capabilityId: 'system.modules.get', schemaRevision: '1' },
-  { capabilityId: 'system.context', schemaRevision: '6' },
-  { capabilityId: 'capabilities.describe', schemaRevision: '1' },
-] as const;
-const planningRefs = [{ capabilityId: 'system.context', schemaRevision: '6' },
-  { capabilityId: 'tasks.resume.get', schemaRevision: '6' },
-  { capabilityId: 'saves.continue.get', schemaRevision: '6' },
-  { capabilityId: 'saves.continue', schemaRevision: '1' },
-  { capabilityId: 'system.resources.get', schemaRevision: '1' },
-  { capabilityId: 'game.maps.list', schemaRevision: '4' },
-  { capabilityId: 'game.new', schemaRevision: '1' },
-  { capabilityId: 'game.launch', schemaRevision: '1' },
-  { capabilityId: 'game.launch.get', schemaRevision: '3' },
-  { capabilityId: 'game.launch.release', schemaRevision: '1' },
-  { capabilityId: 'game.launch.presentation.get', schemaRevision: '2' },
-  { capabilityId: 'game.exit', schemaRevision: '1' },
-  { capabilityId: 'tasks.goal.get', schemaRevision: '1' }, { capabilityId: 'saves.reopen', schemaRevision: '5' },
-  { capabilityId: 'saves.create', schemaRevision: '3' }, { capabilityId: 'saves.overwrite', schemaRevision: '2' }] as const;
-const constructionRefs = [
-  { capabilityId: 'tasks.context.issue', schemaRevision: '1' },
-  operationLookupRef,
-  { capabilityId: 'assets.placement.list', schemaRevision: '2' },
-  { capabilityId: 'network.road.definition.get', schemaRevision: '17' },
-  { capabilityId: 'network.road.build', schemaRevision: '1' },
-  { capabilityId: 'network.edge.get', schemaRevision: '4' },
-  { capabilityId: 'network.road.zoning.preflight', schemaRevision: '4' },
-  { capabilityId: 'network.road.zoning.set', schemaRevision: '2' },
-  { capabilityId: 'zoning.cells.get', schemaRevision: '1' },
-  { capabilityId: 'zoning.paint.preflight', schemaRevision: '2' },
-  { capabilityId: 'zoning.paint', schemaRevision: '1' },
-  { capabilityId: 'buildings.placement.definition.get', schemaRevision: '5' },
-  { capabilityId: 'buildings.build', schemaRevision: '1' },
-  { capabilityId: 'buildings.inspect', schemaRevision: '2' },
-  { capabilityId: 'buildings.upgrades.definition.get', schemaRevision: '13' },
-  { capabilityId: 'buildings.upgrades.install', schemaRevision: '2' },
-] as const;
+const gettingStartedRefs = references(
+  'system.context', 'operations.get', 'guidance.search', 'guidance.get', 'capabilities.describe',
+  'tasks.list', 'system.modules.get', 'city.overview', 'milestones.get', 'milestones.close',
+  'progression.get', 'progression.land.get', 'progression.land.purchase', 'progression.development.list',
+  'progression.development.unlock', 'simulation.progress.get',
+);
+const operationRefs = references(
+  'operations.get', 'simulation.speed.set', 'simulation.advance', 'simulation.advance.cancel',
+  'saves.create', 'saves.overwrite', 'saves.overwrite.recover', 'saves.list', 'saves.local.fingerprint',
+  'saves.autosave.get', 'saves.autosave.set', 'saves.reopen', 'tasks.create.get',
+  'tasks.goal.revise.get', 'tasks.stop', 'tasks.stop.get',
+);
+const moduleRefs = references('system.modules.get', 'system.context', 'capabilities.describe');
+const planningRefs = references(
+  'system.context', 'tasks.resume.get', 'saves.continue.get', 'saves.continue', 'system.resources.get',
+  'game.maps.list', 'game.new', 'game.launch', 'game.launch.get', 'game.launch.release',
+  'game.launch.presentation.get', 'game.exit', 'tasks.goal.get', 'saves.reopen', 'saves.create', 'saves.overwrite',
+);
+const constructionRefs = references(
+  'tasks.context.issue', 'operations.get', 'assets.placement.list', 'network.road.definition.get',
+  'network.road.build', 'network.edge.get', 'network.road.zoning.preflight', 'network.road.zoning.set',
+  'zoning.cells.get', 'zoning.paint.preflight', 'zoning.paint', 'buildings.placement.definition.get',
+  'buildings.build', 'buildings.inspect', 'buildings.upgrades.definition.get', 'buildings.upgrades.install',
+);
 
 /** Public packaged text. Capability schemas and runtime evidence remain separate authorities. */
 export const guideTranslations = deepFreeze([
@@ -332,7 +282,7 @@ A stop receipt records a task control decision. \`pending\` does not mean every 
 停止回执记录的是任务控制决定。\`pending\` 不表示所有动作都已停止；决定已持久化也不会撤销既有效果，更不能证明实际工作已经结束。它不会暂停 AI 模型、对话或整个游戏。旧格式日志的权威会明确返回 \`TASKS_UNAVAILABLE\`。`,
   },
   {
-    guideId: 'planning', revision: '33', language: 'en',
+    guideId: 'planning', revision: '34', language: 'en',
     title: 'Plan from evidence and the current user task',
     summary: 'Use game evidence to advise a player, compare plans and follow through on work they delegate.',
     capabilityRefs: planningRefs,
@@ -364,7 +314,7 @@ Before continuing a game, call \`skylines_continue_game_get\` with \`{}\` and Re
 
 To continue the confirmed menu candidate, use \`skylines_continue_game\` with Control permission, a submission key from the observed menu scope, and the observed \`metadataAssetId\` and \`candidateVersion\`. A read-only save can be chosen explicitly through the native save list when available. Query the original key for the loading result, and read a fresh candidate if it changed. For \`runningGame\`, keep working in the loaded generation.
 
-When the player asks to launch, use \`skylines_game_launch\` with Control, a new random \`requestId\` and explicit \`hideWindow\` and \`lowPower\` choices. Keep the ID for \`skylines_game_launch_get\` to check process creation, current status and observed window attachment, even before connection. Use \`skylines_context\` for menu or city readiness. For \`outcome-unknown\` or \`no-receipt\`, look up the same ID.
+When the player asks to launch, use \`skylines_game_launch\` with Control, a new random \`requestId\` and explicit \`hideWindow\` and \`lowPower\` choices. Keep the ID for \`skylines_game_launch_get\` to check process creation, current status and observed window attachment, even before connection. A confirmed visible window, an unverifiable visibility event, changed window conditions, failed transfer and timeout have distinct results. Use \`skylines_context\` for menu or city readiness. For \`outcome-unknown\` or \`no-receipt\`, look up the same ID.
 
 After the game connects, use \`skylines_game_launch_presentation_get\` with Control and the original ID to read its current presentation stage and a game-thread sample. Use the sampled fields to confirm applied settings. The target frame rate is a setting. Use fresh measurements for rendered FPS or simulation throughput.
 
@@ -398,7 +348,7 @@ These are checks to request from supplied capabilities, not claims that this bui
 Player actions can change the facts during work. Recheck affected evidence and qualification instead of taking over the player's mouse, keyboard, selection or active tool. Concurrent in-game isolation remains unverified in this build.`,
   },
   {
-    guideId: 'planning', revision: '33', language: 'zh-CN',
+    guideId: 'planning', revision: '34', language: 'zh-CN',
     title: '依据证据与当前用户任务规划',
     summary: '用游戏事实帮助玩家判断、比较方案，以及跟进明确委托的游戏工作。',
     capabilityRefs: planningRefs,
@@ -430,7 +380,7 @@ Player actions can change the facts during work. Recheck affected evidence and q
 
 确认菜单候选后，持 Control 权限调用 \`skylines_continue_game\`，提交本次菜单范围的原键及预览中的 \`metadataAssetId\` 和 \`candidateVersion\`。原版列表可见的只读档可显式选取。用原键读回实际加载结果，候选变化后重新读取。\`runningGame\` 可以直接在当前代次继续工作。
 
-玩家要求启动时，持 Control 使用 \`skylines_game_launch\`，生成随机 \`requestId\` 并明确选择 \`hideWindow\` 和 \`lowPower\`。即使游戏尚未连接，也可用 \`skylines_game_launch_get\` 按原 ID 查进程创建、当前进程状态和窗口挂接观测。用 \`skylines_context\` 确认菜单或城市就绪。\`outcome-unknown\` 或 \`no-receipt\` 时按原 ID 复查。
+玩家要求启动时，持 Control 使用 \`skylines_game_launch\`，生成随机 \`requestId\` 并明确选择 \`hideWindow\` 和 \`lowPower\`。即使游戏尚未连接，也可用 \`skylines_game_launch_get\` 按原 ID 查进程创建、当前状态和窗口挂接观测。回执区分确认露窗、显示事件无法核验、窗口条件变化、移交失败和等待超时。用 \`skylines_context\` 确认菜单或城市就绪。\`outcome-unknown\` 或 \`no-receipt\` 时按原 ID 复查。
 
 游戏接入后，持 Control 权限用 \`skylines_game_launch_presentation_get\` 按原 ID 查当前阶段和游戏线程采样。依据各字段确认当前生效值。目标帧率是设置值，实际渲染 FPS 和模拟吞吐需要实测。
 

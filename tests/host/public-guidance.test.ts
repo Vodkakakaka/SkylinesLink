@@ -415,6 +415,8 @@ for (const modern of [false, true]) test(`公共tools-only指引/完整声明：
     // HTTP checks the complete paged catalogue and the affected declarations.
     await exercise(client, capabilities.filter(capability => capability.id === 'operations.get' ||
       capability.id.startsWith('simulation.') || capability.id.startsWith('milestones.')));
+    const launchId = { requestId: 'b'.repeat(32) };
+    assert.equal(errorCode(await call(client, 'skylines_game_launch_get', launchId)), 'UNAUTHORIZED');
     assert.equal(calls, 1, 'only the explicit context read reaches the game client');
   } finally { try { await client.close(); } finally { await host.close(); } }
   assert.deepEqual(host.usage(), { requests: 0, pipelines: 0, connections: 0, handlers: 0 });

@@ -413,6 +413,8 @@ for (const reason of ['quitting', 'stop'] as const) {
         const live = await query('live');
         assert.deepEqual((live.structuredContent as { error: { code: string; selector: unknown } }).error.selector, selector);
         assert.equal((live.structuredContent as { error: { code: string } }).error.code, 'HOST_DRAINING');
+        const receipt = await client.callTool({ name: 'skylines_game_launch_get', arguments: { requestId: 'b'.repeat(32) } });
+        assert.equal((receipt.structuredContent as { error: { code: string } }).error.code, 'LAUNCH_LOOKUP_UNAVAILABLE');
         const write = await client.callTool({ name: 'skylines_game_exit', arguments: { submissionKey, saveOperationId: null } });
         const error = (write.structuredContent as { error: { code: string; mayHaveApplied: boolean; selector: unknown } }).error;
         assert.equal(error.code, 'HOST_DRAINING');
