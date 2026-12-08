@@ -55,7 +55,8 @@ namespace SkylinesLink.Mod.Native
                         Minimum = vehicles.Limits.m_Range.min, Maximum = vehicles.Limits.m_Range.max,
                         Step = vehicles.Limits.m_Step, DefaultAdjustment = vehicles.Limits.m_Default };
                     if (request.IncludeAllocation && knownPrefab)
-                        result.Allocation = NativeTransportLineAllocation.Capture(entities, prefabs, line, asset, vehicles.Entity, vehicles.Limits);
+                        result.Allocation = NativeTransportLineAllocation.Capture(entities, prefabs, line, asset, vehicles.Entity,
+                            vehicles.Limits, vehicles.Active ? (float?)vehicles.Adjustment : null);
                 }
             }
             if (request.IncludeAllocation && result.Allocation == null)
@@ -157,13 +158,13 @@ namespace SkylinesLink.Mod.Native
                 ReadSlider(entities, prefabs, NativeTransportLines.ReadConfiguration(entities, prefabs)?.m_VehicleCountPolicy, policies)
                     is not { } slider)
                 return "POLICY_UNAVAILABLE";
-            if (NativeTransportLineAllocation.Read(entities, prefabs, line, asset, slider.Entity, slider.Limits, out var snapshot) is { } reason)
+            if (NativeTransportLineAllocation.Read(entities, prefabs, line, asset, slider.Entity, slider.Limits,
+                slider.Active ? (float?)slider.Adjustment : null, out var snapshot) is { } reason)
                 return reason;
             if (snapshot.Configured != expected) return "STATE_CHANGED";
             if (snapshot.Configured == desired) return "UNCHANGED";
             if (desired < snapshot.Minimum || desired > snapshot.Maximum) return "COUNT_OUT_OF_RANGE";
-            float? previous = slider.Active && slider.Adjustment is double value ? (float)value : (float?)null;
-            if (snapshot.Adjustment(desired, slider.Entity, slider.Limits, previous, prefabs.GetComponentLookup<PolicySliderData>(true))
+            if (snapshot.Adjustment(desired, slider.Entity, slider.Limits, prefabs.GetComponentLookup<PolicySliderData>(true))
                 is not float adjustment)
                 return "COUNT_UNREPRESENTABLE";
             change = (slider.Entity, snapshot, adjustment);
