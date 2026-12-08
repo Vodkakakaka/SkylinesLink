@@ -21,7 +21,7 @@ namespace SkylinesLink.Infrastructure.Operations
         // 在worker启动/普通准入之前一起重建所有停止和缺final的信用；不足只读，不改源文件。
         private bool RestoreTaskCredits(IReadOnlyList<JournalRecord> records)
         {
-            var facts = JournalFactsFold.FoldMixed(records, compactedSeedFrames);
+            var facts = JournalFactsFold.Fold(records, compactedSeedFrames);
             if (!facts.AllRecordsValid) return false;
             foreach (var task in facts.Tasks)
                 taskCredits.Add(task.TaskId, new TaskCredit(task.TaskId) { CreateQueued = true, Stopped = task.IsStopped });

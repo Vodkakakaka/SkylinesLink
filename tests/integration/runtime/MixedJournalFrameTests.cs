@@ -46,24 +46,21 @@ namespace SkylinesLink.RuntimeProbe
             {
                 foreach (var record in records)
                 {
-                    var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                    var frame = JournalFrameCodec.Encode(record, out int length);
                     try { Check(frame[4] == record.SchemaRevision, "mixed encoder preserves the explicit frame revision"); stream.Write(frame, 0, length); }
                     finally { Array.Clear(frame, 0, frame.Length); }
                 }
                 stream.Position = 0; JournalRecord? value;
-                while ((value = JournalFrameCodec.ReadMixed(stream)) != null) decoded.Add(value);
+                while ((value = JournalFrameCodec.Read(stream)) != null) decoded.Add(value);
                 Check(stream.Position == stream.Length && decoded.Count == records.Count, "mixed reader consumes the exact complete sequence");
             }
-            var folded = JournalFactsFold.FoldMixed(decoded);
+            var folded = JournalFactsFold.Fold(decoded);
             Check(folded.AllRecordsValid && folded.ValidRecordCount == 8 && folded.Tasks.Count == 1,
                 "mixed Task and operation facts share one complete global sequence");
             Check(folded.Operations.Single().FinalSequence == 7 && folded.Operations.Single().Final!.Load.LoadReturnValue == false,
                 "interleaved metadata does not renumber the original operation terminal or replace its false return");
             Check(((OperationAccepted)decoded[2].Entry).Intent.ProfileInstanceId == Incarnation,
                 "recorded operation actor identity survives the actual binary codec");
-            foreach (var record in decoded.Where(record => record.SchemaRevision == 3))
-                Reject(() => JournalFrameCodec.Encode(record, out _), "default encoder refuses every record3 kind instead of silently downgrading it");
-            Check(!JournalFactsFold.Fold(decoded).AllRecordsValid, "the legacy reducer cannot declare a mixed prefix complete");
             ActorAndVersionBoundaries();
             NewGameIntentRoundTrip();
             FrameBounds();
@@ -122,13 +119,13 @@ namespace SkylinesLink.RuntimeProbe
             using var stream = new MemoryStream();
             foreach (var record in records)
             {
-                var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                var frame = JournalFrameCodec.Encode(record, out int length);
                 try { stream.Write(frame, 0, length); }
                 finally { Array.Clear(frame, 0, frame.Length); }
             }
             stream.Position = 0;
-            var decoded = records.Select(_ => JournalFrameCodec.ReadMixed(stream)!).ToArray();
-            var folded = JournalFactsFold.FoldMixed(decoded);
+            var decoded = records.Select(_ => JournalFrameCodec.Read(stream)!).ToArray();
+            var folded = JournalFactsFold.Fold(decoded);
             Check(folded.AllRecordsValid && folded.Operations.Single().Intent.Target is LoadTarget opened &&
                 opened.AssetId == map && opened.ContentVersion == data && options.Equals(opened.NewGame),
                 "new game settings and both asset IDs survive the journal");
@@ -136,7 +133,7 @@ namespace SkylinesLink.RuntimeProbe
             Check(bound is { NewGame: null } && bound.SameIdentity(target) && bound.ContentVersion == data,
                 "native proof carries the observed asset without rewriting the requested options");
             decoded[2] = new JournalRecord(3, EnvironmentId, new CommitIntended(intent.OperationId, altered, host), 18);
-            Check(!JournalFactsFold.FoldMixed(decoded).AllRecordsValid, "journal recovery rejects an altered new game intent");
+            Check(!JournalFactsFold.Fold(decoded).AllRecordsValid, "journal recovery rejects an altered new game intent");
         }
 
         private static void ActorAndVersionBoundaries()
@@ -145,40 +142,39 @@ namespace SkylinesLink.RuntimeProbe
             var intent = new OperationIntent("legacy-op", source.InstanceId, new SubmissionKey("legacy", "key"),
                 OperationCommandHash.Compute(source, target), "planner", 1, 2, source, target);
             var legacy = new JournalRecord(2, EnvironmentId, new OperationAccepted(intent), 3);
-            var frame = JournalFrameCodec.EncodeMixed(legacy, out int length);
+            var frame = JournalFrameCodec.Encode(legacy, out int length);
             try
             {
                 using (var input = new MemoryStream(frame, 0, length, false))
                 {
-                    var decoded = JournalFrameCodec.ReadMixed(input)!;
+                    var decoded = JournalFrameCodec.Read(input)!;
                     Check(decoded.SchemaRevision == 3 && ((OperationAccepted)decoded.Entry).Intent.ProfileInstanceId == null,
                         "legacyUnrecorded remains explicit unknown actor evidence inside a record3 value");
-                    Reject(() => JournalFrameCodec.Encode(decoded, out _), "unknown actor evidence does not erase the record3 marker");
                 }
+                frame[4] = 2;
                 using (var input = new MemoryStream(frame, 0, length, false))
-                    Reject(() => JournalFrameCodec.Read(input), "default binary reader refuses record3 before treating it as legacy data");
+                    Reject(() => JournalFrameCodec.Read(input), "retired frame marker is rejected before payload interpretation");
             }
             finally { Array.Clear(frame, 0, frame.Length); }
-            var taggedAsTwo = new JournalRecord(2, EnvironmentId, new OperationAccepted(new OperationIntent(intent.OperationId,
-                intent.OriginInstanceId, intent.Key, intent.CommandHash, intent.ProfileId, 1, 2, source, target, Incarnation)));
-            Reject(() => JournalFrameCodec.Encode(taggedAsTwo, out _), "record2 cannot silently discard recorded actor evidence");
+            Reject(() => new JournalRecord(2, EnvironmentId, new OperationAccepted(intent), 2),
+                "legacy marker cannot be assigned to a current record");
         }
 
         private static void FrameBounds()
         {
             var oversizedHeader = new byte[12]; Encoding.ASCII.GetBytes("SLJO").CopyTo(oversizedHeader, 0); oversizedHeader[4] = 3;
-            uint size = JournalFrameCodec.MaximumMixedMetadataPayload + 1;
+            uint size = JournalFrameCodec.MaximumMetadataPayload + 1;
             for (int i = 0; i < 4; i++) oversizedHeader[8 + i] = (byte)(size >> (8 * i));
             using (var input = new MemoryStream(oversizedHeader))
-            { Reject(() => JournalFrameCodec.ReadMixed(input), "mixed length is bounded before reading a declared payload"); Check(input.Position == 12, "oversized frame does not attempt to read its body"); }
+            { Reject(() => JournalFrameCodec.Read(input), "mixed length is bounded before reading a declared payload"); Check(input.Position == 12, "oversized frame does not attempt to read its body"); }
             var padded = RawFrame(Encoding.UTF8.GetBytes("{\"sequence\":1,\"environmentId\":\"mixed-frame-probe\",\"entry\":{\"kind\":\"header\",\"storeId\":\"s\"}}" + new string(' ', 5000)));
-            using (var input = new MemoryStream(padded)) Reject(() => JournalFrameCodec.ReadMixed(input), "non-metadata record3 retains the smaller operation budget");
-            var record = Records()[1]; var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+            using (var input = new MemoryStream(padded)) Reject(() => JournalFrameCodec.Read(input), "non-metadata record3 retains the smaller operation budget");
+            var record = Records()[1]; var frame = JournalFrameCodec.Encode(record, out int length);
             try
             {
-                using (var truncated = new MemoryStream(frame, 0, length - 1, false)) Reject(() => JournalFrameCodec.ReadMixed(truncated), "partial metadata digest is not a complete decision");
+                using (var truncated = new MemoryStream(frame, 0, length - 1, false)) Reject(() => JournalFrameCodec.Read(truncated), "partial metadata digest is not a complete decision");
                 frame[12] ^= 1;
-                using (var corrupt = new MemoryStream(frame, 0, length, false)) Reject(() => JournalFrameCodec.ReadMixed(corrupt), "metadata digest mismatch cannot produce a goal");
+                using (var corrupt = new MemoryStream(frame, 0, length, false)) Reject(() => JournalFrameCodec.Read(corrupt), "metadata digest mismatch cannot produce a goal");
             }
             finally { Array.Clear(frame, 0, frame.Length); }
         }
@@ -201,15 +197,15 @@ namespace SkylinesLink.RuntimeProbe
             foreach (var entry in entries)
             {
                 var record = new JournalRecord(OperationLimits.MaximumFrames, new string('e', 64), entry, 3);
-                var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                var frame = JournalFrameCodec.Encode(record, out int length);
                 try
                 {
                     MaximumMetadataPayloadObserved = Math.Max(MaximumMetadataPayloadObserved, length - 44);
-                    Check(length - 44 <= JournalFrameCodec.MaximumMixedMetadataPayload && (entry is TaskStopped || length - 44 > 65536),
+                    Check(length - 44 <= JournalFrameCodec.MaximumMetadataPayload && (entry is TaskStopped || length - 44 > 65536),
                         "maximum escaped metadata of each kind fits the explicit budget; full intents exceed the legacy/MCP message limit");
                     using (var input = new MemoryStream(frame, 0, length, false))
                     {
-                        var decoded = JournalFrameCodec.ReadMixed(input)!.Entry;
+                        var decoded = JournalFrameCodec.Read(input)!.Entry;
                         Check(decoded.GetType() == entry.GetType(), "maximum metadata retains its exact event kind");
                         var decodedGoal = decoded is TaskCreated created ? created.Goal : decoded is TaskGoalRevised revised ? revised.Goal : null;
                         Check(decodedGoal == null || decodedGoal.RequestText == goal.RequestText && decodedGoal.AcceptanceText.SequenceEqual(goal.AcceptanceText),
@@ -245,15 +241,15 @@ namespace SkylinesLink.RuntimeProbe
                     {
                         foreach (var record in records)
                         {
-                            var frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                            var frame = JournalFrameCodec.Encode(record, out int length);
                             try { file.Write(frame, 0, length); } finally { Array.Clear(frame, 0, frame.Length); }
                         }
                         file.Flush(true);
                     }
                     var before = File.ReadAllBytes(path); var recovered = new List<JournalRecord>();
                     using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    { JournalRecord? value; while ((value = JournalFrameCodec.ReadMixed(file)) != null) recovered.Add(value); }
-                    Check(JournalFactsFold.FoldMixed(recovered).AllRecordsValid && recovered.Count == 8,
+                    { JournalRecord? value; while ((value = JournalFrameCodec.Read(file)) != null) recovered.Add(value); }
+                    Check(JournalFactsFold.Fold(recovered).AllRecordsValid && recovered.Count == 8,
                         "explicit mixed codec and reducer re-read real flushed file bytes without invoking a game");
                     var old = new OperationJournal(boundary, lease, EnvironmentId, false);
                     try { Check(old.Recovery.Incompatible && !old.IsHealthy, "current journal composition refuses the unsupported mixed file rather than activating partial Task support"); }

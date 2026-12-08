@@ -192,16 +192,14 @@ namespace SkylinesLink.Application.Operations
             TaskRecords = TaskRecords.Select(TaskHistoryContractMapper.ToContract).ToList()
         };
 
-        public static HistoryProjection FromMixedConfirmedPrefix(ConfirmedJournalPrefix prefix, string environment,
+        public static HistoryProjection FromConfirmedPrefix(ConfirmedJournalPrefix prefix, string environment,
             string version, string instance, string coreHash, long publishedAtUnixMs)
         {
             if (prefix == null) throw new ArgumentNullException(nameof(prefix));
-            if (prefix.JournalSchemaRevision != 3)
-                throw new NotSupportedException("The current checkpoint requires journal family 3.");
             if (!prefix.ThroughBytes.HasValue)
                 throw new ArgumentException("Mixed history requires actual confirmed frame bytes.", nameof(prefix));
 
-            var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
+            var folded = JournalFactsFold.Fold(prefix.Records, prefix.CompactedSeedFrames);
             if (!folded.AllRecordsValid || folded.ValidRecordCount < 1 || folded.ValidRecordCount != prefix.Records.Count ||
                 folded.StoreId == null || folded.EnvironmentId != environment || folded.ThroughSequence != prefix.ThroughSequence)
                 throw new ArgumentException("Mixed history source prefix invalid.", nameof(prefix));

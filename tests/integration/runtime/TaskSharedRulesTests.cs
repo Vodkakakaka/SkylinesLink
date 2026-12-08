@@ -40,14 +40,14 @@ namespace SkylinesLink.RuntimeProbe
                 string id = (string)defaults["taskId"]!;
                 if (current != "none") records.Add(new JournalRecord(records.Count + 1, "shared-vectors", BaseCreate(defaults, hashes), 3));
                 if (current == "stopped") records.Add(new JournalRecord(records.Count + 1, "shared-vectors", BaseStop(defaults, hashes), 3));
-                var before = JournalFactsFold.FoldMixed(records); var prior = before.Tasks.SingleOrDefault();
+                var before = JournalFactsFold.Fold(records); var prior = before.Tasks.SingleOrDefault();
                 bool valid = false; var after = before;
                 try
                 {
                     var hash = hashes[(string)sample["hash"]!];
                     JournalEntry entry = Entry(sample, hash, defaults);
                     records.Add(new JournalRecord(records.Count + 1, "shared-vectors", entry, 3));
-                    after = JournalFactsFold.FoldMixed(records); valid = after.AllRecordsValid;
+                    after = JournalFactsFold.Fold(records); valid = after.AllRecordsValid;
                 }
                 catch (ArgumentException) { }
                 Check(valid == (bool)sample["valid"]!, "Application transition agrees with fixed vector: " + label);

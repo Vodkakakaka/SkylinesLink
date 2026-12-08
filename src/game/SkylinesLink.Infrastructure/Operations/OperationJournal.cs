@@ -102,7 +102,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
                     error is ArgumentException || error is System.Text.DecoderFallbackException || error is SkylinesLink.Contracts.ContractValidationException)
                 { complete = false; }
-                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, JournalBankFormat.JournalSchemaRevision, compactedSeedFrames);
+                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, compactedSeedFrames);
                 if (durableConfirmed)
                 {
                     foreach (var record in records) confirmed[confirmedCount++] = record;
@@ -123,7 +123,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (confirmedCount == 0) return null;
                 if (knownStoreId != null && confirmed[0].Entry is StoreOpened header && header.StoreId == knownStoreId &&
                     confirmed[confirmedCount - 1].Sequence <= knownSequence) return null;
-                return new ConfirmedJournalPrefix(confirmed, confirmedCount, JournalBankFormat.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
+                return new ConfirmedJournalPrefix(confirmed, confirmedCount, confirmedBytes, compactedSeedFrames);
             }
         }
         public JournalRotationPosition? CaptureRotationPosition()
@@ -145,8 +145,8 @@ namespace SkylinesLink.Infrastructure.Operations
                     reservedFrames != taskStopReserved || confirmedCount == 0 ||
                     !(confirmed[0].Entry is StoreOpened header) || header.StoreId != plan.ExpectedStoreId || sequence != plan.ExpectedThroughSequence)
                     return null;
-                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, JournalBankFormat.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
-                var folded = JournalFactsFold.FoldMixed(prefix.Records, compactedSeedFrames);
+                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, confirmedBytes, compactedSeedFrames);
+                var folded = JournalFactsFold.Fold(prefix.Records, compactedSeedFrames);
                 if (!folded.AllRecordsValid) return null;
                 var known = new HashSet<string>(folded.Operations.Select(item => item.Intent.OperationId), StringComparer.Ordinal);
                 if (plan.RetainedOperationIds.Any(id => !known.Contains(id)))
@@ -243,8 +243,8 @@ namespace SkylinesLink.Infrastructure.Operations
                         lock (sync) { if (!healthy) throw new IOException("Journal writer unavailable."); firstSequence = sequence + 1; }
                         for (int i = 0; i < batch.Count; i++)
                         {
-                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry, JournalRecord.RevisionFor(batch[i].Entry, JournalBankFormat.JournalSchemaRevision));
-                            frames[i] = JournalFrameCodec.EncodeMixed(records[i], out lengths[i]);
+                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry);
+                            frames[i] = JournalFrameCodec.Encode(records[i], out lengths[i]);
                             batchBytes += lengths[i];
                         }
                         // 组合 owner 在释放借用的 lease 前等待实际 writer 结束。
@@ -358,7 +358,7 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             try
             {
-                byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(OperationLimits.MaximumFrames, environment, entry, JournalRecord.RevisionFor(entry, JournalBankFormat.JournalSchemaRevision)), out _);
+                byte[] frame = JournalFrameCodec.Encode(new JournalRecord(OperationLimits.MaximumFrames, environment, entry), out _);
                 Array.Clear(frame, 0, frame.Length);
             }
             catch (Exception error) when (error is IOException || error is InvalidDataException || error is ArgumentException || error is NotSupportedException ||

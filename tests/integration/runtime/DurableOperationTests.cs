@@ -150,12 +150,13 @@ namespace SkylinesLink.RuntimeProbe
                     byte[] damaged = File.ReadAllBytes(f.JournalPath);
                     await f.Reopen(raw: true);
                     Check(!f.Journal.Recovery.Complete && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 0 &&
-                        f.Journal.CaptureConfirmedPrefix() == null && damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)),
-                        "a partial batch invalidates bank recovery without altering the stored bytes");
+                        f.Journal.CaptureConfirmedPrefix() == null,
+                        "a partial batch invalidates bank recovery");
                     Check(accepted.All(value => f.Ops.Lookup(value.OperationId!, f.Subject).Kind == "unavailable") &&
                         f.Ops.Lookup("missing-after-partial-write", f.Subject).Kind == "unavailable",
                         "a truncated batch cannot turn any lookup into absent or authorize replay");
                     await f.Close();
+                    Check(damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)), "the partial batch is preserved on disk");
                 }
                 finally { partialFlush.Release.Set(); }
             }
@@ -255,7 +256,7 @@ namespace SkylinesLink.RuntimeProbe
                 string id = (await f.Accept("legacy" )).OperationId!;
                 await f.Journal.StopAsync();
                 byte[] bytes = File.ReadAllBytes(f.JournalPath);
-                bytes[corruptBusinessVersion ? GenesisBodyStart + 4 : 4] = 1;
+                bytes[corruptBusinessVersion ? GenesisBodyStart + 4 : 4] = corruptBusinessVersion ? (byte)2 : (byte)1;
                 File.WriteAllBytes(f.JournalPath, bytes);
                 await f.Reopen(raw: true);
                 Check(f.Journal.Recovery.Incompatible && !f.Journal.Recovery.Complete && !f.Journal.Recovery.DurableConfirmed &&
@@ -374,7 +375,7 @@ namespace SkylinesLink.RuntimeProbe
                     {
                         await Program.MustComplete(entered.Task);
                         var prefix = f.Journal.CaptureConfirmedPrefix()!;
-                        var folded = JournalFactsFold.FoldMixed(prefix.Records);
+                        var folded = JournalFactsFold.Fold(prefix.Records);
                         Check(!consumer.IsCompleted && appliedByConsumer == 0 && prefix.ThroughSequence == 2 &&
                             ReferenceEquals(prefix.Records[1].Entry, accepted), "confirmed record and sequence are available independently of a delayed ACK consumer");
                         Check(folded.AllRecordsValid && folded.ValidRecordCount == 2 && folded.ThroughSequence == 2 &&
@@ -383,9 +384,9 @@ namespace SkylinesLink.RuntimeProbe
                             "pure accepted-prefix fold preserves source identity without manufacturing an EOF terminal");
                         var changed = prefix.Records.ToArray();
                         changed[1] = new JournalRecord(3, "probe", accepted);
-                        var broken = JournalFactsFold.FoldMixed(changed);
+                        var broken = JournalFactsFold.Fold(changed);
                         Check(!broken.AllRecordsValid && broken.ValidRecordCount == 1 && broken.Operations.Count == 0 &&
-                            JournalFactsFold.FoldMixed(prefix.Records).AllRecordsValid, "invalid sequence stops at valid prefix and caller copies cannot alter captured records");
+                            JournalFactsFold.Fold(prefix.Records).AllRecordsValid, "invalid sequence stops at valid prefix and caller copies cannot alter captured records");
                     }
                     finally { resume.TrySetResult(true); await Program.MustComplete(consumer); }
                     Check(appliedByConsumer == 2, "delayed ACK consumer eventually observes the same confirmed sequence");
@@ -393,7 +394,7 @@ namespace SkylinesLink.RuntimeProbe
                 await f.Reopen(raw: true);
                 Check(f.Ops.Lookup("delayed-consumer", f.Subject).State == "cancelled" &&
                     !f.Ops.Lookup("delayed-consumer", f.Subject).MayHaveApplied &&
-                    JournalFactsFold.FoldMixed(f.Journal.CaptureConfirmedPrefix()!.Records).Operations[0].Final == null,
+                    JournalFactsFold.Fold(f.Journal.CaptureConfirmedPrefix()!.Records).Operations[0].Final == null,
                     "authority EOF recovery retains its own inference while the identical pure prefix has no terminal record");
                 await f.Close();
             }
@@ -660,10 +661,11 @@ namespace SkylinesLink.RuntimeProbe
                 await f.Reopen(raw: true);
                 Check(f.Ops.Lookup(id, f.Subject).Kind == "unavailable" &&
                     f.Ops.Lookup("missing", f.Subject).Reason == "RECOVERY_INCOMPLETE" &&
-                    f.Journal.CaptureConfirmedPrefix() == null && damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)),
+                    f.Journal.CaptureConfirmedPrefix() == null,
                     "a damaged active bank cannot reveal false absence or accept new work");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Close();
+                Check(damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)), "failed recovery leaves the original bank intact");
             }
             using (var f = new Fixture())
             {
@@ -748,7 +750,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check(f.Journal.Recovery.Complete && f.Journal.Recovery.Records.Count == 129 && new FileInfo(f.JournalPath).Length == JournalBankFormat.FileBytes,
                     "32 four-record operations fill exact 129-frame bounded journal");
                 var fullPrefix = f.Journal.CaptureConfirmedPrefix()!;
-                var fullFacts = JournalFactsFold.FoldMixed(fullPrefix.Records);
+                var fullFacts = JournalFactsFold.Fold(fullPrefix.Records);
                 Check(fullPrefix.ThroughSequence == OperationLimits.MaximumFrames && fullPrefix.Records.Count == OperationLimits.MaximumFrames &&
                     f.Journal.TryReserveOperation() == null && fullFacts.AllRecordsValid && fullFacts.Operations.Count == OperationLimits.MaximumRetained &&
                     fullFacts.Operations.All(value => value.Final != null && value.FinalSequence > 0 && value.FinalSequence <= fullFacts.ThroughSequence),
@@ -772,7 +774,7 @@ namespace SkylinesLink.RuntimeProbe
                     new PersistedLoadFacts(NativeLoadTaskState.RanToCompletion, true, LoadTargetMatch.Exact, true, true, LoadObservationEnd.Open,
                         new WorldContextSnapshot(source.InstanceId, 1, "ready", "city"))), JournalSlot.Terminal);
                 reservation.Dispose();
-                var folded = JournalFactsFold.FoldMixed(f.Journal.CaptureConfirmedPrefix()!.Records);
+                var folded = JournalFactsFold.Fold(f.Journal.CaptureConfirmedPrefix()!.Records);
                 Check(!folded.AllRecordsValid && folded.ValidRecordCount == 4 && folded.ThroughSequence == 4 &&
                     folded.Operations[0].Native!.LoadReturnValue == false && folded.Operations[0].Final == null,
                     "the reducer excludes a contradictory final while identifying the actual native result in its input");

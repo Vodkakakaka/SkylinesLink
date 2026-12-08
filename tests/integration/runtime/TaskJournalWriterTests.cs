@@ -78,16 +78,8 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "task writer explicit format and operation credit boundary";
             using (var f = new Fixture())
             {
-                Check(f.Journal.Recovery.JournalSchemaRevision == 3 &&
-                    f.Journal.CaptureConfirmedPrefix()!.JournalSchemaRevision == 3 && f.Journal.Recovery.Records.Single().SchemaRevision == 3,
-                    "the writer and its durable prefix expose the same current journal family");
-                var oldRows = f.Journal.Recovery.Records.Select(record => new JournalRecord(record.Sequence, record.EnvironmentId, record.Entry, 2)).ToArray();
-                var retiredLayout = new ConfirmedJournalPrefix(oldRows, oldRows.Length, 2, f.Journal.CaptureConfirmedPrefix()!.ThroughBytes);
-                Check(JournalFactsFold.Fold(oldRows).AllRecordsValid, "all-record2 fixture is independently valid in its original family");
-                bool historyRefused = false;
-                try { HistoryProjection.FromMixedConfirmedPrefix(retiredLayout, EnvironmentId, "0.1.0", Source.InstanceId, new string('c', 64), 1); }
-                catch (NotSupportedException) { historyRefused = true; }
-                Check(historyRefused, "current history declines the retired journal family even when its records are internally valid");
+                Check(f.Journal.Recovery.Records.Single().SchemaRevision == JournalRecord.BaseSchemaRevision,
+                    "the writer records the current genesis revision");
                 using (var operation = f.Journal.TryReserveOperation()!)
                     Reject(() => operation.ValidateEntry(Create("also-not-an-operation")),
                         "mixed operation reservations keep their original business stage boundary");
@@ -152,7 +144,7 @@ namespace SkylinesLink.RuntimeProbe
                 var source = new WorldContextSnapshot(id, long.MaxValue, "ready", id);
                 var actor = new TaskActor(new string('a', 64), new string('a', 32), AuthorizationState.MaximumCounter, AuthorizationState.MaximumCounter);
                 var entry = new TaskCreated(id, new TaskDecision(new SubmissionKey(id, id), actor, source, TaskCommandHash.Create(source, goal)), goal);
-                byte[] encoded = JournalFrameCodec.EncodeMixed(new JournalRecord(2, EnvironmentId, entry, 3), out int length);
+                byte[] encoded = JournalFrameCodec.Encode(new JournalRecord(2, EnvironmentId, entry, 3), out int length);
                 Array.Clear(encoded, 0, encoded.Length);
                 Check(length - 44 > 65536 && length <= TaskJournalLimits.MaximumMetadataFrame,
                     "writer fixture uses an actual over-64KiB intent within the separate metadata budget");
@@ -365,7 +357,7 @@ namespace SkylinesLink.RuntimeProbe
                 for (int previous = 1; previous <= 127; previous++) rows.Add(Revise("full", previous));
                 await f.AppendRaw(rows); byte[] before = f.ReadBytes(); await f.Reopen();
                 Check(f.Journal.Recovery.Complete && f.Journal.Recovery.DurableConfirmed && !f.Journal.Recovery.Incompatible &&
-                    f.Journal.Recovery.Records.Count == 129 && JournalFactsFold.FoldMixed(f.Journal.Recovery.Records).AllRecordsValid && !f.Journal.IsHealthy,
+                    f.Journal.Recovery.Records.Count == 129 && JournalFactsFold.Fold(f.Journal.Recovery.Records).AllRecordsValid && !f.Journal.IsHealthy,
                     "a full but structurally valid source is not relabeled corrupt when its live Task stop credit cannot be restored");
                 Check(f.Journal.TryReserveTaskStop("full") == null && f.Journal.TryReserveTaskCreation("new") == null && f.Journal.TryReserveOperation() == null &&
                     before.SequenceEqual(f.ReadBytes()), "failed recovery admission preserves every byte and rejects all new writes");
@@ -470,7 +462,7 @@ namespace SkylinesLink.RuntimeProbe
                 return new OperationJournal(boundary, lease, EnvironmentId, initialize, observing);
             }
             internal JournalRotationPosition Position() => Journal.CaptureRotationPosition() ?? throw new InvalidOperationException("Task writer position unavailable.");
-            internal JournalFactsFoldResult Fold() => JournalFactsFold.FoldMixed(Journal.CaptureConfirmedPrefix()!.Records);
+            internal JournalFactsFoldResult Fold() => JournalFactsFold.Fold(Journal.CaptureConfirmedPrefix()!.Records);
             internal async Task<JournalTaskReceipt> Create(string id)
             {
                 using (var reservation = Journal.TryReserveTaskCreation(id) ?? throw new InvalidOperationException("Task creation credit unavailable."))
@@ -492,7 +484,7 @@ namespace SkylinesLink.RuntimeProbe
                     int sequence = selected.Current.Records.Count;
                     foreach (var entry in entries)
                     {
-                        byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(++sequence, EnvironmentId, entry, 3), out int length);
+                        byte[] frame = JournalFrameCodec.Encode(new JournalRecord(++sequence, EnvironmentId, entry, 3), out int length);
                         try { stream.Position = JournalBankFormat.BankStart(selected.Current.Index) + JournalBankFormat.BodyOffset + offset; stream.Write(frame, 0, length); offset += length; }
                         finally { Array.Clear(frame, 0, frame.Length); }
                     }

@@ -149,19 +149,20 @@ namespace SkylinesLink.Application.Operations
     }
     public sealed class JournalRecord
     {
-        public JournalRecord(long sequence, string environmentId, JournalEntry entry, int schemaRevision = 2)
+        public JournalRecord(long sequence, string environmentId, JournalEntry entry, int? storedRevision = null)
         {
-            if (schemaRevision < 2 || schemaRevision > MaximumSchemaRevision) throw new ArgumentOutOfRangeException(nameof(schemaRevision));
-            if (schemaRevision != RevisionFor(entry, schemaRevision == 2 ? 2 : 3))
-                throw new ArgumentException("Journal version does not match the entry type.", nameof(entry));
-            Sequence = sequence; EnvironmentId = environmentId; Entry = entry; SchemaRevision = schemaRevision;
+            SchemaRevision = RevisionFor(entry);
+            if (storedRevision.HasValue && storedRevision.Value != SchemaRevision)
+                throw new ArgumentException("Journal version does not match the entry type.", nameof(storedRevision));
+            Sequence = sequence; EnvironmentId = environmentId; Entry = entry;
         }
         public long Sequence { get; }
         public string EnvironmentId { get; }
         public JournalEntry Entry { get; }
         public int SchemaRevision { get; }
+        public const int BaseSchemaRevision = 3;
         public const int MaximumSchemaRevision = 36;
-        public static int RevisionFor(JournalEntry entry, int baseRevision)
+        private static int RevisionFor(JournalEntry entry)
         {
             if (entry is TaskGoalRevised { ResumeSource: not null }) return 17;
             if (entry is OperationAccepted { Intent: { TaskSaveSource: not null } }) return 16;
@@ -197,46 +198,42 @@ namespace SkylinesLink.Application.Operations
             if (target is LocalSaveTarget save) return save.Previous != null ? 7 : save.CapturePreview ? 6 : 4;
             if (entry is SaveOperationFinished) return 4;
             if (target is AutosaveSettingsChangeTarget || entry is AutosaveSettingsFinished) return 5;
-            return baseRevision;
+            return BaseSchemaRevision;
         }
     }
     public sealed class JournalRecovery
     {
         public JournalRecovery(bool complete, IReadOnlyList<JournalRecord> records, bool durableConfirmed = true, bool incompatible = false, bool retentionApplied = false,
-            int journalSchemaRevision = 2, int compactedSeedFrames = 0)
+            int compactedSeedFrames = 0)
         {
-            if (journalSchemaRevision != 2 && journalSchemaRevision != 3) throw new ArgumentOutOfRangeException(nameof(journalSchemaRevision));
             if (compactedSeedFrames < 0 || compactedSeedFrames > records.Count || compactedSeedFrames > 0 && !retentionApplied)
                 throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             Complete = complete; Records = Array.AsReadOnly(records.ToArray()); DurableConfirmed = durableConfirmed;
-            Incompatible = incompatible; RetentionApplied = retentionApplied; JournalSchemaRevision = journalSchemaRevision;
+            Incompatible = incompatible; RetentionApplied = retentionApplied;
             CompactedSeedFrames = compactedSeedFrames;
         }
         public bool Complete { get; }
         public bool DurableConfirmed { get; }
         public bool Incompatible { get; }
         public bool RetentionApplied { get; }
-        public int JournalSchemaRevision { get; }
         public int CompactedSeedFrames { get; }
         public IReadOnlyList<JournalRecord> Records { get; }
     }
     /// <summary>单次水位对应的已确认不可变记录；不携带文件 EOF 或完整业务索引的断言。</summary>
     public sealed class ConfirmedJournalPrefix
     {
-        public ConfirmedJournalPrefix(IReadOnlyList<JournalRecord> records, int count, int journalSchemaRevision = 2, long? throughBytes = null,
+        public ConfirmedJournalPrefix(IReadOnlyList<JournalRecord> records, int count, long? throughBytes = null,
             int compactedSeedFrames = 0)
         {
             if (count < 1 || count > OperationLimits.MaximumFrames || count > records.Count) throw new ArgumentOutOfRangeException(nameof(count));
-            if (journalSchemaRevision != 2 && journalSchemaRevision != 3) throw new ArgumentOutOfRangeException(nameof(journalSchemaRevision));
             if (throughBytes.HasValue && throughBytes.Value < 45L * count) throw new ArgumentOutOfRangeException(nameof(throughBytes));
             if (compactedSeedFrames < 0 || compactedSeedFrames > count) throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             var copy = new JournalRecord[count];
             for (int i = 0; i < count; i++) copy[i] = records[i];
-            Records = Array.AsReadOnly(copy); ThroughSequence = copy[count - 1].Sequence; JournalSchemaRevision = journalSchemaRevision; ThroughBytes = throughBytes;
+            Records = Array.AsReadOnly(copy); ThroughSequence = copy[count - 1].Sequence; ThroughBytes = throughBytes;
             CompactedSeedFrames = compactedSeedFrames;
         }
         public long ThroughSequence { get; }
-        public int JournalSchemaRevision { get; }
         // Actual confirmed frame bytes in this store, excluding control slots,
         // unused capacity and rejected tails. Synthetic sources may be unknown.
         public long? ThroughBytes { get; }

@@ -78,7 +78,7 @@ namespace SkylinesLink.RuntimeProbe
                 var selected = fixture.Read();
                 Check(selected.Kind == JournalBankSelectionKind.Active && selected.Current.Records.Count == 129 &&
                     JournalFactsFold.Fold(selected.Current.Records).AllRecordsValid,
-                    "full 129 real variable SLJO2 records survive the unique business fold");
+                    "full 129 variable current frames survive the shared reducer");
                 Check(selected.Current.FrameEndBytes.Zip(new long[] { 0 }.Concat(selected.Current.FrameEndBytes), (end, start) => end - start).Distinct().Count() > 2,
                     "bank sample contains different real frame lengths");
                 Check(selected.Current.Records.OfType<JournalRecord>().Count(record => record.Entry is NativeTerminated native && native.LoadReturnValue == false) == 32,

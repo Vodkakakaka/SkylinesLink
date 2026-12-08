@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using SkylinesLink.Application.Operations;
 
 namespace SkylinesLink.Infrastructure.Operations
 {
@@ -9,7 +10,7 @@ namespace SkylinesLink.Infrastructure.Operations
     {
         internal const byte ControlVersion = 2;
         internal const int LayoutVersion = 2;
-        internal const int JournalSchemaRevision = 3;
+        internal const int JournalSchemaRevision = JournalRecord.BaseSchemaRevision;
         internal const int SlotBytes = 4096;
         internal const int MaximumControlPayload = SlotBytes - 44;
         internal const int BodyBytes = 2 * 1024 * 1024;

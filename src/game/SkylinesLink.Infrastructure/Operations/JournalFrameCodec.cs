@@ -20,14 +20,6 @@ namespace SkylinesLink.Infrastructure.Operations
     internal static partial class JournalFrameCodec
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        internal static byte[] Encode(JournalRecord record, out int length)
-        {
-            if (record.SchemaRevision != 2 || record.Entry is OperationAccepted accepted && accepted.Intent.ProfileInstanceId != null)
-                throw new UnsupportedJournalVersionException();
-            JObject document = ToJson(record);
-            return EncodeDocument(document, SchemaIds.OperationJournalRecordV2, 2, OperationLimits.MaximumRecordPayload, out length);
-        }
-
         private static byte[] EncodeDocument(JObject document, string schemaId, byte version, int maximumPayload, out int length)
         {
             if (!ContractCatalog.Validate(schemaId, document).Valid) throw new InvalidDataException("Journal record contract invalid.");
@@ -53,9 +45,7 @@ namespace SkylinesLink.Infrastructure.Operations
             catch { Array.Clear(frame, 0, frame.Length); throw; }
         }
 
-        internal static JournalRecord? Read(Stream source) => ReadCore(source, false);
-
-        private static JournalRecord? ReadCore(Stream source, bool allowMixed)
+        internal static JournalRecord? Read(Stream source)
         {
             var header = new byte[12];
             int first = source.ReadByte();
@@ -64,10 +54,10 @@ namespace SkylinesLink.Infrastructure.Operations
             if (header[0] != 'S' || header[1] != 'L' || header[2] != 'J' || header[3] != 'O' || header[5] != 0 || header[6] != 0 || header[7] != 0)
                 throw new InvalidDataException("Journal frame header invalid.");
             byte version = header[4];
-            if (version != 2 && (!allowMixed || version < 3 || version > JournalRecord.MaximumSchemaRevision))
+            if (version < JournalRecord.BaseSchemaRevision || version > JournalRecord.MaximumSchemaRevision)
                 throw new UnsupportedJournalVersionException();
             uint size = (uint)header[8] | ((uint)header[9] << 8) | ((uint)header[10] << 16) | ((uint)header[11] << 24);
-            int maximumPayload = version == 3 || version == 17 ? MaximumMixedMetadataPayload : OperationLimits.MaximumRecordPayload;
+            int maximumPayload = version == 3 || version == 17 ? MaximumMetadataPayload : OperationLimits.MaximumRecordPayload;
             if (size == 0 || size > maximumPayload) throw new InvalidDataException("Journal frame length invalid.");
             var frame = new byte[checked((int)size + 44)];
             try
@@ -81,7 +71,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     if (different != 0) throw new InvalidDataException("Journal frame digest invalid.");
                 }
                 var value = (JObject)ContractCatalog.ParseAndValidate(Schema(version), Utf8.GetString(frame, 12, (int)size));
-                var record = version == 2 ? FromJson(value) : FromMixedJson(value, version);
+                var record = DecodeRecord(value, version);
                 if (!IsTaskMetadata(record.Entry) && size > OperationLimits.MaximumRecordPayload)
                     throw new InvalidDataException("Operation frame exceeds its own payload budget.");
                 return record;
@@ -90,7 +80,6 @@ namespace SkylinesLink.Infrastructure.Operations
         }
         private static string Schema(int revision) => revision switch
         {
-            2 => SchemaIds.OperationJournalRecordV2,
             3 => SchemaIds.OperationJournalRecordV3,
             4 => SchemaIds.OperationJournalRecordV4,
             5 => SchemaIds.OperationJournalRecordV5,
@@ -133,10 +122,10 @@ namespace SkylinesLink.Infrastructure.Operations
             { int read = stream.Read(value, offset, length); if (read == 0) throw new EndOfStreamException(); offset += read; length -= read; }
         }
 
-        private static JObject ToJson(JournalRecord record)
+        private static JObject EncodeOrdinaryEntry(JournalEntry entry)
         {
             JObject body;
-            switch (record.Entry)
+            switch (entry)
             {
                 case StoreOpened header: body = new JObject { ["kind"] = "header", ["storeId"] = header.StoreId }; break;
                 case OperationAccepted accepted:
@@ -167,17 +156,15 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["load"] = Facts(final.Load) }; break;
                 default: throw new InvalidDataException("Unsupported journal entry.");
             }
-            return new JObject { ["sequence"] = record.Sequence, ["environmentId"] = record.EnvironmentId, ["entry"] = body };
+            return body;
         }
-        private static JournalRecord FromJson(JObject value, int revision = 2)
+        private static JournalEntry DecodeOrdinaryEntry(JObject body, int revision)
         {
-            var body = (JObject)value["entry"]!;
             string kind = (string)body["kind"]!;
             JournalEntry entry;
             switch (kind)
             {
                 case "header": entry = new StoreOpened((string)body["storeId"]!); break;
-                case "accepted": entry = ReadAccepted(body, revision); break;
                 case "commitIntent":
                     var native = (JObject)body["nativeHost"]!;
                     var recovery = body["overwriteRecovery"] as JObject;
@@ -192,9 +179,9 @@ namespace SkylinesLink.Infrastructure.Operations
                     EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, Facts((JObject)body["load"]!)); break;
                 default: throw new InvalidDataException("Unsupported journal entry.");
             }
-            return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry, revision);
+            return entry;
         }
-        private static OperationAccepted ReadAccepted(JObject body, int revision, string? profileInstanceId = null)
+        private static OperationAccepted ReadAccepted(JObject body, int revision, string? profileInstanceId)
         {
             var binding = body["taskSave"] as JObject;
             var taskSource = body["taskSaveSource"] as JObject;

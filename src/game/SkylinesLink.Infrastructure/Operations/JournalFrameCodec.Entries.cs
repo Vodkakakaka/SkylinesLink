@@ -9,24 +9,19 @@ namespace SkylinesLink.Infrastructure.Operations
 {
     internal static partial class JournalFrameCodec
     {
-        // Explicit component limit, not a change to the live SLJO2/bank1 budget.
         // The largest stated-intent strings can exceed 62 KiB after JSON escaping.
-        internal const int MaximumMixedMetadataPayload = TaskJournalLimits.MaximumMetadataPayload;
-        internal const int MaximumMixedMetadataFrame = TaskJournalLimits.MaximumMetadataFrame;
+        internal const int MaximumMetadataPayload = TaskJournalLimits.MaximumMetadataPayload;
+        internal const int MaximumMetadataFrame = TaskJournalLimits.MaximumMetadataFrame;
 
         internal static bool IsTaskMetadata(JournalEntry entry) => entry is TaskCreated || entry is TaskGoalRevised || entry is TaskStopped;
 
-        // Preserve the explicit ordinary-value revision. Neither path migrates data.
-        internal static byte[] EncodeMixed(JournalRecord record, out int length)
+        internal static byte[] Encode(JournalRecord record, out int length)
         {
-            if (record.SchemaRevision == 2) return Encode(record, out length);
-            return EncodeDocument(ToMixedJson(record), Schema(record.SchemaRevision), (byte)record.SchemaRevision,
-                IsTaskMetadata(record.Entry) ? MaximumMixedMetadataPayload : OperationLimits.MaximumRecordPayload, out length);
+            return EncodeDocument(EncodeRecord(record), Schema(record.SchemaRevision), (byte)record.SchemaRevision,
+                IsTaskMetadata(record.Entry) ? MaximumMetadataPayload : OperationLimits.MaximumRecordPayload, out length);
         }
 
-        internal static JournalRecord? ReadMixed(Stream source) => ReadCore(source, true);
-
-        private static JObject ToMixedJson(JournalRecord record)
+        private static JObject EncodeRecord(JournalRecord record)
         {
             JObject body;
             switch (record.Entry)
@@ -187,18 +182,18 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["decision"] = Decision(stopped.Decision) };
                     break;
                 default:
-                    var ordinary = ToJson(record);
+                    body = EncodeOrdinaryEntry(record.Entry);
                     if (record.Entry is OperationAccepted accepted)
-                        ordinary["entry"]!["actorIdentity"] = accepted.Intent.ProfileInstanceId == null
+                        body["actorIdentity"] = accepted.Intent.ProfileInstanceId == null
                             ? new JObject { ["kind"] = "legacyUnrecorded" }
                             : new JObject { ["kind"] = "recorded", ["profileInstanceId"] = accepted.Intent.ProfileInstanceId };
-                    return ordinary;
+                    break;
             }
             return new JObject { ["sequence"] = record.Sequence, ["environmentId"] = record.EnvironmentId, ["entry"] = body };
 
         }
 
-        private static JournalRecord FromMixedJson(JObject value, int revision)
+        private static JournalRecord DecodeRecord(JObject value, int revision)
         {
             var body = (JObject)value["entry"]!;
             string kind = (string)body["kind"]!;
@@ -336,7 +331,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     var identity = (JObject)body["actorIdentity"]!;
                     entry = ReadAccepted(body, revision, (string)identity["kind"]! == "recorded" ? (string)identity["profileInstanceId"]! : null);
                     break;
-                default: entry = FromJson(value, revision).Entry; break;
+                default: entry = DecodeOrdinaryEntry(body, revision); break;
             }
             return new JournalRecord((long)value["sequence"]!, (string)value["environmentId"]!, entry, revision);
         }

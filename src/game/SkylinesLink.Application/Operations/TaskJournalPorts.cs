@@ -16,7 +16,7 @@ namespace SkylinesLink.Application.Operations
         }
         public string StoreId { get; }
         public long Sequence { get; }
-        public int JournalSchemaRevision => 3;
+        public int JournalSchemaRevision => JournalRecord.BaseSchemaRevision;
     }
 
     /// <summary>单次具名metadata信用；Dispose不取消或提前释放已经入队的真实IO。</summary>

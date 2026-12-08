@@ -40,7 +40,7 @@ namespace SkylinesLink.Infrastructure.Operations
             RequireHeld(lease);
             Require(file.CanRead && file.CanWrite && file.CanSeek && file.Length == 0, "new file");
             string container = Guid.NewGuid().ToString("N"), store = Guid.NewGuid().ToString("N");
-            byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(1, environment, new StoreOpened(store), JournalBankFormat.JournalSchemaRevision), out int frameLength);
+            byte[] frame = JournalFrameCodec.Encode(new JournalRecord(1, environment, new StoreOpened(store)), out int frameLength);
             var descriptor = new JournalGenerationControl {
                 Kind = "generation", ContainerId = container, EnvironmentId = environment, Bank = 0, Generation = 0, StoreId = store,
                 Source = null, SeedFrameCount = 1, SeedBytes = frameLength, SeedDigest = JournalBankFormat.Digest(frame, frameLength), RetentionApplied = false };
@@ -141,7 +141,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 string store = Guid.NewGuid().ToString("N");
                 Require(store != source.Descriptor.StoreId, "successor store");
                 var seed = new List<JournalRecord>(OperationLimits.MaximumFrames) {
-                    new JournalRecord(1, environment, new StoreOpened(store), JournalBankFormat.JournalSchemaRevision) };
+                    new JournalRecord(1, environment, new StoreOpened(store)) };
                 for (int i = 1; i < source.Records.Count; i++)
                 {
                     var original = source.Records[i];
@@ -163,10 +163,10 @@ namespace SkylinesLink.Infrastructure.Operations
                     SuccessorBank = target, SuccessorGeneration = generation, SuccessorStoreId = store, SuccessorDescriptorDigest = descriptorDigest });
                 activation = Encode(Activation(next, descriptorDigest, JournalBankFormat.Digest(seal, seal.Length)));
                 var preserved = new JournalRotationResult(JournalRotationOutcome.CurrentPreserved,
-                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, JournalBankFormat.JournalSchemaRevision, source.ThroughBytes,
+                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, source.ThroughBytes,
                         source.Descriptor.CompactedSeedFrames), source.Descriptor.RetentionApplied);
                 var installed = new JournalRotationResult(JournalRotationOutcome.Installed,
-                    new ConfirmedJournalPrefix(seed, seed.Count, JournalBankFormat.JournalSchemaRevision, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
+                    new ConfirmedJournalPrefix(seed, seed.Count, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
                 if (stopRequested()) return Preserved(cut, preserved);
 
                 long targetStart = JournalBankFormat.BankStart(target);
@@ -184,7 +184,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 long written = 0;
                 foreach (var record in seed)
                 {
-                    byte[] frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                    byte[] frame = JournalFrameCodec.Encode(record, out int length);
                     try { Write(targetStart + JournalBankFormat.BodyOffset + written, frame, length); written += length; }
                     finally { Clear(frame); }
                     if (stopRequested()) return Preserved(cut, preserved);
@@ -260,7 +260,7 @@ namespace SkylinesLink.Infrastructure.Operations
             {
                 foreach (var record in seed)
                 {
-                    byte[] frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                    byte[] frame = JournalFrameCodec.Encode(record, out int length);
                     try { totalBytes = checked(totalBytes + length); sha.TransformBlock(frame, 0, length, frame, 0); }
                     finally { Clear(frame); }
                 }

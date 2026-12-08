@@ -267,7 +267,6 @@ namespace SkylinesLink.Application.Operations
 
         private void RestoreTasks(JournalFactsFoldResult folded)
         {
-            if (journal.Recovery.JournalSchemaRevision != 3) return;
             foreach (var facts in folded.Tasks)
             {
                 var task = new TaskEntry(facts.TaskId, facts.Origin, facts.Owner) { Facts = facts, StopRequested = facts.IsStopped,
@@ -292,8 +291,8 @@ namespace SkylinesLink.Application.Operations
         private void ReconcileTasks()
         {
             var prefix = journal.CaptureConfirmedPrefix(taskProjectionStore, taskProjectionSequence);
-            if (prefix == null || prefix.JournalSchemaRevision != 3 || !(prefix.Records[0].Entry is StoreOpened header)) return;
-            var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
+            if (prefix == null || !(prefix.Records[0].Entry is StoreOpened header)) return;
+            var folded = JournalFactsFold.Fold(prefix.Records, prefix.CompactedSeedFrames);
             if (!folded.AllRecordsValid) throw new JournalPersistenceException(new InvalidOperationException("Confirmed mixed task prefix invalid."));
             foreach (var facts in folded.Tasks)
             {

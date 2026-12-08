@@ -105,18 +105,17 @@ namespace SkylinesLink.RuntimeProbe
                 new OperationFinished(id, "failed", true, SubmissionKnowledge.Submitted, "LOAD_RETURNED_FALSE",
                     new PersistedLoadFacts(NativeLoadTaskState.RanToCompletion, false, LoadTargetMatch.Unknown, false, false, LoadObservationEnd.OwnerStopped, null)) };
         }
-        private static void Seed(Fixture f, bool legacyOperation = true)
+        private static void Seed(Fixture f)
         {
             f.Append(3, Create("kept-task"));
-            var legacy = Operation("kept-op", false);
-            int schema = legacyOperation ? 2 : 3;
-            f.Append(schema, legacy[0]);
+            var operation = Operation("kept-op", false);
+            f.Append(3, operation[0]);
             f.Append(3, Create("dropped-task"));
-            f.Append(schema, legacy[1]);
+            f.Append(3, operation[1]);
             f.Append(3, Revise("kept-task", 1));
-            f.Append(schema, legacy[2]);
+            f.Append(3, operation[2]);
             f.Append(3, Stop("kept-task"));
-            f.Append(schema, legacy[3]);
+            f.Append(3, operation[3]);
             f.Append(3, Stop("dropped-task"));
             f.Append(3, Operation("dropped-op", true));
             f.Reopen();
@@ -129,7 +128,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check(f.Stream.Length == 4222976 && JournalBankFormat.BodyBytes == 2097152 && OperationLimits.MaximumFrames == 129 &&
                     f.Bank.Current.Records.Single().SchemaRevision == 3, "mixed genesis uses its own fixed layout and explicit schema3 header");
                 Seed(f);
-                var originalTask = JournalFactsFold.FoldMixed(f.Bank.Current.Records).Tasks.Single(task => task.TaskId == "kept-task");
+                var originalTask = JournalFactsFold.Fold(f.Bank.Current.Records).Tasks.Single(task => task.TaskId == "kept-task");
                 Check(f.Bank.Current.FrameEndBytes.Zip(new long[] { 0 }.Concat(f.Bank.Current.FrameEndBytes), (a, b) => a - b).Any(length => length > 4140),
                     "real accepted Task wording occupies a metadata frame larger than an ordinary operation frame");
                 var result = f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
@@ -149,15 +148,15 @@ namespace SkylinesLink.RuntimeProbe
         }
         private static void VerifyRetained(IReadOnlyList<JournalRecord> records, JournalTaskFacts original)
         {
-            var fold = JournalFactsFold.FoldMixed(records); var task = fold.Tasks.Single(); var op = fold.Operations.Single();
+            var fold = JournalFactsFold.Fold(records); var task = fold.Tasks.Single(); var op = fold.Operations.Single();
             Check(fold.AllRecordsValid && task.TaskId == "kept-task" && task.GoalRevision == 2 && task.ControlVersion == 2 && task.IsStopped &&
                 task.GoalHistory.Count == 2 && task.Decisions.Count == 3 && task.CurrentGoal.RequestText == original.CurrentGoal.RequestText &&
                 task.Owner.ProfileInstanceId == Actor.ProfileInstanceId, "rotation keeps every Task decision, revision, owner and exact goal text");
             Check(op.Intent.OperationId == "kept-op" && op.Intent.ProfileInstanceId == null && op.Native!.LoadReturnValue == false &&
-                op.Final!.Load.LoadReturnValue == false && op.Final.MayHaveApplied, "rotation preserves unrecorded legacy actor and actual native/final false facts");
+                op.Final!.Load.LoadReturnValue == false && op.Final.MayHaveApplied, "rotation preserves unknown actor evidence and actual native/final false facts");
             Check(records.Where(record => record.Entry is OperationAccepted || record.Entry is CommitIntended || record.Entry is NativeTerminated ||
-                    record.Entry is OperationFinished).All(record => record.SchemaRevision == 2) && records[0].SchemaRevision == 3,
-                "mixed seed replaces only the header and sequence, retaining every old operation frame marker");
+                    record.Entry is OperationFinished).All(record => record.SchemaRevision == JournalRecord.BaseSchemaRevision) && records[0].SchemaRevision == 3,
+                "a retained chain keeps the business record versions and receives the new store sequence");
         }
 
         private static void TaskOnlyRetirement()
@@ -167,7 +166,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Append(3, Create("first"), Stop("first"), Create("second"), Stop("second")); f.Reopen();
                 var first = f.Rotate(Array.Empty<string>(), new[] { "first" });
                 Check(first.RetentionApplied && first.Prefix.Records.Count == 3 &&
-                    JournalFactsFold.FoldMixed(first.Prefix.Records).Tasks.Single().TaskId == "first",
+                    JournalFactsFold.Fold(first.Prefix.Records).Tasks.Single().TaskId == "first",
                     "dropping only a Task chain sets retained coverage without requiring an operation deletion");
                 var empty = f.Rotate(Array.Empty<string>(), Array.Empty<string>());
                 Check(empty.RetentionApplied && empty.Prefix.Records.Count == 1 && f.Bank.Current.Descriptor.Generation == 2,
@@ -181,7 +180,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 f.Append(3, Create("shared-id"), Stop("shared-id")); f.Append(3, Operation("shared-id", true));
                 f.Reopen(); var retained = f.Rotate(new[] { "shared-id" }, Array.Empty<string>());
-                var facts = JournalFactsFold.FoldMixed(retained.Prefix.Records);
+                var facts = JournalFactsFold.Fold(retained.Prefix.Records);
                 Check(facts.AllRecordsValid && facts.Tasks.Count == 0 && facts.Operations.Single().Intent.OperationId == "shared-id" && retained.RetentionApplied,
                     "Task and operation IDs have separate retention namespaces even when their strings are identical");
             }
@@ -196,7 +195,7 @@ namespace SkylinesLink.RuntimeProbe
                 while (true)
                 {
                     next = new JournalRecord(f.Count + 1, EnvironmentId, Revise("dense", revision, goal), 3);
-                    byte[] frame = JournalFrameCodec.EncodeMixed(next, out int size);
+                    byte[] frame = JournalFrameCodec.Encode(next, out int size);
                     bool fits = f.BusinessBytes + size <= JournalBankFormat.BodyBytes;
                     Array.Clear(frame, 0, frame.Length);
                     if (!fits) break;
@@ -204,9 +203,9 @@ namespace SkylinesLink.RuntimeProbe
                 }
                 f.Reopen();
                 Check(f.Bank.Current.Records.Count < 129 && f.Bank.Current.ThroughBytes > JournalBankFormat.BodyBytes &&
-                    JournalFactsFold.FoldMixed(f.Bank.Current.Records).AllRecordsValid,
+                    JournalFactsFold.Fold(f.Bank.Current.Records).AllRecordsValid,
                     "legal dense metadata reaches its independent byte budget before the 129 row budget");
-                byte[] crossing = JournalFrameCodec.EncodeMixed(next, out int length);
+                byte[] crossing = JournalFrameCodec.Encode(next, out int length);
                 int remaining = checked((int)(JournalBankFormat.BodyBytes - f.BusinessBytes));
                 Check(remaining >= 12 && remaining < length, "dense fixture leaves a positive partial-frame space inside its own body");
                 f.Stream.Position = f.BodyStart + f.BusinessBytes; f.Stream.Write(crossing, 0, remaining); f.Stream.Flush(true);
@@ -220,7 +219,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Append(3, Create("rows", small));
                 for (int revision = 1; f.Count < 129; revision++) f.Append(3, Revise("rows", revision, small));
                 f.Reopen();
-                Check(f.Count == 129 && f.BusinessBytes < JournalBankFormat.BodyBytes / 2 && JournalFactsFold.FoldMixed(f.Bank.Current.Records).AllRecordsValid,
+                Check(f.Count == 129 && f.BusinessBytes < JournalBankFormat.BodyBytes / 2 && JournalFactsFold.Fold(f.Bank.Current.Records).AllRecordsValid,
                     "129 small mixed rows remain valid despite substantial unused body bytes");
                 f.Append(3, Revise("rows", 128, small));
                 Reject(() => f.Read(), "free physical bytes cannot permit a 130th mixed business row");
@@ -229,21 +228,22 @@ namespace SkylinesLink.RuntimeProbe
 
         private static void CompleteChainRejections()
         {
-            foreach (bool downgradeMarker in new[] { false, true })
+            foreach (bool alterNativeTarget in new[] { false, true })
             using (var f = new Fixture())
             {
-                Seed(f, !downgradeMarker); f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
-                var altered = f.Bank.Current.Records.Where(record => downgradeMarker || !(record.Entry is TaskGoalRevised))
-                    .Select(record => new JournalRecord(1, EnvironmentId, record.Entry,
-                        downgradeMarker && record.Entry is NativeTerminated ? 2 : record.SchemaRevision)).ToList();
-                // A revision3 native stage is also legal as revision2, but changing its marker is not an original copy.
+                Seed(f); f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
+                var altered = f.Bank.Current.Records.Where(record => alterNativeTarget || !(record.Entry is TaskGoalRevised))
+                    .Select((record, index) => new JournalRecord(index + 1, EnvironmentId,
+                        alterNativeTarget && record.Entry is NativeTerminated native
+                            ? new NativeTerminated(native.OperationId, native.State, native.LoadReturnValue, new LoadTarget("probe", "different-bound-target", "v1"))
+                            : record.Entry)).ToList();
                 RewriteSuccessor(f, altered);
-                Check(JournalFactsFold.FoldMixed(altered).AllRecordsValid,
-                    "altered seed remains locally Fold-valid, so rejection requires the original-chain proof");
+                Check(JournalFactsFold.Fold(altered).AllRecordsValid,
+                    "a modified successor is locally valid, so rejection requires the original-chain proof");
                 string before = f.Hash();
-                Reject(() => f.Read(), downgradeMarker ? "valid successor hashes cannot relabel a retained source frame revision" :
+                Reject(() => f.Read(), alterNativeTarget ? "valid successor hashes cannot replace a recorded native target" :
                     "valid successor hashes cannot omit an already accepted Task goal revision");
-                Check(before == f.Hash(), "original-chain rejection never rewrites a forged successor");
+                Check(before == f.Hash(), "original-chain rejection leaves the rejected bytes intact");
             }
             using (var f = new Fixture())
             {
@@ -347,7 +347,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 foreach (var record in records)
                 {
-                    byte[] frame = JournalFrameCodec.EncodeMixed(record, out int length);
+                    byte[] frame = JournalFrameCodec.Encode(record, out int length);
                     encoded.Write(frame, 0, length); Array.Clear(frame, 0, frame.Length);
                 }
                 byte[] bytes = encoded.ToArray(); f.Stream.Position = body; f.Stream.Write(bytes, 0, bytes.Length);
@@ -423,7 +423,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 foreach (var entry in entries)
                 {
-                    byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(Count + 1, EnvironmentId, entry, schema), out int length);
+                    byte[] frame = JournalFrameCodec.Encode(new JournalRecord(Count + 1, EnvironmentId, entry, schema), out int length);
                     try { Stream.Position = Bank.AppendOffset(BusinessBytes); Stream.Write(frame, 0, length); BusinessBytes += length; Count++; }
                     finally { Array.Clear(frame, 0, frame.Length); }
                 }

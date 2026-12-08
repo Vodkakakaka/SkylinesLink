@@ -57,7 +57,7 @@ namespace SkylinesLink.RuntimeProbe
                 TaskCommandHash.Revise(id, previous, 1, Source, goal)), goal);
         private static TaskStopped Stop(string id) => new TaskStopped(id, 1, 2,
             Decision(id + "-stop", new WorldContextSnapshot("different-menu-audit", 19, "menu", null), TaskCommandHash.Stop(id, 1)));
-        private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromMixedConfirmedPrefix(prefix,
+        private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromConfirmedPrefix(prefix,
             EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64), 123);
         private static JObject Json(HistoryProjection projection) =>
             (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV30(projection.ToCurrentContract());
@@ -97,7 +97,7 @@ namespace SkylinesLink.RuntimeProbe
                     decoded.Tasks.Single().GoalHistory.Count == 2 &&
                     decoded.Records.Single().Load.LoadReturnValue == false && decoded.Source.ThroughBytes == prefix.ThroughBytes,
                     "the current SLHC frame roundtrip preserves both halves of the complete mixed checkpoint");
-                Reject(() => Project(new ConfirmedJournalPrefix(prefix.Records, prefix.Records.Count, 3)),
+                Reject(() => Project(new ConfirmedJournalPrefix(prefix.Records, prefix.Records.Count)),
                     "unknown actual body bytes cannot be replaced by re-encoding or capacity");
                 var original = Json(projection);
                 int capacity = HistoryFrameCodec.RequiredCapacity(projection);
@@ -129,7 +129,7 @@ namespace SkylinesLink.RuntimeProbe
                     await Done(operation.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
                     await Done(operation.AppendAsync(new CommitIntended("never-accepted", intent.Target, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
                 }
-                Check(!JournalFactsFold.FoldMixed(f.Prefix.Records).AllRecordsValid, "late-semantic fixture contains a real flushed but invalid reference");
+                Check(!JournalFactsFold.Fold(f.Prefix.Records).AllRecordsValid, "late-semantic fixture contains a real flushed but invalid reference");
                 Reject(() => Project(f.Prefix), "CP2 refuses a partial Fold instead of mixing its lower sequence with complete-prefix bytes");
             }
         }
@@ -368,7 +368,7 @@ namespace SkylinesLink.RuntimeProbe
                     for (int i = 0; i < count; i++)
                     {
                         JournalEntry entry = i == 0 ? (JournalEntry)MixedHistoryPublisherTests.Create("raw", goal) : MixedHistoryPublisherTests.Revise("raw", i, goal);
-                        byte[] encoded = JournalFrameCodec.EncodeMixed(new JournalRecord(i + 2, EnvironmentId, entry, 3), out int length);
+                        byte[] encoded = JournalFrameCodec.Encode(new JournalRecord(i + 2, EnvironmentId, entry, 3), out int length);
                         string canonical = Utf8.GetString(encoded, 12, length - 44);
                         if (!canonical.Contains("\\u0085")) throw new InvalidOperationException("Raw fixture requires an actually shorter accepted UTF8 representation.");
                         byte[] raw = RawFrame(canonical.Replace("\\u0085", "\u0085"));

@@ -150,7 +150,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 ends[checked((int)descriptor.SeedFrameCount - 1)] == descriptor.SeedBytes, "seed extent");
             Require(records[0].Entry is StoreOpened opened && opened.StoreId == descriptor.StoreId, "seed store");
             Require(HashRange(source, bodyStart, descriptor.SeedBytes) == descriptor.SeedDigest, "seed digest");
-            var folded = JournalFactsFold.FoldMixed(records, descriptor.CompactedSeedFrames);
+            var folded = JournalFactsFold.Fold(records, descriptor.CompactedSeedFrames);
             Require(folded.AllRecordsValid && folded.EnvironmentId == root.EnvironmentId, "business fold");
             if (activation == null)
                 Require(descriptor.Generation != 0 && records.Count == descriptor.SeedFrameCount && ends[ends.Count - 1] == descriptor.SeedBytes, "prepared tail");
@@ -177,10 +177,10 @@ namespace SkylinesLink.Infrastructure.Operations
                 bool zero = true; foreach (byte part in header) if (part != 0) { zero = false; break; }
                 if (zero) { Zero(source, bodyStart + offset, remaining); break; }
                 uint payload = (uint)header[8] | ((uint)header[9] << 8) | ((uint)header[10] << 16) | ((uint)header[11] << 24);
-                Require(payload > 0 && payload <= JournalFrameCodec.MaximumMixedMetadataPayload && payload + 44L <= remaining &&
+                Require(payload > 0 && payload <= JournalFrameCodec.MaximumMetadataPayload && payload + 44L <= remaining &&
                     records.Count < OperationLimits.MaximumFrames, "business frame extent");
                 source.Position = bodyStart + offset;
-                var record = JournalFrameCodec.ReadMixed(source);
+                var record = JournalFrameCodec.Read(source);
                 Require(record != null, "business frame missing");
                 offset += payload + 44L;
                 Require(source.Position == bodyStart + offset && offset <= JournalBankFormat.BodyBytes, "business position");
@@ -246,11 +246,11 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             if (a.SchemaRevision != b.SchemaRevision) return false;
             // 仅替换header与sequence；原记录版本与业务值走所属codec，不降版或另造字段比较模型。
-            byte[] left = JournalFrameCodec.EncodeMixed(new JournalRecord(1, a.EnvironmentId, a.Entry, a.SchemaRevision), out int leftLength);
+            byte[] left = JournalFrameCodec.Encode(new JournalRecord(1, a.EnvironmentId, a.Entry, a.SchemaRevision), out int leftLength);
             byte[]? right = null;
             try
             {
-                right = JournalFrameCodec.EncodeMixed(new JournalRecord(1, b.EnvironmentId, b.Entry, b.SchemaRevision), out int rightLength);
+                right = JournalFrameCodec.Encode(new JournalRecord(1, b.EnvironmentId, b.Entry, b.SchemaRevision), out int rightLength);
                 if (leftLength != rightLength) return false;
                 for (int i = 0; i < leftLength; i++) if (left[i] != right[i]) return false;
                 return true;

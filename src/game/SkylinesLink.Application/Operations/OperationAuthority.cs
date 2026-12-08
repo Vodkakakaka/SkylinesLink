@@ -621,7 +621,7 @@ namespace SkylinesLink.Application.Operations
         private void Restore()
         {
             retentionApplied = journal.Recovery.RetentionApplied;
-            var folded = JournalFactsFold.FoldMixed(journal.Recovery.Records, journal.Recovery.CompactedSeedFrames);
+            var folded = JournalFactsFold.Fold(journal.Recovery.Records, journal.Recovery.CompactedSeedFrames);
             complete = journal.Recovery.Complete && folded.AllRecordsValid;
             recoveryThroughSequence = folded.ThroughSequence;
             foreach (var facts in folded.Operations)

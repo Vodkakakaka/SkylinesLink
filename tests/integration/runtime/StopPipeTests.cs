@@ -668,7 +668,7 @@ namespace SkylinesLink.RuntimeProbe
                         "loading an unexpected playthrough preserves uncertainty without undoing the native result");
                 if (continuing || cloud || reference)
                 {
-                    var published = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, "probe",
+                    var published = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, "probe",
                         Program.ProductVersion, world.InstanceId, new string('c', 64), 123);
                     var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV30(
                         ContractCodec.EncodeOperationHistoryCheckpointV30(published.ToCurrentContract())));
@@ -2739,7 +2739,7 @@ namespace SkylinesLink.RuntimeProbe
 
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 29), "facility policy uses the durable typed journal frames");
-            var checkpoint = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
+            var checkpoint = HistoryProjection.FromConfirmedPrefix(prefix, "probe", Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var bytes = new byte[HistoryFrameCodec.RequiredCapacity(checkpoint)];
             int written = HistoryFrameCodec.Encode(checkpoint, bytes);
             var recovered = HistoryFrameCodec.Decode(bytes, written);
@@ -2838,11 +2838,11 @@ namespace SkylinesLink.RuntimeProbe
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 30), "facility district uses the durable typed journal frames");
             foreach (var row in prefix.Records.Skip(1))
             {
-                var frame = JournalFrameCodec.EncodeMixed(row, out int length);
+                var frame = JournalFrameCodec.Encode(row, out int length);
                 using var input = new MemoryStream(frame, 0, length);
-                Check(JournalFrameCodec.ReadMixed(input)?.SchemaRevision == 30, "assignment journal frames decode at their recorded revision");
+                Check(JournalFrameCodec.Read(input)?.SchemaRevision == 30, "assignment journal frames decode at their recorded revision");
             }
-            var checkpoint = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
+            var checkpoint = HistoryProjection.FromConfirmedPrefix(prefix, "probe", Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var bytes = new byte[HistoryFrameCodec.RequiredCapacity(checkpoint)];
             int written = HistoryFrameCodec.Encode(checkpoint, bytes);
             var recovered = HistoryFrameCodec.Decode(bytes, written);
@@ -3009,7 +3009,7 @@ namespace SkylinesLink.RuntimeProbe
             var terminals = prefix.Records.Where(row => row.Entry is TransportVehicleSelectionFinished).ToArray();
             Check(terminals.Length == 2 && terminals.All(row => row.SchemaRevision == 32),
                 "both selection terminals use the vehicle selection journal format");
-            var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
+            var projection = HistoryProjection.FromConfirmedPrefix(prefix, "probe", Program.ProductVersion,
                 scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var reopened = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame));
@@ -3078,7 +3078,7 @@ namespace SkylinesLink.RuntimeProbe
                 "an outdated activation retains a durable rejection without an observation");
 
             var prefix = fixture.Journal.CaptureConfirmedPrefix()!;
-            var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
+            var projection = HistoryProjection.FromConfirmedPrefix(prefix, "probe", Program.ProductVersion,
                 scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToCurrentContract().TransportLineServiceRecords.Value;
@@ -3160,7 +3160,7 @@ namespace SkylinesLink.RuntimeProbe
             Check(writes == 2 && liveUncertain.State == "unknown" && liveUncertain.MayHaveApplied &&
                 liveUncertain.Durability == "durable", "route drift after submission stays uncertain and durable");
 
-            var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
+            var projection = HistoryProjection.FromConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var records = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame))
@@ -3231,7 +3231,7 @@ namespace SkylinesLink.RuntimeProbe
                 State: "unknown", MayHaveApplied: true, Receipt: { Observed: { SegmentsRemaining: 1, OtherLinksMissing: 1 } } } },
                 "an incomplete cleanup remains unknown and retains the observed gaps");
 
-            var history = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
+            var history = HistoryProjection.FromConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(history)];
             var rows = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(history, frame)).ToCurrentContract().TransportLineDeleteRecords.Value;
@@ -3320,7 +3320,7 @@ namespace SkylinesLink.RuntimeProbe
                     State: "unknown", MayHaveApplied: true, Receipt: { Observed: {
                         RegisteredVehicles: null, MatchingVehicles: null, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } } } } },
                 "a matching line color with incomplete fleet evidence is not settled");
-            var projection = HistoryProjection.FromMixedConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
+            var projection = HistoryProjection.FromConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
             var frame = new byte[HistoryFrameCodec.RequiredCapacity(projection)];
             var readBack = HistoryFrameCodec.Decode(frame, HistoryFrameCodec.Encode(projection, frame)).ToCurrentContract();
@@ -3432,7 +3432,7 @@ namespace SkylinesLink.RuntimeProbe
                 var prefix = f.Journal.CaptureConfirmedPrefix() ?? throw new InvalidOperationException("No durable road prefix.");
                 var terminal = prefix.Records.Single(record => record.Entry is RoadBuildFinished { Replacements: { Count: > 0 } });
                 Check(terminal.SchemaRevision == 24, "the filer retains split proof in the versioned terminal frame");
-                var projected = HistoryProjection.FromMixedConfirmedPrefix(prefix, "probe", Program.ProductVersion,
+                var projected = HistoryProjection.FromConfirmedPrefix(prefix, "probe", Program.ProductVersion,
                     scope.InstanceId, new string('c', 64), 1);
                 var frame = new byte[HistoryFrameCodec.RequiredCapacity(projected)];
                 int length = HistoryFrameCodec.Encode(projected, frame);
@@ -3680,21 +3680,21 @@ namespace SkylinesLink.RuntimeProbe
             finally { f.Flush.Release.Set(); }
             await Program.MustComplete(f.Ops.DrainAsync(accepted.OperationId));
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
-            Check(calls == 1 && prefix.Records.Count == 5 && JournalFactsFold.FoldMixed(prefix.Records).AllRecordsValid,
+            Check(calls == 1 && prefix.Records.Count == 5 && JournalFactsFold.Fold(prefix.Records).AllRecordsValid,
                 "task-bound overwrite uses one accepted frame, one recovery-bearing commit, and one terminal");
-            var frame = JournalFrameCodec.EncodeMixed(prefix.Records.Single(record => record.SchemaRevision == 15), out int count);
+            var frame = JournalFrameCodec.Encode(prefix.Records.Single(record => record.SchemaRevision == 15), out int count);
             using (var stream = new MemoryStream(frame, 0, count, false))
             {
-                var intent = ((OperationAccepted)JournalFrameCodec.ReadMixed(stream)!.Entry).Intent;
+                var intent = ((OperationAccepted)JournalFrameCodec.Read(stream)!.Entry).Intent;
                 var persisted = (LocalSaveTarget)intent.Target;
                 Check(persisted.Previous?.MetadataAssetId == oldAsset && persisted.Previous.Sha256 == oldSha &&
                     persisted.Previous.Bytes == 1024 && persisted.CapturePreview && intent.TaskSave?.TaskId == taskId,
                     "the old version, preview choice and explicit task survive the real frame codec");
             }
-            var commitFrame = JournalFrameCodec.EncodeMixed(prefix.Records.Single(record => record.SchemaRevision == 8), out int commitBytes);
+            var commitFrame = JournalFrameCodec.Encode(prefix.Records.Single(record => record.SchemaRevision == 8), out int commitBytes);
             using (var stream = new MemoryStream(commitFrame, 0, commitBytes, false))
             {
-                var persisted = ((CommitIntended)JournalFrameCodec.ReadMixed(stream)!.Entry).OverwriteRecovery;
+                var persisted = ((CommitIntended)JournalFrameCodec.Read(stream)!.Entry).OverwriteRecovery;
                 Check(persisted?.DataAssetId == recovery.DataAssetId && persisted.OuterCid == recovery.OuterCid &&
                     persisted.DataOffset == recovery.DataOffset && persisted.DataBytes == recovery.DataBytes,
                     "the old package identities and actual native byte range survive the real commit frame codec");

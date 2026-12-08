@@ -107,7 +107,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (observedStore == null) Failed("HISTORY_SOURCE_UNAVAILABLE");
                 return;
             }
-            var candidate = HistoryProjection.FromMixedConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds());
+            var candidate = HistoryProjection.FromConfirmedPrefix(prefix, environment, version, instance, coreHash, utcMilliseconds());
             var previous = Current;
             // A checkpoint loaded from disk can belong to an earlier publisher.
             if (observedStore == null || previous == null || previous.Source.ThroughSequence != candidate.Source.ThroughSequence ||

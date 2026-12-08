@@ -8,25 +8,19 @@ namespace SkylinesLink.Application.Operations
     /// <summary>仅折叠已提供的普通记录；不推断文件 EOF、授权、原生宿主寿命或未发生的终态。</summary>
     public static class JournalFactsFold
     {
-        public static JournalFactsFoldResult Fold(IReadOnlyList<JournalRecord> records)
-            => FoldCore(records, false, 0);
-        public static JournalFactsFoldResult FoldMixed(IReadOnlyList<JournalRecord> records, int compactedSeedFrames = 0)
-            => FoldCore(records, true, compactedSeedFrames);
-        private static JournalFactsFoldResult FoldCore(IReadOnlyList<JournalRecord> records, bool mixed, int compactedSeedFrames)
+        public static JournalFactsFoldResult Fold(IReadOnlyList<JournalRecord> records, int compactedSeedFrames = 0)
         {
             if (records == null) throw new ArgumentNullException(nameof(records));
             if (compactedSeedFrames < 0 || compactedSeedFrames > records.Count) throw new ArgumentOutOfRangeException(nameof(compactedSeedFrames));
             var entries = new Dictionary<string, Accumulator>(StringComparer.Ordinal);
             var keys = new HashSet<SubmissionKey>();
             var ordered = new List<Accumulator>();
-            var tasks = mixed ? new TaskJournalReducer() : null;
+            var tasks = new TaskJournalReducer();
             string? environment = null, storeId = null;
             int validCount = 0;
             foreach (var record in records)
             {
-                if (validCount >= OperationLimits.MaximumFrames || record.Sequence != validCount + 1 ||
-                    !mixed && record.SchemaRevision != 2 ||
-                    record.SchemaRevision == 2 && record.Entry is OperationAccepted recorded && recorded.Intent.ProfileInstanceId != null) break;
+                if (validCount >= OperationLimits.MaximumFrames || record.Sequence != validCount + 1) break;
                 if (validCount == 0)
                 {
                     if (!(record.Entry is StoreOpened header)) break;
@@ -36,11 +30,11 @@ namespace SkylinesLink.Application.Operations
                 {
                     if (record.EnvironmentId != environment) break;
                     bool compacted = record.Sequence <= compactedSeedFrames;
-                    if (mixed && TaskJournalReducer.IsMetadata(record.Entry))
+                    if (TaskJournalReducer.IsMetadata(record.Entry))
                     {
                         if (record.Entry is TaskGoalRevised { ResumeSource: { } source } revision &&
                             !MatchesEarlierSave(entries, new TaskSaveBinding(revision.TaskId, revision.ExpectedGoalRevision, revision.ExpectedControlVersion),
-                                source, compacted) || !tasks!.Apply(record, keys)) break;
+                                source, compacted) || !tasks.Apply(record, keys)) break;
                     }
                     else if (!Apply(record, entries, keys, ordered, tasks, compacted)) break;
                 }
@@ -48,11 +42,11 @@ namespace SkylinesLink.Application.Operations
             }
             return new JournalFactsFoldResult(environment, storeId, validCount, validCount > 0 && validCount == records.Count,
                 ordered.Select(entry => new JournalOperationFacts(entry.Intent, entry.Commit, entry.Native, entry.Final,
-                    entry.MutationFinal, entry.FinalSequence, entry.OverwriteVerified)).ToArray(), tasks?.Snapshot());
+                    entry.MutationFinal, entry.FinalSequence, entry.OverwriteVerified)).ToArray(), tasks.Snapshot());
         }
 
         private static bool Apply(JournalRecord record, Dictionary<string, Accumulator> entries,
-            HashSet<SubmissionKey> keys, List<Accumulator> ordered, TaskJournalReducer? tasks, bool compacted)
+            HashSet<SubmissionKey> keys, List<Accumulator> ordered, TaskJournalReducer tasks, bool compacted)
         {
             if (record.Entry is OperationAccepted accepted)
             {
@@ -70,7 +64,7 @@ namespace SkylinesLink.Application.Operations
                     intent.Target is RoadZoningTarget zoning && !zoning.MatchesScope(intent.Source) ||
                     intent.Target is BuildingBuildTarget building && !building.MatchesScope(intent.Source) ||
                     intent.CommandHash != OperationCommandHash.Compute(intent.Source, intent.Target, intent.TaskSave, intent.TaskSaveSource) ||
-                    intent.TaskSave is { } taskSave && tasks?.AcceptsSave(taskSave, intent) != true) return false;
+                    intent.TaskSave is { } taskSave && !tasks.AcceptsSave(taskSave, intent)) return false;
                 if (intent.TaskSaveSource is { } source && !MatchesEarlierSave(entries, intent.TaskSave!, source, compacted)) return false;
                 if (intent.Target is GameExitTarget { SaveOperationId: { } exitSave } && (intent.Source.State != "ready" ||
                     (entries.TryGetValue(exitSave, out var saved) ? !saved.Intent.Source.SameScope(intent.Source) ||
@@ -112,7 +106,7 @@ namespace SkylinesLink.Application.Operations
                     mutation.MayHaveApplied && current.Commit == null) return false;
                 current.MutationFinal = mutation; current.FinalSequence = record.Sequence;
                 if (mutation is SaveOperationFinished { Artifact: not null } && current.Intent.TaskSave is { } taskSave)
-                    tasks!.RecordSave(taskSave, id);
+                    tasks.RecordSave(taskSave, id);
             }
             else return false;
             return true;

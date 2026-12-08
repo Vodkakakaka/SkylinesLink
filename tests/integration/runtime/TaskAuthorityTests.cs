@@ -115,21 +115,15 @@ namespace SkylinesLink.RuntimeProbe
                     prefix.Records.Any(record => record.SchemaRevision == 3) &&
                     f.Fold().Operations.Single(operation => operation.Intent.OperationId == load).Final!.Load.LoadReturnValue == false,
                     "the actual writer mixes save frames with unchanged load facts");
-                Check(!JournalFactsFold.Fold(prefix.Records).AllRecordsValid &&
-                    !JournalFactsFold.FoldMixed(prefix.Records.Take(7).Concat(new[] {
+                Check(!JournalFactsFold.Fold(prefix.Records.Take(7).Concat(new[] {
                         new JournalRecord(8, EnvironmentId, new SaveOperationFinished("saved", SubmissionKnowledge.Submitted,
                             "SAVE_ARTIFACT_VERIFIED", true, true,
                             new SaveArtifactProof(artifact.MetadataAssetId, artifact.DataAssetId, 4097, artifact.Sha256)), 4)
                     }).ToArray()).AllRecordsValid,
-                    "legacy fold and a save artifact larger than its committed verification budget fail");
+                    "a save artifact larger than its committed verification budget is rejected");
                 Program.Expect<ArgumentException>(() => new SaveOperationFinished("saved", SubmissionKnowledge.Submitted,
                     "INVALID", true, false, artifact)); checks++;
-                var saveFrame = JournalFrameCodec.EncodeMixed(prefix.Records.First(record => record.SchemaRevision == 4), out int frameSize);
-                using (var legacyRead = new MemoryStream(saveFrame, 0, frameSize, false))
-                {
-                    Program.Expect<UnsupportedJournalVersionException>(() => JournalFrameCodec.Read(legacyRead)); checks++;
-                }
-                var projection = HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+                var projection = HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                     Program.ProductVersion, source.InstanceId, new string('e', 64), 1024);
                 var published = f.PublishAndRead(projection);
                 var saveHistory = published.Select(savedKey).Save;
@@ -352,18 +346,18 @@ namespace SkylinesLink.RuntimeProbe
                 f.Ops.Lookup(interrupted, f.Subject).Save?.ReasonCode == "SAVE_OVERWRITE_ORIGINAL_VERIFIED",
                 "reopen uses one new frame and retains the exact original terminal");
             var duplicate = new JournalRecord(version9.Sequence + 1, EnvironmentId, version9.Entry, 9);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Concat(new[] { duplicate }).ToArray()).AllRecordsValid &&
-                !JournalFactsFold.FoldMixed(prefix.Records.Take(3).Append(new JournalRecord(4, EnvironmentId, version9.Entry, 9)).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(prefix.Records.Concat(new[] { duplicate }).ToArray()).AllRecordsValid &&
+                !JournalFactsFold.Fold(prefix.Records.Take(3).Append(new JournalRecord(4, EnvironmentId, version9.Entry, 9)).ToArray()).AllRecordsValid,
                 "verification needs an eligible existing terminal and cannot be recorded twice");
             var knownFailure = new SaveOperationFinished(interrupted.RequestId, SubmissionKnowledge.Submitted,
                 "SAVE_OVERWRITE_RECOVERY_RETAINED", false, false);
-            var observed = JournalFactsFold.FoldMixed(prefix.Records.Select(record => record.Sequence == originalFinal
+            var observed = JournalFactsFold.Fold(prefix.Records.Select(record => record.Sequence == originalFinal
                 ? new JournalRecord(record.Sequence, EnvironmentId, knownFailure, 4) : record).ToArray());
             var observedSave = observed.Operations.Single().SaveFinal;
             Check(observed.AllRecordsValid && observedSave?.State == "failed" && observedSave.NativeReturnValue == false &&
                 observedSave.CompletionEventSuccess == false && observedSave.ReasonCode == "SAVE_OVERWRITE_ORIGINAL_VERIFIED",
                 "a confirmed recovery keeps a previously observed native failure and completion event");
-            var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var history = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, f.Context.Read().InstanceId, new string('e', 64), 1024));
             Check(history.Select(interrupted).Save?.Receipt.ReasonCode == "SAVE_OVERWRITE_ORIGINAL_VERIFIED" &&
                 history.Select(interrupted).Save?.Receipt.Submission == SubmissionKnowledge.Unknown &&
@@ -456,7 +450,7 @@ namespace SkylinesLink.RuntimeProbe
                 prefix.Records.Skip(1).All(row => row.SchemaRevision == 10), "one native call and a typed durable selected speed, without a fake load result");
             var wrong = new JournalRecord(prefix.ThroughSequence, EnvironmentId,
                 new SimulationSpeedFinished(id, SubmissionKnowledge.Submitted, "SIMULATION_SELECTED_SPEED_VERIFIED", 2), 10);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Take(3).Append(wrong).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(prefix.Records.Take(3).Append(wrong).ToArray()).AllRecordsValid,
                 "a selected speed for another target cannot prove the operation");
 
             var pauseKey = f.Key("paused-by-barrier");
@@ -529,9 +523,9 @@ namespace SkylinesLink.RuntimeProbe
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 13), "only the new action uses the new journal record revision");
             var contradictory = new JournalRecord(prefix.ThroughSequence, EnvironmentId, new DevelopmentUnlockFinished(id,
                 SubmissionKnowledge.Submitted, "DEVELOPMENT_UNLOCK_VERIFIED", new DevelopmentPointReadback(8, 6), true), 13);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Take(prefix.Records.Count - 1).Append(contradictory).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(prefix.Records.Take(prefix.Records.Count - 1).Append(contradictory).ToArray()).AllRecordsValid,
                 "a different debit cannot be attributed to the successful target");
-            var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var history = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1));
             Check(history.Select(key).Development?.Receipt.Points?.After == 5 &&
                 history.Select(id).Development?.Target.EntityVersion == 4, "published history keeps the original identity and native debit");
@@ -605,7 +599,7 @@ namespace SkylinesLink.RuntimeProbe
 
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 20), "rename frames use the explicit new revision");
-            var projection = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var projection = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1));
             Check(projection.Select(key).ObjectName != null &&
                 projection.ToCurrentContract().ObjectNameRecords.Value.Single().Receipt.Readback?.NativeLabel == name,
@@ -617,7 +611,7 @@ namespace SkylinesLink.RuntimeProbe
                 origin == scope.InstanceId && label == name, "live query exposes the original scope and verified label");
             var inconsistent = new JournalRecord(prefix.ThroughSequence, EnvironmentId, new ObjectNameChangeFinished(id,
                 SubmissionKnowledge.Submitted, "OBJECT_NAME_VERIFIED", new ObjectNameReadback("别的名称", "别的名称")), 20);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Take(prefix.Records.Count - 1).Append(inconsistent).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(prefix.Records.Take(prefix.Records.Count - 1).Append(inconsistent).ToArray()).AllRecordsValid,
                 "a readback for another name cannot prove the original command");
 
             await f.Reopen();
@@ -646,11 +640,11 @@ namespace SkylinesLink.RuntimeProbe
 
             var cleared = new JournalRecord(1, EnvironmentId, new ObjectNameChangeFinished(clearId, SubmissionKnowledge.Submitted,
                 "OBJECT_NAME_VERIFIED", new ObjectNameReadback(null, "原版名称")), 20);
-            var frame = JournalFrameCodec.EncodeMixed(cleared, out int length);
+            var frame = JournalFrameCodec.Encode(cleared, out int length);
             try
             {
                 using var stream = new MemoryStream(frame, 0, length, writable: false);
-                Check(JournalFrameCodec.ReadMixed(stream)?.Entry is ObjectNameChangeFinished
+                Check(JournalFrameCodec.Read(stream)?.Entry is ObjectNameChangeFinished
                     { Readback: { CustomName: null, NativeLabel: "原版名称" } }, "verified clear preserves the explicit null and native label");
             }
             finally { Array.Clear(frame, 0, frame.Length); }
@@ -882,9 +876,9 @@ namespace SkylinesLink.RuntimeProbe
                 ? new JournalRecord(row.Sequence, EnvironmentId, new RoadZoningFinished(operationId, SubmissionKnowledge.Submitted,
                     "ROAD_ZONING_APPLIED", "right", cellsVerified: true, entrancesVerified: true), 26)
                 : row).ToArray();
-            Check(!JournalFactsFold.FoldMixed(wrongReadback).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(wrongReadback).AllRecordsValid,
                 "replay rejects a success claiming that the opposite side was applied");
-            history.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            history.Value = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, f.Context.Read().InstanceId, new string('c', 64), 1));
             Check(history.Value.Select(key).RoadZoning != null &&
                 history.Value.Select(uncertainId).RoadZoning != null &&
@@ -962,13 +956,13 @@ namespace SkylinesLink.RuntimeProbe
                 var overRefund = pricedPrefix.Records.Select(row => row.Entry is RoadZoningFinished result && result.OperationId == refundedId
                     ? new JournalRecord(row.Sequence, EnvironmentId, new RoadZoningFinished(refundedId, SubmissionKnowledge.Unknown,
                         "ROAD_ZONING_APPLY_UNCONFIRMED", settledNetAmount: -101), 27) : row).ToArray();
-                Check(!JournalFactsFold.FoldMixed(overRefund).AllRecordsValid, "replay rejects a refund larger than authorized");
+                Check(!JournalFactsFold.Fold(overRefund).AllRecordsValid, "replay rejects a refund larger than authorized");
                 var noPayment = pricedPrefix.Records.Select(row => row.Entry is RoadZoningFinished result && result.OperationId == chargedId
                     ? new JournalRecord(row.Sequence, EnvironmentId, new RoadZoningFinished(chargedId, SubmissionKnowledge.Submitted,
                         "ROAD_ZONING_APPLIED", "left", cellsVerified: true, entrancesVerified: true), 26) : row).ToArray();
-                Check(!JournalFactsFold.FoldMixed(noPayment).AllRecordsValid, "replay cannot show a priced success without settlement");
+                Check(!JournalFactsFold.Fold(noPayment).AllRecordsValid, "replay cannot show a priced success without settlement");
 
-                history.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(pricedPrefix, EnvironmentId,
+                history.Value = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(pricedPrefix, EnvironmentId,
                     Program.ProductVersion, current.InstanceId, new string('b', 64), 2));
                 var paidRows = history.Value.ToCurrentContract().RoadZoningRecords.Value;
                 Check(paidRows.Single(row => row.OperationId == chargedId).Receipt.SettledNetAmount == 250 &&
@@ -1088,7 +1082,7 @@ namespace SkylinesLink.RuntimeProbe
 
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 23), "building uses the same version across intent and terminal frames");
-            var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var history = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1));
             var record = history.ToCurrentContract().BuildingBuildRecords.Value.Single(row => row.OperationId == completedId);
             Check(history.Select(key).BuildingBuild != null && history.Select(completedId).BuildingBuild != null &&
@@ -1173,7 +1167,7 @@ namespace SkylinesLink.RuntimeProbe
             prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Count(row => row.SchemaRevision == 25) == 6,
                 "both fixed upgrade outcomes use their own compatible accept, commit and terminal frames");
-            var mixedHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var mixedHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, installScope.InstanceId, new string('c', 64), 2));
             Check(mixedHistory.Select(completedId).BuildingBuild?.IsFixedUpgrade == false &&
                 mixedHistory.ToCurrentContract().FixedUpgradeRecords.Value.Single(row => row.OperationId == installId).Receipt.Registered,
@@ -1214,7 +1208,7 @@ namespace SkylinesLink.RuntimeProbe
             prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(prefix.Records.Count(row => row.SchemaRevision == 28) == 3,
                 "signed acceptance, commit and refund survive the journal codec");
-            var refundHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var refundHistory = historySource.Value = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, installScope.InstanceId, new string('c', 64), 3));
             Check(refundHistory.ToCurrentContract().FixedUpgradeRecords.Value.Count == 3,
                 "the signed checkpoint includes previous fixed upgrades");
@@ -1392,9 +1386,9 @@ namespace SkylinesLink.RuntimeProbe
             Check(prefix.Records.Skip(1).All(row => row.SchemaRevision == 14), "land purchase uses the matching journal revision for each phase");
             var incompatible = new JournalRecord(prefix.ThroughSequence, EnvironmentId, new LandPurchaseFinished(id,
                 SubmissionKnowledge.Submitted, "LAND_PURCHASE_VERIFIED", new LandPurchaseEvidence(9000, 7900, 3, 1, 2), true), 14);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Take(prefix.Records.Count - 1).Append(incompatible).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(prefix.Records.Take(prefix.Records.Count - 1).Append(incompatible).ToArray()).AllRecordsValid,
                 "a contradictory debit is rejected by the persistent fold");
-            var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(prefix, EnvironmentId,
+            var history = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(prefix, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1));
             Check(history.Select(key).LandPurchase?.Receipt.Evidence?.OwnedTiles == 2 &&
                 history.Select(id).LandPurchase?.Target.SelectionFingerprint == selection, "real checkpoint retains the quote and both selectors");
@@ -1456,7 +1450,7 @@ namespace SkylinesLink.RuntimeProbe
             Check(f.Ops.Lookup(stale, subject).Milestone is { Closed: false, Submission: SubmissionKnowledge.NotSubmitted },
                 "a queued close is rejected after loading a different city");
 
-            var candidate = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
+            var candidate = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
                 Program.ProductVersion, source.InstanceId, new string('c', 64), 1);
             var history = f.PublishAndRead(candidate);
             Check(history.Select(key).Milestone?.Receipt.Closed == true &&
@@ -1541,7 +1535,7 @@ namespace SkylinesLink.RuntimeProbe
             var contradiction = new JournalRecord(records.Count, EnvironmentId,
                 new SimulationAdvanceFinished(id, SubmissionKnowledge.Submitted, SimulationAdvanceFinished.FrameBudget,
                     new SimulationAdvanceEvidence(first, 17, 500)), 11);
-            Check(!JournalFactsFold.FoldMixed(records.Take(records.Count - 1).Append(contradiction).ToArray()).AllRecordsValid,
+            Check(!JournalFactsFold.Fold(records.Take(records.Count - 1).Append(contradiction).ToArray()).AllRecordsValid,
                 "a purported bounded receipt beyond the frame budget is rejected");
             await f.Reopen();
             Check(f.Ops.Lookup(key, subject).Advance?.Evidence?.AdvancedFrames == 16 && applied == 2,
@@ -1835,7 +1829,7 @@ namespace SkylinesLink.RuntimeProbe
                 resumed.GrantEpoch, resumed.Source, resumed.Target, resumed.ProfileInstanceId, binding, badProof);
             var changed = confirmed.Records.Select(row => row.Sequence == saved.Sequence
                 ? new JournalRecord(row.Sequence, row.EnvironmentId, new OperationAccepted(forged), 16) : row).ToArray();
-            Check(!JournalFactsFold.FoldMixed(changed).AllRecordsValid, "the fold rejects a proof that does not match its retained earlier receipt");
+            Check(!JournalFactsFold.Fold(changed).AllRecordsValid, "the fold rejects a proof that does not match its retained earlier receipt");
 
             Check(await f.Ops.TryRetireAsync() == OperationRetentionOutcome.Installed &&
                 f.Ops.Lookup(firstId, f.Subject).State == "succeeded" &&
@@ -1847,7 +1841,7 @@ namespace SkylinesLink.RuntimeProbe
                 "the source receipt can retire after its loaded scope ends without pinning the saved lineage");
             await f.Reopen();
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
-            Check(prefix.CompactedSeedFrames == prefix.ThroughSequence && !JournalFactsFold.FoldMixed(prefix.Records).AllRecordsValid &&
+            Check(prefix.CompactedSeedFrames == prefix.ThroughSequence && !JournalFactsFold.Fold(prefix.Records).AllRecordsValid &&
                 f.Ops.ReadTaskResume(taskId, null, f.Subject, checkpointPage: new()) is Contracts.TaskResumeEvidenceV6Found {
                     Save: Contracts.TaskResumeEvidenceV6FoundSaveVerified { BoundGoalRevision: 1 } kept } found &&
                 kept.OperationId == thirdId && found.CheckpointPage.Value.Items.Single().OperationId == thirdId,
@@ -1856,11 +1850,11 @@ namespace SkylinesLink.RuntimeProbe
             var tail = new OperationIntent("missing-proof-tail", resumed.Source.InstanceId, f.Key("test-missing-proof"),
                 resumed.CommandHash, resumed.ProfileId, resumed.AuthorityEpoch, resumed.GrantEpoch, resumed.Source, resumed.Target,
                 resumed.ProfileInstanceId, binding, resumed.TaskSaveSource);
-            Check(!JournalFactsFold.FoldMixed(prefix.Records.Append(new JournalRecord(prefix.ThroughSequence + 1,
+            Check(!JournalFactsFold.Fold(prefix.Records.Append(new JournalRecord(prefix.ThroughSequence + 1,
                 EnvironmentId, new OperationAccepted(tail), 16)).ToArray(), prefix.CompactedSeedFrames).AllRecordsValid,
                 "fresh records after a retained seed still require an available earlier receipt");
             await Load(third, third.Sha256);
-            var published = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
+            var published = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
                 Program.ProductVersion, f.Context.Read().InstanceId, new string('a', 64), 1000);
             Check(published.Select(thirdId).Save?.Receipt.Artifact?.Sha256 == third.Sha256 &&
                 f.Ops.ReadTaskResume(taskId, null, f.Subject) is Contracts.TaskResumeEvidenceV6Found {
@@ -1890,7 +1884,7 @@ namespace SkylinesLink.RuntimeProbe
                     is { SchemaRevision: 15, Entry: OperationAccepted { Intent: { TaskSaveSource: null } } },
                 "only the cross-load revision needs proof; the current generation carries later revisions and saves");
 
-            var history = f.PublishAndRead(HistoryProjection.FromMixedConfirmedPrefix(afterRevision, EnvironmentId, Program.ProductVersion,
+            var history = f.PublishAndRead(HistoryProjection.FromConfirmedPrefix(afterRevision, EnvironmentId, Program.ProductVersion,
                 f.Context.Read().InstanceId, new string('a', 64), 1000));
             Check(history.Records.Any(record => record.ReasonCode == "TARGET_READY_PROVEN") &&
                 history.TaskRecords.Single(row => row.Sequence == revisedSequence).Entry is
@@ -2054,9 +2048,9 @@ namespace SkylinesLink.RuntimeProbe
                 Check(records.Skip(1).All(record => record.SchemaRevision == 5) && f.Fold().AllRecordsValid,
                     "the real mixed writer uses the typed frame revision for the entire settings chain");
                 var bad = new AutosaveSettingsFinished(id, SubmissionKnowledge.Submitted, "SETTINGS_VERIFIED", expected, expected);
-                Check(!JournalFactsFold.FoldMixed(records.Take(3).Concat(new[] { new JournalRecord(4, EnvironmentId, bad, 5) }).ToArray()).AllRecordsValid,
+                Check(!JournalFactsFold.Fold(records.Take(3).Concat(new[] { new JournalRecord(4, EnvironmentId, bad, 5) }).ToArray()).AllRecordsValid,
                     "matching file and memory values cannot establish success for a different committed target");
-                Check(!JournalFactsFold.FoldMixed(new[] { records[0], records[1], new JournalRecord(3, EnvironmentId, complete.Autosave!, 5) }).AllRecordsValid,
+                Check(!JournalFactsFold.Fold(new[] { records[0], records[1], new JournalRecord(3, EnvironmentId, complete.Autosave!, 5) }).AllRecordsValid,
                     "a settings terminal cannot invent a missing original intent");
 
                 f.Ready("city-a");
@@ -2082,7 +2076,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check(sealedReceipt.Autosave?.Submission == SubmissionKnowledge.Unknown && sealedReceipt.Durability == "durable" &&
                     sealedReceipt.Autosave.Persisted == null && f.Ops.HasNativeFence && calls == 1,
                     "recovery seals unknown settings without replay or manufactured file evidence");
-                var projected = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
+                var projected = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, EnvironmentId,
                     Program.ProductVersion, source.InstanceId, new string('e', 64), 1024);
                 var published = f.PublishAndRead(projected);
                 Check(published.Records.Count == 1 &&
@@ -2411,7 +2405,7 @@ namespace SkylinesLink.RuntimeProbe
                 JToken Live() => TaskStopQueryService.Execute(f.Ops, Query(), f.Subject, f.Context.Read().InstanceId, 1000);
                 JToken Published(long now = 1000) => TaskStopQueryService.Execute(f.Ops, Query(true), f.Subject, f.Context.Read().InstanceId, now);
                 RejectRead(() => Published(), "HISTORY_UNAVAILABLE");
-                history.Value = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
+                history.Value = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
                     EnvironmentId, "0.1.0-dev.0", "published-instance", new string('c', 64), 900);
                 var uncovered = Published();
                 Check((string?)uncovered["result"]!["kind"] == "history" &&
@@ -2452,7 +2446,7 @@ namespace SkylinesLink.RuntimeProbe
                     (string?)confirmed["lookup"]!["receipt"]!["journal"]!["storeId"] == Receipt(refreshed).Journal!.StoreId &&
                     (long?)confirmed["lookup"]!["receipt"]!["journal"]!["sequence"] == Receipt(refreshed).Journal!.Sequence,
                     "sender refresh projects actual confirmed journal evidence without re-admitting the decision");
-                history.Value = HistoryProjection.FromMixedConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
+                history.Value = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
                     EnvironmentId, "0.1.0-dev.0", "published-instance", new string('c', 64), 900);
                 f.Ready("a-new-current-city");
                 var full = Published(); var value = full["result"]!;
@@ -2557,7 +2551,7 @@ namespace SkylinesLink.RuntimeProbe
                 string id = Receipt(await Done(f.Ops.CreateTaskAsync(f.Key("before-bad-tail"), Goal(), f.Subject))).TaskId;
                 await Program.MustComplete(f.Ops.CloseAsync()); f.DamageJournalTail(); byte[] damaged = f.ReadJournalBytes();
                 await f.Reopen(sealRecovery: false);
-                Check(!f.Journal.Recovery.Complete && f.Journal.Recovery.JournalSchemaRevision == 3 &&
+                Check(!f.Journal.Recovery.Complete &&
                     f.Journal.Recovery.Records.Count == 0 && !f.Journal.IsHealthy,
                     "the current Mixed reader rejects the entire damaged bank instead of pretending it recovered a partial Task chain");
                 RejectRead(() => f.Ops.LookupTasks(f.Subject), "JOURNAL_UNAVAILABLE");
@@ -3168,7 +3162,7 @@ namespace SkylinesLink.RuntimeProbe
             internal JournalFactsFoldResult Fold()
             {
                 var prefix = Journal.CaptureConfirmedPrefix()!;
-                return JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
+                return JournalFactsFold.Fold(prefix.Records, prefix.CompactedSeedFrames);
             }
             internal HistoryProjection PublishAndRead(HistoryProjection projection)
             {

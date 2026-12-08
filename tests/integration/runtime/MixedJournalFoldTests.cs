@@ -22,7 +22,7 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "mixed journal immutable values and explicit versions";
             ValuesAndHashes();
             Program.Stage = "mixed journal shared operation reducer and exact global sequence";
-            MixedSequenceAndLegacy();
+            SharedSequenceAndActorEvidence();
             Program.Stage = "mixed journal invalid CAS/hash/owner leaves the valid task prefix";
             InvalidTaskDecisions();
             Program.Stage = "mixed journal one global request key set and bounded tasks";
@@ -81,13 +81,13 @@ namespace SkylinesLink.RuntimeProbe
                 TaskCommandHash.Stop("task", 1) != TaskCommandHash.Stop("other-task", 1), "target and expected control version remain part of their command hashes");
         }
 
-        private static void MixedSequenceAndLegacy()
+        private static void SharedSequenceAndActorEvidence()
         {
             var actorAfterRestart = new TaskActor(Owner.ProfileId, Owner.ProfileInstanceId, 8, 10);
             var records = Records(new OperationAccepted(Intent(identity: new string('b', 32))), Create(),
                 new CommitIntended("op", Target, new NativeHostIdentity(101, 123456)), Revise(actor: actorAfterRestart),
                 new NativeTerminated("op", NativeLoadTaskState.RanToCompletion, false, Target), Stop(actor: actorAfterRestart), FalseFinal());
-            var result = JournalFactsFold.FoldMixed(records); var task = result.Tasks.Single(); var operation = result.Operations.Single();
+            var result = JournalFactsFold.Fold(records); var task = result.Tasks.Single(); var operation = result.Operations.Single();
             Check(result.AllRecordsValid && result.ThroughSequence == 8 && operation.FinalSequence == 8 &&
                 operation.Native!.LoadReturnValue == false && operation.Final!.Load.LoadReturnValue == false && operation.Final.MayHaveApplied,
                 "mixed metadata never filters or renumbers the actual operation final or native false facts");
@@ -95,32 +95,16 @@ namespace SkylinesLink.RuntimeProbe
                 task.CurrentGoal.Title == "revised goal" && task.GoalHistory.Select(item => item.Sequence).SequenceEqual(new long[] { 3, 5 }) &&
                 task.Decisions.Select(item => item.Sequence).SequenceEqual(new long[] { 3, 5, 7 }) && task.Owner.ProfileInstanceId == Owner.ProfileInstanceId,
                 "Task goal history, stable owner and decision evidence preserve their real global positions");
-            Check(JournalFactsFold.Fold(records).ValidRecordCount == 1 && JournalFactsFold.Fold(records).Tasks.Count == 0,
-                "strict old Fold rejects even operation-only revision 3 rather than claiming legacy fidelity");
-            var legacy = Records(new OperationAccepted(Intent()), new CommitIntended("op", Target, new NativeHostIdentity(101, 123456)),
-                new NativeTerminated("op", NativeLoadTaskState.RanToCompletion, false, Target), FalseFinal())
-                .Select(record => new JournalRecord(record.Sequence, record.EnvironmentId, record.Entry)).ToArray();
-            for (int index = 0; index < legacy.Length; index++)
-            {
-                var marked = (JournalRecord[])legacy.Clone(); var original = marked[index];
-                marked[index] = new JournalRecord(original.Sequence, original.EnvironmentId, original.Entry, 3);
-                Check(JournalFactsFold.Fold(marked).ValidRecordCount == index,
-                    "strict revision 2 prefix stops exactly before a marked revision 3 header/accepted/commit/native/final");
-            }
-            Check(JournalFactsFold.Fold(legacy).AllRecordsValid && JournalFactsFold.Fold(legacy).Tasks.Count == 0 &&
-                JournalFactsFold.FoldMixed(legacy).Operations.Single().Intent.ProfileInstanceId == null,
-                "legacy operation facts stay valid and their unrecorded incarnation is never guessed");
-            var unknownActor3 = legacy.Select(record => new JournalRecord(record.Sequence, record.EnvironmentId, record.Entry, 3)).ToArray();
-            Check(JournalFactsFold.FoldMixed(unknownActor3).AllRecordsValid &&
-                JournalFactsFold.FoldMixed(unknownActor3).Operations.Single().Intent.ProfileInstanceId == null,
-                "explicit revision 3 may retain legacyUnrecorded operation actor evidence without fabricating identity");
-            Check(JournalFactsFold.FoldMixed(new[] { legacy[0], new JournalRecord(2, "probe", new OperationAccepted(Intent(identity: new string('c', 32)))) }).ValidRecordCount == 1,
-                "revision 2 ordinary values cannot smuggle recorded incarnation evidence through a codec that cannot preserve it");
+            var withoutActor = Records(new OperationAccepted(Intent()), new CommitIntended("op", Target, new NativeHostIdentity(101, 123456)),
+                new NativeTerminated("op", NativeLoadTaskState.RanToCompletion, false, Target), FalseFinal());
+            var unknownActor = JournalFactsFold.Fold(withoutActor);
+            Check(unknownActor.AllRecordsValid && unknownActor.Operations.Single().Intent.ProfileInstanceId == null,
+                "an unrecorded actor remains unknown throughout the current reducer");
             var unknown = Records(new OperationAccepted(Intent()), new CommitIntended("op", Target, new NativeHostIdentity(101, 123456)), Create(),
                 new OperationFinished("op", "unknown", true, SubmissionKnowledge.Unknown, "RECOVERY_SEALED",
                     new PersistedLoadFacts(NativeLoadTaskState.Unknown, null, LoadTargetMatch.Unknown, false, false, LoadObservationEnd.OwnerStopped, null)));
-            Check(JournalFactsFold.FoldMixed(unknown).AllRecordsValid && JournalFactsFold.FoldMixed(unknown).Operations.Single().Native == null &&
-                JournalFactsFold.FoldMixed(unknown).Operations.Single().Final!.MayHaveApplied,
+            Check(JournalFactsFold.Fold(unknown).AllRecordsValid && JournalFactsFold.Fold(unknown).Operations.Single().Native == null &&
+                JournalFactsFold.Fold(unknown).Operations.Single().Final!.MayHaveApplied,
                 "Task records cannot turn a recovered unknown native commitment into a physical completion");
         }
 
@@ -131,27 +115,27 @@ namespace SkylinesLink.RuntimeProbe
                 Revise(actor: foreignOwner), Revise(source: new WorldContextSnapshot("instance", 2, "ready", "other-city")),
                 Revise(badHash: true), Stop(expected: 2, next: 3), Stop(actor: foreignOwner) })
             {
-                var folded = JournalFactsFold.FoldMixed(Records(Create(), bad)); var task = folded.Tasks.Single();
+                var folded = JournalFactsFold.Fold(Records(Create(), bad)); var task = folded.Tasks.Single();
                 Check(!folded.AllRecordsValid && folded.ValidRecordCount == 2 && task.GoalRevision == 1 && task.ControlVersion == 1 &&
                     !task.IsStopped && task.GoalHistory.Count == 1 && task.Decisions.Count == 1,
                     "bad hash/CAS/owner/city decision leaves the valid prior task state and decision set untouched");
             }
             var notReady = Create(source: new WorldContextSnapshot("instance", 1, "loading", null));
-            Check(JournalFactsFold.FoldMixed(Records(notReady)).ValidRecordCount == 1,
+            Check(JournalFactsFold.Fold(Records(notReady)).ValidRecordCount == 1,
                 "valid loading-context shape does not qualify Task creation for an unobserved city");
             var metadata2 = new[] { new JournalRecord(1, "probe", new StoreOpened("store")), new JournalRecord(2, "probe", Create()) };
-            Check(JournalFactsFold.FoldMixed(metadata2).ValidRecordCount == 1 && JournalFactsFold.FoldMixed(metadata2).Tasks.Count == 0,
+            Check(JournalFactsFold.Fold(metadata2).ValidRecordCount == 1 && JournalFactsFold.Fold(metadata2).Tasks.Count == 0,
                 "metadata cannot enter the mixed path marked as record 2");
             foreach (var source in new[] { new WorldContextSnapshot("later", 9, "menu", null), new WorldContextSnapshot("later", 9, "loading", null),
                 new WorldContextSnapshot("later", 9, "ready", "other-city"), new WorldContextSnapshot("later", 9, "unavailable", null) })
             {
-                var prefix = Records(Create(), Revise(), Stop(source: source)); var valid = JournalFactsFold.FoldMixed(prefix);
+                var prefix = Records(Create(), Revise(), Stop(source: source)); var valid = JournalFactsFold.Fold(prefix);
                 Check(valid.AllRecordsValid && valid.Tasks.Single().IsStopped && valid.Tasks.Single().GoalRevision == 2,
                     "current-owner Stop is independent of the old goal/world and retains the latest stated revision");
                 prefix.Add(new JournalRecord(5, "probe", Revise("after-stop", 2, 3, 2), 3));
-                Check(JournalFactsFold.FoldMixed(prefix).ValidRecordCount == 4, "stopped tasks have no implicit revise/resume path");
+                Check(JournalFactsFold.Fold(prefix).ValidRecordCount == 4, "stopped tasks have no implicit revise/resume path");
                 prefix[4] = new JournalRecord(5, "probe", Stop("second-stop", 2, 3, source), 3);
-                Check(JournalFactsFold.FoldMixed(prefix).ValidRecordCount == 4, "a new Stop decision cannot advance an already stopped task");
+                Check(JournalFactsFold.Fold(prefix).ValidRecordCount == 4, "a new Stop decision cannot advance an already stopped task");
             }
         }
 
@@ -160,23 +144,23 @@ namespace SkylinesLink.RuntimeProbe
             var create = Create();
             var operationFirst = Records(new OperationAccepted(Intent(create.Decision.Key)), create);
             var taskFirst = Records(create, new OperationAccepted(Intent(create.Decision.Key)));
-            Check(JournalFactsFold.FoldMixed(operationFirst).ValidRecordCount == 2 && JournalFactsFold.FoldMixed(operationFirst).Tasks.Count == 0 &&
-                JournalFactsFold.FoldMixed(taskFirst).ValidRecordCount == 2 && JournalFactsFold.FoldMixed(taskFirst).Operations.Count == 0,
+            Check(JournalFactsFold.Fold(operationFirst).ValidRecordCount == 2 && JournalFactsFold.Fold(operationFirst).Tasks.Count == 0 &&
+                JournalFactsFold.Fold(taskFirst).ValidRecordCount == 2 && JournalFactsFold.Fold(taskFirst).Operations.Count == 0,
                 "Task metadata and operation acceptance share one global request-key uniqueness rule in both orders");
-            Check(JournalFactsFold.FoldMixed(Records(create, Revise(key: "create"))).ValidRecordCount == 2,
+            Check(JournalFactsFold.Fold(Records(create, Revise(key: "create"))).ValidRecordCount == 2,
                 "a metadata request identity cannot be reused as a different goal decision");
             var tasks = Records(Enumerable.Range(0, 9).Select(i => (JournalEntry)Create("task-" + i, "create-" + i)).ToArray());
-            var bounded = JournalFactsFold.FoldMixed(tasks);
+            var bounded = JournalFactsFold.Fold(tasks);
             Check(!bounded.AllRecordsValid && bounded.ValidRecordCount == 9 && bounded.Tasks.Count == 8,
                 "Task quantity is bounded independently of the operation count");
             var history = Records(Create());
             for (int revision = 2; revision <= 128; revision++)
                 history.Add(new JournalRecord(history.Count + 1, "probe", Revise("revision-" + revision, revision - 1, revision), 3));
-            var maximum = JournalFactsFold.FoldMixed(history);
+            var maximum = JournalFactsFold.Fold(history);
             Check(maximum.AllRecordsValid && maximum.ValidRecordCount == 129 && maximum.Tasks.Single().GoalHistory.Count == 128,
                 "goal and decision histories stay bounded by the shared real 129-frame prefix");
             history.Add(new JournalRecord(130, "probe", Revise("overflow", 128, 129), 3));
-            var overflow = JournalFactsFold.FoldMixed(history);
+            var overflow = JournalFactsFold.Fold(history);
             Check(!overflow.AllRecordsValid && overflow.ValidRecordCount == 129 && overflow.Tasks.Single().GoalRevision == 128,
                 "overflow does not mutate the last valid Task revision or invent an unrecorded history entry");
         }

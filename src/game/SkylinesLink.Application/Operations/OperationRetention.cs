@@ -70,7 +70,7 @@ namespace SkylinesLink.Application.Operations
                     var prefix = journal.CaptureConfirmedPrefix();
                     var position = journal.CaptureRotationPosition();
                     if (prefix == null || position == null) return OperationRetentionOutcome.Busy;
-                    var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
+                    var folded = JournalFactsFold.Fold(prefix.Records, prefix.CompactedSeedFrames);
                     if (!folded.AllRecordsValid || folded.StoreId != position.StoreId || folded.ThroughSequence != position.ThroughSequence ||
                         folded.Operations.Count != entries.Count || folded.Operations.Any(facts => !entries.ContainsKey(facts.Intent.OperationId)) ||
                         folded.Tasks.Count != tasks.Count || folded.Tasks.Any(facts => !tasks.ContainsKey(facts.TaskId)))
@@ -138,7 +138,7 @@ namespace SkylinesLink.Application.Operations
                 {
                     if (result.Outcome == JournalRotationOutcome.Installed)
                     {
-                        var installed = JournalFactsFold.FoldMixed(result.Prefix.Records, result.Prefix.CompactedSeedFrames);
+                        var installed = JournalFactsFold.Fold(result.Prefix.Records, result.Prefix.CompactedSeedFrames);
                         if (!installed.AllRecordsValid || installed.StoreId == plan.ExpectedStoreId || !result.RetentionApplied ||
                             !new HashSet<string>(installed.Operations.Select(facts => facts.Intent.OperationId), StringComparer.Ordinal)
                                 .SetEquals(plan.RetainedOperationIds) ||

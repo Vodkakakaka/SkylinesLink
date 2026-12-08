@@ -343,7 +343,7 @@ namespace SkylinesLink.RuntimeProbe
                 context.ObserveReady(context.EnterLoading(), "save-b");
                 Ops = new OperationAuthority(Journal, Grants, context, new HostProof(NativeHost, hostState));
             }
-            internal JournalFactsFoldResult Fold() => JournalFactsFold.FoldMixed(Journal.CaptureConfirmedPrefix()!.Records);
+            internal JournalFactsFoldResult Fold() => JournalFactsFold.Fold(Journal.CaptureConfirmedPrefix()!.Records);
             internal byte[] ReadBytes()
             {
                 // 只在 seal 已收束/尚未开始时取证；兼容仍持有写句柄的真实 journal。
