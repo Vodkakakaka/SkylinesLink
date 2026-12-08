@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { archiveFiles, fingerprint } from './core.mjs';
+import { archiveFiles, fingerprint, verifyOutgoingSource } from './core.mjs';
 import { managedNames, managedComponentIndex, meetsMinimumVersion, rejectPrivatePrefixes, requireInspectedBytes, validateManagedClosure, validateOutputInventory, validateSourcePath } from './core-policy.mjs';
 
 test('开发工具接受同大版本内的基线及更高稳定版本，拒绝跨大版本、旧版及预发布版', () => {
@@ -66,6 +66,49 @@ test('两个发行入口共用同一清单，额外文件和内容漂移拒绝�
     rmdirSync(temp);
   }
 });
+test('发行源码历史拒绝合并分支曾提交且已删除的私有文件', () => {
+  const temporaryRoot = realpathSync(tmpdir());
+  const repository = mkdtempSync(join(temporaryRoot, 'sl-source-range-'));
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: repository, windowsHide: true, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const head = () => git('rev-parse', 'HEAD');
+  const commit = message => git('commit', '-m', message);
+  try {
+    git('init', '-b', 'main');
+    git('config', 'user.name', 'Source fixture');
+    git('config', 'user.email', 'fixture@example.invalid');
+    git('config', 'commit.gpgsign', 'false');
+    const readme = join(repository, 'README.md');
+    writeFileSync(readme, 'original public source\n');
+    git('add', 'README.md');
+    commit('Public base');
+    const base = head();
+    git('switch', '-c', 'closed-branch');
+    mkdirSync(join(repository, '.local'));
+    writeFileSync(join(repository, '.local/notes.md'), 'fixture notes\n');
+    git('add', '-f', '.local/notes.md');
+    commit('Temporary private file');
+    git('rm', '.local/notes.md');
+    commit('Remove temporary file from the tree');
+    git('switch', 'main');
+    writeFileSync(readme, 'updated public source\n');
+    git('add', 'README.md');
+    commit('Update public file');
+    assert.deepEqual(verifyOutgoingSource(repository, base, head(), []),
+      { base, commits: 1, checkedBlobs: 1 });
+    git('merge', '--no-ff', 'closed-branch', '-m', 'Merge completed work');
+    assert.equal(git('ls-tree', '-r', '--name-only', head()), 'README.md');
+    assert.throws(() => verifyOutgoingSource(repository, base, head(), []), /CORE_PRIVATE_SOURCE/);
+  } finally {
+    assert.equal(realpathSync(repository), repository);
+    assert.ok(repository.startsWith(join(temporaryRoot, 'sl-source-range-')));
+    rmSync(repository, { recursive: true });
+  }
+});
+
 test('CI 运行 Core 同一套源码校验', () => {
   const workflow = readFileSync(resolve(root, '.github/workflows/foundation.yml'), 'utf8');
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));

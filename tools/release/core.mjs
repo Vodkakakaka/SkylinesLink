@@ -21,8 +21,8 @@ const requiredSource = [
   'src/game/SkylinesLink.Infrastructure/SkylinesLink.Infrastructure.csproj',
   'contracts/cs/SkylinesLink.Contracts/SkylinesLink.Contracts.csproj',
 ];
-function run(command, args, capture = true) {
-  const result = spawnSync(command, args, { cwd: root, windowsHide: true, encoding: 'utf8',
+function run(command, args, capture = true, cwd = root) {
+  const result = spawnSync(command, args, { cwd, windowsHide: true, encoding: 'utf8',
     maxBuffer: 4 * 1024 * 1024, stdio: capture ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, RestoreLockedMode: 'true' } });
   if (result.error || result.status !== 0) throw new Error(result.stderr?.match(/\bCORE_[A-Z_]+\b/)?.[0] ?? 'CORE_COMMAND_FAILED');
@@ -55,17 +55,54 @@ function sourceIndex(commit) {
 function verifiedArchive(commit, blobs, privatePrefixes) {
   const result = spawnSync('git', ['archive', '--format=zip', commit], { cwd: root, windowsHide: true, maxBuffer: maximumArchive });
   if (result.error || result.status !== 0) throw new Error('CORE_SOURCE_ARCHIVE');
-  const files = archiveFiles(result.stdout, blobs, (path, bytes) => {
-    if (path.endsWith('.png')) return;
-    rejectPrivatePrefixes(bytes, privatePrefixes);
-    const text = bytes.toString('utf8');
-    if (path.endsWith('.gitattributes') && /\bexport-(?:ignore|subst)\b/.test(text)) throw new Error('CORE_SOURCE_ARCHIVE_ATTRIBUTES');
-    if (/(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(text))
-      throw new Error('CORE_SOURCE_SENSITIVE_CONTENT');
-  });
+  const files = archiveFiles(result.stdout, blobs, (path, bytes) => verifySourceBytes(path, bytes, privatePrefixes));
   if (files.length !== blobs.size) throw new Error('CORE_SOURCE_ARCHIVE_SET');
   return { bytes: result.stdout, sha256: createHash('sha256').update(result.stdout).digest('hex') };
 }
+function verifySourceBytes(path, bytes, privatePrefixes) {
+  if (path.endsWith('.png')) return;
+  rejectPrivatePrefixes(bytes, privatePrefixes);
+  const text = bytes.toString('utf8');
+  if (path.endsWith('.gitattributes') && /\bexport-(?:ignore|subst)\b/.test(text)) throw new Error('CORE_SOURCE_ARCHIVE_ATTRIBUTES');
+  if (/(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(text))
+    throw new Error('CORE_SOURCE_SENSITIVE_CONTENT');
+}
+
+export function verifyOutgoingSource(repository, base, head, privatePrefixes) {
+  if (![base, head].every(revision => /^[a-f0-9]{40}$/.test(revision))) throw new Error('CORE_SOURCE_BASE');
+  const gitAt = (...args) => run('git', args, true, repository);
+  if (gitAt('merge-base', base, head) !== base) throw new Error('CORE_SOURCE_BASE_NOT_ANCESTOR');
+  const range = base + '..' + head;
+  const revisions = gitAt('rev-list', '--reverse', '--parents', range).split('\n').filter(Boolean);
+  const checked = new Set();
+  for (const revision of revisions) {
+    const [commit, parent] = revision.trim().split(' ');
+    // Every newly reachable commit is visited, including merged side branches.
+    // A root or a merge is compared with its first parent, so transient files
+    // cannot disappear from the review just because the final tree removed them.
+    const changes = gitAt('diff-tree', '--root', '-r', '--raw', '--no-abbrev', '--no-renames',
+      '--diff-filter=AMT', '--no-commit-id', '-z', ...(parent ? [parent, commit] : [commit])).split('\0');
+    for (let offset = 0; offset < changes.length - 1; offset += 2) {
+      const entry = /^:\d{6} (\d{6}) [a-f0-9]{40} ([a-f0-9]{40}) [AMT]$/.exec(changes[offset]);
+      const path = changes[offset + 1];
+      if (!entry || !path) throw new Error('CORE_SOURCE_INDEX');
+      const [, mode, blob] = entry;
+      validateSourcePath(path, mode);
+      if (path.endsWith('.png')) continue;
+      const identity = blob + (path.endsWith('.gitattributes') ? ':attributes' : '');
+      if (checked.has(identity)) continue;
+      const result = spawnSync('git', ['cat-file', 'blob', blob], {
+        cwd: repository, windowsHide: true, maxBuffer: maximumFile,
+      });
+      if (result.error || result.status !== 0) throw new Error('CORE_SOURCE_BLOB');
+      verifySourceBytes(path, result.stdout, privatePrefixes);
+      checked.add(identity);
+    }
+  }
+  verifySourceBytes('commit-messages', Buffer.from(gitAt('log', '--format=%B', '-z', range)), privatePrefixes);
+  return { base, commits: revisions.length, checkedBlobs: checked.size };
+}
+
 async function absent(path) {
   try { await lstat(path); throw new Error('CORE_EXISTING_BUILD_OUTPUT'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -314,16 +351,20 @@ export async function buildCore() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length !== 3) throw new Error('CORE_COMMAND_REQUIRED');
-    if (process.argv[2] === 'verify-source') {
+    const [, , command, option, base] = process.argv;
+    if (command === 'verify-source') {
+      if (process.argv.length !== 3 && (process.argv.length !== 5 || option !== '--since'))
+        throw new Error('CORE_COMMAND_REQUIRED');
       const sourceCommit = cleanCommit();
       if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_SHA !== sourceCommit) throw new Error('CORE_SOURCE_CI_COMMIT');
+      const privatePrefixes = [root, process.env.USERPROFILE].filter(Boolean);
       const blobs = sourceIndex(sourceCommit);
-      const archive = verifiedArchive(sourceCommit, blobs, [root, process.env.USERPROFILE].filter(Boolean));
+      const archive = verifiedArchive(sourceCommit, blobs, privatePrefixes);
+      const outgoing = base === undefined ? undefined : verifyOutgoingSource(root, base, sourceCommit, privatePrefixes);
       if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
       console.log(JSON.stringify({ kind: 'core-source-verification', sourceCommit, sourceFiles: blobs.size,
-        archiveSha256: archive.sha256 }));
-    } else if (process.argv[2] === 'build') {
+        archiveSha256: archive.sha256, outgoing }));
+    } else if (command === 'build' && process.argv.length === 3) {
       const result = await buildCore();
       console.log(JSON.stringify({ kind: result.kind, sourceCommit: result.sourceCommit, coreManifestSha256: result.coreManifestSha256,
         payloadFiles: result.payloadFiles, marketplaceContent: result.marketplaceContent, installer: result.installer, published: false }));
