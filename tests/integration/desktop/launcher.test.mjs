@@ -686,11 +686,13 @@ test('静默启动回查：按原请求区分未确认、原进程存活、退�
     const legacyWithMode = Buffer.from(existing.subarray(0, 81));
     legacyWithMode[3] = '2'.charCodeAt(0);
     await writeFile(filename(sample.exited), legacyWithMode);
-    assert.deepEqual(await lookup(sample.exited), exited);
+    assert.deepEqual(await lookup(sample.exited), noProcess(3));
+    assert.deepEqual(await readFile(filename(sample.exited)), legacyWithMode);
     const legacyWithoutMode = Buffer.concat([legacyWithMode.subarray(0, 68), legacyWithMode.subarray(69)]);
     legacyWithoutMode[3] = '1'.charCodeAt(0);
     await writeFile(filename(sample.exited), legacyWithoutMode);
-    assert.deepEqual(await lookup(sample.exited), exited);
+    assert.deepEqual(await lookup(sample.exited), noProcess(3));
+    assert.deepEqual(await readFile(filename(sample.exited)), legacyWithoutMode);
     await writeFile(filename(sample.exited), existing);
 
     // A previous creation identity must not be mistaken for the new occupant of its PID.
@@ -730,7 +732,7 @@ test('静默启动回查：按原请求区分未确认、原进程存活、退�
     profile.profileInstanceId = randomBytes(16).toString('hex');
     profile.grantEpoch = ++authorization.recordRevision;
     await writeFile(authorizationPath, JSON.stringify(authorization));
-    assert.deepEqual(await lookup(sample.running), noProcess(5));
+    assert.deepEqual(await lookup(sample.running), noProcess(6));
     profile.scopeMask = 0;
     await writeFile(authorizationPath, JSON.stringify(authorization));
     assert.deepEqual(await lookup(sample.running), noProcess(6));
