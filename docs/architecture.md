@@ -22,7 +22,7 @@ Use `--cli doctor` when the fixed Launcher cannot open a session. It checks the 
 
 With the game closed, an AI with explicit player approval can run `--cli authorize-local-control` through the matching installed Launcher. The command creates the first local Control profile for an unconfigured environment and preserves existing connection storage. It returns status without exposing credentials. The usual `game.launch` command uses the new grant after setup succeeds.
 
-For an approved quiet launch, set `hideWindow` and `lowPower` in `game.launch` and keep its request ID to check launch and presentation. Once the native menu is ready, inspect the Continue candidate with `saves.continue.get`. Use `saves.continue` with its current identity, `saves.reopen` for a specific save, or `game.new` for a selected map. The same CLI exposes each operation's schema and receipt lookup.
+An explicit ordinary launch (`hideWindow: false`) can start a uniquely registered Steam installation the first time, when no native storage log exists. Quiet startup needs the native record that links the current user's data to that installation. For an approved quiet launch, set `hideWindow` and `lowPower` in `game.launch` and keep its request ID to check launch and presentation. Once the native menu is ready, inspect the Continue candidate with `saves.continue.get`. Use `saves.continue` with its current identity, `saves.reopen` for a specific save, or `game.new` for a selected map. The same CLI exposes each operation's schema and receipt lookup.
 
 ```powershell
 $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylineslink\environments\default\launcher\SkylinesLink.Launcher.exe'
@@ -43,7 +43,7 @@ For a save workflow, first call `skylines_context`. At the main menu, read `save
 
 The launch and lookup commands return the same receipt. Immediately after creation, window attachment can still be unconfirmed. If the receipt records a visible startup window or cannot confirm attachment, keep that request ID. The launch observation can report an unverifiable show event, changed window conditions, failed window transfer, or timeout. After connection, `game.launch.presentation.get` reads the current window and presentation state, including any attachment issue the game observed. Use `game.launch.release` on the same ID when the player asks to take over.
 
-`GAME_ALREADY_RUNNING` means a Cities2 process already exists. Check the current game or wait for it to exit. `GAME_TARGET_UNVERIFIED` means the current user’s native data record could not be matched to a registered Steam installation. `GAME_LOCAL_MOD_REMOVED` means the selected data directory contains a local removal record and the mod needs to be restored from the installer. Each check takes place before a new process is created.
+`GAME_ALREADY_RUNNING` means a Cities2 process already exists. Check the current game or wait for it to exit. `GAME_TARGET_UNVERIFIED` means the Launcher could not identify a single registered Steam installation for the current user. `GAME_LOCAL_MOD_REMOVED` means the selected data directory contains a local removal record and the mod needs to be restored from the installer. Each check takes place before a new process is created.
 
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` means the Launcher could not verify native hidden startup for the installed Unity player, so it recorded the request before creating a game process. A verified fatal startup dialog can be closed by the Launcher. Use the original receipt to check the resulting process state.
 
@@ -173,7 +173,7 @@ SkylinesLink（天际互联）连接玩家、AI 助手与《城市：天际线 I
 
 玩家明确允许首次 Control 时，AI 可在游戏关闭期间通过同源固定 Launcher 执行 `--cli authorize-local-control`。命令只为尚未配置的环境建立首个本机连接，已有存储按原样保留。命令回报设置状态，凭据沿受保护目录保存。成功后用同一连接调用 `game.launch`。
 
-获准静默启动时，在 `game.launch` 中启用 `hideWindow` 和 `lowPower`，保留请求 ID 回查进程和呈现状态。原版主菜单就绪后，用 `saves.continue.get` 查看继续游戏的候选。按玩家意图使用该候选的当前身份调用 `saves.continue`，用 `saves.reopen` 加载指定存档，或用 `game.new` 在选定地图新建。参数契约和回执查询也从同一 CLI 获取。
+还没有原生存储日志时，明确发起普通启动（`hideWindow: false`）可使用唯一核实的 Steam 安装。静默启动要求原生记录能对应当前用户数据和游戏安装。获准静默启动时，在 `game.launch` 中启用 `hideWindow` 和 `lowPower`，保留请求 ID 回查进程和呈现状态。原版主菜单就绪后，用 `saves.continue.get` 查看继续游戏的候选。按玩家意图使用该候选的当前身份调用 `saves.continue`，用 `saves.reopen` 加载指定存档，或用 `game.new` 在选定地图新建。参数契约和回执查询也从同一 CLI 获取。
 
 ```powershell
 $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylineslink\environments\default\launcher\SkylinesLink.Launcher.exe'
@@ -194,7 +194,7 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 
 启动和回查共用同一个回执格式。进程刚创建时可能还未确认窗口挂接。如果记有启动露窗或挂接未确认，沿用原请求 ID。启动回查会区分显示事件无法核验、窗口条件变化、移交失败和等待超时。连上游戏后用 `game.launch.presentation.get` 读取当前窗口、呈现状态和游戏已观察到的挂接失败阶段。玩家要求接管时，用同一 ID 调用 `game.launch.release`。
 
-`GAME_ALREADY_RUNNING` 表示已有 Cities2 进程，可查询当前游戏或等原进程退出。`GAME_TARGET_UNVERIFIED` 表示当前用户的原生数据记录和 Steam 登记的游戏安装无法匹配。`GAME_LOCAL_MOD_REMOVED` 表示所选游戏数据目录有本地模组卸载记录，需要用安装包恢复本地模组。三种情况都发生在创建新进程前。
+`GAME_ALREADY_RUNNING` 表示已有 Cities2 进程，可查询当前游戏或等原进程退出。`GAME_TARGET_UNVERIFIED` 表示无法为当前 Windows 用户核对 Steam 登记的唯一游戏安装。`GAME_LOCAL_MOD_REMOVED` 表示所选游戏数据目录有本地模组卸载记录，需要用安装包恢复本地模组。三种情况都发生在创建新进程前。
 
 `LAUNCH_NATIVE_HIDE_UNAVAILABLE` 表示无法确认当前 Unity 播放器支持原生隐藏启动，原请求记录为尚未创建游戏进程。Launcher 可对本次启动中已确认归属的致命错误弹窗请求正常关闭。用原回执查询进程结果。
 

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
+
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -78,23 +78,42 @@ internal static class GameInstallTargets
             : null;
     }
 
-    // Setup may discover a fresh installation. Starting the existing player
-    // requires native evidence tying their actual data directory to Steam.
-    internal static GameInstallTarget? ResolveSteamLaunch() => ResolveSteamLaunch(DefaultGameData(), RegisteredSteamRoots());
+    internal static GameInstallTarget? ResolveSteamLaunch(bool allowWithoutObservedData = false) =>
+        ResolveSteamLaunch(DefaultGameData(), RegisteredSteamRoots(), allowWithoutObservedData);
 
-    internal static GameInstallTarget? ResolveSteamLaunch(string? playerData, IEnumerable<string> registeredRoots)
+    internal static GameInstallTarget? ResolveSteamLaunch(string? playerData, IEnumerable<string> registeredRoots,
+        bool allowWithoutObservedData = false)
     {
         string? data = NormalizeLocalPath(playerData);
         if (data == null) return null;
-        CorePackage.RejectReparseAncestors(StorageLog(data));
-        string? game = ReadObservedGameRoot(data);
-        if (game == null || IsAtOrInside(data, game) ||
-            !registeredRoots.Any(root => WindowsPath.Equals(game, NormalizeLocalPath(root)))) return null;
-        var target = new GameInstallTarget(game, data);
-        CorePackage.RejectReparseAncestors(target.GameExecutable);
-        CorePackage.RejectReparseAncestors(Path.Combine(game, GameData, "Managed", "Game.dll"));
-        CorePackage.RejectReparseAncestors(Path.Combine(game, GameData, "app.info"));
-        return IsGameDirectory(game) ? target : null;
+        string log = StorageLog(data);
+        CorePackage.RejectReparseAncestors(log);
+        string? observedGame = ReadObservedGameRoot(data);
+        // Only an explicitly visible startup can create the first native evidence.
+        if (observedGame == null && (!allowWithoutObservedData || !IsMissing(log))) return null;
+
+        GameInstallTarget? selected = null;
+        foreach (string root in registeredRoots)
+        {
+            string? game = NormalizeLocalPath(root);
+            if (game == null || IsAtOrInside(data, game) ||
+                (observedGame != null && !WindowsPath.Equals(game, observedGame)) ||
+                WindowsPath.Equals(game, selected?.GameDirectory)) continue;
+            var target = new GameInstallTarget(game, data);
+            CorePackage.RejectReparseAncestors(target.GameExecutable);
+            CorePackage.RejectReparseAncestors(Path.Combine(game, GameData, "Managed", "Game.dll"));
+            CorePackage.RejectReparseAncestors(Path.Combine(game, GameData, "app.info"));
+            if (!IsGameDirectory(game)) continue;
+            if (selected != null) return null;
+            selected = target;
+        }
+        return selected;
+    }
+
+    internal static bool IsMissing(string path)
+    {
+        try { _ = File.GetAttributes(path); return false; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return true; }
     }
 
     internal static bool IsGameRunning()
@@ -199,9 +218,6 @@ internal sealed record GameInstallTarget(string GameDirectory, string UserDataDi
     internal string ModsDirectory => Path.Combine(UserDataDirectory, "Mods");
     internal string RemovedLocalModDirectory => Path.Combine(UserDataDirectory, ".skylineslink-removed");
 
-    internal bool HasLocalRemovalRecord()
-    {
-        try { _ = File.GetAttributes(RemovedLocalModDirectory); return true; }
-        catch (FileNotFoundException) { return false; }
-    }
+    [SupportedOSPlatform("windows")]
+    internal bool HasLocalRemovalRecord() => !GameInstallTargets.IsMissing(RemovedLocalModDirectory);
 }

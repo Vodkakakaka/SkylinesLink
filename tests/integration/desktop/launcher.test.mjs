@@ -434,8 +434,12 @@ test('安装目标：原生位置、完整游戏身份、歧义与手选重核',
   const user = join(f.directory, '用户 数据');
   const redirected = join(f.directory, '其他 数据');
   const unknown = join(f.directory, '未知 数据');
+  const alternateGame = join(f.directory, '另一份游戏');
   const locate = data => JSON.parse(execFileSync(setup, ['locate-game', game, data], options));
-  const launch = (data, ...registered) => JSON.parse(execFileSync(processProbe, ['steam-game-launch-target', data, ...registered], options));
+  const launchTarget = (probe, data, ...registered) =>
+    JSON.parse(execFileSync(processProbe, [probe, data, ...registered], options));
+  const launch = (data, ...registered) => launchTarget('steam-game-launch-target', data, ...registered);
+  const ordinaryLaunch = (data, ...registered) => launchTarget('steam-game-ordinary-launch-target', data, ...registered);
   const observed = data => `[2026-01-01 00:00:00,000] [INFO]  Storage info:\n  User data path: ${data.replaceAll('\\', '/')}\n  Game data path: ${gameData.replaceAll('\\', '/')}\n`;
   try {
     await mkdir(join(gameData, 'Managed'), { recursive: true });
@@ -456,8 +460,18 @@ test('安装目标：原生位置、完整游戏身份、歧义与手选重核',
       { GameDirectory: game, UserDataDirectory: redirected }]);
     assert.deepEqual(launch(redirected, game, game + '\\'), { GameDirectory: game, UserDataDirectory: redirected });
     assert.equal(launch(user, game), null);
+    assert.deepEqual(ordinaryLaunch(user, game, game + '\\'), { GameDirectory: game, UserDataDirectory: user });
     assert.equal(launch(unknown, game), null);
+    assert.equal(ordinaryLaunch(unknown, game), null);
     assert.equal(launch(redirected, unknown), null);
+
+    const alternateData = join(alternateGame, 'Cities2_Data');
+    await mkdir(join(alternateData, 'Managed'), { recursive: true });
+    await writeFile(join(alternateGame, 'Cities2.exe'), '');
+    await writeFile(join(alternateData, 'Managed', 'Game.dll'), '');
+    await writeFile(join(alternateData, 'app.info'), 'Colossal Order\nCities Skylines II');
+    assert.equal(ordinaryLaunch(user, game, alternateGame), null);
+    assert.deepEqual(ordinaryLaunch(redirected, alternateGame, game), { GameDirectory: game, UserDataDirectory: redirected });
     await assert.rejects(readdir(join(redirected, 'Mods')), { code: 'ENOENT' });
 
     await writeFile(join(gameData, 'app.info'), 'Colossal Order\nCities Skylines');

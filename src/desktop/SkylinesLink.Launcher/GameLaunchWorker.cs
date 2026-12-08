@@ -17,13 +17,13 @@ internal static class GameLaunchWorker
             acknowledge(new(GameLaunchState.GameAlreadyRunning));
             return;
         }
-        var installation = GameInstallTargets.ResolveSteamLaunch();
+        bool hide = (mode & GameLaunchMode.HideWindow) != 0;
+        var installation = GameInstallTargets.ResolveSteamLaunch(allowWithoutObservedData: !hide);
         if (installation == null)
         {
             acknowledge(new(GameLaunchState.GameTargetUnverified));
             return;
         }
-        bool hide = (mode & GameLaunchMode.HideWindow) != 0;
         Run(identity, token, mode, installation.GameExecutable, installation.GameDirectory,
             hide ? ["--noSplash"] : [], installation, acknowledge);
     }

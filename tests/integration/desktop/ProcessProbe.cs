@@ -77,10 +77,11 @@ internal static class ProcessProbe
             Console.WriteLine(JsonSerializer.Serialize(GameInstallTargets.Discover(args[1], args[2], args[3..])));
             return 0;
         }
-        if (args.Length >= 2 && args[0] == "steam-game-launch-target")
+        if (args.Length >= 2 && args[0] is "steam-game-launch-target" or "steam-game-ordinary-launch-target")
         {
             Console.OutputEncoding = new UTF8Encoding(false);
-            Console.WriteLine(JsonSerializer.Serialize(GameInstallTargets.ResolveSteamLaunch(args[1], args[2..])));
+            bool allowWithoutObservedData = args[0] == "steam-game-ordinary-launch-target";
+            Console.WriteLine(JsonSerializer.Serialize(GameInstallTargets.ResolveSteamLaunch(args[1], args[2..], allowWithoutObservedData)));
             return 0;
         }
         if (args.Length == 1 && args[0] == "steam-game-launch-readback")
