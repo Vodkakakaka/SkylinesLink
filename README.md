@@ -18,7 +18,7 @@ SkylinesLink is in development. On Windows, the installed Launcher has started t
 
 AI clients can discover the same tools through CLI or MCP, read their schemas, and check original operation receipts. The current source offers scoped city and building facts, public service and utility observations, and transport reads for lines, stops and registered vehicles. Local task records track the work explicitly delegated to the game. [Architecture and CLI examples](docs/architecture.md) · [Capability declarations](contracts/capabilities.json)
 
-The first player installation release is pending. Remaining acceptance includes isolated save and reload, player handoff in the same game process, and performance across different city sizes.
+Previous Windows candidates have saved and reloaded a test city and recovered receipts by their original keys. The first player release is pending clean-machine installation, cold startup through city load, player handoff in the same process, and performance across city sizes. [Installer and recovery commands](src/desktop/README.md#玩家首装)
 
 ## Architecture and product goals
 
@@ -30,7 +30,7 @@ The intended player experience is:
 
 - Standard MCP support without dependence on one model provider, with Codex and DeepSeek Harness as priority compatibility and acceptance targets. Each supported client, protocol version, and optional capability needs its own evidence.
 - A complete package containing the required runtime and Host. Subscribing and enabling the mod should not require a separate Node.js, Python, .NET, service, or bridge installation. Initial MCP registration in an AI client will still need a short setup flow.
-- The same Core, configuration/data, and stable connection entry point whether installed from GitHub or Paradox Mods, with coordinated updates and channel switching that avoids duplicate loading. These distribution and installation flows are not yet player-validated.
+- The same Core, configuration/data, and stable connection entry point whether installed from GitHub, Gitee or Paradox Mods, with coordinated updates and channel switching that avoids duplicate loading. These distribution and installation flows are not yet player-validated.
 - Normal game funds, unlocks, native validation, and operation lifecycles.
 - Players and AI working concurrently without the AI taking over the player's mouse, keyboard, window focus, active tool, or selection. Conflicting world changes must be detected and revalidated. This is a design requirement; actual in-game isolation has not been demonstrated.
 - Clear module responsibilities, one-way dependencies, and reproducible idle/load measurements for performance and memory use.

@@ -68,4 +68,4 @@ Windows 边界依据：[CreateFile 的访问与共享规则](https://learn.micro
 
 NativeAOT 的 PE CodeView 只保 PDB 文件名；`tools/verification/nativeaot.ps1` 使用 BCL PEReader 和实际字节核验，拒绝目录式 PDB 引用及当前本机仓库/用户目录前缀。PDB 是本地调试产物，尚未列入玩家包；该局部检查不替代正式候选的完整二进制/符号/许可脱敏。
 
-普通权限隔离安装、固定入口更新、本机游戏目录识别及图形安装器的目录选择和失败提示已有证据。干净玩家机器上的图形首装、正式 Mod 与 Host 成套激活、双渠道切换及平台订阅继续按 [OpenSpec](../../openspec/changes/establish-project-foundation/tasks.md#13-统一安装与可恢复发布流程) 验收。
+普通权限隔离安装、固定入口更新、本机游戏目录识别及图形安装器的目录选择和失败提示已有证据。干净机器图形首装、正式 Mod 与 Host 成套激活、渠道切换和平台订阅仍待产品验收。
