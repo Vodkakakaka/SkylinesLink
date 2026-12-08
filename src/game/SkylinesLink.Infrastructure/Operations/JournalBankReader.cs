@@ -36,12 +36,14 @@ namespace SkylinesLink.Infrastructure.Operations
     internal sealed class JournalBankSelection
     {
         internal JournalBankSelection(JournalBankSelectionKind kind, JournalRootControl root,
-            JournalBankState current, JournalBankState? candidate = null)
-        { Kind = kind; Root = root; Current = current; Candidate = candidate; }
+            JournalBankState current, long targetClearBytes, JournalBankState? candidate = null)
+        { Kind = kind; Root = root; Current = current; TargetClearBytes = targetClearBytes; Candidate = candidate; }
         internal JournalBankSelectionKind Kind { get; }
         internal JournalRootControl Root { get; }
         internal JournalBankState Current { get; }
         internal JournalBankState? Candidate { get; }
+        // Bytes after the target descriptor that have not been proved zero.
+        internal long TargetClearBytes { get; }
     }
 
     /// <summary>只选择有完整关系的代；不写控制、不 Flush、不宣布持久确认。</summary>
@@ -71,7 +73,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 var current = ReadBank(source, 1 - i, descriptors[1 - i], root);
                 Require(current != null && current.Activation != null && current.Seal == null, "preparing source");
                 MatchCut(source, preparing.Source, current!, false);
-                return new JournalBankSelection(JournalBankSelectionKind.Active, root, current!);
+                return new JournalBankSelection(JournalBankSelectionKind.Active, root, current!, JournalBankFormat.BankBytes - JournalBankFormat.SlotBytes);
             }
 
             var a = ReadBank(source, 0, descriptors[0], root);
@@ -81,7 +83,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 var only = a ?? b;
                 Require(only != null && only.Activation != null && only.Seal == null &&
                     only.Descriptor.Generation == 0 && only.Descriptor.Source == null, "missing authority");
-                return new JournalBankSelection(JournalBankSelectionKind.Active, root, only!);
+                return new JournalBankSelection(JournalBankSelectionKind.Active, root, only!, 0);
             }
             if (a.Activation == null || b.Activation == null)
             {
@@ -93,18 +95,21 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (current.Seal == null)
                 {
                     Retention(current, candidate);
-                    return new JournalBankSelection(JournalBankSelectionKind.Active, root, current);
+                    return new JournalBankSelection(JournalBankSelectionKind.Active, root, current, UsedTailBytes(candidate));
                 }
                 Link(source, current, candidate);
-                return new JournalBankSelection(JournalBankSelectionKind.ForwardPrepared, root, current, candidate);
+                return new JournalBankSelection(JournalBankSelectionKind.ForwardPrepared, root, current, 0, candidate);
             }
             Require((a.Seal == null) != (b.Seal == null), "ambiguous activated banks");
             var previous = a.Seal != null ? a : b;
             var active = a.Seal == null ? a : b;
             Link(source, previous, active);
             Require(active.Activation!.PredecessorSealDigest == previous.SealDigest, "activation predecessor");
-            return new JournalBankSelection(JournalBankSelectionKind.Active, root, active);
+            return new JournalBankSelection(JournalBankSelectionKind.Active, root, active, UsedTailBytes(previous));
         }
+
+        private static long UsedTailBytes(JournalBankState bank) =>
+            JournalBankFormat.BodyOffset - JournalBankFormat.SlotBytes + bank.ThroughBytes;
 
         private static JournalBankState? ReadBank(Stream source, int index, PhysicalJournalControlSlot? descriptorSlot, JournalRootControl root)
         {

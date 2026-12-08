@@ -116,7 +116,6 @@ namespace SkylinesLink.Infrastructure.Operations
             Require(confirmed && !poisoned, "writer confirmation");
             if (plan == null || stopRequested == null || tryAdmitSeal == null) throw new ArgumentNullException();
             byte[]? preparing = null, descriptor = null, seal = null, activation = null;
-            var zero = new byte[16384];
             try
             {
                 var selection = Read();
@@ -172,12 +171,17 @@ namespace SkylinesLink.Infrastructure.Operations
                 long targetStart = JournalBankFormat.BankStart(target);
                 Write(targetStart, preparing, preparing.Length); Flush();
                 if (stopRequested()) return Preserved(cut, preserved);
-                long cleared = JournalBankFormat.SlotBytes;
-                while (cleared < JournalBankFormat.BankBytes)
+                long remaining = selection.TargetClearBytes;
+                if (remaining > 0)
                 {
-                    int take = (int)Math.Min(zero.Length, JournalBankFormat.BankBytes - cleared);
-                    Write(targetStart + cleared, zero, take); cleared += take;
-                    if (stopRequested()) return Preserved(cut, preserved);
+                    var zero = new byte[(int)Math.Min(16384, remaining)];
+                    long offset = targetStart + JournalBankFormat.SlotBytes;
+                    while (remaining > 0)
+                    {
+                        int take = (int)Math.Min(zero.Length, remaining);
+                        Write(offset, zero, take); offset += take; remaining -= take;
+                        if (stopRequested()) return Preserved(cut, preserved);
+                    }
                 }
                 Flush();
                 if (stopRequested()) return Preserved(cut, preserved);
@@ -209,7 +213,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 return installed;
             }
             catch { poisoned = true; throw; }
-            finally { Clear(preparing); Clear(descriptor); Clear(seal); Clear(activation); Clear(zero); }
+            finally { Clear(preparing); Clear(descriptor); Clear(seal); Clear(activation); }
         }
 
         private JournalRotationResult Preserved(JournalCut cut, JournalRotationResult result)

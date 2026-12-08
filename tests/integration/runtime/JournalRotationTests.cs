@@ -46,10 +46,13 @@ namespace SkylinesLink.RuntimeProbe
                     await Until(() => Volatile.Read(ref notifications) == 12);
                     var first = f.Position();
                     long? originalBytes = facade.CaptureConfirmedPrefix()!.ThroughBytes;
+                    int beforeRotation = f.Stream.WriteCalls;
                     var rotation = facade.TryStartRotation(new JournalRotationPlan(first.StoreId, first.ThroughSequence, new[] { "b", "c" }))!;
                     await Program.MustComplete(rotation.Completion);
                     JournalRotationResult result = await rotation.Completion;
                     await Until(() => Volatile.Read(ref notifications) == 13);
+                    Check(f.Stream.WriteCalls - beforeRotation == result.Prefix.ThroughSequence + 4,
+                        "the proved empty bank needs only the retained frames and four control slots");
                     var facts = JournalFactsFold.Fold(result.Prefix.Records);
                     Check(result.Outcome == JournalRotationOutcome.Installed && result.RetentionApplied &&
                         facts.AllRecordsValid && facts.StoreId != first.StoreId && result.Prefix.ThroughSequence == 9,
@@ -68,9 +71,13 @@ namespace SkylinesLink.RuntimeProbe
                         "the exact old source watermark cannot start a second maintenance attempt");
                     await f.AddFull("d");
                     var second = f.Position();
+                    beforeRotation = f.Stream.WriteCalls;
                     rotation = facade.TryStartRotation(new JournalRotationPlan(second.StoreId, second.ThroughSequence, new[] { "c" }))!;
                     await Program.MustComplete(rotation.Completion);
                     var next = await rotation.Completion;
+                    long dirtyExtent = JournalBankFormat.BodyOffset - JournalBankFormat.SlotBytes + originalBytes!.Value;
+                    Check(f.Stream.WriteCalls - beforeRotation == next.Prefix.ThroughSequence + 4 + (dirtyExtent + 16383) / 16384,
+                        "bank reuse clears only the old controls and business bytes before copying the retained frames");
                     Check(next.Outcome == JournalRotationOutcome.Installed && next.RetentionApplied && next.Prefix.ThroughSequence == 5 &&
                         Header(next.Prefix) != second.StoreId && JournalFactsFold.Fold(next.Prefix.Records).Operations.Single().Intent.OperationId == "c",
                         "second bank reuse retires another chain without resetting inherited coverage");
@@ -184,10 +191,23 @@ namespace SkylinesLink.RuntimeProbe
                 Check(result.Outcome == (afterSeal ? JournalRotationOutcome.Installed : JournalRotationOutcome.CurrentPreserved) &&
                     (Header(result.Prefix) != source.StoreId) == afterSeal,
                     "Stop before seal preserves the proved source; after seal completes that single finite handoff");
+                if (!afterSeal)
+                {
+                    using var file = new FileStream(f.JournalPath, FileMode.Open, FileAccess.Write, FileShare.None);
+                    file.Position = JournalBankFormat.FileBytes - 1;
+                    file.WriteByte(0x5a); file.Flush(true);
+                }
                 await f.Reopen();
                 Check(f.Journal.Recovery.DurableConfirmed && f.Position().StoreId == Header(result.Prefix) &&
                     f.Journal.Recovery.RetentionApplied == afterSeal,
                     "reopen selects exactly the stopped maintenance outcome after a new recovery Flush");
+                if (!afterSeal)
+                {
+                    var retry = f.Journal.TryStartRotation(new JournalRotationPlan(source.StoreId, source.ThroughSequence, new[] { "keep" }))!;
+                    await Program.MustComplete(retry.Completion);
+                    Check((await retry.Completion).Outcome == JournalRotationOutcome.Installed,
+                        "an abandoned Preparing target is cleared to its full extent before reuse");
+                }
             }
         }
 
