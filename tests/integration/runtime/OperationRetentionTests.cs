@@ -97,13 +97,6 @@ namespace SkylinesLink.RuntimeProbe
                 Check(f.Ops.IssueWriteContext(f.Subject).EndsWith(".w3", StringComparison.Ordinal),
                     "retirement never resets the same authority issuer to an earlier context identifier");
             }
-            using (var f = new Fixture(banked: false))
-            {
-                string context = f.Ops.IssueWriteContext(f.Subject, 1);
-                await f.Complete(new SubmissionKey(context, "legacy")); f.Now = 2;
-                Check(await f.Ops.TryRetireAsync() == OperationRetentionOutcome.Unsupported,
-                    "legacy-only journal reports unsupported maintenance rather than pretending to reclaim it");
-            }
         }
 
         private static async Task FullCapacityTwoRoundsAndReopen()
@@ -365,7 +358,7 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task HistoryPublishesNewStoreAfterOldInflight()
         {
             Program.Stage = "one real history publisher follows a smaller new store after its old in-flight publication";
-            using (var f = new Fixture(currentLayout: true))
+            using (var f = new Fixture())
             {
                 string context = f.Ops.IssueWriteContext(f.Subject, 1);
                 for (int i = 0; i < 3; i++) await f.Complete(new SubmissionKey(context, "history-" + i));
@@ -451,7 +444,6 @@ namespace SkylinesLink.RuntimeProbe
             private readonly string root = Path.Combine(Path.GetFullPath("artifacts"), "operation-retention-" + Guid.NewGuid().ToString("N"));
             private readonly PrivateConnectionStorage boundary;
             private readonly EnvironmentLease lease;
-            private readonly bool banked, currentLayout;
             internal long Now;
             internal InvalidOperationException? ClockFailure;
             internal readonly HostProof Host = new HostProof();
@@ -462,10 +454,8 @@ namespace SkylinesLink.RuntimeProbe
             internal GrantSnapshot Subject => Grants.Read("probe")!;
             internal HistoryPublisher? History { get; private set; }
             internal ControlledHistory? HistoryStore { get; private set; }
-            internal Fixture(IJournalDurability? flush = null, bool banked = true, bool currentLayout = false)
+            internal Fixture(IJournalDurability? flush = null)
             {
-                this.banked = banked;
-                this.currentLayout = currentLayout;
                 Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
                 var authorization = new AtomicAuthorizationStore(boundary, lease, "probe"); authorization.InitializeEmpty();
@@ -506,8 +496,7 @@ namespace SkylinesLink.RuntimeProbe
                 await Program.MustComplete(Ops.SealRecoveryAsync());
             }
             private OperationJournal OpenJournal(bool initialize, IJournalDurability? flush) =>
-                currentLayout ? OperationJournal.OpenForAuthority(boundary, lease, "probe", initialize, flush)
-                    : new OperationJournal(boundary, lease, "probe", initialize, flush, banked);
+                new OperationJournal(boundary, lease, "probe", initialize, flush);
             private long ReadClock()
             {
                 var failure = ClockFailure;

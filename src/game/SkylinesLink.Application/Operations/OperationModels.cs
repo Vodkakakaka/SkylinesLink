@@ -268,6 +268,10 @@ namespace SkylinesLink.Application.Operations
         IOperationJournalReservation? TryReserveOperation();
         IOperationJournalReservation? TryReserveOverwriteVerification();
         IRecoveryTerminalReservation? TryReserveRecoveryTerminals(long expectedThroughSequence, int terminalCount);
+        // 已预留的 Task 停止信用由同一个 journal 生命周期管理。
+        ITaskJournalReservation? TryReserveTaskCreation(string taskId);
+        ITaskJournalReservation? TryReserveTaskRevision(string taskId);
+        ITaskJournalReservation? TryReserveTaskStop(string taskId);
         Task StopAsync();
     }
     public sealed class OperationLimits
@@ -278,7 +282,6 @@ namespace SkylinesLink.Application.Operations
         public const int MaximumRequestsPerContext = 8;
         public const int MaximumRecordPayload = 4096;
         public const int MaximumFrame = MaximumRecordPayload + 44;
-        public const int MaximumJournalBytes = 1048576;
         public const int MaximumFrames = 129;
         public const int MaximumCommitBatchFrames = 4;
     }

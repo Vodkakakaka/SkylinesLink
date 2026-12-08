@@ -241,7 +241,7 @@ namespace SkylinesLink.RuntimeProbe
                 var boundary = new PrivateConnectionStorage(fixture.Connection);
                 using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!)
                 {
-                    var journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", true);
+                    var journal = new OperationJournal(boundary, lease, "probe", true);
                     var context = new WorldContextSnapshot("source-instance", 0, "menu", null);
                     var intent = new OperationIntent("complete", context.InstanceId, new SubmissionKey("context", "one"), OperationCommandHash.Compute(context, Target), "probe", 1, 1, context, Target);
                     using (var reservation = journal.TryReserveOperation()!)

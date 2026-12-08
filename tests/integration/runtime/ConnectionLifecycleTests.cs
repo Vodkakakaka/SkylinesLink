@@ -254,7 +254,7 @@ namespace SkylinesLink.RuntimeProbe
                         "recovery stop admits no second final and reuses one close task");
                     using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority() ?? throw new InvalidOperationException("Closed recovery lease remained busy."))
                     {
-                        var journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", false);
+                        var journal = new OperationJournal(boundary, lease, "probe", false);
                         try
                         {
                             var records = journal.Recovery.Records;

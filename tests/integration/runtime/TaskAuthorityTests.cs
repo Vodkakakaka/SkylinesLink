@@ -1552,7 +1552,7 @@ namespace SkylinesLink.RuntimeProbe
         {
             Program.Stage = "live save authority shares admission, flush, native fence and terminal ownership";
             var target = new LocalSaveTarget("Current local save", 4096);
-            using (var legacy = new Fixture(mixed: false))
+            using (var legacy = new Fixture(incompatibleJournal: true))
                 await Reject(() => legacy.Ops.SubmitLocalSaveAsync(legacy.Key("legacy-save"), target, legacy.Subject), "JOURNAL_UNAVAILABLE");
             using (var flush = new ControlledFlush())
             using (var f = new Fixture(flush))
@@ -2262,12 +2262,12 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task TaskReadFamilyQualification()
         {
             Program.Stage = "Task reads reject the existing Legacy family without changing its original journal";
-            using (var f = new Fixture(mixed: false))
+            using (var f = new Fixture(incompatibleJournal: true))
             {
                 byte[] original = f.ReadJournalBytes(); var subject = f.Subject;
                 var key = new SubmissionKey("unissued", "missing-task-decision");
-                Check(f.Journal.Recovery.JournalSchemaRevision == 2 && f.Journal.IsHealthy,
-                    "the existing journal is healthy Legacy and has no mixed task coverage");
+                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy,
+                    "the retired flat format yields no writable journal or Task coverage");
                 RejectRead(() => f.Ops.LookupTask("not-created", subject), "TASKS_UNAVAILABLE");
                 RejectRead(() => f.Ops.LookupTaskDecision(key, subject), "TASKS_UNAVAILABLE");
                 RejectRead(() => f.Ops.ReadTaskGoal("not-created", 1, TaskGoalSection.Title, 0, 128, subject), "TASKS_UNAVAILABLE");
@@ -2282,8 +2282,8 @@ namespace SkylinesLink.RuntimeProbe
                 RejectRead(() => f.Ops.LookupTaskDecision(key, controller), "UNAUTHORIZED");
                 RejectRead(() => f.Ops.ReadTaskGoal("not-created", 1, TaskGoalSection.Title, 0, 128, controller), "UNAUTHORIZED");
                 RejectRead(() => f.Ops.LookupTasks(controller), "UNAUTHORIZED");
-                Check(f.Journal.Recovery.JournalSchemaRevision == 2 && f.Journal.IsHealthy && original.SequenceEqual(f.ReadJournalBytes()),
-                    "Read authority is checked before family qualification and no Task query migrates, rewrites or expands the Legacy file");
+                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy && original.SequenceEqual(f.ReadJournalBytes()),
+                    "Read authority is checked before journal availability and no Task request changes the incompatible file");
             }
         }
 
@@ -2475,13 +2475,13 @@ namespace SkylinesLink.RuntimeProbe
                     f.Ops.RefreshTaskStopReceipt(Receipt(admitted).Decision.Key, f.Subject))["lookup"]!["kind"] == "found",
                     "Control-only may receive the original compact mutation receipt without acquiring ordinary Read");
             }
-            using (var legacy = new Fixture(mixed: false))
+            using (var legacy = new Fixture(incompatibleJournal: true))
             {
                 var unavailable = TaskStopQueryService.Execute(legacy.Ops,
                     new JObject { ["taskId"] = "legacy-uncovered", ["expectedControlVersion"] = 1 }, legacy.Subject, "legacy-live", 1000);
                 Check((string?)unavailable["result"]!["lookup"]!["reason"] == "TASKS_UNAVAILABLE" &&
                     unavailable["result"]!["lookup"]!["receipt"]!.Type == JTokenType.Null,
-                    "the unchanged Legacy family yields explicit unavailable and no fabricated Stop receipt");
+                    "an incompatible private journal yields unavailable without a fabricated Stop receipt");
             }
         }
 
@@ -3086,7 +3086,7 @@ namespace SkylinesLink.RuntimeProbe
             internal FileStream? Current { get; private set; }
             public void Flush(FileStream file) { Current = file; inner.Flush(file); }
         }
-        private sealed class DelayedRotationJournal : IOperationJournal, ITaskJournal
+        private sealed class DelayedRotationJournal : IOperationJournal
         {
             private readonly OperationJournal inner;
             internal DelayedRotationJournal(OperationJournal inner) { this.inner = inner; }
@@ -3096,7 +3096,6 @@ namespace SkylinesLink.RuntimeProbe
             public JournalRecovery Recovery => inner.Recovery;
             public bool IsHealthy => inner.IsHealthy;
             public Task Completion => inner.Completion;
-            public bool SupportsTaskMetadata => inner.SupportsTaskMetadata;
             public ConfirmedJournalPrefix? CaptureConfirmedPrefix(string? knownStoreId = null, long knownSequence = 0) =>
                 inner.CaptureConfirmedPrefix(knownStoreId, knownSequence);
             public JournalRotationPosition? CaptureRotationPosition() => inner.CaptureRotationPosition();
@@ -3135,7 +3134,6 @@ namespace SkylinesLink.RuntimeProbe
             private readonly IPrivateStorageBoundary boundary;
             private readonly EnvironmentLease lease;
             private readonly ControlledFlush? flush;
-            private readonly bool mixed;
             private readonly IHistoryProjectionSource? history;
             private ObservingDurability observing;
             private int keyCounter;
@@ -3147,16 +3145,20 @@ namespace SkylinesLink.RuntimeProbe
             internal GrantAuthority Grants { get; }
             internal GrantSnapshot Subject => Grants.Read("probe")!;
             internal DelayedRotationJournal? Rotation { get; }
-            internal Fixture(ControlledFlush? flush = null, bool delayRotation = false, bool mixed = true, IHistoryProjectionSource? history = null)
+            internal Fixture(ControlledFlush? flush = null, bool delayRotation = false, bool incompatibleJournal = false, IHistoryProjectionSource? history = null)
             {
-                this.flush = flush; this.mixed = mixed; this.history = history; Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
+                this.flush = flush; this.history = history; Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
                 var authorization = new AtomicAuthorizationStore(boundary, lease, EnvironmentId); authorization.InitializeEmpty();
                 var activated = authorization.Load().Activate(); authorization.Save(1, activated); Grants = new GrantAuthority(activated, authorization);
                 Grants.UpdateAsync("probe", GrantScope.Read | GrantScope.Control, new string('a', 64), null).GetAwaiter().GetResult();
                 observing = new ObservingDurability(boundary, flush);
-                Journal = mixed ? OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, true, observing)
-                    : new OperationJournal(boundary, lease, EnvironmentId, true, observing, enableBankedStorage: true);
+                if (incompatibleJournal)
+                {
+                    using (var file = boundary.CreatePrivateFile(Path.Combine(boundary.DirectoryPath, "operations.journal")))
+                        file.Write(new byte[] { (byte)'S', (byte)'L', (byte)'J', (byte)'O', 2 }, 0, 5);
+                }
+                Journal = new OperationJournal(boundary, lease, EnvironmentId, initializeNew: !incompatibleJournal, durability: observing);
                 Context = new WorldContextTracker(Guid.NewGuid().ToString("N")); Ready("city-a");
                 if (delayRotation) Rotation = new DelayedRotationJournal(Journal);
                 Ops = new OperationAuthority((IOperationJournal?)Rotation ?? Journal, Grants, Context, Host, () => Now, history);
@@ -3166,7 +3168,7 @@ namespace SkylinesLink.RuntimeProbe
             internal JournalFactsFoldResult Fold()
             {
                 var prefix = Journal.CaptureConfirmedPrefix()!;
-                return mixed ? JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames) : JournalFactsFold.Fold(prefix.Records);
+                return JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
             }
             internal HistoryProjection PublishAndRead(HistoryProjection projection)
             {
@@ -3183,7 +3185,7 @@ namespace SkylinesLink.RuntimeProbe
                     long position = owned.Position;
                     try
                     {
-                        if (owned.Length > JournalLayout.Mixed.FileBytes) throw new InvalidDataException("Task authority snapshot exceeds its fixed container.");
+                        if (owned.Length > JournalBankFormat.FileBytes) throw new InvalidDataException("Task authority snapshot exceeds its fixed container.");
                         var bytes = new byte[checked((int)owned.Length)]; owned.Position = 0;
                         JournalBankFormat.ReadExactly(owned, bytes, 0, bytes.Length); return bytes;
                     }
@@ -3194,11 +3196,10 @@ namespace SkylinesLink.RuntimeProbe
             }
             internal void DamageJournalTail()
             {
-                if (!mixed) throw new InvalidOperationException("This fault targets the actual Mixed bank tail.");
                 using (var file = new FileStream(Path.Combine(boundary.DirectoryPath, "operations.journal"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
                 {
-                    var current = JournalBankReader.ReadMixed(file, EnvironmentId).Current;
-                    file.Position = JournalLayout.Mixed.BankStart(current.Index) + JournalBankFormat.BodyOffset + current.ThroughBytes;
+                    var current = JournalBankReader.Read(file, EnvironmentId).Current;
+                    file.Position = JournalBankFormat.BankStart(current.Index) + JournalBankFormat.BodyOffset + current.ThroughBytes;
                     file.WriteByte(0x53); file.Flush(true);
                 }
             }
@@ -3225,8 +3226,7 @@ namespace SkylinesLink.RuntimeProbe
                 if (Rotation != null) throw new InvalidOperationException("Task fixture does not reopen a held rotation wrapper.");
                 await Program.MustComplete(Ops.CloseAsync());
                 observing = new ObservingDurability(boundary, recoveryDurability);
-                Journal = mixed ? OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, false, observing)
-                    : new OperationJournal(boundary, lease, EnvironmentId, false, observing, enableBankedStorage: true);
+                Journal = new OperationJournal(boundary, lease, EnvironmentId, false, observing);
                 Context = new WorldContextTracker(Guid.NewGuid().ToString("N")); Ready("city-a");
                 Ops = new OperationAuthority(Journal, Grants, Context, Host, () => Now, history, recoverLocalSaves);
                 if (sealRecovery) await Program.MustComplete(Ops.SealRecoveryAsync());

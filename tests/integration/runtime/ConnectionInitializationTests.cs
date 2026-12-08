@@ -101,9 +101,7 @@ namespace SkylinesLink.RuntimeProbe
                 new AtomicAuthorizationStore(boundary, lease, "probe").InitializeEmpty();
                 if (journalState == "missing") return;
                 var sealFailure = journalState == "forward" ? new BaselineSealAcknowledgementLoss() : null;
-                var journal = journalState == "legacy-empty"
-                    ? new OperationJournal(boundary, lease, "probe", true, enableBankedStorage: true, durability: null)
-                    : OperationJournal.OpenForAuthority(boundary, lease, "probe", true, sealFailure);
+                var journal = new OperationJournal(boundary, lease, "probe", true, sealFailure);
                 try
                 {
                     if (journalState == "business" || journalState == "retained" || journalState == "forward")
@@ -140,10 +138,10 @@ namespace SkylinesLink.RuntimeProbe
                 }
                 finally { await journal.StopAsync(); }
                 if (journalState == "corrupt") File.WriteAllBytes(Path.Combine(fixture.Connection, "operations.journal"), new byte[] { 1, 2, 3 });
-                if (journalState == "unknown-format")
+                if (journalState == "unknown-format" || journalState == "legacy-empty")
                 {
                     using (var file = new FileStream(Path.Combine(fixture.Connection, "operations.journal"), FileMode.Open, FileAccess.Write, FileShare.None))
-                    { file.Position = 4; file.WriteByte(0xff); file.Flush(true); }
+                    { file.Position = 4; file.WriteByte(journalState == "legacy-empty" ? (byte)1 : (byte)0xff); file.Flush(true); }
                 }
             }
         }
@@ -311,7 +309,7 @@ namespace SkylinesLink.RuntimeProbe
                 string successor;
                 using (var file = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    var selected = JournalBankReader.ReadMixed(file, "probe");
+                    var selected = JournalBankReader.Read(file, "probe");
                     Check(selected.Kind == JournalBankSelectionKind.ForwardPrepared && selected.Current.Seal != null &&
                         selected.Current.Records.Count == 3 && selected.Candidate!.Activation == null && selected.Candidate.Records.Count == 1,
                         "the fixture leaves the real accepted and cancelled-false chain sealed beside its unactivated one-header retained successor");
@@ -333,11 +331,11 @@ namespace SkylinesLink.RuntimeProbe
                         "the released real lease exposes the original unactivated authorization with no granted profile");
                     using (var file = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                     {
-                        var selected = JournalBankReader.ReadMixed(file, "probe");
+                        var selected = JournalBankReader.Read(file, "probe");
                         Check(selected.Kind == JournalBankSelectionKind.Active && selected.Current.Descriptor.StoreId == successor,
                             "the refused factory has already completed the existing sealed successor rather than leaving recovery to the next reader");
                     }
-                    var journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", false);
+                    var journal = new OperationJournal(boundary, lease, "probe", false);
                     try
                     {
                         var prefix = journal.CaptureConfirmedPrefix();

@@ -86,7 +86,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead<TaskResumeEvidenceV6>(subject, () =>
                 {
-                    if (!IsMixedJournal || !complete) return Unavailable("TASKS_UNAVAILABLE");
+                    if (!complete) return Unavailable("TASKS_UNAVAILABLE");
                     ReconcileTasks();
                     if (!tasks.TryGetValue(taskId, out var task)) return Unavailable("TASK_NOT_COVERED");
                     var summary = TaskSummarySnapshot(task);

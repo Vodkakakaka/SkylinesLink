@@ -141,7 +141,7 @@ namespace SkylinesLink.Mod.Connection
                     string journalPath = Path.Combine(boundary.DirectoryPath, "operations.journal");
                     boundary.ValidateFile(journalPath, true);
                     bool createJournal = !File.Exists(journalPath);
-                    journal = await Task.Run(() => OperationJournal.OpenForAuthority(boundary, lease, environment, createJournal, journalDurability)).ConfigureAwait(false);
+                    journal = await Task.Run(() => new OperationJournal(boundary, lease, environment, createJournal, journalDurability)).ConfigureAwait(false);
                     var recovered = journal.Recovery;
                     if (!journal.IsHealthy || !recovered.Complete || !recovered.DurableConfirmed || recovered.RetentionApplied ||
                         recovered.Records.Count != 1 || recovered.Records[0].Sequence != 1 || !(recovered.Records[0].Entry is StoreOpened))
@@ -151,7 +151,7 @@ namespace SkylinesLink.Mod.Connection
                 var host = new ProcessNativeHostIdentity();
                 var acceptedLaunch = VerifyLaunchRequest(launchRequest, boundary, coreHash, old, host.Current.ProcessId);
                 if (journal == null)
-                    journal = await Task.Run(() => OperationJournal.OpenForAuthority(boundary, lease, environment, false, journalDurability)).ConfigureAwait(false);
+                    journal = await Task.Run(() => new OperationJournal(boundary, lease, environment, false, journalDurability)).ConfigureAwait(false);
                 if (journal.Recovery.Incompatible)
                     throw new InvalidDataException("The operation journal layout is unsupported.");
                 var activated = old.Activate();

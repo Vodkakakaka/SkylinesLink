@@ -26,12 +26,4 @@ namespace SkylinesLink.Application.Operations
         Task<JournalTaskReceipt> AppendAsync(JournalEntry entry);
     }
 
-    /// <summary>原journal的显式混合端口；停止信用归journal持有，不归调用方handle。</summary>
-    public interface ITaskJournal
-    {
-        bool SupportsTaskMetadata { get; }
-        ITaskJournalReservation? TryReserveTaskCreation(string taskId);
-        ITaskJournalReservation? TryReserveTaskRevision(string taskId);
-        ITaskJournalReservation? TryReserveTaskStop(string taskId);
-    }
 }

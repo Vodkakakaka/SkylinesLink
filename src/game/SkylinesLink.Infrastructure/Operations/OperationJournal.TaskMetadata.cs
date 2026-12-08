@@ -10,10 +10,8 @@ namespace SkylinesLink.Infrastructure.Operations
     {
         private readonly Dictionary<string, TaskCredit> taskCredits = new Dictionary<string, TaskCredit>(StringComparer.Ordinal);
         private int metadataReservations, taskStopReserved;
-        private bool startupRecoveryReservation;
         private long recoveryOriginalSequence;
 
-        public bool SupportsTaskMetadata => layout.JournalSchemaRevision == 3;
         public int TaskMetadataReservedCount { get { lock (sync) return metadataReservations; } }
         public int TaskStopReservedCount { get { lock (sync) return taskStopReserved; } }
         public int RetainedTaskCount { get { lock (sync) return taskCredits.Count; } }
@@ -23,21 +21,21 @@ namespace SkylinesLink.Infrastructure.Operations
         // 在worker启动/普通准入之前一起重建所有停止和缺final的信用；不足只读，不改源文件。
         private bool RestoreTaskCredits(IReadOnlyList<JournalRecord> records)
         {
-            var facts = layout.Fold(records, compactedSeedFrames);
+            var facts = JournalFactsFold.FoldMixed(records, compactedSeedFrames);
             if (!facts.AllRecordsValid) return false;
             foreach (var task in facts.Tasks)
                 taskCredits.Add(task.TaskId, new TaskCredit(task.TaskId) { CreateQueued = true, Stopped = task.IsStopped });
             int stops = facts.Tasks.Count(task => !task.IsStopped);
             int finals = facts.Operations.Count(operation => !operation.FinalSequence.HasValue);
             long bytes = (long)stops * TaskJournalLimits.MaximumMetadataFrame + (long)finals * OperationLimits.MaximumFrame;
-            if (sequence + stops + finals > OperationLimits.MaximumFrames || occupiedBytes + bytes > BusinessByteLimit) return false;
+            if (sequence + stops + finals > OperationLimits.MaximumFrames || occupiedBytes + bytes > JournalBankFormat.BodyBytes) return false;
             foreach (var task in taskCredits.Values)
                 if (!task.Stopped) { task.StopReserved = true; taskStopReserved++; }
             reservedFrames += stops + finals; reservedBytes += bytes;
             if (finals > 0)
             {
                 recoveryReservation = new RecoveryReservation(this, finals);
-                startupRecoveryReservation = true; recoveryOriginalSequence = sequence;
+                recoveryOriginalSequence = sequence;
             }
             return true;
         }
@@ -74,17 +72,17 @@ namespace SkylinesLink.Infrastructure.Operations
             lock (sync)
             {
                 // 已持停止信用不受普通metadata、recovery和owned rotation的门禁挤占。
-                if (!SupportsTaskMetadata || !healthy || stopping || !taskCredits.TryGetValue(taskId, out var task) ||
+                if (!healthy || stopping || !taskCredits.TryGetValue(taskId, out var task) ||
                     !task.CreateQueued || task.Stopped || task.StopQueued || !task.StopReserved || task.StopClaim != null) return null;
                 var reservation = new TaskReservation(this, task, TaskMetadataKind.Stop);
                 task.StopClaim = reservation; return reservation;
             }
         }
 
-        private bool CanReserveOrdinaryMetadata() => SupportsTaskMetadata && healthy && !stopping && rotation == null &&
+        private bool CanReserveOrdinaryMetadata() => healthy && !stopping && rotation == null &&
             recoveryReservation == null && metadataReservations < TaskJournalLimits.MaximumPendingMetadata;
         private bool HasMetadataCapacity(int frames) => sequence + reservedFrames + frames <= OperationLimits.MaximumFrames &&
-            occupiedBytes + reservedBytes + (long)frames * TaskJournalLimits.MaximumMetadataFrame <= BusinessByteLimit;
+            occupiedBytes + reservedBytes + (long)frames * TaskJournalLimits.MaximumMetadataFrame <= JournalBankFormat.BodyBytes;
         private void ReserveMetadataDisk(int frames)
         { reservedFrames += frames; reservedBytes += (long)frames * TaskJournalLimits.MaximumMetadataFrame; }
         private void ReleaseMetadataDisk()
@@ -110,7 +108,7 @@ namespace SkylinesLink.Infrastructure.Operations
             }
             taskCredits.Clear();
             // mixed启动的恢复票可能尚未被Authority领取；真实worker终结后才可释放。
-            if (startupRecoveryReservation) recoveryReservation?.ReleaseAtShutdown();
+            recoveryReservation?.ReleaseAtShutdown();
         }
 
         private enum TaskMetadataKind { Create, Revise, Stop }

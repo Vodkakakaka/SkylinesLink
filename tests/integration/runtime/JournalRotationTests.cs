@@ -24,36 +24,13 @@ namespace SkylinesLink.RuntimeProbe
         {
             checks = 0;
             await SameWriterAndSuccessiveGenerations();
-            await LegacyReaderDoesNotInterpretRetiredBank();
-            await BoundedAdmissionAndLegacy();
+            await BoundedAdmission();
             await RealWorkAndRecoveryReservation();
             await StopBeforeAndAfterSeal();
             await FailedFlushAndPartialActivation();
             await ForwardPreparedRequiresActualRecoveryConfirmation();
-            await CorruptLegacyKeepsFactsAndCloses();
+            await CorruptBankRefusesWritesAndCloses();
             return checks;
-        }
-
-        private static async Task LegacyReaderDoesNotInterpretRetiredBank()
-        {
-            Program.Stage = "legacy composition cannot interpret bank retention without coverage support";
-            using (var f = new Fixture())
-            {
-                await f.AddFull("keep"); await f.AddFull("retire"); var source = f.Position();
-                var rotation = f.Journal.TryStartRotation(new JournalRotationPlan(source.StoreId, source.ThroughSequence, new[] { "keep" }))!;
-                await Program.MustComplete(rotation.Completion);
-                string store = Header((await rotation.Completion).Prefix);
-                await f.Journal.StopAsync(); byte[] before = File.ReadAllBytes(f.JournalPath);
-                await f.OpenLegacyReader();
-                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 0 &&
-                    f.Journal.TryReserveOperation() == null,
-                    "public legacy-only constructor refuses a retired bank rather than exposing unqualified absent results");
-                await f.Journal.StopAsync();
-                Check(before.SequenceEqual(File.ReadAllBytes(f.JournalPath)), "legacy-only bank refusal preserves the exact source file");
-                await f.Reopen();
-                Check(f.Journal.Recovery.Complete && f.Journal.Recovery.DurableConfirmed && f.Journal.Recovery.RetentionApplied && f.Position().StoreId == store,
-                    "explicit coverage-capable bank owner can reopen after the legacy-only reader actually stops");
-            }
         }
 
         private static async Task SameWriterAndSuccessiveGenerations()
@@ -117,7 +94,7 @@ namespace SkylinesLink.RuntimeProbe
             }
         }
 
-        private static async Task BoundedAdmissionAndLegacy()
+        private static async Task BoundedAdmission()
         {
             Program.Stage = "journal rotation finite capacity and no-IO plan rejections";
             using (var f = new Fixture())
@@ -128,10 +105,10 @@ namespace SkylinesLink.RuntimeProbe
                     "all 32 complete chains consume exactly the original 129-frame business bound");
                 bool mixedRejected = false;
                 try { f.Journal.TryStartRotation(new JournalRotationPlan(position.StoreId, position.ThroughSequence,
-                    new[] { "full-31" }, new[] { "task-not-supported" })); }
+                    new[] { "full-31" }, new[] { "unknown-task" })); }
                 catch (ArgumentException) { mixedRejected = true; }
                 Check(mixedRejected && f.Stream.WriteCalls == writes && f.Journal.IsHealthy,
-                    "legacy public owner cannot silently ignore task retention identities or activate mixed maintenance");
+                    "an unknown retained Task is rejected before any maintenance IO");
                 bool rejected = false;
                 try { f.Journal.TryStartRotation(new JournalRotationPlan(position.StoreId, position.ThroughSequence, new[] { "not-recorded" })); }
                 catch (ArgumentException) { rejected = true; }
@@ -145,15 +122,6 @@ namespace SkylinesLink.RuntimeProbe
                 using (var restored = f.Journal.TryReserveOperation())
                     Check((await work.Completion).Prefix.ThroughSequence == 5 && restored != null,
                         "one approved retained chain restores bounded reservation capacity");
-            }
-            using (var f = new Fixture(banked: false))
-            {
-                await f.AddFull("legacy-a"); await f.AddFull("legacy-b");
-                var position = f.Position(); int writes = f.Stream.WriteCalls;
-                Check(!position.SupportsRotation && !position.RetentionApplied &&
-                    f.Journal.TryStartRotation(new JournalRotationPlan(position.StoreId, position.ThroughSequence, new[] { "legacy-b" })) == null &&
-                    writes == f.Stream.WriteCalls && new FileInfo(f.JournalPath).Length < OperationLimits.MaximumJournalBytes,
-                    "default legacy journal stays strict SLJO2 and never pretends to support bank rotation");
             }
         }
 
@@ -319,34 +287,33 @@ namespace SkylinesLink.RuntimeProbe
             }
         }
 
-        private static async Task CorruptLegacyKeepsFactsAndCloses()
+        private static async Task CorruptBankRefusesWritesAndCloses()
         {
-            Program.Stage = "legacy corrupt frame keeps proven prefix and closes the real file";
+            Program.Stage = "current bank recovery rejects bad frame magic and digest without modifying bytes";
             foreach (bool corruptMagic in new[] { false, true })
-            using (var f = new Fixture(banked: false))
+            using (var f = new Fixture())
             {
-                await f.AddFull("complete"); await f.AddFull("last");
+                await f.AddFull("complete");
+                var first = f.Journal.CaptureConfirmedPrefix()!;
+                await f.AddFull("last");
+                var full = f.Journal.CaptureConfirmedPrefix()!;
                 await f.Journal.StopAsync();
-                long completeFrameBytes;
+                long body = JournalBankFormat.BankStart(0) + JournalBankFormat.BodyOffset;
                 using (var file = new FileStream(f.JournalPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
-                    file.Position = 0;
-                    for (int i = 0; i < 8; i++) JournalFrameCodec.Read(file);
-                    completeFrameBytes = file.Position;
-                    long position = corruptMagic ? completeFrameBytes : file.Length - 1;
-                    file.Position = position; int value = file.ReadByte(); file.Position = position; file.WriteByte((byte)(value ^ 0x41)); file.Flush(true);
+                    long position = body + (corruptMagic ? first.ThroughBytes!.Value : full.ThroughBytes!.Value - 1);
+                    file.Position = position; int value = file.ReadByte(); file.Position = position;
+                    file.WriteByte((byte)(value ^ 0x41)); file.Flush(true);
                 }
                 byte[] before = File.ReadAllBytes(f.JournalPath);
                 await f.Reopen();
-                Check(!f.Journal.Recovery.Complete && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 8 &&
-                    JournalFactsFold.Fold(f.Journal.Recovery.Records).Operations[0].Final?.State == "failed",
-                    "bad trailing magic or SHA preserves the valid earlier chain without accepting new writes");
-                Check(f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == completeFrameBytes && completeFrameBytes < before.Length,
-                    "a fully consumed bad-SHA frame and a bad magic both stop confirmed bytes at the previous complete frame");
+                Check(!f.Journal.Recovery.Complete && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 0 &&
+                    f.Journal.CaptureConfirmedPrefix() == null && f.Journal.TryReserveOperation() == null,
+                    "a damaged bank has no usable confirmed prefix and cannot admit writes");
                 await Program.MustComplete(f.Journal.StopAsync());
                 using (var exclusive = new FileStream(f.JournalPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                    Check(exclusive.Length == before.Length, "unavailable legacy recovery releases its actual file after Stop");
-                Check(before.SequenceEqual(File.ReadAllBytes(f.JournalPath)), "legacy rejection never truncates or repairs the rejected suffix");
+                    Check(exclusive.Length == before.Length, "stopping unavailable recovery releases the original file");
+                Check(before.SequenceEqual(File.ReadAllBytes(f.JournalPath)), "recovery preserves the private file including the damaged bytes");
             }
         }
 
@@ -393,17 +360,15 @@ namespace SkylinesLink.RuntimeProbe
             private readonly string root = Path.Combine(Path.GetFullPath("artifacts"), "journal-rotation-" + Guid.NewGuid().ToString("N"));
             private readonly GuardedBoundary boundary;
             private readonly EnvironmentLease lease;
-            private readonly bool banked;
             internal OperationJournal Journal { get; private set; }
             internal GuardedStream Stream => boundary.Stream!;
             internal string JournalPath => Path.Combine(boundary.DirectoryPath, "operations.journal");
-            internal Fixture(IJournalDurability? flush = null, bool banked = true)
+            internal Fixture(IJournalDurability? flush = null)
             {
-                this.banked = banked;
                 Directory.CreateDirectory(root);
                 boundary = new GuardedBoundary(new PrivateConnectionStorage(Path.Combine(root, "connection")));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
-                Journal = new OperationJournal(boundary, lease, "probe", true, flush, banked);
+                Journal = new OperationJournal(boundary, lease, "probe", true, flush);
             }
             internal JournalRotationPosition Position() => Journal.CaptureRotationPosition() ?? throw new InvalidOperationException("Rotation position unavailable.");
             internal long ReadBodyBytes()
@@ -424,9 +389,7 @@ namespace SkylinesLink.RuntimeProbe
                 }
             }
             internal async Task Reopen(IJournalDurability? flush = null)
-            { await Program.MustComplete(Journal.StopAsync()); Journal = new OperationJournal(boundary, lease, "probe", false, flush, banked); }
-            internal async Task OpenLegacyReader()
-            { await Program.MustComplete(Journal.StopAsync()); Journal = new OperationJournal(boundary, lease, "probe", false); }
+            { await Program.MustComplete(Journal.StopAsync()); Journal = new OperationJournal(boundary, lease, "probe", false, flush); }
             internal Task<bool> PulseLease() => Task.Run(() => lease.WhileHeld(() => true));
             public void Dispose()
             {
@@ -470,8 +433,8 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     using (var source = new MemoryStream(buffer, offset, count, false))
                     {
-                        var control = JournalControlCodec.Read(source, 0);
-                        if (control?.Value.Entry is JournalControlEntryActivation activation && activation.Generation > 0)
+                        var control = PhysicalJournalControlCodec.Read(source, 0);
+                        if (control?.Value.Entry is JournalActivationControl activation && activation.Generation > 0)
                         {
                             PartialActivation = false; base.Write(buffer, offset, 71); PartialBytes = 71;
                             throw new IOException("Synthetic partial activation receipt after real prefix write.");

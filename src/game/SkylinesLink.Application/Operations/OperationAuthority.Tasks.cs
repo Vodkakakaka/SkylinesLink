@@ -13,10 +13,6 @@ namespace SkylinesLink.Application.Operations
         private HashSet<TaskEntry>? taskRetentionRisk;
         private string? taskProjectionStore;
         private long taskProjectionSequence;
-        private bool IsMixedJournal => journal.Recovery.JournalSchemaRevision == 3 && journal is ITaskJournal port && port.SupportsTaskMetadata;
-        private JournalFactsFoldResult FoldJournal(IReadOnlyList<JournalRecord> records, int compactedSeedFrames) => journal.Recovery.JournalSchemaRevision == 3
-            ? JournalFactsFold.FoldMixed(records, compactedSeedFrames) : JournalFactsFold.Fold(records);
-
         public TaskDecisionLookupSnapshot BeginCreateTask(SubmissionKey key, TaskStatedGoal goal, GrantSnapshot subject)
         {
             lock (sync) return TaskDecisionSnapshotForControl(AcceptTaskCreation(key, goal, subject), subject);
@@ -40,7 +36,7 @@ namespace SkylinesLink.Application.Operations
             Require(tasks.Count < TaskJournalLimits.MaximumTasks, "BUSY");
             string id = Guid.NewGuid().ToString("N");
             var record = new TaskCreated(id, Decision(key, subject, write.Source, TaskCommandHash.Create(write.Source, goal)), goal);
-            var reservation = ((ITaskJournal)journal).TryReserveTaskCreation(id); Require(reservation != null, "BUSY");
+            var reservation = journal.TryReserveTaskCreation(id); Require(reservation != null, "BUSY");
             var task = new TaskEntry(id, record.Decision.Source, record.Decision.Actor);
             return AdmitTaskOrdinary(task, record, "create", 1, 1, write, subject, reservation!);
         }
@@ -81,7 +77,7 @@ namespace SkylinesLink.Application.Operations
             var record = new TaskGoalRevised(taskId, expectedGoalRevision, expectedGoalRevision + 1, expectedControlVersion,
                 Decision(key, subject, write.Source, TaskCommandHash.Revise(taskId, expectedGoalRevision, expectedControlVersion, write.Source, goal, resume)),
                 goal, resume);
-            var reservation = ((ITaskJournal)journal).TryReserveTaskRevision(taskId); Require(reservation != null, "BUSY");
+            var reservation = journal.TryReserveTaskRevision(taskId); Require(reservation != null, "BUSY");
             return AdmitTaskOrdinary(task, record, "reviseGoal", record.GoalRevision, expectedControlVersion, write, subject, reservation!);
         }
 
@@ -109,7 +105,7 @@ namespace SkylinesLink.Application.Operations
                 TaskDecisionLookupSnapshot result = null!;
                 Require(grants.TryCommit(subject, GrantScope.Control, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     ReconcileTasks();
                     if (!byKey.TryGetValue(key, out var known)) { result = MissingTaskDecision(key); return; }
                     var prior = RequireTaskDecision(known, "stop"); RequireTaskOwner(prior.Task, subject);
@@ -125,7 +121,7 @@ namespace SkylinesLink.Application.Operations
             if (prior != null) return prior;
             var record = new TaskStopped(taskId, expectedControlVersion, expectedControlVersion + 1,
                 Decision(key, subject, context.Read(), TaskCommandHash.Stop(taskId, expectedControlVersion)));
-            var reservation = ((ITaskJournal)journal).TryReserveTaskStop(taskId);
+            var reservation = journal.TryReserveTaskStop(taskId);
             try
             {
                 reservation?.ValidateEntry(record);
@@ -147,7 +143,7 @@ namespace SkylinesLink.Application.Operations
             out SubmissionKey key, out TaskDecisionEntry? prior)
         {
             Require(grants.Allows(subject, GrantScope.Control), "UNAUTHORIZED");
-            Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+            Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
             ReconcileTasks(); var task = FindTask(taskId); RequireTaskOwner(task, subject);
             key = TaskCommandHash.StopKey(taskId, expectedControlVersion);
             if (byKey.TryGetValue(key, out var known))
@@ -248,7 +244,7 @@ namespace SkylinesLink.Application.Operations
 
         private void RequireTaskOrdinaryAdmission()
         {
-            Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+            Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
             Require(complete && recoveryReady && journal.IsHealthy && !stopping, "JOURNAL_UNAVAILABLE");
             Require(!retentionGate, retentionFailed ? "JOURNAL_UNAVAILABLE" : "BUSY");
         }
@@ -295,7 +291,6 @@ namespace SkylinesLink.Application.Operations
 
         private void ReconcileTasks()
         {
-            if (!IsMixedJournal) return;
             var prefix = journal.CaptureConfirmedPrefix(taskProjectionStore, taskProjectionSequence);
             if (prefix == null || prefix.JournalSchemaRevision != 3 || !(prefix.Records[0].Entry is StoreOpened header)) return;
             var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);

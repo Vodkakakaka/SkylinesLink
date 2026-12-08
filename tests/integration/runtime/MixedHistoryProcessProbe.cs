@@ -126,7 +126,7 @@ namespace SkylinesLink.RuntimeProbe
                 var exitKey = new SubmissionKey(operationKey.WriteContextId, exitId);
                 var zonePaintKey = new SubmissionKey(operationKey.WriteContextId, zonePaintId);
                 var roadBuildKey = new SubmissionKey(operationKey.WriteContextId, roadBuildId);
-                var journal = OperationJournal.OpenForAuthority(boundary, lease, environment, true);
+                var journal = new OperationJournal(boundary, lease, environment, true);
                 HistoryPublisher? publisher = null;
                 try
                 {
@@ -515,7 +515,7 @@ namespace SkylinesLink.RuntimeProbe
                             Program.Stage = "mixed-history-reopen-saved-operation";
                             await Program.MustComplete(journal.StopAsync());
                             await Program.MustComplete(publisher.StopAsync());
-                            journal = OperationJournal.OpenForAuthority(boundary, lease, environment, false);
+                            journal = new OperationJournal(boundary, lease, environment, false);
                         }
                         var context = new WorldContextTracker("mixed-active-probe");
                         var operations = new OperationAuthority(journal, grants, context, new ProcessNativeHostIdentity(), history: publisher);

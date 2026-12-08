@@ -7,12 +7,11 @@ namespace SkylinesLink.Application.Operations
 {
     public sealed class JournalRotationPosition
     {
-        public JournalRotationPosition(string storeId, long throughSequence, bool retentionApplied, bool supportsRotation)
-        { StoreId = storeId; ThroughSequence = throughSequence; RetentionApplied = retentionApplied; SupportsRotation = supportsRotation; }
+        public JournalRotationPosition(string storeId, long throughSequence, bool retentionApplied)
+        { StoreId = storeId; ThroughSequence = throughSequence; RetentionApplied = retentionApplied; }
         public string StoreId { get; }
         public long ThroughSequence { get; }
         public bool RetentionApplied { get; }
-        public bool SupportsRotation { get; }
     }
 
     /// <summary>Operations冻结的有限保留集合；资格由Operations核，writer只核精确来源和完整复制。</summary>

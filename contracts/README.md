@@ -128,7 +128,7 @@ history 区分 activeAuthority 和 offlineLease。`source.kind` 标明 legacy �
 
 `load.physicalTaskState` 描述实际原生 Task 的状态，正常结束使用 `ranToCompletion`；`loadReturnValue` 单独保存原始 `true` / `false`，尚未取得返回值时明确为 `null`。实际 `Task<bool>` 正常结束、Load 返回 true 和可信目标 Ready 是三个独立事实。false 不转换成 faulted，也不能因另有 Ready 就宣称历史加载成功。跨字段一致性由唯一 Runtime/Operations 核验；Host 不把队列任务或协议请求结束解释成原生成功。
 
-普通连接首次建立日志使用 Mixed schema3，在同一权威和 writer 中保存操作与任务元数据。重开时按现有文件的布局及完整前缀恢复。受支持的旧日志继续以原格式读写和发布 CP1，保留原操作事实。Mixed 沿用 CP2 的读档和任务视图。前缀出现保存终态时，同一个 `operations.history` 发布 CP3，在原视图外加入保存回执。保存、读档和任务记录共用同一水位、序号及提交键校验。原操作和任务查询继续读取其现有视图。冻结意图、实际 boundTarget、物理终态及 bool 返回各自记录。序列、环境、键、代次、命令哈希、持久确认及恢复由 Journal 和 Operations 核验。
+私有操作日志使用同一套固定双区布局，控制槽版本为 2，基础业务记录版本为 3。操作和任务决策由同一个写入者确认，重开前校验活动区的边界、摘要和业务记录。读档、保存和任务共用保留区、水位、序号及提交键。`operations.history` 从同一已确认前缀提供读档、任务与保存回执。冻结意图、实际 boundTarget、原生终态和 bool 返回分别记录。
 
 `tasks.context.issue:1` 由 Control 主体申请，参数为当前游戏实例和加载代次。签发的上下文用于任务元数据，存续 60 秒。调用 `tasks.create:1` 前保存原 `submissionKey`，并提交完整陈述目标。同键同目标复用原记录，同键换目标明确拒绝。创建时城市 ID 未知的任务沿用 journal3 已有的可空 `decision.source.cityId`，目标修订绑定原实例和加载代次。`tasks.list:2` 以 `origin` 返回原始归属。
 
@@ -146,7 +146,7 @@ Read 主体用 `tasks.create.get:2` 和原键读回决定。默认活动来源�
 
 新代次无法核实原城市归属时，任务所有者可用新写入上下文在 `saves.reopen` 核实的确切关联存档上修订原任务。成功保存回执须与原任务、预期目标修订、控制版本以及本次加载的存档指纹一致。修订成功后，同一代次可继续修订或关联保存。再次加载重新核对来源和现场，已停止的任务保持停止。
 
-旧journal1仅保历史结构。实际journal必须匹配本实例明确选择的profile；同文件混用或不兼容格式拒绝，不追加／截断／重建，不猜旧记录缺失的bool。显式Mixed profile与非法混用不同，不能合称“不支持混合”。没有自动迁移或重放。
+开发期的平铺日志和版本 1 控制槽已退役。遇到无法恢复的格式或损坏的活动区时，保留私有文件原样并报告对应的不可用状态。
 
 `fixtures/operation-v2-cases.json`、`operation-journal-cases.json` 保留旧结构样本；`operation-v3-cases.json`、`operation-journal-v2-cases.json` 覆盖当前字段、true/false/null、旧形状拒绝及当前能力绑定。四组同时由 TS 和 C# 契约入口消费，C# 额外执行实际 typed codec 往返。Host 另验证请求/结果关联；错误输出省略只读调用的 `mayHaveApplied`，保留已验证的原 selector，不将读取错误误作原操作结果。
 

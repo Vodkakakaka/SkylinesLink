@@ -5224,19 +5224,18 @@ namespace SkylinesLink.RuntimeProbe
 
         private static async Task CheckUnavailableAndScopes()
         {
-            Program.Stage = "Stop pipe Legacy and null authority remain explicitly unavailable";
-            foreach (bool noAuthority in new[] { false, true })
-            using (var f = new Fixture(mixed: false, noAuthority: noAuthority))
+            Program.Stage = "Stop pipe returns unavailable without an authority";
+            using (var f = new Fixture(noAuthority: true))
             {
                 await f.Grants.UpdateAsync("probe", GrantScope.Control, f.Token, null);
                 using (var client = await f.Connect())
                 {
-                    await Send(client, f.Limits, "legacy-stop", "tasks.stop", StopArguments("unknown"));
+                    await Send(client, f.Limits, "missing-authority-stop", "tasks.stop", StopArguments("unknown"));
                     var result = await Read(client, f.Limits, "tasks.stop");
                     Check((string?)result["result"]?["lookup"]?["kind"] == "unavailable" &&
                         result["result"]?["lookup"]?["receipt"]?.Type == JTokenType.Null &&
                         (string?)result["result"]?["lookup"]?["reason"] == "TASKS_UNAVAILABLE" && f.Server.ReplyUsage.ControlCount == 0,
-                        "Legacy or missing authority returns compact unavailable without a protected Stop claim");
+                        "a missing authority returns unavailable without reserving a protected Stop reply");
                 }
                 await f.WaitDisconnected();
             }
@@ -5518,7 +5517,7 @@ namespace SkylinesLink.RuntimeProbe
             internal readonly AutosaveSettingsReadBroker? AutosaveSettings;
             internal readonly WorldContextTracker Context;
             internal GrantSnapshot Observer => Grants.Read("observer")!;
-            internal Fixture(bool mixed = true, bool noAuthority = false, bool largeOrdinary = false,
+            internal Fixture(bool noAuthority = false, bool largeOrdinary = false,
                 bool deferOrdinary = false, int frameMilliseconds = 5000, bool withModules = false, bool withCityOverview = false,
                 bool withBuildings = false, bool withSaves = false, bool withEntityReads = false, bool withObjectNames = false,
                 bool withPlacementAssets = false)
@@ -5531,8 +5530,7 @@ namespace SkylinesLink.RuntimeProbe
                 Grants.UpdateAsync("probe", GrantScope.Read | GrantScope.Control, Token, null).GetAwaiter().GetResult();
                 Grants.UpdateAsync("observer", GrantScope.Read, ObserverToken, null).GetAwaiter().GetResult();
                 Flush = new CheckedFlush(boundary);
-                Journal = mixed ? OperationJournal.OpenForAuthority(boundary, lease, "probe", true, Flush)
-                    : new OperationJournal(boundary, lease, "probe", true, Flush, enableBankedStorage: true);
+                Journal = new OperationJournal(boundary, lease, "probe", true, Flush);
                 string instance = Guid.NewGuid().ToString("N"); var context = new WorldContextTracker(instance);
                 Context = context;
                 long generation = context.EnterLoading(); context.ObserveReady(generation, "city-a");

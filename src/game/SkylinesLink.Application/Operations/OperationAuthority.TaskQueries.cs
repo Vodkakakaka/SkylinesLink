@@ -13,7 +13,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead(subject, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     ReconcileTasks();
                     if (!tasks.TryGetValue(taskId, out var task))
                     { var missing = Missing(null); return new TaskLookupSnapshot(missing.Kind, taskId, reason: missing.Reason); }
@@ -29,7 +29,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead<IReadOnlyList<TaskLookupSnapshot>>(subject, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     Require(complete, "JOURNAL_UNAVAILABLE");
                     ReconcileTasks();
                     return Array.AsReadOnly(tasks.Values.OrderBy(task => task.Id, StringComparer.Ordinal)
@@ -68,7 +68,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead(subject, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     ReconcileTasks(); if (!byKey.TryGetValue(key, out var known)) return MissingTaskDecision(key);
                     Require(known.Metadata != null && (kind == null || known.Metadata.Kind == kind), "COMMAND_KIND_MISMATCH");
                     return DecisionSnapshot(known.Metadata!);
@@ -83,7 +83,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead(subject, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     var selectorKey = TaskCommandHash.StopKey(taskId, expectedControlVersion);
                     ReconcileTasks();
                     // 按实际逻辑决定选择原key；不能把当前命名策略当历史记录的身份。
@@ -122,7 +122,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.TryRead(subject, () =>
                 {
-                    Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                    Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                     ValidateGoalWindow(goalRevision, section, offset, limit);
                     ReconcileTasks();
                     if (!tasks.TryGetValue(taskId, out var task))

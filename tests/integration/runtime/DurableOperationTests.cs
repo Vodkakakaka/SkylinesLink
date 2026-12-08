@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Diagnostics;
 using System.Text;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using SkylinesLink.Application.Context;
@@ -138,7 +137,7 @@ namespace SkylinesLink.RuntimeProbe
                     Check(accepted[0].Kind == "found" && accepted[0].Durability == "durable" &&
                         accepted.Skip(1).All(value => value.Kind == "pending" && value.Durability == "unavailable") &&
                         f.Journal.CaptureConfirmedPrefix()!.ThroughSequence == 2 &&
-                        f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == partialFlush.LastActualPosition,
+                        f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == partialFlush.LastActualPosition - GenesisBodyStart,
                         "a partial batch write confirms none of the three batch operations");
                     Check(!f.Journal.IsHealthy && f.Journal.TryReserveOperation() == null && f.Journal.QueuedOrWriting == 0 &&
                         f.Journal.ReservedOperationCount == 1 && f.Ops.ActiveCount == 1,
@@ -148,17 +147,14 @@ namespace SkylinesLink.RuntimeProbe
                     Check(f.Journal.Completion.IsCompleted && f.Journal.QueuedOrWriting == 0 &&
                         f.Journal.ReservedOperationCount == 0 && f.Ops.ActiveCount == 0,
                         "partial write failure still stops the actual writer and returns every remaining reservation");
-                    long completeFrameBytes = new FileInfo(f.JournalPath).Length - stream.PartialWriteBytes;
+                    byte[] damaged = File.ReadAllBytes(f.JournalPath);
                     await f.Reopen(raw: true);
-                    var prefix = f.Journal.CaptureConfirmedPrefix()!;
-                    Check(!f.Journal.Recovery.Complete && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 3 &&
-                        prefix.ThroughSequence == 3 && prefix.ThroughBytes == completeFrameBytes && accepted.Take(2).All(value => {
-                            var recovered = f.Ops.Lookup(value.OperationId!, f.Subject);
-                            return recovered.Kind == "found" && recovered.State == "unknown" && recovered.MayHaveApplied;
-                        }), "real recovery preserves both complete accepted frames without inferring no submission across a partial tail");
-                    Check(accepted.Skip(2).All(value => f.Ops.Lookup(value.OperationId!, f.Subject).Reason == "RECOVERY_INCOMPLETE") &&
+                    Check(!f.Journal.Recovery.Complete && !f.Journal.IsHealthy && f.Journal.Recovery.Records.Count == 0 &&
+                        f.Journal.CaptureConfirmedPrefix() == null && damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)),
+                        "a partial batch invalidates bank recovery without altering the stored bytes");
+                    Check(accepted.All(value => f.Ops.Lookup(value.OperationId!, f.Subject).Kind == "unavailable") &&
                         f.Ops.Lookup("missing-after-partial-write", f.Subject).Kind == "unavailable",
-                        "a truncated batch cannot turn missing operations into absent or authorize replay");
+                        "a truncated batch cannot turn any lookup into absent or authorize replay");
                     await f.Close();
                 }
                 finally { partialFlush.Release.Set(); }
@@ -248,32 +244,23 @@ namespace SkylinesLink.RuntimeProbe
             }
         }
 
+        private static readonly long GenesisBodyStart = JournalBankFormat.BankStart(0) + JournalBankFormat.BodyOffset;
+
         private static async Task IncompatibleJournal()
         {
-            Program.Stage = "legacy and mixed journal rejection";
-            foreach (bool mixed in new[] { false, true })
+            Program.Stage = "retired control and business frame versions cannot activate current authority";
+            foreach (bool corruptBusinessVersion in new[] { false, true })
             using (var f = new Fixture())
             {
                 string id = (await f.Accept("legacy" )).OperationId!;
                 await f.Journal.StopAsync();
                 byte[] bytes = File.ReadAllBytes(f.JournalPath);
-                int offset = 0;
-                while (offset < bytes.Length)
-                {
-                    int size = checked((int)BitConverter.ToUInt32(bytes, offset + 8));
-                    if (!mixed || offset > 0)
-                    {
-                        // Header 与 accepted 的 JSON 在旧 schema 中也合法；只把完整帧改回真实 v1 并重新计算摘要。
-                        bytes[offset + 4] = 1;
-                        using (var sha = SHA256.Create()) Buffer.BlockCopy(sha.ComputeHash(bytes, offset, size + 12), 0, bytes, offset + size + 12, 32);
-                    }
-                    offset += size + 44;
-                }
+                bytes[corruptBusinessVersion ? GenesisBodyStart + 4 : 4] = 1;
                 File.WriteAllBytes(f.JournalPath, bytes);
                 await f.Reopen(raw: true);
                 Check(f.Journal.Recovery.Incompatible && !f.Journal.Recovery.Complete && !f.Journal.Recovery.DurableConfirmed &&
                     f.Journal.Recovery.Records.Count == 0 && f.Journal.CaptureConfirmedPrefix() == null && !f.Journal.IsHealthy && f.Journal.TryReserveOperation() == null,
-                    "old or mixed frame version cannot activate a new writer or partial new index");
+                    "a retired control or business frame version cannot activate a writer or partial index");
                 Check(f.Ops.Lookup(id, f.Subject).Reason == "JOURNAL_INCOMPATIBLE" && f.Ops.Lookup("missing", f.Subject).Kind == "unavailable",
                     "incompatible storage is explicit and never healthy absent");
                 Check(ContractCatalog.Validate(SchemaIds.OperationLookupV35, QueryCurrent(f, id)).Valid,
@@ -290,9 +277,12 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture(flush, guardJournalLength: true))
             {
                 var initialPrefix = f.Journal.CaptureConfirmedPrefix()!;
-                Check(initialPrefix.ThroughBytes == flush.LastActualPosition && initialPrefix.ThroughBytes.GetValueOrDefault() > 0 &&
+                using var initialFile = new FileStream(f.JournalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                Check(initialPrefix.ThroughBytes == JournalBankReader.Read(initialFile, "probe").Current.ThroughBytes &&
+                    initialPrefix.ThroughBytes.GetValueOrDefault() > 0 &&
                     new ConfirmedJournalPrefix(initialPrefix.Records, initialPrefix.Records.Count).ThroughBytes == null,
-                    "fresh legacy confirmed bytes come from the actual header Flush position");
+                    "initial confirmed bytes match the business prefix verified in the active bank");
+                initialFile.Dispose();
                 string write = f.Ops.IssueWriteContext(f.Subject);
                 string unicodeRequest = string.Concat(Enumerable.Repeat("\U0001F680", 100));
                 var key = new SubmissionKey(write, unicodeRequest);
@@ -323,7 +313,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check(found.OperationId == pending.OperationId && found.Durability == "durable", "ack loss is recoverable through original key");
                 var afterFlush = f.Journal.CaptureConfirmedPrefix()!;
                 Check(afterFlush.ThroughSequence == 2 && afterFlush.Records.Count == 2 &&
-                    afterFlush.ThroughBytes == flush.LastActualPosition && afterFlush.ThroughBytes.GetValueOrDefault() > initialPrefix.ThroughBytes.GetValueOrDefault() &&
+                    afterFlush.ThroughBytes == flush.LastActualPosition - GenesisBodyStart && afterFlush.ThroughBytes.GetValueOrDefault() > initialPrefix.ThroughBytes.GetValueOrDefault() &&
                     ((OperationAccepted)afterFlush.Records[1].Entry).Intent.OperationId == found.OperationId &&
                     initialPrefix.ThroughSequence == 1 && initialPrefix.Records.Count == 1 &&
                     ReferenceEquals(initialPrefix.Records[0], afterFlush.Records[0]), "new confirmed prefix shares immutable records without changing an older capture");
@@ -384,7 +374,7 @@ namespace SkylinesLink.RuntimeProbe
                     {
                         await Program.MustComplete(entered.Task);
                         var prefix = f.Journal.CaptureConfirmedPrefix()!;
-                        var folded = JournalFactsFold.Fold(prefix.Records);
+                        var folded = JournalFactsFold.FoldMixed(prefix.Records);
                         Check(!consumer.IsCompleted && appliedByConsumer == 0 && prefix.ThroughSequence == 2 &&
                             ReferenceEquals(prefix.Records[1].Entry, accepted), "confirmed record and sequence are available independently of a delayed ACK consumer");
                         Check(folded.AllRecordsValid && folded.ValidRecordCount == 2 && folded.ThroughSequence == 2 &&
@@ -393,9 +383,9 @@ namespace SkylinesLink.RuntimeProbe
                             "pure accepted-prefix fold preserves source identity without manufacturing an EOF terminal");
                         var changed = prefix.Records.ToArray();
                         changed[1] = new JournalRecord(3, "probe", accepted);
-                        var broken = JournalFactsFold.Fold(changed);
+                        var broken = JournalFactsFold.FoldMixed(changed);
                         Check(!broken.AllRecordsValid && broken.ValidRecordCount == 1 && broken.Operations.Count == 0 &&
-                            JournalFactsFold.Fold(prefix.Records).AllRecordsValid, "invalid sequence stops at valid prefix and caller copies cannot alter captured records");
+                            JournalFactsFold.FoldMixed(prefix.Records).AllRecordsValid, "invalid sequence stops at valid prefix and caller copies cannot alter captured records");
                     }
                     finally { resume.TrySetResult(true); await Program.MustComplete(consumer); }
                     Check(appliedByConsumer == 2, "delayed ACK consumer eventually observes the same confirmed sequence");
@@ -403,7 +393,7 @@ namespace SkylinesLink.RuntimeProbe
                 await f.Reopen(raw: true);
                 Check(f.Ops.Lookup("delayed-consumer", f.Subject).State == "cancelled" &&
                     !f.Ops.Lookup("delayed-consumer", f.Subject).MayHaveApplied &&
-                    JournalFactsFold.Fold(f.Journal.CaptureConfirmedPrefix()!.Records).Operations[0].Final == null,
+                    JournalFactsFold.FoldMixed(f.Journal.CaptureConfirmedPrefix()!.Records).Operations[0].Final == null,
                     "authority EOF recovery retains its own inference while the identical pure prefix has no terminal record");
                 await f.Close();
             }
@@ -605,7 +595,7 @@ namespace SkylinesLink.RuntimeProbe
                 var receipt = await f.Accept("lost-flush");
                 Check(receipt.Kind == "pending" && receipt.Durability == "unavailable" && !f.Journal.IsHealthy, "failed initial flush preserves pending identity and poisons writer");
                 Check(f.Journal.CaptureConfirmedPrefix()!.ThroughSequence == 1, "failed flush acknowledgement never promotes its uncertain bytes into confirmed prefix");
-                Check(f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == initialBytes && flush.LastActualPosition > initialBytes.GetValueOrDefault(),
+                Check(f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == initialBytes && flush.LastActualPosition - GenesisBodyStart > initialBytes.GetValueOrDefault(),
                     "actual bytes written before lost ACK never advance the old confirmed byte watermark");
                 Reject(() => f.Ops.PersistCommitIntentAsync(receipt.OperationId!), "NOT_COMMITTABLE");
                 await f.Reopen();
@@ -663,18 +653,15 @@ namespace SkylinesLink.RuntimeProbe
             {
                 string id = (await f.Accept("cut-tail")).OperationId!;
                 await f.Journal.StopAsync();
-                long completeFrameBytes = new FileInfo(f.JournalPath).Length;
-                using (var file = new FileStream(f.JournalPath, FileMode.Append, FileAccess.Write)) { file.WriteByte(83); file.Flush(true); }
+                long end = GenesisBodyStart + f.Journal.CaptureConfirmedPrefix()!.ThroughBytes!.Value;
+                using (var file = new FileStream(f.JournalPath, FileMode.Open, FileAccess.Write))
+                { file.Position = end; file.WriteByte((byte)'S'); file.Flush(true); }
+                byte[] damaged = File.ReadAllBytes(f.JournalPath);
                 await f.Reopen(raw: true);
-                var known = f.Ops.Lookup(id, f.Subject);
-                Check(known.State == "unknown" && known.MayHaveApplied, "damaged tail may hide commit intent after accepted prefix");
-                var prefix = f.Journal.CaptureConfirmedPrefix()!;
-                var folded = JournalFactsFold.Fold(prefix.Records);
-                Check(prefix.ThroughSequence == 2 && folded.AllRecordsValid && folded.Operations[0].Final == null && !f.Journal.Recovery.Complete,
-                    "confirmed parseable prefix never claims complete file EOF after a damaged tail");
-                Check(prefix.ThroughBytes == completeFrameBytes && new FileInfo(f.JournalPath).Length == completeFrameBytes + 1,
-                    "recovered confirmed bytes end at the actual last complete frame, excluding the rejected one-byte tail");
-                Check(f.Ops.Lookup("missing", f.Subject).Reason == "RECOVERY_INCOMPLETE", "corrupt tail makes missing lookup unavailable");
+                Check(f.Ops.Lookup(id, f.Subject).Kind == "unavailable" &&
+                    f.Ops.Lookup("missing", f.Subject).Reason == "RECOVERY_INCOMPLETE" &&
+                    f.Journal.CaptureConfirmedPrefix() == null && damaged.SequenceEqual(File.ReadAllBytes(f.JournalPath)),
+                    "a damaged active bank cannot reveal false absence or accept new work");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Close();
             }
@@ -758,10 +745,10 @@ namespace SkylinesLink.RuntimeProbe
                 Check((await f.Ops.SubmitAsync(first!, Target, f.Subject)).OperationId == firstId && f.Journal.ReservedOperationCount == 0,
                     "full retained journal keeps same-key identity with no extra writer");
                 await f.Reopen();
-                Check(f.Journal.Recovery.Complete && f.Journal.Recovery.Records.Count == 129 && new FileInfo(f.JournalPath).Length < OperationLimits.MaximumJournalBytes,
+                Check(f.Journal.Recovery.Complete && f.Journal.Recovery.Records.Count == 129 && new FileInfo(f.JournalPath).Length == JournalBankFormat.FileBytes,
                     "32 four-record operations fill exact 129-frame bounded journal");
                 var fullPrefix = f.Journal.CaptureConfirmedPrefix()!;
-                var fullFacts = JournalFactsFold.Fold(fullPrefix.Records);
+                var fullFacts = JournalFactsFold.FoldMixed(fullPrefix.Records);
                 Check(fullPrefix.ThroughSequence == OperationLimits.MaximumFrames && fullPrefix.Records.Count == OperationLimits.MaximumFrames &&
                     f.Journal.TryReserveOperation() == null && fullFacts.AllRecordsValid && fullFacts.Operations.Count == OperationLimits.MaximumRetained &&
                     fullFacts.Operations.All(value => value.Final != null && value.FinalSequence > 0 && value.FinalSequence <= fullFacts.ThroughSequence),
@@ -784,13 +771,15 @@ namespace SkylinesLink.RuntimeProbe
                 await reservation.AppendAsync(new OperationFinished(intent.OperationId, "succeeded", true, SubmissionKnowledge.Submitted, "SYNTHETIC",
                     new PersistedLoadFacts(NativeLoadTaskState.RanToCompletion, true, LoadTargetMatch.Exact, true, true, LoadObservationEnd.Open,
                         new WorldContextSnapshot(source.InstanceId, 1, "ready", "city"))), JournalSlot.Terminal);
-                reservation.Dispose(); await f.Reopen(raw: true);
-                Check(f.Ops.Lookup(intent.OperationId, f.Subject).State == "failed" && f.Ops.Lookup(intent.OperationId, f.Subject).Load!.LoadReturnValue == false &&
-                    f.Ops.Lookup("missing", f.Subject).Reason == "RECOVERY_INCOMPLETE", "a later fabricated true result cannot replace durable native false");
-                var folded = JournalFactsFold.Fold(f.Journal.CaptureConfirmedPrefix()!.Records);
+                reservation.Dispose();
+                var folded = JournalFactsFold.FoldMixed(f.Journal.CaptureConfirmedPrefix()!.Records);
                 Check(!folded.AllRecordsValid && folded.ValidRecordCount == 4 && folded.ThroughSequence == 4 &&
                     folded.Operations[0].Native!.LoadReturnValue == false && folded.Operations[0].Final == null,
-                    "shared fold returns the valid native-false prefix and excludes a contradictory durable final");
+                    "the reducer excludes a contradictory final while identifying the actual native result in its input");
+                await f.Reopen(raw: true);
+                Check(f.Ops.Lookup(intent.OperationId, f.Subject).Kind == "unavailable" &&
+                    f.Ops.Lookup("missing", f.Subject).Reason == "RECOVERY_INCOMPLETE",
+                    "inconsistent bank records cannot qualify as an authority for execution or absence");
                 await f.Close();
             }
             foreach (LoadTarget? bound in new LoadTarget?[] { null, new LoadTarget("probe", "different", "content-1"), new LoadTarget("probe", "save-b", "different-content") })
@@ -807,7 +796,7 @@ namespace SkylinesLink.RuntimeProbe
                     new PersistedLoadFacts(NativeLoadTaskState.RanToCompletion, true, LoadTargetMatch.Exact, true, true, LoadObservationEnd.Open,
                         new WorldContextSnapshot(source.InstanceId, 1, "ready", "city-b"))), JournalSlot.Terminal);
                 reservation.Dispose(); await f.Reopen(raw: true);
-                Check(f.Ops.Lookup("synthetic-op", f.Subject).State == "unknown" && f.Ops.Lookup("absent", f.Subject).Reason == "RECOVERY_INCOMPLETE",
+                Check(f.Ops.Lookup("synthetic-op", f.Subject).Kind == "unavailable" && f.Ops.Lookup("absent", f.Subject).Reason == "RECOVERY_INCOMPLETE",
                     "schema-valid forged success fails actual bound-target recovery");
                 await f.Close();
             }
@@ -821,7 +810,9 @@ namespace SkylinesLink.RuntimeProbe
                 await reservation.AppendAsync(new OperationFinished(intent.OperationId, "failed", false, SubmissionKnowledge.Submitted, "SYNTHETIC",
                     new PersistedLoadFacts(NativeLoadTaskState.NotStarted, null, LoadTargetMatch.Unknown, false, false, LoadObservationEnd.Interrupted, null)), JournalSlot.Terminal);
                 reservation.Dispose(); await f.Reopen(raw: true);
-                Check(f.Ops.Lookup(intent.OperationId, f.Subject).State == "unknown" && f.Ops.HasNativeFence, "contradictory submitted and notStarted final does not clear fence");
+                Check(f.Ops.Lookup(intent.OperationId, f.Subject).Kind == "unavailable" && !f.Journal.IsHealthy &&
+                    f.Journal.TryReserveOperation() == null,
+                    "contradictory submitted and notStarted facts do not permit further native writes");
                 await f.Close();
             }
             using (var f = new Fixture())

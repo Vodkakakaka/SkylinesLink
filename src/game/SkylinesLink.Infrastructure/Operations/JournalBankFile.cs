@@ -17,42 +17,30 @@ namespace SkylinesLink.Infrastructure.Operations
         private readonly EnvironmentLease lease;
         private readonly string environment;
         private readonly IJournalDurability durability;
-        private readonly JournalLayout layout;
         private JournalBankSelection? pendingRecovery;
         private bool confirmationAttempted, confirmed, poisoned;
         private JournalBankFile(FileStream file, EnvironmentLease lease, string environment,
-            IJournalDurability durability, JournalBankSelection opened, bool confirmed, JournalLayout layout)
+            IJournalDurability durability, JournalBankSelection opened, bool confirmed)
         {
             this.file = file; this.lease = lease; this.environment = environment; this.durability = durability;
-            this.layout = layout;
             pendingRecovery = confirmed ? null : opened; Current = opened.Current; this.confirmed = confirmed; confirmationAttempted = confirmed;
         }
         internal JournalBankState Current { get; private set; }
         internal Exception? RecoveryFailure { get; private set; }
 
         internal static JournalBankFile Open(FileStream file, EnvironmentLease lease, string environment, IJournalDurability durability)
-            => Open(file, lease, environment, durability, JournalLayout.Legacy);
-
-        internal static JournalBankFile Open(FileStream file, EnvironmentLease lease, string environment, IJournalDurability durability,
-            JournalLayout layout)
         {
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
-            var selection = ReadOwned(lease, () => JournalBankReader.Read(file, environment, layout));
-            return new JournalBankFile(file, lease, environment, durability, selection, false, layout);
+            var selection = ReadOwned(lease, () => JournalBankReader.Read(file, environment));
+            return new JournalBankFile(file, lease, environment, durability, selection, false);
         }
 
         // 调用方必须已经用 CreateNew 和新环境证明取得文件；缺文件不是初始化凭据。
         internal static JournalBankFile Create(FileStream file, EnvironmentLease lease, string environment, IJournalDurability durability)
-            => Create(file, lease, environment, durability, JournalLayout.Legacy);
-
-        internal static JournalBankFile Create(FileStream file, EnvironmentLease lease, string environment, IJournalDurability durability,
-            JournalLayout layout)
         {
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
             RequireHeld(lease);
             Require(file.CanRead && file.CanWrite && file.CanSeek && file.Length == 0, "new file");
             string container = Guid.NewGuid().ToString("N"), store = Guid.NewGuid().ToString("N");
-            byte[] frame = layout.EncodeRecord(new JournalRecord(1, environment, new StoreOpened(store), layout.JournalSchemaRevision), out int frameLength);
+            byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(1, environment, new StoreOpened(store), JournalBankFormat.JournalSchemaRevision), out int frameLength);
             var descriptor = new JournalGenerationControl {
                 Kind = "generation", ContainerId = container, EnvironmentId = environment, Bank = 0, Generation = 0, StoreId = store,
                 Source = null, SeedFrameCount = 1, SeedBytes = frameLength, SeedDigest = JournalBankFormat.Digest(frame, frameLength), RetentionApplied = false };
@@ -61,24 +49,24 @@ namespace SkylinesLink.Infrastructure.Operations
             try
             {
                 root = Encode(new JournalRootControl { Kind = "root", ContainerId = container, EnvironmentId = environment,
-                    LayoutVersion = layout.LayoutVersion, JournalSchemaRevision = layout.JournalSchemaRevision }, layout);
-                d = Encode(descriptor, layout);
+                    LayoutVersion = JournalBankFormat.LayoutVersion, JournalSchemaRevision = JournalBankFormat.JournalSchemaRevision });
+                d = Encode(descriptor);
                 r = Encode(new JournalActivationControl { Kind = "activation", ContainerId = container, EnvironmentId = environment,
-                    Bank = 0, Generation = 0, StoreId = store, DescriptorDigest = JournalBankFormat.Digest(d, d.Length), PredecessorSealDigest = null }, layout);
+                    Bank = 0, Generation = 0, StoreId = store, DescriptorDigest = JournalBankFormat.Digest(d, d.Length), PredecessorSealDigest = null });
                 long offset = 0;
-                while (offset < layout.FileBytes)
+                while (offset < JournalBankFormat.FileBytes)
                 {
-                    int take = (int)Math.Min(zero.Length, layout.FileBytes - offset);
+                    int take = (int)Math.Min(zero.Length, JournalBankFormat.FileBytes - offset);
                     Write(file, lease, offset, zero, take); offset += take;
                 }
                 Write(file, lease, 0, root, root.Length);
-                Write(file, lease, layout.BankStart(0), d, d.Length);
-                Write(file, lease, layout.BankStart(0) + JournalBankFormat.BodyOffset, frame, frameLength);
-                Write(file, lease, layout.BankStart(0) + JournalBankFormat.SlotBytes, r, r.Length);
+                Write(file, lease, JournalBankFormat.BankStart(0), d, d.Length);
+                Write(file, lease, JournalBankFormat.BankStart(0) + JournalBankFormat.BodyOffset, frame, frameLength);
+                Write(file, lease, JournalBankFormat.BankStart(0) + JournalBankFormat.SlotBytes, r, r.Length);
                 Flush(file, lease, durability);
-                var selection = ReadOwned(lease, () => JournalBankReader.Read(file, environment, layout));
+                var selection = ReadOwned(lease, () => JournalBankReader.Read(file, environment));
                 Require(selection.Kind == JournalBankSelectionKind.Active && selection.Current.Descriptor.StoreId == store, "new activation");
-                return new JournalBankFile(file, lease, environment, durability, selection, true, layout);
+                return new JournalBankFile(file, lease, environment, durability, selection, true);
             }
             finally { Clear(frame); Clear(root); Clear(d); Clear(r); Clear(zero); }
         }
@@ -101,7 +89,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 Flush(file, lease, durability);
                 if (receipt != null)
                 {
-                    Write(file, lease, layout.BankStart(next!.Index) + JournalBankFormat.SlotBytes, receipt, receipt.Length);
+                    Write(file, lease, JournalBankFormat.BankStart(next!.Index) + JournalBankFormat.SlotBytes, receipt, receipt.Length);
                     Flush(file, lease, durability);
                     var selection = Read();
                     Require(selection.Kind == JournalBankSelectionKind.Active && selection.Current.DescriptorDigest == next.DescriptorDigest &&
@@ -119,8 +107,8 @@ namespace SkylinesLink.Infrastructure.Operations
 
         internal long AppendOffset(long businessBytes)
         {
-            Require(confirmed && !poisoned && businessBytes >= 0 && businessBytes <= layout.MaximumBusinessBytes, "append position");
-            return layout.BankStart(Current.Index) + JournalBankFormat.BodyOffset + businessBytes;
+            Require(confirmed && !poisoned && businessBytes >= 0 && businessBytes <= JournalBankFormat.BodyBytes, "append position");
+            return JournalBankFormat.BankStart(Current.Index) + JournalBankFormat.BodyOffset + businessBytes;
         }
 
         internal JournalRotationResult Rotate(JournalRotationPlan plan, Func<bool> stopRequested, Func<bool> tryAdmitSeal)
@@ -152,8 +140,8 @@ namespace SkylinesLink.Infrastructure.Operations
                 long generation = checked(source.Descriptor.Generation + 1);
                 string store = Guid.NewGuid().ToString("N");
                 Require(store != source.Descriptor.StoreId, "successor store");
-                var seed = new List<JournalRecord>(layout.MaximumFrames) {
-                    new JournalRecord(1, environment, new StoreOpened(store), layout.JournalSchemaRevision) };
+                var seed = new List<JournalRecord>(OperationLimits.MaximumFrames) {
+                    new JournalRecord(1, environment, new StoreOpened(store), JournalBankFormat.JournalSchemaRevision) };
                 for (int i = 1; i < source.Records.Count; i++)
                 {
                     var original = source.Records[i];
@@ -175,19 +163,19 @@ namespace SkylinesLink.Infrastructure.Operations
                     SuccessorBank = target, SuccessorGeneration = generation, SuccessorStoreId = store, SuccessorDescriptorDigest = descriptorDigest });
                 activation = Encode(Activation(next, descriptorDigest, JournalBankFormat.Digest(seal, seal.Length)));
                 var preserved = new JournalRotationResult(JournalRotationOutcome.CurrentPreserved,
-                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, layout.JournalSchemaRevision, source.ThroughBytes,
+                    new ConfirmedJournalPrefix(source.Records, source.Records.Count, JournalBankFormat.JournalSchemaRevision, source.ThroughBytes,
                         source.Descriptor.CompactedSeedFrames), source.Descriptor.RetentionApplied);
                 var installed = new JournalRotationResult(JournalRotationOutcome.Installed,
-                    new ConfirmedJournalPrefix(seed, seed.Count, layout.JournalSchemaRevision, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
+                    new ConfirmedJournalPrefix(seed, seed.Count, JournalBankFormat.JournalSchemaRevision, seedBytes, next.CompactedSeedFrames), next.RetentionApplied);
                 if (stopRequested()) return Preserved(cut, preserved);
 
-                long targetStart = layout.BankStart(target);
+                long targetStart = JournalBankFormat.BankStart(target);
                 Write(targetStart, preparing, preparing.Length); Flush();
                 if (stopRequested()) return Preserved(cut, preserved);
                 long cleared = JournalBankFormat.SlotBytes;
-                while (cleared < layout.BankBytes)
+                while (cleared < JournalBankFormat.BankBytes)
                 {
-                    int take = (int)Math.Min(zero.Length, layout.BankBytes - cleared);
+                    int take = (int)Math.Min(zero.Length, JournalBankFormat.BankBytes - cleared);
                     Write(targetStart + cleared, zero, take); cleared += take;
                     if (stopRequested()) return Preserved(cut, preserved);
                 }
@@ -196,7 +184,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 long written = 0;
                 foreach (var record in seed)
                 {
-                    byte[] frame = layout.EncodeRecord(record, out int length);
+                    byte[] frame = JournalFrameCodec.EncodeMixed(record, out int length);
                     try { Write(targetStart + JournalBankFormat.BodyOffset + written, frame, length); written += length; }
                     finally { Clear(frame); }
                     if (stopRequested()) return Preserved(cut, preserved);
@@ -206,12 +194,12 @@ namespace SkylinesLink.Infrastructure.Operations
                 // Prepared 的实际完整读取还核原链复制与零尾；不是仅凭编码成功承认交接。
                 var preparedSelection = Read();
                 SameSource(preparedSelection, cut);
-                var preparedSlot = ReadOwned(lease, () => PhysicalJournalControlCodec.Read(file, targetStart, layout));
+                var preparedSlot = ReadOwned(lease, () => PhysicalJournalControlCodec.Read(file, targetStart));
                 Require(preparedSlot != null && preparedSlot.Digest == descriptorDigest, "prepared descriptor");
                 if (stopRequested() || !tryAdmitSeal()) return Preserved(cut, preserved);
 
                 // seal admission 后不因 Stop 退回旧代；只完成此次最小交接或沿异常关闭新ACK。
-                Write(layout.BankStart(source.Index) + 2L * JournalBankFormat.SlotBytes, seal, seal.Length); Flush();
+                Write(JournalBankFormat.BankStart(source.Index) + 2L * JournalBankFormat.SlotBytes, seal, seal.Length); Flush();
                 Write(targetStart + JournalBankFormat.SlotBytes, activation, activation.Length); Flush();
                 var complete = Read();
                 Require(complete.Kind == JournalBankSelectionKind.Active && complete.Current.DescriptorDigest == descriptorDigest &&
@@ -237,23 +225,22 @@ namespace SkylinesLink.Infrastructure.Operations
                 actual.Current.Records.Count == cut.ThroughSequence && actual.Current.ThroughBytes == cut.ThroughBytes,
                 "preserved source");
             Require(ReadOwned(lease, () => JournalBankReader.HashRange(file,
-                layout.BankStart(actual.Current.Index) + JournalBankFormat.BodyOffset, cut.ThroughBytes)) == cut.PrefixDigest,
+                JournalBankFormat.BankStart(actual.Current.Index) + JournalBankFormat.BodyOffset, cut.ThroughBytes)) == cut.PrefixDigest,
                 "preserved source digest");
         }
         private JournalCut Cut(JournalBankState source) => new JournalCut { Bank = source.Index,
             Generation = source.Descriptor.Generation, StoreId = source.Descriptor.StoreId, DescriptorDigest = source.DescriptorDigest,
             ActivationDigest = source.ActivationDigest!, ThroughSequence = source.Records.Count, ThroughBytes = source.ThroughBytes,
             PrefixDigest = ReadOwned(lease, () => JournalBankReader.HashRange(file,
-                layout.BankStart(source.Index) + JournalBankFormat.BodyOffset, source.ThroughBytes)) };
+                JournalBankFormat.BankStart(source.Index) + JournalBankFormat.BodyOffset, source.ThroughBytes)) };
 
         private static JournalActivationControl Activation(JournalGenerationControl descriptor, string descriptorDigest, string? predecessorSealDigest) =>
             new JournalActivationControl { Kind = "activation", ContainerId = descriptor.ContainerId, EnvironmentId = descriptor.EnvironmentId,
                 Bank = descriptor.Bank, Generation = descriptor.Generation, StoreId = descriptor.StoreId,
                 DescriptorDigest = descriptorDigest, PredecessorSealDigest = predecessorSealDigest };
-        private static byte[] Encode(JournalPhysicalControl entry, JournalLayout layout) =>
-            PhysicalJournalControlCodec.Encode(new JournalControlDocument { FormatVersion = layout.ControlVersion, Entry = entry }, layout);
-        private byte[] Encode(JournalPhysicalControl entry) => Encode(entry, layout);
-        private JournalBankSelection Read() => ReadOwned(lease, () => JournalBankReader.Read(file, environment, layout));
+        private static byte[] Encode(JournalPhysicalControl entry) =>
+            PhysicalJournalControlCodec.Encode(new JournalControlDocument { FormatVersion = JournalBankFormat.ControlVersion, Entry = entry });
+        private JournalBankSelection Read() => ReadOwned(lease, () => JournalBankReader.Read(file, environment));
         private void Write(long offset, byte[] value, int count) => Write(file, lease, offset, value, count);
         private void Flush() => Flush(file, lease, durability);
         // Owner必须在实际journal worker终结后才Dispose file/lease；短检查不把磁盘等待转移到lease monitor。
@@ -273,11 +260,11 @@ namespace SkylinesLink.Infrastructure.Operations
             {
                 foreach (var record in seed)
                 {
-                    byte[] frame = layout.EncodeRecord(record, out int length);
+                    byte[] frame = JournalFrameCodec.EncodeMixed(record, out int length);
                     try { totalBytes = checked(totalBytes + length); sha.TransformBlock(frame, 0, length, frame, 0); }
                     finally { Clear(frame); }
                 }
-                Require(totalBytes <= layout.MaximumBusinessBytes && seed.Count <= layout.MaximumFrames, "seed capacity");
+                Require(totalBytes <= JournalBankFormat.BodyBytes && seed.Count <= OperationLimits.MaximumFrames, "seed capacity");
                 sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
                 var text = new StringBuilder(64);
                 foreach (byte part in sha.Hash!) text.Append(part.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));

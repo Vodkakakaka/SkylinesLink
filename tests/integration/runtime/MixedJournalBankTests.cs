@@ -20,7 +20,6 @@ namespace SkylinesLink.RuntimeProbe
     internal static class MixedJournalBankTests
     {
         private const string EnvironmentId = "mixed-bank-probe";
-        private static readonly JournalLayout Layout = JournalLayout.Mixed;
         private static readonly TaskActor Actor = new TaskActor("planner", new string('a', 32), 1, 1);
         private static readonly WorldContextSnapshot Ready = new WorldContextSnapshot("mixed-bank-instance", 3, "ready", "city-a");
         private static int checks;
@@ -61,13 +60,13 @@ namespace SkylinesLink.RuntimeProbe
             {
                 if (!((string)sample["name"]!).StartsWith("control2/maximum-escaped-", StringComparison.Ordinal)) continue;
                 var value = SkylinesLink.Contracts.ContractCodec.DecodeJournalControlV2(JToken.Parse((string)sample["json"]!));
-                byte[] slot = PhysicalJournalControlCodec.EncodeToken(SkylinesLink.Contracts.ContractCodec.EncodeJournalControlV2(value), Layout);
+                byte[] slot = PhysicalJournalControlCodec.EncodeToken(SkylinesLink.Contracts.ContractCodec.EncodeJournalControlV2(value));
                 try
                 {
                     int length = PayloadLength(slot);
                     MaximumControlPayloadObserved = Math.Max(MaximumControlPayloadObserved, length);
                     using (var source = new MemoryStream(slot, false))
-                        Check(length <= 4052 && slot.Length == 4096 && PhysicalJournalControlCodec.Read(source, 0, Layout) != null,
+                        Check(length <= 4052 && slot.Length == 4096 && PhysicalJournalControlCodec.Read(source, 0) != null,
                             (string)sample["name"]! + " round-trips through the actual bounded binary slot");
                     kinds++;
                 }
@@ -127,7 +126,7 @@ namespace SkylinesLink.RuntimeProbe
         {
             using (var f = new Fixture())
             {
-                Check(f.Stream.Length == 4222976 && Layout.BodyBytes == 2097152 && Layout.MaximumFrames == 129 &&
+                Check(f.Stream.Length == 4222976 && JournalBankFormat.BodyBytes == 2097152 && OperationLimits.MaximumFrames == 129 &&
                     f.Bank.Current.Records.Single().SchemaRevision == 3, "mixed genesis uses its own fixed layout and explicit schema3 header");
                 Seed(f);
                 var originalTask = JournalFactsFold.FoldMixed(f.Bank.Current.Records).Tasks.Single(task => task.TaskId == "kept-task");
@@ -142,7 +141,7 @@ namespace SkylinesLink.RuntimeProbe
                 var second = f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
                 VerifyRetained(second.Prefix.Records, originalTask);
                 Check(second.RetentionApplied && f.Bank.Current.Index == 0 && f.Bank.Current.Descriptor.Generation == 2 &&
-                    f.Stream.Length == Layout.FileBytes, "second handoff reuses the old bank without growing or resetting coverage");
+                    f.Stream.Length == JournalBankFormat.FileBytes, "second handoff reuses the old bank without growing or resetting coverage");
                 f.Reopen();
                 Check(f.Bank.Current.Records.Count == 8 && f.Bank.Current.Descriptor.RetentionApplied,
                     "actual close/open/Flush retains the second generation and complete mixed prefix");
@@ -198,22 +197,22 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     next = new JournalRecord(f.Count + 1, EnvironmentId, Revise("dense", revision, goal), 3);
                     byte[] frame = JournalFrameCodec.EncodeMixed(next, out int size);
-                    bool fits = f.BusinessBytes + size <= Layout.BodyBytes;
+                    bool fits = f.BusinessBytes + size <= JournalBankFormat.BodyBytes;
                     Array.Clear(frame, 0, frame.Length);
                     if (!fits) break;
                     f.Append(3, next.Entry); revision++;
                 }
                 f.Reopen();
-                Check(f.Bank.Current.Records.Count < 129 && f.Bank.Current.ThroughBytes > JournalBankFormat.MaximumBusinessBytes &&
+                Check(f.Bank.Current.Records.Count < 129 && f.Bank.Current.ThroughBytes > JournalBankFormat.BodyBytes &&
                     JournalFactsFold.FoldMixed(f.Bank.Current.Records).AllRecordsValid,
                     "legal dense metadata reaches its independent byte budget before the 129 row budget");
                 byte[] crossing = JournalFrameCodec.EncodeMixed(next, out int length);
-                int remaining = checked((int)(Layout.BodyBytes - f.BusinessBytes));
+                int remaining = checked((int)(JournalBankFormat.BodyBytes - f.BusinessBytes));
                 Check(remaining >= 12 && remaining < length, "dense fixture leaves a positive partial-frame space inside its own body");
                 f.Stream.Position = f.BodyStart + f.BusinessBytes; f.Stream.Write(crossing, 0, remaining); f.Stream.Flush(true);
                 Array.Clear(crossing, 0, crossing.Length);
                 Reject(() => f.Read(), "declared metadata frame cannot borrow bytes from the following bank");
-                Check(f.Stream.Length == Layout.FileBytes, "byte-bound rejection does not grow the fixed physical container");
+                Check(f.Stream.Length == JournalBankFormat.FileBytes, "byte-bound rejection does not grow the fixed physical container");
             }
             using (var f = new Fixture())
             {
@@ -221,7 +220,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Append(3, Create("rows", small));
                 for (int revision = 1; f.Count < 129; revision++) f.Append(3, Revise("rows", revision, small));
                 f.Reopen();
-                Check(f.Count == 129 && f.BusinessBytes < Layout.BodyBytes / 2 && JournalFactsFold.FoldMixed(f.Bank.Current.Records).AllRecordsValid,
+                Check(f.Count == 129 && f.BusinessBytes < JournalBankFormat.BodyBytes / 2 && JournalFactsFold.FoldMixed(f.Bank.Current.Records).AllRecordsValid,
                     "129 small mixed rows remain valid despite substantial unused body bytes");
                 f.Append(3, Revise("rows", 128, small));
                 Reject(() => f.Read(), "free physical bytes cannot permit a 130th mixed business row");
@@ -266,7 +265,7 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture())
             {
                 Seed(f); f.Rotate(new[] { "kept-op" }, new[] { "kept-task" });
-                int previous = 1 - f.Bank.Current.Index; f.Zero(Layout.BankStart(previous), Layout.BankBytes); f.Stream.Flush(true);
+                int previous = 1 - f.Bank.Current.Index; f.Zero(JournalBankFormat.BankStart(previous), JournalBankFormat.BankBytes); f.Stream.Flush(true);
                 string before = f.Hash();
                 Reject(() => f.Read(), "generation one cannot become authoritative after its entire predecessor bank disappears");
                 Check(before == f.Hash(), "missing-predecessor rejection does not invent genesis or repair controls");
@@ -277,23 +276,26 @@ namespace SkylinesLink.RuntimeProbe
         {
             using (var f = new Fixture())
             {
-                f.Append(3, Create("not-legacy")); f.Reopen(); string before = f.Hash();
-                Reject(() => JournalBankReader.Read(f.Stream, EnvironmentId), "default bank reader rejects an explicit mixed layout");
-                Reject(() => JournalBankFile.Open(f.Stream, f.Lease, EnvironmentId, f.Durability), "default bank file owner cannot opt into mixed by magic alone");
-                Check(before == f.Hash(), "default physical rejection preserves every original byte");
+                f.Stream.Position = 4; f.Stream.WriteByte(1); f.Stream.Flush(true);
+                string before = f.Hash();
+                Reject(() => f.Read(), "the sole bank reader refuses retired control version 1");
                 f.CloseStream();
-                var old = new OperationJournal(f.Boundary, f.Lease, EnvironmentId, false, f.Durability, enableBankedStorage: true);
-                try { Check(!old.IsHealthy && !old.Recovery.Complete && old.Recovery.Incompatible && old.Recovery.Records.Count == 0,
-                    "fixed legacy layout refuses the mixed root instead of using incompatible readers"); }
-                finally { await old.StopAsync(); }
-                Check(before == f.Hash(), "legacy owner rejection preserves the actual mixed file without migration or truncation");
+                var journal = new OperationJournal(f.Boundary, f.Lease, EnvironmentId, false, f.Durability);
+                try
+                {
+                    Check(!journal.IsHealthy && !journal.Recovery.Complete && journal.Recovery.Incompatible &&
+                        journal.Recovery.Records.Count == 0 && journal.TryReserveOperation() == null &&
+                        journal.TryReserveTaskCreation("unavailable") == null,
+                        "retired control bytes never admit operations or Task decisions");
+                }
+                finally { await journal.StopAsync(); }
+                Check(before == f.Hash(), "incompatible recovery preserves every original byte");
             }
             using (var f = new Fixture())
             {
-                var document = ReadControl(f.Stream, Layout.BankStart(0)); document["formatVersion"] = 1;
-                byte[] oldSlot = PhysicalJournalControlCodec.EncodeToken(document, JournalLayout.Legacy);
-                f.Stream.Position = Layout.BankStart(0); f.Stream.Write(oldSlot, 0, oldSlot.Length); f.Stream.Flush(true);
-                Reject(() => f.Read(), "mixed root cannot accept an individually valid legacy descriptor slot");
+                f.Stream.Position = JournalBankFormat.BankStart(0) + 4;
+                f.Stream.WriteByte(1); f.Stream.Flush(true);
+                Reject(() => f.Read(), "a current root cannot accept a descriptor with a retired control version");
             }
             using (var f = new Fixture())
             {
@@ -339,8 +341,8 @@ namespace SkylinesLink.RuntimeProbe
         private static void RewriteSuccessor(Fixture f, List<JournalRecord> records, bool? retentionApplied = null)
         {
             for (int i = 0; i < records.Count; i++) records[i] = new JournalRecord(i + 1, EnvironmentId, records[i].Entry, records[i].SchemaRevision);
-            int active = f.Bank.Current.Index, previous = 1 - active; long body = Layout.BankStart(active) + JournalBankFormat.BodyOffset;
-            f.Zero(body, Layout.BodyBytes);
+            int active = f.Bank.Current.Index, previous = 1 - active; long body = JournalBankFormat.BankStart(active) + JournalBankFormat.BodyOffset;
+            f.Zero(body, JournalBankFormat.BodyBytes);
             using (var encoded = new MemoryStream())
             {
                 foreach (var record in records)
@@ -349,14 +351,14 @@ namespace SkylinesLink.RuntimeProbe
                     encoded.Write(frame, 0, length); Array.Clear(frame, 0, frame.Length);
                 }
                 byte[] bytes = encoded.ToArray(); f.Stream.Position = body; f.Stream.Write(bytes, 0, bytes.Length);
-                var d = ReadControl(f.Stream, Layout.BankStart(active)); var entry = d["entry"]!;
+                var d = ReadControl(f.Stream, JournalBankFormat.BankStart(active)); var entry = d["entry"]!;
                 entry["seedFrameCount"] = records.Count; entry["seedBytes"] = bytes.Length; entry["seedDigest"] = JournalBankFormat.Digest(bytes, bytes.Length);
                 if (retentionApplied.HasValue) entry["retentionApplied"] = retentionApplied.Value;
-                WriteControl(f.Stream, Layout.BankStart(active), d);
-                string descriptor = SlotDigest(f.Stream, Layout.BankStart(active));
-                long sealOffset = Layout.BankStart(previous) + 2L * JournalBankFormat.SlotBytes;
+                WriteControl(f.Stream, JournalBankFormat.BankStart(active), d);
+                string descriptor = SlotDigest(f.Stream, JournalBankFormat.BankStart(active));
+                long sealOffset = JournalBankFormat.BankStart(previous) + 2L * JournalBankFormat.SlotBytes;
                 var seal = ReadControl(f.Stream, sealOffset); seal["entry"]!["successorDescriptorDigest"] = descriptor; WriteControl(f.Stream, sealOffset, seal);
-                long receiptOffset = Layout.BankStart(active) + JournalBankFormat.SlotBytes;
+                long receiptOffset = JournalBankFormat.BankStart(active) + JournalBankFormat.SlotBytes;
                 var receipt = ReadControl(f.Stream, receiptOffset); receipt["entry"]!["descriptorDigest"] = descriptor;
                 receipt["entry"]!["predecessorSealDigest"] = SlotDigest(f.Stream, sealOffset); WriteControl(f.Stream, receiptOffset, receipt);
                 Array.Clear(bytes, 0, bytes.Length); f.Stream.Flush(true);
@@ -368,7 +370,7 @@ namespace SkylinesLink.RuntimeProbe
         private static JObject ReadControl(Stream stream, long offset)
         { byte[] slot = ReadSlot(stream, offset); return JObject.Parse(Encoding.UTF8.GetString(slot, 12, PayloadLength(slot))); }
         private static void WriteControl(Stream stream, long offset, JObject document)
-        { byte[] bytes = PhysicalJournalControlCodec.EncodeToken(document, Layout); stream.Position = offset; stream.Write(bytes, 0, bytes.Length); }
+        { byte[] bytes = PhysicalJournalControlCodec.EncodeToken(document); stream.Position = offset; stream.Write(bytes, 0, bytes.Length); }
         private static string SlotDigest(Stream stream, long offset)
         { byte[] bytes = ReadSlot(stream, offset); return JournalBankFormat.Digest(bytes, bytes.Length); }
 
@@ -408,14 +410,14 @@ namespace SkylinesLink.RuntimeProbe
             internal string PathName => Path.Combine(Boundary.DirectoryPath, "operations.journal");
             internal int Count { get; private set; }
             internal long BusinessBytes { get; private set; }
-            internal long BodyStart => Layout.BankStart(Bank.Current.Index) + JournalBankFormat.BodyOffset;
+            internal long BodyStart => JournalBankFormat.BankStart(Bank.Current.Index) + JournalBankFormat.BodyOffset;
             internal Fixture(bool partialActivation = false)
             {
                 this.partialActivation = partialActivation; Directory.CreateDirectory(root);
                 Boundary = new PrivateConnectionStorage(Path.Combine(root, "connection")); Lease = new EnvironmentLeaseProvider(Boundary).TryAcquireAuthority()!;
                 using (Boundary.CreatePrivateFile(PathName)) { }
                 Stream = partialActivation ? new ActivationCutStream(PathName) : new FileStream(PathName, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-                Bank = JournalBankFile.Create(Stream, Lease, EnvironmentId, Durability, Layout); SyncPosition();
+                Bank = JournalBankFile.Create(Stream, Lease, EnvironmentId, Durability); SyncPosition();
             }
             internal void Append(int schema, params JournalEntry[] entries)
             {
@@ -427,13 +429,13 @@ namespace SkylinesLink.RuntimeProbe
                 }
                 Stream.Flush(true);
             }
-            internal JournalBankSelection Read() => JournalBankReader.Read(Stream, EnvironmentId, Layout);
+            internal JournalBankSelection Read() => JournalBankReader.Read(Stream, EnvironmentId);
             internal void CloseStream() => Stream.Dispose();
             internal void OpenWithoutConfirmation()
             {
                 Stream.Dispose(); Boundary.ValidateFile(PathName, false);
                 Stream = partialActivation ? new ActivationCutStream(PathName) : new FileStream(PathName, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-                Bank = JournalBankFile.Open(Stream, Lease, EnvironmentId, Durability, Layout); SyncPosition();
+                Bank = JournalBankFile.Open(Stream, Lease, EnvironmentId, Durability); SyncPosition();
             }
             internal void Reopen()
             { OpenWithoutConfirmation(); if (!Bank.ConfirmRecovery()) throw new IOException("Mixed fixture recovery failed.", Bank.RecoveryFailure); SyncPosition(); }

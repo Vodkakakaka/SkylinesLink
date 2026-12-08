@@ -21,7 +21,7 @@ namespace SkylinesLink.Infrastructure.Operations
     }
 
     /// <summary>有限单 writer；受理先预留四帧磁盘额度和三个阶段槽，真实 Flush 返回后才确认。</summary>
-    public sealed partial class OperationJournal : IOperationJournal, ITaskJournal
+    public sealed partial class OperationJournal : IOperationJournal
     {
         private readonly object sync = new object();
         private readonly EnvironmentLease lease;
@@ -29,7 +29,6 @@ namespace SkylinesLink.Infrastructure.Operations
         private readonly FileStream? file;
         private readonly IJournalDurability durability;
         private readonly JournalBankFile? bankFile;
-        private readonly JournalLayout layout;
         private readonly Queue<Work> queue = new Queue<Work>();
         private readonly JournalRecord[] confirmed = new JournalRecord[OperationLimits.MaximumFrames];
         private readonly SemaphoreSlim signal = new SemaphoreSlim(0);
@@ -55,27 +54,13 @@ namespace SkylinesLink.Infrastructure.Operations
         public bool ConfirmationNotificationFailed { get { lock (sync) return notificationFailed; } }
         private int writingCount;
 
+        // 在私有文件句柄上验证当前双区文件。初始化需要上游已证明是新环境。
         public OperationJournal(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment, bool initializeNew,
             IJournalDurability? durability = null)
-            : this(boundary, lease, environment, initializeNew, durability, false) { }
-
-        // 真实连接只使用当前布局；识别文件头后在同一文件句柄验证完整前缀。
-        public static OperationJournal OpenForAuthority(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment,
-            bool initializeNew, IJournalDurability? durability = null) =>
-            new OperationJournal(boundary, lease, environment, initializeNew, durability, true, fixedLayout: null);
-
-        internal OperationJournal(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment, bool initializeNew,
-            IJournalDurability? durability, bool enableBankedStorage)
-            : this(boundary, lease, environment, initializeNew, durability, enableBankedStorage, JournalLayout.Legacy) { }
-
-        private OperationJournal(IPrivateStorageBoundary boundary, EnvironmentLease lease, string environment, bool initializeNew,
-            IJournalDurability? durability, bool enableBankedStorage, JournalLayout? fixedLayout)
         {
             this.lease = lease; this.environment = AuthorizationState.NormalizeEnvironment(environment);
             this.durability = durability ?? new FileJournalDurability(boundary);
-            layout = fixedLayout ?? JournalLayout.Mixed;
-            var records = new List<JournalRecord>();
-            long recoveredFrameBytes = 0;
+            IReadOnlyList<JournalRecord> records = Array.Empty<JournalRecord>();
             bool complete = false, incompatible = false, durableConfirmed = false, constructed = false;
             try
             {
@@ -88,85 +73,43 @@ namespace SkylinesLink.Infrastructure.Operations
                         boundary.ValidateFile(path, true);
                         return initializeNew ? boundary.CreatePrivateFile(path) : new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 4096, FileOptions.None);
                     });
-                    if (initializeNew && enableBankedStorage)
+                    if (initializeNew)
                     {
-                        bankFile = JournalBankFile.Create(file, lease, this.environment, this.durability, layout);
+                        bankFile = JournalBankFile.Create(file, lease, this.environment, this.durability);
                         durableConfirmed = true;
-                    }
-                    else if (initializeNew)
-                    {
-                        // 初始化只由已证明新目录的组合根指定，不用缺文件推断新环境。
-                        byte[] frame = JournalFrameCodec.Encode(new JournalRecord(1, this.environment, new StoreOpened(Guid.NewGuid().ToString("N"))), out int length);
-                        try { lease.WhileHeld(() => { file.Write(frame, 0, length); this.durability.Flush(file); return true; }); }
-                        finally { Array.Clear(frame, 0, frame.Length); }
-                        file.Position = 0;
-                    }
-                    if (!initializeNew)
-                    {
-                        file.Position = 0;
-                        var header = new byte[5]; int count = file.Read(header, 0, header.Length); file.Position = 0;
-                        bool hasJournalMagic = count >= 4 && header[0] == 'S' && header[1] == 'L' && header[2] == 'J';
-                        if (hasJournalMagic && header[3] == 'C')
-                        {
-                            if (count != header.Length) throw new InvalidDataException("Journal control header is incomplete.");
-                            if (!enableBankedStorage || header[4] != layout.ControlVersion) throw new UnsupportedJournalVersionException();
-                            bankFile = JournalBankFile.Open(file, lease, this.environment, this.durability, layout);
-                            durableConfirmed = bankFile.ConfirmRecovery();
-                        }
-                        else if (fixedLayout == null)
-                        {
-                            if (hasJournalMagic && header[3] == 'O' && count == header.Length) throw new UnsupportedJournalVersionException();
-                            throw new InvalidDataException("Journal control header is invalid.");
-                        }
-                    }
-                    if (bankFile != null)
-                    {
-                        records.AddRange(bankFile.Current.Records);
-                        occupiedBytes = bankFile.Current.ThroughBytes;
-                        recoveredFrameBytes = occupiedBytes;
-                        retentionApplied = bankFile.Current.Descriptor.RetentionApplied;
-                        compactedSeedFrames = bankFile.Current.Descriptor.CompactedSeedFrames;
                     }
                     else
                     {
-                        // 只在尚无 worker 的 IO 初始化阶段读长度。准入不能触碰共享 FileStream。
-                        occupiedBytes = file.Length;
-                        if (occupiedBytes > OperationLimits.MaximumJournalBytes) throw new InvalidDataException("Journal capacity invalid.");
-                        JournalRecord? record;
-                        while ((record = JournalFrameCodec.Read(file)) != null)
-                        {
-                            if (record.Sequence != records.Count + 1 || record.EnvironmentId != this.environment || records.Count >= OperationLimits.MaximumFrames ||
-                                (records.Count == 0) != (record.Entry is StoreOpened)) throw new InvalidDataException("Journal prefix invalid.");
-                            records.Add(record);
-                            recoveredFrameBytes = file.Position;
-                        }
+                        // 识别退役的平铺文件，禁止按新日志解释或原地重建。
+                        var header = new byte[5];
+                        if (file.Read(header, 0, header.Length) == header.Length &&
+                            header[0] == 'S' && header[1] == 'L' && header[2] == 'J' && header[3] == 'O')
+                            throw new UnsupportedJournalVersionException();
+                        bankFile = JournalBankFile.Open(file, lease, this.environment, this.durability);
+                        durableConfirmed = bankFile.ConfirmRecovery();
                     }
-                    complete = records.Count > 0;
+                    records = bankFile.Current.Records;
+                    occupiedBytes = bankFile.Current.ThroughBytes;
+                    retentionApplied = bankFile.Current.Descriptor.RetentionApplied;
+                    compactedSeedFrames = bankFile.Current.Descriptor.CompactedSeedFrames;
+                    complete = true;
                     sequence = records.Count;
                 }
                 catch (UnsupportedJournalVersionException)
                 {
-                    // 保留不兼容文件并禁止写入。
-                    complete = false; incompatible = true; records.Clear();
+                    incompatible = true;
                 }
                 catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
                     error is ArgumentException || error is System.Text.DecoderFallbackException || error is SkylinesLink.Contracts.ContractValidationException)
                 { complete = false; }
-                if (initializeNew && bankFile == null) durableConfirmed = complete;
-                if (!initializeNew && bankFile == null && records.Count > 0 && file != null)
-                {
-                    // 进程崩溃后完整帧可能仍只在 OS 缓存。只确认已有字节，不重写或截断坏尾。
-                    try { lease.WhileHeld(() => { this.durability.Flush(file); return true; }); durableConfirmed = true; }
-                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { durableConfirmed = false; }
-                }
-                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, layout.JournalSchemaRevision, compactedSeedFrames);
+                Recovery = new JournalRecovery(complete, records, durableConfirmed, incompatible, retentionApplied, JournalBankFormat.JournalSchemaRevision, compactedSeedFrames);
                 if (durableConfirmed)
                 {
                     foreach (var record in records) confirmed[confirmedCount++] = record;
-                    confirmedBytes = recoveredFrameBytes;
+                    confirmedBytes = occupiedBytes;
                 }
                 healthy = complete && durableConfirmed;
-                if (SupportsTaskMetadata && healthy) healthy = RestoreTaskCredits(records);
+                if (healthy) healthy = RestoreTaskCredits(records);
                 worker = Task.Run(WorkAsync);
                 constructed = true;
             }
@@ -180,7 +123,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (confirmedCount == 0) return null;
                 if (knownStoreId != null && confirmed[0].Entry is StoreOpened header && header.StoreId == knownStoreId &&
                     confirmed[confirmedCount - 1].Sequence <= knownSequence) return null;
-                return new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
+                return new ConfirmedJournalPrefix(confirmed, confirmedCount, JournalBankFormat.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
             }
         }
         public JournalRotationPosition? CaptureRotationPosition()
@@ -188,15 +131,12 @@ namespace SkylinesLink.Infrastructure.Operations
             lock (sync)
             {
                 if (!healthy || stopping || confirmedCount == 0 || !(confirmed[0].Entry is StoreOpened header)) return null;
-                return new JournalRotationPosition(header.StoreId, sequence, retentionApplied, bankFile != null);
+                return new JournalRotationPosition(header.StoreId, sequence, retentionApplied);
             }
         }
         public IJournalRotation? TryStartRotation(JournalRotationPlan plan)
         {
             if (plan == null) throw new ArgumentNullException(nameof(plan));
-            // 任务保留只接受可恢复任务元数据的日志。
-            if (!SupportsTaskMetadata && plan.RetainedTaskIds.Count != 0)
-                throw new ArgumentException("Task retention requires a mixed journal owner.", nameof(plan));
             lock (sync)
             {
                 if (!healthy || stopping || bankFile == null || bankFile.Current.Descriptor.Generation >= int.MaxValue ||
@@ -205,8 +145,8 @@ namespace SkylinesLink.Infrastructure.Operations
                     reservedFrames != taskStopReserved || confirmedCount == 0 ||
                     !(confirmed[0].Entry is StoreOpened header) || header.StoreId != plan.ExpectedStoreId || sequence != plan.ExpectedThroughSequence)
                     return null;
-                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, layout.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
-                var folded = layout.Fold(prefix.Records, compactedSeedFrames);
+                var prefix = new ConfirmedJournalPrefix(confirmed, confirmedCount, JournalBankFormat.JournalSchemaRevision, confirmedBytes, compactedSeedFrames);
+                var folded = JournalFactsFold.FoldMixed(prefix.Records, compactedSeedFrames);
                 if (!folded.AllRecordsValid) return null;
                 var known = new HashSet<string>(folded.Operations.Select(item => item.Intent.OperationId), StringComparer.Ordinal);
                 if (plan.RetainedOperationIds.Any(id => !known.Contains(id)))
@@ -240,14 +180,14 @@ namespace SkylinesLink.Infrastructure.Operations
         }
 
         public IOperationJournalReservation? TryReserveOperation() => TryReserveOperation(4);
-        public IOperationJournalReservation? TryReserveOverwriteVerification() => SupportsTaskMetadata ? TryReserveOperation(1) : null;
+        public IOperationJournalReservation? TryReserveOverwriteVerification() => TryReserveOperation(1);
         private IOperationJournalReservation? TryReserveOperation(int frames)
         {
             lock (sync)
             {
                 if (!healthy || stopping || rotation != null || recoveryReservation != null || reservations >= OperationLimits.MaximumActive ||
                     sequence + reservedFrames + frames > OperationLimits.MaximumFrames ||
-                    occupiedBytes + reservedBytes + (long)frames * OperationLimits.MaximumFrame > BusinessByteLimit) return null;
+                    occupiedBytes + reservedBytes + (long)frames * OperationLimits.MaximumFrame > JournalBankFormat.BodyBytes) return null;
                 reservations++; reservedFrames += frames; reservedBytes += (long)frames * OperationLimits.MaximumFrame;
                 return new Reservation(this, frames);
             }
@@ -257,28 +197,17 @@ namespace SkylinesLink.Infrastructure.Operations
             if (terminalCount < 1 || terminalCount > OperationLimits.MaximumRetained) throw new ArgumentOutOfRangeException(nameof(terminalCount));
             lock (sync)
             {
-                if (SupportsTaskMetadata && startupRecoveryReservation)
-                {
-                    if (!healthy || stopping || rotation != null || recoveryClaimed ||
-                        expectedThroughSequence != recoveryOriginalSequence || recoveryReservation == null ||
-                        terminalCount != recoveryReservation.Remaining) return null;
-                    recoveryClaimed = true; return recoveryReservation;
-                }
-                if (!healthy || stopping || rotation != null || !Recovery.Complete || !Recovery.DurableConfirmed || recoveryClaimed ||
-                    expectedThroughSequence != sequence || reservations != 0 || queue.Count != 0 || writingCount != 0 ||
-                    sequence + reservedFrames + terminalCount > OperationLimits.MaximumFrames ||
-                    occupiedBytes + reservedBytes + (long)terminalCount * OperationLimits.MaximumFrame > BusinessByteLimit) return null;
-                var reservation = new RecoveryReservation(this, terminalCount);
+                if (!healthy || stopping || rotation != null || recoveryClaimed ||
+                    expectedThroughSequence != recoveryOriginalSequence || recoveryReservation == null ||
+                    terminalCount != recoveryReservation.Remaining) return null;
                 recoveryClaimed = true;
-                reservedFrames += terminalCount; reservedBytes += (long)terminalCount * OperationLimits.MaximumFrame;
-                return recoveryReservation = reservation;
+                return recoveryReservation;
             }
         }
         public Task StopAsync()
         {
             lock (sync) { if (!stopping) { stopping = true; rotation?.RequestStop(); signal.Release(); } return worker; }
         }
-        private int BusinessByteLimit => bankFile == null ? OperationLimits.MaximumJournalBytes : layout.MaximumBusinessBytes;
         private async Task WorkAsync()
         {
             try
@@ -314,24 +243,16 @@ namespace SkylinesLink.Infrastructure.Operations
                         lock (sync) { if (!healthy) throw new IOException("Journal writer unavailable."); firstSequence = sequence + 1; }
                         for (int i = 0; i < batch.Count; i++)
                         {
-                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry, layout.RecordRevision(batch[i].Entry));
-                            frames[i] = layout.EncodeRecord(records[i], out lengths[i]);
+                            records[i] = new JournalRecord(firstSequence + i, environment, batch[i].Entry, JournalRecord.RevisionFor(batch[i].Entry, JournalBankFormat.JournalSchemaRevision));
+                            frames[i] = JournalFrameCodec.EncodeMixed(records[i], out lengths[i]);
                             batchBytes += lengths[i];
                         }
-                        if (bankFile != null)
-                        {
-                            // 组合owner实际join worker后才释放借用lease；不持lease monitor等待磁盘。
-                            lease.WhileHeld(() => true);
-                            file!.Position = bankFile.AppendOffset(occupiedBytes);
-                            for (int i = 0; i < batch.Count; i++) file!.Write(frames[i], 0, lengths[i]);
-                            durability.Flush(file!); lease.WhileHeld(() => true);
-                        }
-                        else lease.WhileHeld(() =>
-                        {
-                            file!.Position = occupiedBytes;
-                            for (int i = 0; i < batch.Count; i++) file.Write(frames[i], 0, lengths[i]);
-                            durability.Flush(file); return true;
-                        });
+                        // 组合 owner 在释放借用的 lease 前等待实际 writer 结束。
+                        lease.WhileHeld(() => true);
+                        file!.Position = bankFile!.AppendOffset(occupiedBytes);
+                        for (int i = 0; i < batch.Count; i++) file.Write(frames[i], 0, lengths[i]);
+                        durability.Flush(file);
+                        lease.WhileHeld(() => true);
                     }
                     catch (Exception error) { failure = error; lock (sync) healthy = false; }
                     finally
@@ -437,7 +358,7 @@ namespace SkylinesLink.Infrastructure.Operations
         {
             try
             {
-                byte[] frame = layout.EncodeRecord(new JournalRecord(OperationLimits.MaximumFrames, environment, entry, layout.RecordRevision(entry)), out _);
+                byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(OperationLimits.MaximumFrames, environment, entry, JournalRecord.RevisionFor(entry, JournalBankFormat.JournalSchemaRevision)), out _);
                 Array.Clear(frame, 0, frame.Length);
             }
             catch (Exception error) when (error is IOException || error is InvalidDataException || error is ArgumentException || error is NotSupportedException ||
@@ -559,7 +480,7 @@ namespace SkylinesLink.Infrastructure.Operations
             private void Release()
             {
                 // mixed启动时缺final仍是原日志的收尾义务；未写完的票不能因调用方Dispose归给新intent。
-                if (owner.startupRecoveryReservation && Remaining > 0 && owner.healthy && !owner.stopping) return;
+                if (Remaining > 0 && owner.healthy && !owner.stopping) return;
                 ReleaseAtShutdown();
             }
             internal void ReleaseAtShutdown()

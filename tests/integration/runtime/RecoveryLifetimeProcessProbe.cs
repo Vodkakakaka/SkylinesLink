@@ -29,7 +29,7 @@ namespace SkylinesLink.RuntimeProbe
                 try
                 {
                     await grants.UpdateAsync("probe", GrantScope.Read | GrantScope.Control, token, null);
-                    journal = OperationJournal.OpenForAuthority(boundary, lease, "probe", true);
+                    journal = new OperationJournal(boundary, lease, "probe", true);
                     var operations = new OperationAuthority(journal, grants, new WorldContextTracker(Guid.NewGuid().ToString("N")), new ProcessNativeHostIdentity());
                     var subject = grants.Read("probe") ?? throw new InvalidOperationException();
                     string context = operations.IssueWriteContext(subject);

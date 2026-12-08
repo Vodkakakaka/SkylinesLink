@@ -146,7 +146,7 @@ namespace SkylinesLink.Application.Operations
             {
                 Require(grants.Allows(subject, GrantScope.Control), "UNAUTHORIZED");
                 bool scoped = instanceId != null;
-                if (scoped) Require(IsMixedJournal, "TASKS_UNAVAILABLE");
+                if (scoped) Require(!journal.Recovery.Incompatible, "TASKS_UNAVAILABLE");
                 Require(!stopping && complete && recoveryReady && journal.IsHealthy, "JOURNAL_UNAVAILABLE");
                 Require(!retentionGate, retentionFailed ? "JOURNAL_UNAVAILABLE" : "BUSY");
                 Require(lifetimeMilliseconds > 0 && lifetimeMilliseconds <= 60000, "INVALID_ARGUMENT");
@@ -204,7 +204,6 @@ namespace SkylinesLink.Application.Operations
             if (target is AutosaveSettingsChangeTarget autosave && autosave.MayPrune)
                 Require(allowPruning, "AUTOSAVE_PRUNING_NOT_ACKNOWLEDGED");
             Require(!write.Scoped || scheduled || target is LocalSaveTarget, "CONTEXT_UNAVAILABLE");
-            if (target is not LoadTarget) Require(IsMixedJournal, "JOURNAL_UNAVAILABLE");
             if (requiresCityScope || target is SimulationSpeedTarget or SimulationAdvanceTarget)
                 Require(scheduled && write.Source.State == "ready", "CONTEXT_UNAVAILABLE");
             if (target is LoadTarget { IsNativeContinue: true })
@@ -214,7 +213,6 @@ namespace SkylinesLink.Application.Operations
             if (target is LoadTarget { IsNativeNewGame: true } start)
             {
                 Require(scheduled && write.Source.State == "menu", "CONTEXT_UNAVAILABLE");
-                Require(IsMixedJournal, "JOURNAL_UNAVAILABLE");
                 Require(start.NewGame != null, "INVALID_ARGUMENT");
             }
             if (target is GameExitTarget exit)
@@ -247,7 +245,7 @@ namespace SkylinesLink.Application.Operations
             }
             var intent = new OperationIntent(Guid.NewGuid().ToString("N"), write.Source.InstanceId, key,
                 OperationCommandHash.Compute(write.Source, target, taskSave, taskSaveSource), subject.ProfileId, subject.AuthorityEpoch, subject.Epoch, write.Source, target,
-                IsMixedJournal ? subject.ProfileInstanceId : null, taskSave, taskSaveSource);
+                subject.ProfileInstanceId, taskSave, taskSaveSource);
             try { reservation!.ValidateEntry(new OperationAccepted(intent)); }
             catch { reservation!.Dispose(); throw; }
             var created = new Entry(intent, reservation, subject); entries.Add(intent.OperationId, created); byKey.Add(key, new Submission(created));
@@ -623,9 +621,8 @@ namespace SkylinesLink.Application.Operations
         private void Restore()
         {
             retentionApplied = journal.Recovery.RetentionApplied;
-            var folded = FoldJournal(journal.Recovery.Records, journal.Recovery.CompactedSeedFrames);
-            complete = journal.Recovery.Complete && folded.AllRecordsValid &&
-                (journal.Recovery.JournalSchemaRevision == 2 || IsMixedJournal);
+            var folded = JournalFactsFold.FoldMixed(journal.Recovery.Records, journal.Recovery.CompactedSeedFrames);
+            complete = journal.Recovery.Complete && folded.AllRecordsValid;
             recoveryThroughSequence = folded.ThroughSequence;
             foreach (var facts in folded.Operations)
             {

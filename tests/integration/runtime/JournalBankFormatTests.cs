@@ -18,10 +18,10 @@ namespace SkylinesLink.RuntimeProbe
         private const string EnvironmentId = "bank-probe";
         private static readonly string Container = new string('c', 32);
         private static void Check(bool condition, string label) { Program.Assert(condition, label); checks++; }
-        private static JournalControl Decode(JObject entry) => ContractCodec.DecodeJournalControl(
-            new JObject { ["formatVersion"] = 1, ["entry"] = entry });
+        private static byte[] Encode(JObject entry) => PhysicalJournalControlCodec.EncodeToken(
+            new JObject { ["formatVersion"] = 2, ["entry"] = entry });
         private static JObject Root(string environment = EnvironmentId) => new JObject
-        { ["kind"] = "root", ["containerId"] = Container, ["environmentId"] = environment, ["layoutVersion"] = 1 };
+        { ["kind"] = "root", ["containerId"] = Container, ["environmentId"] = environment, ["layoutVersion"] = 2, ["journalSchemaRevision"] = 3 };
         private static void Reject(Action action, string label)
         {
             try { action(); }
@@ -43,16 +43,16 @@ namespace SkylinesLink.RuntimeProbe
         }
         private static void ControlSlots()
         {
-            Check(JournalBankFormat.FileBytes == 1101824 && JournalBankFormat.MaximumBusinessBytes == 534060 &&
-                JournalBankFormat.BodyBytes >= JournalBankFormat.MaximumBusinessBytes && JournalBankFormat.MaximumControlPayload == 4052,
-                "bank/control limits are independent of original business payload and legacy file limits");
+            Check(JournalBankFormat.FileBytes == 4222976 && JournalBankFormat.BodyBytes == 2097152 &&
+                JournalBankFormat.MaximumControlPayload == 4052,
+                "the retired container size has no effect on current control and body bounds");
             using (var empty = new MemoryStream(new byte[JournalBankFormat.SlotBytes]))
-                Check(JournalControlCodec.Read(empty, 0) == null, "only a wholly zero control slot is empty");
-            byte[] encoded = JournalControlCodec.Encode(Decode(Root()));
+                Check(PhysicalJournalControlCodec.Read(empty, 0) == null, "only a wholly zero control slot is empty");
+            byte[] encoded = Encode(Root());
             using (var source = new MemoryStream(encoded, false))
             {
-                var value = JournalControlCodec.Read(source, 0)!;
-                Check(value.Value.Entry is JournalControlEntryRoot root && root.EnvironmentId == EnvironmentId &&
+                var value = PhysicalJournalControlCodec.Read(source, 0)!;
+                Check(value.Value.Entry is JournalRootControl root && root.EnvironmentId == EnvironmentId &&
                     value.Digest == JournalBankFormat.Digest(encoded, encoded.Length), "typed control roundtrip binds the complete padded slot");
                 Check(source.Length == 4096, "control encoding cannot grow its slot");
             }
@@ -60,14 +60,14 @@ namespace SkylinesLink.RuntimeProbe
             {
                 byte[] bad = (byte[])encoded.Clone(); bad[position] ^= 0x7f;
                 using (var source = new MemoryStream(bad, false))
-                    Reject(() => JournalControlCodec.Read(source, 0), "bad magic/reserved/length/payload/padding control rejected");
+                    Reject(() => PhysicalJournalControlCodec.Read(source, 0), "bad magic/reserved/length/payload/padding control rejected");
             }
             using (var shortSlot = new MemoryStream(encoded, 0, 4095, false))
-                Reject(() => JournalControlCodec.Read(shortSlot, 0), "short control slot cannot borrow following bytes");
+                Reject(() => PhysicalJournalControlCodec.Read(shortSlot, 0), "short control slot cannot borrow following bytes");
             string unicode = string.Concat(Enumerable.Repeat("\U0001F3D9", 64));
-            byte[] wide = JournalControlCodec.Encode(Decode(Root(unicode)));
+            byte[] wide = Encode(Root(unicode));
             using (var source = new MemoryStream(wide, false))
-                Check(((JournalControlEntryRoot)JournalControlCodec.Read(source, 0)!.Value.Entry).EnvironmentId == unicode,
+                Check(((JournalRootControl)PhysicalJournalControlCodec.Read(source, 0)!.Value.Entry).EnvironmentId == unicode,
                     "UTF8 scalar-bound control roundtrip uses its actual byte extent");
         }
 
@@ -106,13 +106,13 @@ namespace SkylinesLink.RuntimeProbe
             // 最大字符串取 JSON 转义最宽的控制字符；身份/摘要仍取实际合法十六进制。
             var cut = new JObject { ["bank"] = 0, ["generation"] = int.MaxValue - 1, ["storeId"] = new string('a', 32),
                 ["descriptorDigest"] = new string('d', 64), ["activationDigest"] = new string('e', 64),
-                ["throughSequence"] = 129, ["throughBytes"] = JournalBankFormat.MaximumBusinessBytes, ["prefixDigest"] = new string('f', 64) };
+                ["throughSequence"] = 129, ["throughBytes"] = JournalBankFormat.BodyBytes, ["prefixDigest"] = new string('f', 64) };
             var values = new[] {
-                new JObject { ["kind"] = "root", ["layoutVersion"] = 1 },
+                new JObject { ["kind"] = "root", ["layoutVersion"] = 2, ["journalSchemaRevision"] = 3 },
                 new JObject { ["kind"] = "preparing", ["targetBank"] = 1, ["targetGeneration"] = int.MaxValue,
                     ["targetStoreId"] = new string('b', 32), ["source"] = cut.DeepClone() },
                 new JObject { ["kind"] = "generation", ["bank"] = 1, ["generation"] = int.MaxValue, ["storeId"] = new string('b', 32),
-                    ["source"] = cut.DeepClone(), ["seedFrameCount"] = 129, ["seedBytes"] = JournalBankFormat.MaximumBusinessBytes,
+                    ["source"] = cut.DeepClone(), ["seedFrameCount"] = 129, ["seedBytes"] = JournalBankFormat.BodyBytes,
                     ["seedDigest"] = new string('d', 64), ["retentionApplied"] = true },
                 new JObject { ["kind"] = "seal", ["source"] = cut.DeepClone(), ["successorBank"] = 1,
                     ["successorGeneration"] = int.MaxValue, ["successorStoreId"] = new string('b', 32), ["successorDescriptorDigest"] = new string('d', 64) },
@@ -123,11 +123,11 @@ namespace SkylinesLink.RuntimeProbe
             foreach (var value in values)
             {
                 value["containerId"] = Container; value["environmentId"] = new string('\0', 64);
-                byte[] bytes = JournalControlCodec.Encode(Decode(value));
+                byte[] bytes = Encode(value);
                 int payload = bytes[8] | bytes[9] << 8 | bytes[10] << 16 | bytes[11] << 24;
                 MaximumControlPayloadObserved = Math.Max(MaximumControlPayloadObserved, payload);
                 using (var source = new MemoryStream(bytes, false))
-                    Check(bytes.Length == 4096 && payload <= JournalBankFormat.MaximumControlPayload && JournalControlCodec.Read(source, 0) != null,
+                    Check(bytes.Length == 4096 && payload <= JournalBankFormat.MaximumControlPayload && PhysicalJournalControlCodec.Read(source, 0) != null,
                         "maximum semantic control fields fit one actual slot: " + (string)value["kind"]!);
             }
         }
@@ -271,7 +271,7 @@ namespace SkylinesLink.RuntimeProbe
             { string before = Hash(); Reject(() => Read(), label); Check(Hash() == before, "rejected bank input remains unchanged"); }
             internal string Hash() => JournalBankFormat.Digest(Stream.GetBuffer(), (int)Stream.Length);
             internal void WriteControl(long offset, JObject entry)
-            { var bytes = JournalControlCodec.Encode(Decode(entry)); Stream.Position = offset; Stream.Write(bytes, 0, bytes.Length); }
+            { var bytes = Encode(entry); Stream.Position = offset; Stream.Write(bytes, 0, bytes.Length); }
             internal string SlotDigest(long offset)
             { var bytes = new byte[4096]; Stream.Position = offset; JournalBankFormat.ReadExactly(Stream, bytes, 0, bytes.Length); return JournalBankFormat.Digest(bytes, bytes.Length); }
             internal long WriteRecords(int bank, IReadOnlyList<JournalRecord> records)

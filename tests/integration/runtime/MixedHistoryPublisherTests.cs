@@ -313,7 +313,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 Directory.CreateDirectory(root); boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
-                Journal = OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, true, flush);
+                Journal = new OperationJournal(boundary, lease, EnvironmentId, true, flush);
             }
             internal OperationIntent Intent(string id)
             {
@@ -357,14 +357,14 @@ namespace SkylinesLink.RuntimeProbe
                 Store?.Release.Set(); await Program.MustComplete(Journal.StopAsync());
                 if (History != null) await Program.MustComplete(History.StopAsync());
                 History = null; Store?.Dispose(); Store = null;
-                Journal = OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, false);
+                Journal = new OperationJournal(boundary, lease, EnvironmentId, false);
             }
             internal async Task<long> SeedRawGoals(TaskStatedGoal goal, int count)
             {
                 await Program.MustComplete(Journal.StopAsync());
                 using (var file = new FileStream(Path.Combine(boundary.DirectoryPath, "operations.journal"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
                 {
-                    var selected = JournalBankReader.ReadMixed(file, EnvironmentId); long actualBytes = selected.Current.ThroughBytes;
+                    var selected = JournalBankReader.Read(file, EnvironmentId); long actualBytes = selected.Current.ThroughBytes;
                     for (int i = 0; i < count; i++)
                     {
                         JournalEntry entry = i == 0 ? (JournalEntry)MixedHistoryPublisherTests.Create("raw", goal) : MixedHistoryPublisherTests.Revise("raw", i, goal);
@@ -372,7 +372,7 @@ namespace SkylinesLink.RuntimeProbe
                         string canonical = Utf8.GetString(encoded, 12, length - 44);
                         if (!canonical.Contains("\\u0085")) throw new InvalidOperationException("Raw fixture requires an actually shorter accepted UTF8 representation.");
                         byte[] raw = RawFrame(canonical.Replace("\\u0085", "\u0085"));
-                        file.Position = JournalLayout.Mixed.BankStart(selected.Current.Index) + JournalBankFormat.BodyOffset + actualBytes;
+                        file.Position = JournalBankFormat.BankStart(selected.Current.Index) + JournalBankFormat.BodyOffset + actualBytes;
                         file.Write(raw, 0, raw.Length); actualBytes += raw.Length;
                         Array.Clear(raw, 0, raw.Length); Array.Clear(encoded, 0, encoded.Length);
                     }

@@ -8,28 +8,24 @@ using SkylinesLink.Contracts;
 
 namespace SkylinesLink.Infrastructure.Operations
 {
-    /// <summary>两个有限版本共用一套4096字节帧；先核本槽版本及同源契约，再转内部值。</summary>
+    /// <summary>验证固定控制槽的边界、版本和完整性，再解码控制记录。</summary>
     internal static class PhysicalJournalControlCodec
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        internal static byte[] Encode(JournalControlDocument value, JournalLayout layout)
+        internal static byte[] Encode(JournalControlDocument value)
         {
-            if (value == null || layout == null) throw new ArgumentNullException();
-            if (value.FormatVersion != layout.ControlVersion) throw new UnsupportedJournalVersionException();
-            return EncodeToken(ToToken(value, layout), layout);
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            if (value.FormatVersion != JournalBankFormat.ControlVersion) throw new UnsupportedJournalVersionException();
+            return EncodeToken(ToToken(value));
         }
-        internal static PhysicalJournalControlSlot? Read(Stream source, long offset, JournalLayout layout)
+        internal static PhysicalJournalControlSlot? Read(Stream source, long offset)
         {
-            var token = ReadToken(source, offset, layout, out string? digest);
-            return token == null ? null : new PhysicalJournalControlSlot(FromToken(token, layout), digest!);
+            var token = ReadToken(source, offset, out string? digest);
+            return token == null ? null : new PhysicalJournalControlSlot(FromToken(token), digest!);
         }
-        private static string Schema(JournalLayout layout) => layout.ControlVersion == 1 ? SchemaIds.JournalControl : SchemaIds.JournalControlV2;
-
-        // V1的typed wrapper也经过此入口；从不将V2值塞入V1 DTO。
-        internal static byte[] EncodeToken(JToken document, JournalLayout layout)
+        internal static byte[] EncodeToken(JToken document)
         {
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
-            ContractCatalog.Require(Schema(layout), document);
+            ContractCatalog.Require(SchemaIds.JournalControlV2, document);
             var slot = new byte[JournalBankFormat.SlotBytes];
             try
             {
@@ -42,7 +38,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     { document.WriteTo(json); json.Flush(); text.Flush(); }
                     length = checked((int)target.Length);
                 }
-                slot[0] = (byte)'S'; slot[1] = (byte)'L'; slot[2] = (byte)'J'; slot[3] = (byte)'C'; slot[4] = checked((byte)layout.ControlVersion);
+                slot[0] = (byte)'S'; slot[1] = (byte)'L'; slot[2] = (byte)'J'; slot[3] = (byte)'C'; slot[4] = JournalBankFormat.ControlVersion;
                 uint size = checked((uint)length);
                 for (int i = 0; i < 4; i++) slot[8 + i] = (byte)(size >> (8 * i));
                 using (var sha = SHA256.Create()) Buffer.BlockCopy(sha.ComputeHash(slot, 0, 12 + length), 0, slot, 12 + length, 32);
@@ -50,9 +46,8 @@ namespace SkylinesLink.Infrastructure.Operations
             }
             catch { Array.Clear(slot, 0, slot.Length); throw; }
         }
-        internal static JToken? ReadToken(Stream source, long offset, JournalLayout layout, out string? digest)
+        internal static JToken? ReadToken(Stream source, long offset, out string? digest)
         {
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
             digest = null;
             if (!source.CanRead || !source.CanSeek || offset < 0 || offset > source.Length - JournalBankFormat.SlotBytes)
                 throw new InvalidDataException("Journal control slot range invalid.");
@@ -65,7 +60,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 if (empty) return null;
                 if (slot[0] != 'S' || slot[1] != 'L' || slot[2] != 'J' || slot[3] != 'C' || slot[5] != 0 || slot[6] != 0 || slot[7] != 0)
                     throw new InvalidDataException("Journal control header invalid.");
-                if (slot[4] != layout.ControlVersion) throw new UnsupportedJournalVersionException();
+                if (slot[4] != JournalBankFormat.ControlVersion) throw new UnsupportedJournalVersionException();
                 uint length = (uint)slot[8] | ((uint)slot[9] << 8) | ((uint)slot[10] << 16) | ((uint)slot[11] << 24);
                 if (length < 1 || length > JournalBankFormat.MaximumControlPayload) throw new InvalidDataException("Journal control length invalid.");
                 using (var sha = SHA256.Create())
@@ -77,24 +72,24 @@ namespace SkylinesLink.Infrastructure.Operations
                 }
                 for (int i = 44 + (int)length; i < slot.Length; i++)
                     if (slot[i] != 0) throw new InvalidDataException("Journal control padding invalid.");
-                var token = ContractCatalog.ParseAndValidate(Schema(layout), Utf8.GetString(slot, 12, (int)length));
+                var token = ContractCatalog.ParseAndValidate(SchemaIds.JournalControlV2, Utf8.GetString(slot, 12, (int)length));
                 digest = JournalBankFormat.Digest(slot, slot.Length);
                 return token;
             }
             finally { Array.Clear(slot, 0, slot.Length); }
         }
 
-        private static JObject ToToken(JournalControlDocument document, JournalLayout layout)
+        private static JObject ToToken(JournalControlDocument document)
         {
             var value = document.Entry ?? throw new InvalidDataException("Journal control entry missing.");
             var entry = new JObject { ["kind"] = value.Kind, ["containerId"] = value.ContainerId, ["environmentId"] = value.EnvironmentId };
             switch (value)
             {
                 case JournalRootControl root:
-                    if (root.LayoutVersion != layout.LayoutVersion || root.JournalSchemaRevision != layout.JournalSchemaRevision)
+                    if (root.LayoutVersion != JournalBankFormat.LayoutVersion || root.JournalSchemaRevision != JournalBankFormat.JournalSchemaRevision)
                         throw new InvalidDataException("Journal root layout or business family invalid.");
                     entry["layoutVersion"] = root.LayoutVersion;
-                    if (layout.ControlVersion == 2) entry["journalSchemaRevision"] = root.JournalSchemaRevision;
+                    entry["journalSchemaRevision"] = root.JournalSchemaRevision;
                     break;
                 case JournalGenerationControl generation:
                     entry["bank"] = generation.Bank; entry["generation"] = generation.Generation; entry["storeId"] = generation.StoreId;
@@ -121,7 +116,7 @@ namespace SkylinesLink.Infrastructure.Operations
                 ["descriptorDigest"] = cut.DescriptorDigest, ["activationDigest"] = cut.ActivationDigest, ["throughSequence"] = cut.ThroughSequence,
                 ["throughBytes"] = cut.ThroughBytes, ["prefixDigest"] = cut.PrefixDigest };
         }
-        private static JournalControlDocument FromToken(JToken token, JournalLayout layout)
+        private static JournalControlDocument FromToken(JToken token)
         {
             // ReadToken has already applied the selected strict generated schema.
             var entry = token["entry"]!;
@@ -129,7 +124,7 @@ namespace SkylinesLink.Infrastructure.Operations
             switch ((string)entry["kind"]!)
             {
                 case "root": value = new JournalRootControl { LayoutVersion = (long)entry["layoutVersion"]!,
-                    JournalSchemaRevision = layout.ControlVersion == 1 ? 2 : (long)entry["journalSchemaRevision"]! }; break;
+                    JournalSchemaRevision = (long)entry["journalSchemaRevision"]! }; break;
                 case "generation": value = new JournalGenerationControl { Bank = (long)entry["bank"]!, Generation = (long)entry["generation"]!, StoreId = (string)entry["storeId"]!,
                     Source = entry["source"]!.Type == JTokenType.Null ? null : Cut(entry["source"]!), SeedFrameCount = (long)entry["seedFrameCount"]!,
                     SeedBytes = (long)entry["seedBytes"]!, SeedDigest = (string)entry["seedDigest"]!, RetentionApplied = (bool)entry["retentionApplied"]! }; break;

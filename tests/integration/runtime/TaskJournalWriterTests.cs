@@ -25,7 +25,7 @@ namespace SkylinesLink.RuntimeProbe
         internal static async Task<int> RunAsync()
         {
             checks = 0;
-            await LegacyAndOperationAdmission();
+            OperationAdmission();
             await MaximumIntentThroughWriter();
             await MixedGroupCommit();
             await OrdinarySlotsAndStopLifetime();
@@ -73,26 +73,14 @@ namespace SkylinesLink.RuntimeProbe
             throw new InvalidOperationException("Expected task writer persistence failure.");
         }
 
-        private static async Task LegacyAndOperationAdmission()
+        private static void OperationAdmission()
         {
             Program.Stage = "task writer explicit format and operation credit boundary";
-            using (var f = new Fixture(mixed: false))
-            {
-                Check(!f.Tasks.SupportsTaskMetadata && f.Tasks.TryReserveTaskCreation("legacy") == null &&
-                    f.Tasks.TryReserveTaskRevision("legacy") == null && f.Tasks.TryReserveTaskStop("legacy") == null,
-                    "the existing public authority factory never enables metadata or mixed stop credits");
-                byte[] before = f.ReadBytes();
-                using (var operation = f.Journal.TryReserveOperation()!)
-                    Reject(() => operation.AppendAsync(Create("not-an-operation"), JournalSlot.Normal),
-                        "ordinary four-frame operation credit cannot smuggle Task metadata into its normal stage");
-                Check(f.Journal.IsHealthy && before.SequenceEqual(f.ReadBytes()),
-                    "metadata refusal happens before IO and preserves the healthy legacy owner");
-            }
             using (var f = new Fixture())
             {
-                Check(f.Tasks.SupportsTaskMetadata && f.Journal.Recovery.JournalSchemaRevision == 3 &&
+                Check(f.Journal.Recovery.JournalSchemaRevision == 3 &&
                     f.Journal.CaptureConfirmedPrefix()!.JournalSchemaRevision == 3 && f.Journal.Recovery.Records.Single().SchemaRevision == 3,
-                    "only the explicit internal mixed factory starts the schema3 writer");
+                    "the writer and its durable prefix expose the same current journal family");
                 var oldRows = f.Journal.Recovery.Records.Select(record => new JournalRecord(record.Sequence, record.EnvironmentId, record.Entry, 2)).ToArray();
                 var retiredLayout = new ConfirmedJournalPrefix(oldRows, oldRows.Length, 2, f.Journal.CaptureConfirmedPrefix()!.ThroughBytes);
                 Check(JournalFactsFold.Fold(oldRows).AllRecordsValid, "all-record2 fixture is independently valid in its original family");
@@ -103,14 +91,6 @@ namespace SkylinesLink.RuntimeProbe
                 using (var operation = f.Journal.TryReserveOperation()!)
                     Reject(() => operation.ValidateEntry(Create("also-not-an-operation")),
                         "mixed operation reservations keep their original business stage boundary");
-                await f.Create("mixed");
-                await f.Journal.StopAsync(); byte[] before = f.ReadBytes();
-                await f.OpenLegacy();
-                Check(f.Journal.Recovery.Incompatible && !f.Journal.IsHealthy && !f.Tasks.SupportsTaskMetadata &&
-                    f.Journal.TryReserveOperation() == null && f.Tasks.TryReserveTaskCreation("refused") == null,
-                    "the unchanged authority factory refuses an existing control2 container without activating a mixed owner");
-                await f.Journal.StopAsync();
-                Check(before.SequenceEqual(f.ReadBytes()), "old-owner refusal preserves the mixed file bytes");
             }
         }
 
@@ -131,12 +111,12 @@ namespace SkylinesLink.RuntimeProbe
                     flush.Arm(1);
                     Task<long> blocked = blocker.AppendAsync(new OperationAccepted(Intent("blocking-op")), JournalSlot.Normal);
                     await Program.MustComplete(flush.Entered.Task);
-                    using (var revise = f.Tasks.TryReserveTaskRevision("a")!)
-                    using (var create = f.Tasks.TryReserveTaskCreation("b")!)
+                    using (var revise = f.Journal.TryReserveTaskRevision("a")!)
+                    using (var create = f.Journal.TryReserveTaskCreation("b")!)
                     {
                         Task<JournalTaskReceipt> r = revise.AppendAsync(Revise("a"));
                         Task<JournalTaskReceipt> c = create.AppendAsync(Create("b"));
-                        using (var stop = f.Tasks.TryReserveTaskStop("a")!)
+                        using (var stop = f.Journal.TryReserveTaskStop("a")!)
                         {
                             Task<JournalTaskReceipt> s = stop.AppendAsync(Stop("a"));
                             Task<long> o = operation.AppendAsync(new OperationAccepted(Intent("queued-op")), JournalSlot.Normal);
@@ -176,13 +156,13 @@ namespace SkylinesLink.RuntimeProbe
                 Array.Clear(encoded, 0, encoded.Length);
                 Check(length - 44 > 65536 && length <= TaskJournalLimits.MaximumMetadataFrame,
                     "writer fixture uses an actual over-64KiB intent within the separate metadata budget");
-                using (var create = f.Tasks.TryReserveTaskCreation(id)!) await Done(create.AppendAsync(entry));
+                using (var create = f.Journal.TryReserveTaskCreation(id)!) await Done(create.AppendAsync(entry));
                 await f.Reopen(); var facts = f.Fold().Tasks.Single();
                 Check(f.Journal.IsHealthy && f.Journal.TaskStopReservedCount == 1 && facts.CurrentGoal.RequestText == goal.RequestText &&
                     facts.CurrentGoal.ConstraintsText.SequenceEqual(goal.ConstraintsText) && facts.GoalHistory[0].Decision.Source.Generation == long.MaxValue,
                     "real writer Flush and reopening preserve all maximum text and original source while rebuilding protected Stop credit");
                 var stopEntry = new TaskStopped(id, 1, 2, new TaskDecision(new SubmissionKey("maximum-stop", "stop"), actor, Source, TaskCommandHash.Stop(id, 1)));
-                using (var stop = f.Tasks.TryReserveTaskStop(id)!) await Done(stop.AppendAsync(stopEntry));
+                using (var stop = f.Journal.TryReserveTaskStop(id)!) await Done(stop.AppendAsync(stopEntry));
                 await f.Reopen();
                 Check(f.Fold().Tasks.Single().IsStopped && f.Journal.TaskStopReservedCount == 0,
                     "maximum accepted metadata retains a usable Stop and survives another actual owner recovery");
@@ -196,19 +176,19 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture(flush))
             {
                 await f.Create("a"); await f.Create("b");
-                using (var reviseA = f.Tasks.TryReserveTaskRevision("a")!)
-                using (var reviseB = f.Tasks.TryReserveTaskRevision("b")!)
+                using (var reviseA = f.Journal.TryReserveTaskRevision("a")!)
+                using (var reviseB = f.Journal.TryReserveTaskRevision("b")!)
                 {
                     var operations = Enumerable.Range(0, 4).Select(_ => f.Journal.TryReserveOperation()!).ToArray();
                     try
                     {
                         Check(operations.All(item => item != null) && f.Journal.TryReserveOperation() == null &&
-                            f.Journal.TaskMetadataReservedCount == 2 && f.Tasks.TryReserveTaskCreation("no-slot") == null,
+                            f.Journal.TaskMetadataReservedCount == 2 && f.Journal.TryReserveTaskCreation("no-slot") == null,
                             "two ordinary metadata slots do not reduce the existing four active-operation reservation slots");
-                        using (var unqueued = f.Tasks.TryReserveTaskStop("a")!)
+                        using (var unqueued = f.Journal.TryReserveTaskStop("a")!)
                             Check(unqueued != null && f.Journal.TaskStopReservedCount == 2,
                                 "claiming protected Stop does not require an ordinary metadata slot");
-                        using (var stop = f.Tasks.TryReserveTaskStop("a")!)
+                        using (var stop = f.Journal.TryReserveTaskStop("a")!)
                         {
                             flush.Arm(1); Task<JournalTaskReceipt> work = stop.AppendAsync(Stop("a"));
                             await Program.MustComplete(flush.Entered.Task);
@@ -239,19 +219,19 @@ namespace SkylinesLink.RuntimeProbe
             using (var flush = new ControlledFlush())
             using (var f = new Fixture(flush))
             {
-                using (var unused = f.Tasks.TryReserveTaskCreation("unused")!)
+                using (var unused = f.Journal.TryReserveTaskCreation("unused")!)
                 {
                     Check(f.Journal.RetainedTaskCount == 1 && f.Journal.TaskMetadataReservedCount == 1 &&
-                        f.Journal.TaskStopReservedCount == 1 && f.Tasks.TryReserveTaskStop("unused") == null,
+                        f.Journal.TaskStopReservedCount == 1 && f.Journal.TryReserveTaskStop("unused") == null,
                         "a creation reservation holds both credits but cannot produce an orphan Stop before enqueue");
                 }
                 Check(f.Journal.RetainedTaskCount == 0 && f.Journal.TaskMetadataReservedCount == 0 && f.Journal.TaskStopReservedCount == 0,
                     "disposing an unqueued creation returns exactly its temporary Task slot and both unused credits");
-                using (var create = f.Tasks.TryReserveTaskCreation("queued")!)
+                using (var create = f.Journal.TryReserveTaskCreation("queued")!)
                 {
                     flush.Arm(1); Task<JournalTaskReceipt> created = create.AppendAsync(Create("queued"));
                     await Program.MustComplete(flush.Entered.Task); create.Dispose();
-                    using (var stop = f.Tasks.TryReserveTaskStop("queued")!)
+                    using (var stop = f.Journal.TryReserveTaskStop("queued")!)
                     {
                         Task<JournalTaskReceipt> stopped = stop.AppendAsync(Stop("queued")); stop.Dispose();
                         Check(f.Journal.TaskMetadataReservedCount == 1 && f.Journal.TaskStopReservedCount == 1 && !created.IsCompleted && !stopped.IsCompleted,
@@ -283,7 +263,7 @@ namespace SkylinesLink.RuntimeProbe
                     await f.Reopen(recoveredFlush); long originalThrough = f.Journal.Recovery.Records.Count;
                     Check(recoveredFlush.ActualFlushes == 1 && f.Journal.IsHealthy && f.Journal.TaskStopReservedCount == 8 &&
                         f.Journal.RecoveryReservedTerminalCount == 1 && f.Journal.TryReserveOperation() == null &&
-                        f.Tasks.TryReserveTaskRevision("task-1") == null,
+                        f.Journal.TryReserveTaskRevision("task-1") == null,
                         "opening reconstructs joint stop and recovery-final credit before ordinary admission");
                     JournalTaskReceipt stopped = await f.Stop("task-0");
                     using (var recovery = f.Journal.TryReserveRecoveryTerminals(originalThrough, 1))
@@ -292,7 +272,7 @@ namespace SkylinesLink.RuntimeProbe
                             "a protected Stop may append first without invalidating the exact original recovery reservation identity");
                         await Done(recovery!.AppendAsync(FalseFinal(intent.OperationId)));
                     }
-                    using (var ordinary = f.Tasks.TryReserveTaskRevision("task-1"))
+                    using (var ordinary = f.Journal.TryReserveTaskRevision("task-1"))
                         Check(ordinary != null && f.Journal.RecoveryReservedTerminalCount == 0,
                             "ordinary metadata reopens only after the original recovery-final reservation has physically finished");
                 }
@@ -310,7 +290,7 @@ namespace SkylinesLink.RuntimeProbe
                 var recovery = f.Journal.TryReserveRecoveryTerminals(f.Journal.Recovery.Records.Count, 1)!;
                 recovery.Dispose();
                 Check(f.Journal.RecoveryReservedTerminalCount == 1 && f.Journal.TryReserveOperation() == null &&
-                    f.Tasks.TryReserveTaskRevision("retained-stop") == null,
+                    f.Journal.TryReserveTaskRevision("retained-stop") == null,
                     "disposing an unwritten startup final ticket cannot return its original obligation to ordinary admission");
                 await f.Stop("retained-stop"); await f.Reopen();
                 Check(f.Journal.RecoveryReservedTerminalCount == 1 && f.Journal.TaskStopReservedCount == 0 &&
@@ -325,7 +305,7 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture())
             {
                 for (int i = 0; i < 8; i++) { await f.Create("old-" + i); await f.Stop("old-" + i); }
-                Check(f.Journal.RetainedTaskCount == 8 && f.Journal.TaskStopReservedCount == 0 && f.Tasks.TryReserveTaskCreation("ninth") == null,
+                Check(f.Journal.RetainedTaskCount == 8 && f.Journal.TaskStopReservedCount == 0 && f.Journal.TryReserveTaskCreation("ninth") == null,
                     "stopping eight Tasks never permits a ninth retained TaskCreated chain to break the mixed Fold limit");
                 var original = f.Position();
                 var first = f.Journal.TryStartRotation(new JournalRotationPlan(original.StoreId, original.ThroughSequence,
@@ -362,7 +342,7 @@ namespace SkylinesLink.RuntimeProbe
                 IJournalRotation rotation = f.Journal.TryStartRotation(new JournalRotationPlan(source.StoreId, source.ThroughSequence,
                     Array.Empty<string>(), new[] { "live" }))!;
                 await Program.MustComplete(flush.Entered.Task);
-                using (var stop = f.Tasks.TryReserveTaskStop("live")!)
+                using (var stop = f.Journal.TryReserveTaskStop("live")!)
                 {
                     Task<JournalTaskReceipt> work = stop.AppendAsync(Stop("live"));
                     Check(!work.IsCompleted && f.Journal.QueuedOrWriting == 2 && f.Journal.TaskStopReservedCount == 1,
@@ -387,7 +367,7 @@ namespace SkylinesLink.RuntimeProbe
                 Check(f.Journal.Recovery.Complete && f.Journal.Recovery.DurableConfirmed && !f.Journal.Recovery.Incompatible &&
                     f.Journal.Recovery.Records.Count == 129 && JournalFactsFold.FoldMixed(f.Journal.Recovery.Records).AllRecordsValid && !f.Journal.IsHealthy,
                     "a full but structurally valid source is not relabeled corrupt when its live Task stop credit cannot be restored");
-                Check(f.Tasks.TryReserveTaskStop("full") == null && f.Tasks.TryReserveTaskCreation("new") == null && f.Journal.TryReserveOperation() == null &&
+                Check(f.Journal.TryReserveTaskStop("full") == null && f.Journal.TryReserveTaskCreation("new") == null && f.Journal.TryReserveOperation() == null &&
                     before.SequenceEqual(f.ReadBytes()), "failed recovery admission preserves every byte and rejects all new writes");
             }
             Program.Stage = "lost Task Stop acknowledgement is sticky until a genuinely new recovery owner";
@@ -396,13 +376,13 @@ namespace SkylinesLink.RuntimeProbe
             {
                 await f.Create("unknown");
                 long? confirmedBefore = f.Journal.CaptureConfirmedPrefix()!.ThroughBytes;
-                using (var stop = f.Tasks.TryReserveTaskStop("unknown")!)
+                using (var stop = f.Journal.TryReserveTaskStop("unknown")!)
                 {
                     flush.Arm(1, failAfterFlush: true); flush.Release.Set();
                     await PersistenceFailure(stop.AppendAsync(Stop("unknown"))); stop.Dispose();
                     int calls = flush.ActualFlushes;
-                    Check(!f.Journal.IsHealthy && f.Tasks.TryReserveTaskStop("unknown") == null &&
-                        f.Tasks.TryReserveTaskRevision("unknown") == null && flush.ActualFlushes == calls &&
+                    Check(!f.Journal.IsHealthy && f.Journal.TryReserveTaskStop("unknown") == null &&
+                        f.Journal.TryReserveTaskRevision("unknown") == null && flush.ActualFlushes == calls &&
                         f.Journal.CaptureConfirmedPrefix()!.ThroughBytes == confirmedBefore && f.ReadBodyBytes() > confirmedBefore.GetValueOrDefault(),
                         "a real Stop Flush followed by lost acknowledgement neither refunds a retry nor revives the original owner");
                 }
@@ -449,15 +429,13 @@ namespace SkylinesLink.RuntimeProbe
             private readonly string root = Path.Combine(Path.GetFullPath("artifacts"), "task-journal-writer-" + Guid.NewGuid().ToString("N"));
             private readonly IPrivateStorageBoundary boundary;
             private readonly EnvironmentLease lease;
-            private readonly bool mixed;
             private ObservingDurability? observing;
             internal OperationJournal Journal { get; private set; }
-            internal ITaskJournal Tasks => Journal;
             internal string PathName => Path.Combine(boundary.DirectoryPath, "operations.journal");
             internal long ReadBodyBytes()
             {
                 using (var stream = new MemoryStream(ReadBytes(), false))
-                    return JournalBankReader.Read(stream, EnvironmentId, mixed ? JournalLayout.Mixed : JournalLayout.Legacy).Current.ThroughBytes;
+                    return JournalBankReader.Read(stream, EnvironmentId).Current.ThroughBytes;
             }
             internal byte[] ReadBytes()
             {
@@ -474,14 +452,14 @@ namespace SkylinesLink.RuntimeProbe
             }
             private static byte[] ReadSnapshot(Stream stream)
             {
-                if (stream.Length > JournalLayout.Mixed.FileBytes) throw new InvalidDataException("Task writer snapshot exceeds its fixed container.");
+                if (stream.Length > JournalBankFormat.FileBytes) throw new InvalidDataException("Task writer snapshot exceeds its fixed container.");
                 var bytes = new byte[checked((int)stream.Length)];
                 stream.Position = 0; JournalBankFormat.ReadExactly(stream, bytes, 0, bytes.Length);
                 return bytes;
             }
-            internal Fixture(IJournalDurability? flush = null, bool mixed = true)
+            internal Fixture(IJournalDurability? flush = null)
             {
-                this.mixed = mixed; Directory.CreateDirectory(root);
+                Directory.CreateDirectory(root);
                 boundary = new PrivateConnectionStorage(Path.Combine(root, "connection"));
                 lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority()!;
                 Journal = Open(true, flush);
@@ -489,39 +467,33 @@ namespace SkylinesLink.RuntimeProbe
             private OperationJournal Open(bool initialize, IJournalDurability? flush)
             {
                 observing = new ObservingDurability(boundary, flush);
-                return mixed ? OperationJournal.OpenForAuthority(boundary, lease, EnvironmentId, initialize, observing)
-                    : new OperationJournal(boundary, lease, EnvironmentId, initialize, observing, enableBankedStorage: true);
+                return new OperationJournal(boundary, lease, EnvironmentId, initialize, observing);
             }
             internal JournalRotationPosition Position() => Journal.CaptureRotationPosition() ?? throw new InvalidOperationException("Task writer position unavailable.");
             internal JournalFactsFoldResult Fold() => JournalFactsFold.FoldMixed(Journal.CaptureConfirmedPrefix()!.Records);
             internal async Task<JournalTaskReceipt> Create(string id)
             {
-                using (var reservation = Tasks.TryReserveTaskCreation(id) ?? throw new InvalidOperationException("Task creation credit unavailable."))
+                using (var reservation = Journal.TryReserveTaskCreation(id) ?? throw new InvalidOperationException("Task creation credit unavailable."))
                 { var entry = TaskJournalWriterTests.Create(id); reservation.ValidateEntry(entry); return await Done(reservation.AppendAsync(entry)); }
             }
             internal async Task<JournalTaskReceipt> Stop(string id)
             {
-                using (var reservation = Tasks.TryReserveTaskStop(id) ?? throw new InvalidOperationException("Protected Stop credit unavailable."))
+                using (var reservation = Journal.TryReserveTaskStop(id) ?? throw new InvalidOperationException("Protected Stop credit unavailable."))
                 { var entry = TaskJournalWriterTests.Stop(id); reservation.ValidateEntry(entry); return await Done(reservation.AppendAsync(entry)); }
             }
             internal async Task Reopen(IJournalDurability? flush = null)
             { await Program.MustComplete(Journal.StopAsync()); Journal = Open(false, flush); }
-            internal async Task OpenLegacy()
-            {
-                await Program.MustComplete(Journal.StopAsync()); observing = new ObservingDurability(boundary, null);
-                Journal = new OperationJournal(boundary, lease, EnvironmentId, false, observing, enableBankedStorage: true);
-            }
             internal async Task AppendRaw(IReadOnlyList<JournalEntry> entries)
             {
                 await Program.MustComplete(Journal.StopAsync());
                 using (var stream = new FileStream(PathName, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
                 {
-                    var selected = JournalBankReader.ReadMixed(stream, EnvironmentId); long offset = selected.Current.ThroughBytes;
+                    var selected = JournalBankReader.Read(stream, EnvironmentId); long offset = selected.Current.ThroughBytes;
                     int sequence = selected.Current.Records.Count;
                     foreach (var entry in entries)
                     {
                         byte[] frame = JournalFrameCodec.EncodeMixed(new JournalRecord(++sequence, EnvironmentId, entry, 3), out int length);
-                        try { stream.Position = JournalLayout.Mixed.BankStart(selected.Current.Index) + JournalBankFormat.BodyOffset + offset; stream.Write(frame, 0, length); offset += length; }
+                        try { stream.Position = JournalBankFormat.BankStart(selected.Current.Index) + JournalBankFormat.BodyOffset + offset; stream.Write(frame, 0, length); offset += length; }
                         finally { Array.Clear(frame, 0, frame.Length); }
                     }
                     stream.Flush(true);

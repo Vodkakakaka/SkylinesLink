@@ -153,13 +153,14 @@ namespace SkylinesLink.RuntimeProbe
                 byte[] before = f.ReadBytes();
                 var known = f.Ops.Lookup(intent.OperationId, f.Subject);
                 Check(mode == "unconfirmed" ? f.Journal.Recovery.Complete && !f.Journal.Recovery.DurableConfirmed :
-                    mode == "physical-tail" ? !f.Journal.Recovery.Complete : f.Journal.Recovery.Complete && !f.Fold().AllRecordsValid,
-                    "fixture distinguishes physical EOF, semantic validity, and actual durability confirmation");
+                    !f.Journal.Recovery.Complete && f.Journal.Recovery.Records.Count == 0,
+                    "a corrupt or inconsistent bank exposes no facts, while an unconfirmed Flush still retains validated records");
                 await Program.MustComplete(f.Ops.SealRecoveryAsync());
                 var after = f.Ops.Lookup(intent.OperationId, f.Subject);
                 Check(!f.Ops.IsRecoveryReady && before.SequenceEqual(f.ReadBytes()) && f.Journal.RecoveryReservedTerminalCount == 0,
                     "unsupported recovery inference never appends or repairs the journal");
-                Check(after.State == known.State && after.MayHaveApplied == known.MayHaveApplied && after.Load!.LoadReturnValue == known.Load!.LoadReturnValue,
+                Check(after.Kind == known.Kind && after.State == known.State && after.MayHaveApplied == known.MayHaveApplied &&
+                    after.Load?.LoadReturnValue == known.Load?.LoadReturnValue,
                     "failed readiness retains all known execution facts");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
             }
@@ -330,20 +331,26 @@ namespace SkylinesLink.RuntimeProbe
             {
                 if (Ops == null) await Program.MustComplete(Journal.StopAsync());
                 else await Program.MustComplete(Ops.CloseAsync());
-                if (brokenTail) using (var file = new FileStream(JournalPath, FileMode.Append, FileAccess.Write)) { file.WriteByte(83); file.Flush(true); }
+                if (brokenTail)
+                {
+                    using var file = new FileStream(JournalPath, FileMode.Open, FileAccess.ReadWrite);
+                    var current = JournalBankReader.Read(file, "probe").Current;
+                    file.Position = JournalBankFormat.BankStart(current.Index) + JournalBankFormat.BodyOffset + current.ThroughBytes;
+                    file.WriteByte((byte)'S'); file.Flush(true);
+                }
                 Journal = new OperationJournal(boundary, lease, "probe", false, durability);
                 var context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
                 context.ObserveReady(context.EnterLoading(), "save-b");
                 Ops = new OperationAuthority(Journal, Grants, context, new HostProof(NativeHost, hostState));
             }
-            internal JournalFactsFoldResult Fold() => JournalFactsFold.Fold(Journal.CaptureConfirmedPrefix()!.Records);
+            internal JournalFactsFoldResult Fold() => JournalFactsFold.FoldMixed(Journal.CaptureConfirmedPrefix()!.Records);
             internal byte[] ReadBytes()
             {
                 // 只在 seal 已收束/尚未开始时取证；兼容仍持有写句柄的真实 journal。
                 using (var file = new FileStream(JournalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (var reader = new BinaryReader(file))
                 {
-                    if (file.Length > OperationLimits.MaximumJournalBytes) throw new IOException("Fixture journal exceeds budget.");
+                    if (file.Length > JournalBankFormat.FileBytes) throw new IOException("Fixture journal exceeds budget.");
                     int length = checked((int)file.Length);
                     byte[] result = reader.ReadBytes(length);
                     if (result.Length != length || file.ReadByte() != -1) throw new IOException("Fixture journal changed during capture.");

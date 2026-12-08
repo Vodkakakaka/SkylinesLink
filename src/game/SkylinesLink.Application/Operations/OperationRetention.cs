@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace SkylinesLink.Application.Operations
 {
-    public enum OperationRetentionOutcome { Busy, Unsupported, NoEligible, Installed, CurrentPreserved }
+    public enum OperationRetentionOutcome { Busy, NoEligible, Installed, CurrentPreserved }
 
     public sealed partial class OperationAuthority
     {
@@ -26,7 +26,6 @@ namespace SkylinesLink.Application.Operations
                     return Task.FromResult(OperationRetentionOutcome.Busy);
                 var position = journal.CaptureRotationPosition();
                 if (position == null) return Task.FromResult(OperationRetentionOutcome.Busy);
-                if (!position.SupportsRotation) return Task.FromResult(OperationRetentionOutcome.Unsupported);
                 retentionGate = true;
                 // 先登记门与owned Task；delegate首段也取sync，系统进程观察在短锁外执行。
                 return retentionWork = Task.Run(() => RetireCoreAsync(forCapacity));
@@ -70,8 +69,8 @@ namespace SkylinesLink.Application.Operations
                     if (stopping || !RetentionQuiescent() || !journal.IsHealthy) return OperationRetentionOutcome.Busy;
                     var prefix = journal.CaptureConfirmedPrefix();
                     var position = journal.CaptureRotationPosition();
-                    if (prefix == null || position == null || !position.SupportsRotation) return OperationRetentionOutcome.Busy;
-                    var folded = FoldJournal(prefix.Records, prefix.CompactedSeedFrames);
+                    if (prefix == null || position == null) return OperationRetentionOutcome.Busy;
+                    var folded = JournalFactsFold.FoldMixed(prefix.Records, prefix.CompactedSeedFrames);
                     if (!folded.AllRecordsValid || folded.StoreId != position.StoreId || folded.ThroughSequence != position.ThroughSequence ||
                         folded.Operations.Count != entries.Count || folded.Operations.Any(facts => !entries.ContainsKey(facts.Intent.OperationId)) ||
                         folded.Tasks.Count != tasks.Count || folded.Tasks.Any(facts => !tasks.ContainsKey(facts.TaskId)))
@@ -139,7 +138,7 @@ namespace SkylinesLink.Application.Operations
                 {
                     if (result.Outcome == JournalRotationOutcome.Installed)
                     {
-                        var installed = FoldJournal(result.Prefix.Records, result.Prefix.CompactedSeedFrames);
+                        var installed = JournalFactsFold.FoldMixed(result.Prefix.Records, result.Prefix.CompactedSeedFrames);
                         if (!installed.AllRecordsValid || installed.StoreId == plan.ExpectedStoreId || !result.RetentionApplied ||
                             !new HashSet<string>(installed.Operations.Select(facts => facts.Intent.OperationId), StringComparer.Ordinal)
                                 .SetEquals(plan.RetainedOperationIds) ||
