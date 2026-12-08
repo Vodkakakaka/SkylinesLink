@@ -42,7 +42,7 @@ test('Schema 原文比较允许对象键重排并拒绝数组重排及未知文�
     assert.equal(contracts.validateContract(CapabilityDescription, { ...description, outputSchema: changed }).issues[0]?.code, 'SCHEMA_DOCUMENT');
   }
 });
-test('授权2只增加明确格式与profile incarnation，原授权1结构保留',()=>{
+test('现行授权要求明确格式与 profile 实例，旧文档留作来源',()=>{
   const previous=JSON.parse(fs.readFileSync(path.join(root,'contracts/schemas/authorization-snapshot.json'),'utf8'));
   const next=JSON.parse(fs.readFileSync(path.join(root,'contracts/schemas/authorization-snapshot-v2.json'),'utf8'));
   const restored=structuredClone(next);
@@ -54,7 +54,7 @@ test('授权2只增加明确格式与profile incarnation，原授权1结构保�
   assert.deepEqual(restored,previous);
   assert.deepEqual(next.properties.formatVersion,{type:'integer',minimum:2,maximum:2});
   assert.deepEqual(next.properties.profiles.items.properties.profileInstanceId,{type:'string',minLength:32,maxLength:32});
-  assert.equal(contracts.validateContract(contracts.schemaIds.AuthorizationSnapshot,JSON.parse(cases.find(sample=>sample.name==='authorization2/null-http-credential').json)).valid,false);
+  assert.equal(contracts.validateContract(previous.$id, {}).issues[0]?.code, 'UNKNOWN_SCHEMA');
   assert.equal(contracts.capabilities.some(cap=>cap.inputId===next.$id||cap.outputId===next.$id),false);
 });
 test('Host 只发布公开能力的原文，继续校验选中的历史回执',()=>{

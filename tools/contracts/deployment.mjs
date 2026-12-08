@@ -3,7 +3,7 @@ import { modelTypeShape as shape } from './profile.mjs';
 // Emit only models consumed by desktop code; no game or reflection dependency.
 export function generateDeployment(entries, sharedTypes, historyLimitsCs, currentCheckpointName) {
   const names = [
-    'core-manifest', 'activation-record', 'authorization-snapshot', 'authorization-snapshot-v2',
+    'core-manifest', 'activation-record', 'authorization-snapshot-v2',
     'native-history-request-v3', 'native-task-capture',
     'native-operation-capture', currentCheckpointName,
   ];

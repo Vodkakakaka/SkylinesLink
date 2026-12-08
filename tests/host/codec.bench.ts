@@ -334,7 +334,7 @@ const repositoryRoot = await findRepositoryRoot();
 const fingerprintPaths = [
   'tests/host/codec.bench.ts', 'tests/host/fixture.ts', 'src/host/src/shared/json-budget.ts',
   'src/host/src/shared/limits.ts', 'src/host/src/mcp/server.ts',
-  'src/host/src/mcp/transports/bounded-transport.ts', 'contracts/schemas/context.json',
+  'src/host/src/mcp/transports/bounded-transport.ts', 'contracts/schemas/context-v6.json',
 ];
 const fingerprints = async (paths = fingerprintPaths) => Object.fromEntries(await Promise.all(paths.map(async path => [
   path, createHash('sha256').update(await readFile(resolve(repositoryRoot, path))).digest('hex'),
@@ -344,7 +344,7 @@ const sdk = JSON.parse(await readFile(resolve(repositoryRoot, 'src/host/node_mod
 if (process.argv.includes('--sdk-path')) {
   await sdkPathBenchmark(process.argv.includes('--check'));
 } else {
-  assert.ok(validateContract(schemaIds.Context, syntheticContext).valid, 'The existing offline Context fixture must satisfy its generated contract.');
+  assert.ok(validateContract(schemaIds.ContextV6, syntheticContext).valid, 'The existing offline Context fixture must satisfy its generated contract.');
 
   const targetBytes = probeLimits.messageBytes - 8;
   const escapedUnit = '\\"\n\t\u0000';

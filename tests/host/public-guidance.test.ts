@@ -909,7 +909,7 @@ test('云档与参考档经公开 MCP 保留所选来源、候选版本和原提
 
 test('本地处理器精确绑定；共享工作预算及本地结果错误不回退到游戏', async () => {
   const local = capabilities.find(capability => capability.id === 'guidance.search')!;
-  for (const change of [{ schemaRevision: '2' }, { effect: 'write' as const }, { inputId: schemaIds.Empty }, { outputId: schemaIds.Context }, { toolName: 'other' }]) {
+  for (const change of [{ schemaRevision: '2' }, { effect: 'write' as const }, { inputId: schemaIds.Empty }, { outputId: schemaIds.ContextV6 }, { toolName: 'other' }]) {
     assert.throws(() => createMcpServer({ game: { call: async () => { throw new Error('not reachable'); }, close: async () => {} }, capabilities: [{ ...local, ...change }] }));
   }
   const subset = new LocalReads([local], '0.1.0-dev.0');

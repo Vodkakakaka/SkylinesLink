@@ -734,6 +734,8 @@ historyNames.add(entries.find(entry => entry.schema.$id === lookupOutputId).name
 const sourceOnlyNames = new Set([
   'journal-control', 'operation-journal-record', 'operation-journal-record-v2', 'transport-route-preflight-result',
   'game-launch-receipt-result', 'game-launch-receipt-result-v2', 'game-launch-receipt-result-v3',
+  'authorization-snapshot', 'context', 'context-v2', 'context-v3', 'context-v4',
+  'continue-game-result', 'save-list-result', 'save-reopen-query', 'save-reopen-query-v4',
 ]);
 const runtimeEntries = entries.filter(({ name, schema }) =>
   !sourceOnlyNames.has(name) &&

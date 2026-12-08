@@ -21,14 +21,7 @@ public static partial class HistoryReader
         var json = new UTF8Encoding(false, true).GetString(bytes);
         AuthorizationSnapshotV2 authorization;
         try { authorization = DeploymentContract.ParseAuthorizationSnapshotV2(json); }
-        catch (Exception error) when (error is InvalidDataException or FormatException)
-        {
-            // Recognize the old contract only to report incompatibility. Never
-            // invent an identity or migrate a file from this read-only path.
-            try { _ = DeploymentContract.ParseAuthorizationSnapshot(json); }
-            catch (Exception legacyError) when (legacyError is InvalidDataException or FormatException) { throw Corrupt(); }
-            throw new HistoryReadException(HistoryReadCode.Incompatible);
-        }
+        catch (Exception error) when (error is InvalidDataException or FormatException) { throw Corrupt(); }
         if (authorization.EnvironmentId != environment || authorization.AuthorityEpoch < 1 || authorization.AuthorityEpoch > authorization.RecordRevision) throw Corrupt();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var instances = new HashSet<string>(StringComparer.Ordinal);

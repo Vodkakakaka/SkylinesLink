@@ -55,7 +55,6 @@ foreach (var entry in cases)
         // generated DTO/codec, including an explicit null external HTTP credential.
         var encoded = id switch
         {
-            SchemaIds.AuthorizationSnapshot => ContractCodec.EncodeAuthorizationSnapshot(ContractCodec.DecodeAuthorizationSnapshot(value!)),
             SchemaIds.AuthorizationSnapshotV2 => ContractCodec.EncodeAuthorizationSnapshotV2(ContractCodec.DecodeAuthorizationSnapshotV2(value!)),
             SchemaIds.EnvironmentDiscovery => ContractCodec.EncodeEnvironmentDiscovery(ContractCodec.DecodeEnvironmentDiscovery(value!)),
             SchemaIds.WireAuthenticateV2 => ContractCodec.EncodeWireAuthenticateV2(ContractCodec.DecodeWireAuthenticateV2(value!)),

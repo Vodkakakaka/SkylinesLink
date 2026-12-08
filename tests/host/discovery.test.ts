@@ -66,7 +66,7 @@ test('发现严格预期发行/代际/完整snapshot，profile精确选择，且
       profiles: authorization.profiles.map(({ profileInstanceId: _unused, ...profile }) => profile) };
     await put('authorization.json', legacy);
     const legacyBytes = await readFile(resolve(directory, 'authorization.json'));
-    await assert.rejects(discoverConnection(selection), errorCode('INCOMPATIBLE_AUTHORIZATION'));
+    await assert.rejects(discoverConnection(selection), errorCode('CONNECTION_STORE_UNAVAILABLE'));
     assert.deepEqual(await readFile(resolve(directory, 'authorization.json')), legacyBytes, 'discovery does not migrate or rewrite legacy identities');
     await writeFile(resolve(directory, 'authorization.json'), Buffer.alloc(65537, 32)); await assert.rejects(discoverConnection(selection), errorCode('UNSAFE_CONNECTION_STORE'));
     await put('authorization.json', authorization);
