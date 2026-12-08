@@ -314,7 +314,7 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture())
             {
                 Seed(f); string oldStore = f.Bank.Current.Descriptor.StoreId; int oldCount = f.Count;
-                f.Durability.FailAfter(4); // Preparing, clear, Prepared, then the actual source seal Flush.
+                f.Durability.FailAfter(3); // Empty target: Preparing, Prepared, then the actual source seal Flush.
                 Reject(() => f.Rotate(new[] { "kept-op" }, new[] { "kept-task" }), "lost actual seal Flush acknowledgement does not report installation");
                 f.OpenWithoutConfirmation(); string before = f.Hash(); int flushes = f.Durability.Calls;
                 var pending = f.Read();

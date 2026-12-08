@@ -352,7 +352,7 @@ namespace SkylinesLink.RuntimeProbe
         private sealed class BaselineSealAcknowledgementLoss : IJournalDurability
         {
             private int calls, failAt;
-            internal void Arm() => Volatile.Write(ref failAt, Volatile.Read(ref calls) + 4);
+            internal void Arm() => Volatile.Write(ref failAt, Volatile.Read(ref calls) + 3);
             public void Flush(FileStream file)
             {
                 int call = Interlocked.Increment(ref calls);

@@ -36,7 +36,8 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task SameWriterAndSuccessiveGenerations()
         {
             Program.Stage = "journal owned rotation preserves facade, complete facts and coverage";
-            using (var f = new Fixture())
+            using (var durability = new ControlledFlush())
+            using (var f = new Fixture(durability))
             {
                 OperationJournal facade = f.Journal; Task lifetime = facade.Completion;
                 int notifications = 0;
@@ -47,12 +48,14 @@ namespace SkylinesLink.RuntimeProbe
                     var first = f.Position();
                     long? originalBytes = facade.CaptureConfirmedPrefix()!.ThroughBytes;
                     int beforeRotation = f.Stream.WriteCalls;
+                    int beforeFlush = durability.ActualFlushes;
                     var rotation = facade.TryStartRotation(new JournalRotationPlan(first.StoreId, first.ThroughSequence, new[] { "b", "c" }))!;
                     await Program.MustComplete(rotation.Completion);
                     JournalRotationResult result = await rotation.Completion;
                     await Until(() => Volatile.Read(ref notifications) == 13);
-                    Check(f.Stream.WriteCalls - beforeRotation == result.Prefix.ThroughSequence + 4,
-                        "the proved empty bank needs only the retained frames and four control slots");
+                    Check(f.Stream.WriteCalls - beforeRotation == result.Prefix.ThroughSequence + 4 &&
+                        durability.ActualFlushes - beforeFlush == 4,
+                        "a proved empty bank has only the retained frames, four control slots and their four durability boundaries");
                     var facts = JournalFactsFold.Fold(result.Prefix.Records);
                     Check(result.Outcome == JournalRotationOutcome.Installed && result.RetentionApplied &&
                         facts.AllRecordsValid && facts.StoreId != first.StoreId && result.Prefix.ThroughSequence == 9,
@@ -72,12 +75,14 @@ namespace SkylinesLink.RuntimeProbe
                     await f.AddFull("d");
                     var second = f.Position();
                     beforeRotation = f.Stream.WriteCalls;
+                    beforeFlush = durability.ActualFlushes;
                     rotation = facade.TryStartRotation(new JournalRotationPlan(second.StoreId, second.ThroughSequence, new[] { "c" }))!;
                     await Program.MustComplete(rotation.Completion);
                     var next = await rotation.Completion;
                     long dirtyExtent = JournalBankFormat.BodyOffset - JournalBankFormat.SlotBytes + originalBytes!.Value;
-                    Check(f.Stream.WriteCalls - beforeRotation == next.Prefix.ThroughSequence + 4 + (dirtyExtent + 16383) / 16384,
-                        "bank reuse clears only the old controls and business bytes before copying the retained frames");
+                    Check(f.Stream.WriteCalls - beforeRotation == next.Prefix.ThroughSequence + 4 + (dirtyExtent + 16383) / 16384 &&
+                        durability.ActualFlushes - beforeFlush == 5,
+                        "bank reuse durably clears only the old controls and business bytes before copying retained frames");
                     Check(next.Outcome == JournalRotationOutcome.Installed && next.RetentionApplied && next.Prefix.ThroughSequence == 5 &&
                         Header(next.Prefix) != second.StoreId && JournalFactsFold.Fold(next.Prefix.Records).Operations.Single().Intent.OperationId == "c",
                         "second bank reuse retires another chain without resetting inherited coverage");
@@ -172,7 +177,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 await f.AddFull("keep"); await f.AddFull("retire");
                 var source = f.Position(); Task lifetime = f.Journal.Completion;
-                flush.Arm(afterSeal ? 4 : 1);
+                flush.Arm(afterSeal ? 3 : 1);
                 IJournalRotation work = f.Journal.TryStartRotation(new JournalRotationPlan(source.StoreId, source.ThroughSequence, new[] { "keep" }))!;
                 Task? close = null;
                 try
@@ -252,7 +257,7 @@ namespace SkylinesLink.RuntimeProbe
             using (var f = new Fixture(sealFlush))
             {
                 await f.AddFull("keep"); await f.AddFull("retire"); var source = f.Position();
-                sealFlush.Arm(4, failAfterFlush: true); sealFlush.Release.Set();
+                sealFlush.Arm(3, failAfterFlush: true); sealFlush.Release.Set();
                 var rotation = f.Journal.TryStartRotation(new JournalRotationPlan(source.StoreId, source.ThroughSequence, new[] { "keep" }))!;
                 await ExpectPersistence(rotation.Completion);
                 int writes = f.Stream.WriteCalls;

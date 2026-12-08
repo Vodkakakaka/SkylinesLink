@@ -182,9 +182,9 @@ namespace SkylinesLink.Infrastructure.Operations
                         Write(offset, zero, take); offset += take; remaining -= take;
                         if (stopRequested()) return Preserved(cut, preserved);
                     }
+                    Flush();
+                    if (stopRequested()) return Preserved(cut, preserved);
                 }
-                Flush();
-                if (stopRequested()) return Preserved(cut, preserved);
                 long written = 0;
                 foreach (var record in seed)
                 {
