@@ -1,6 +1,6 @@
 {
   "name": "skylineslink",
-  "version": "0.1.0-dev.133",
+  "version": "1.0.0-dev.1",
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
@@ -17,6 +17,7 @@
     "build:managed": "dotnet build SkylinesLink.slnx --nologo",
     "build:aot": "pwsh -NoProfile -File tools/build/publish-desktop.ps1",
     "build:core": "node tools/release/core.mjs build",
+    "verify:core": "node tools/release/core.mjs verify-package",
     "test:core": "node --test tools/release/core.test.mjs",
     "verify:release-source": "node tools/release/core.mjs verify-source",
     "verify:fresh-source": "pwsh -NoProfile -File tools/verification/fresh-source.ps1",

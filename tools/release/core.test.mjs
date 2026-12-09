@@ -30,25 +30,46 @@ test('Core 源码保留实际使用的工具和包管理配置', () => {
 const root = resolve(import.meta.dirname, '../..');
 
 test('两个发行入口共用同一清单，额外文件和内容漂移拒绝生成成功结果', { skip: process.platform !== 'win32' }, () => {
-  const temp = mkdtempSync(join(tmpdir(), 'sl-carrier-'));
-  const core = join(temp, '完整 Core');
+  const temp = mkdtempSync(join(tmpdir(), 'sl-carrier 完整 '));
+  const core = join(temp, 'core');
   const host = join(core, 'host');
   const payload = join(host, 'host.cjs');
   const manifest = join(core, 'core-manifest.json');
   const extra = join(core, '.local-settings.json');
-  const installer = join(temp, 'SkylinesLink-win-x64.zip');
+  const installer = join(temp, 'SkylinesLink-0.1.0-win-x64.zip');
   const digest = value => createHash('sha256').update(value).digest('hex');
   const contents = 'trusted host bytes';
   mkdirSync(host, { recursive: true });
   try {
     writeFileSync(payload, contents);
-    const manifestText = JSON.stringify({ files: [{ path: 'host/host.cjs', sha256: digest(contents) }] });
+    const sourceCommit = 'a'.repeat(40);
+    const fixture = { version: '0.1.0', sourceCommit, files: [{ path: 'host/host.cjs', sha256: digest(contents) }] };
+    const manifestText = JSON.stringify(fixture);
     writeFileSync(manifest, manifestText);
-    const pack = () => spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(root, 'tools/release/write-installer-zip.ps1'),
+    const pack = () => spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(root, 'tools/release/installer-zip.ps1'),
       '-CorePath', core, '-ZipPath', installer, '-ManifestSha256', digest(manifestText)], { encoding: 'utf8', windowsHide: true });
+    const verify = hash => spawnSync(process.execPath, [join(root, 'tools/release/core.mjs'), 'verify-package',
+      installer, hash], { encoding: 'utf8', windowsHide: true });
 
     const packed = pack();
     assert.equal(packed.status, 0, packed.stderr);
+    const acceptedZip = readFileSync(installer);
+    const acceptedHash = digest(acceptedZip);
+    const verified = verify(acceptedHash);
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.deepEqual(JSON.parse(verified.stdout), { kind: 'core-package-verification', version: fixture.version,
+      sourceCommit, coreManifestSha256: digest(manifestText), installerSha256: acceptedHash, payloadFiles: 1 });
+    assert.deepEqual(readFileSync(installer), acceptedZip);
+
+    writeFileSync(payload, 'changed host bytes');
+    assert.match(verify(acceptedHash).stderr, /CORE_CARRIER_FILE_HASH/);
+    writeFileSync(payload, contents);
+    writeFileSync(manifest, JSON.stringify({ ...fixture, sourceCommit: 'b'.repeat(40) }));
+    assert.match(verify(acceptedHash).stderr, /CORE_CARRIER_FILE_HASH/);
+    writeFileSync(manifest, manifestText);
+    writeFileSync(installer, Buffer.concat([acceptedZip, Buffer.from('unexpected bytes')]));
+    assert.match(verify(acceptedHash).stderr, /CORE_CARRIER_INSTALLER_HASH/);
+
     unlinkSync(installer);
     writeFileSync(extra, '{}');
     assert.match(pack().stderr, /CORE_CARRIER_FILE_SET/);

@@ -11,6 +11,8 @@ import { nodeRuntimeExecutable, verifyNodeRuntime } from './runtime-inputs.mjs';
 import { managedNames, managedComponentIndex, meetsMinimumVersion, rejectPrivatePrefixes, requireInspectedBytes, validateManagedClosure, validateOutputInventory, validateSourcePath } from './core-policy.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
+const releaseDirectory = join(root, 'artifacts', 'release');
+const installerScript = 'tools/release/installer-zip.ps1';
 const maximumFile = 256 * 1024 * 1024;
 const maximumArchive = 64 * 1024 * 1024;
 const requiredSource = [
@@ -230,7 +232,8 @@ async function helpers() {
 export async function buildCore() {
   if (process.platform !== 'win32') throw new Error('CORE_WINDOWS_REQUIRED');
   const sourceCommit = cleanCommit();
-  for (const name of ['host', 'nativeaot', 'dotnet', 'developer-core']) await absent(join(root, 'artifacts', name));
+  for (const name of ['host', 'nativeaot', 'dotnet']) await absent(join(root, 'artifacts', name));
+  await absent(releaseDirectory);
   await ordinary(root, true);
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   if (!meetsMinimumVersion(process.version, pkg.engines.node)
@@ -276,7 +279,7 @@ export async function buildCore() {
   if (images.native.some(image => image.file.endsWith('.exe') && image.informationalVersion !== informationalVersion)) throw new Error('CORE_NATIVE_VERSION');
   const inspected = new Map([...images.assemblies, ...images.native].map(image => [image.file, { size: image.size, sha256: image.sha256 }]));
 
-  const output = join(root, 'artifacts/developer-core'), core = join(output, 'core');
+  const output = releaseDirectory, core = join(output, 'core');
   await mkdir(output); await mkdir(core);
   const sources = [
     ...managedNames.map(name => [join(mod, `${name}.dll`), `mod/${name}.dll`]),
@@ -333,7 +336,7 @@ export async function buildCore() {
     throw new Error('CORE_HOST_GUIDE_UNCONFIRMED');
   const installerName = `SkylinesLink-${pkg.version}-win-x64.zip`;
   const installer = join(output, installerName);
-  run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/release/write-installer-zip.ps1',
+  run('pwsh', ['-NoProfile', '-NonInteractive', '-File', installerScript,
     '-CorePath', core, '-ZipPath', installer, '-ManifestSha256', manifestFact.sha256]);
   const installerFact = await fingerprint(installer, privatePrefixes);
   if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
@@ -351,9 +354,10 @@ export async function buildCore() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [, , command, option, base] = process.argv;
+    const [, , command, ...args] = process.argv;
     if (command === 'verify-source') {
-      if (process.argv.length !== 3 && (process.argv.length !== 5 || option !== '--since'))
+      const [option, base] = args;
+      if (args.length !== 0 && (args.length !== 2 || option !== '--since'))
         throw new Error('CORE_COMMAND_REQUIRED');
       const sourceCommit = cleanCommit();
       if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_SHA !== sourceCommit) throw new Error('CORE_SOURCE_CI_COMMIT');
@@ -364,10 +368,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (cleanCommit() !== sourceCommit) throw new Error('CORE_SOURCE_CHANGED');
       console.log(JSON.stringify({ kind: 'core-source-verification', sourceCommit, sourceFiles: blobs.size,
         archiveSha256: archive.sha256, outgoing }));
-    } else if (command === 'build' && process.argv.length === 3) {
+    } else if (command === 'build' && args.length === 0) {
       const result = await buildCore();
       console.log(JSON.stringify({ kind: result.kind, sourceCommit: result.sourceCommit, coreManifestSha256: result.coreManifestSha256,
         payloadFiles: result.payloadFiles, marketplaceContent: result.marketplaceContent, installer: result.installer, published: false }));
+    } else if (command === 'verify-package' && args.length === 2) {
+      const [zipPath, acceptedHash] = args;
+      if (!/^[a-f0-9]{64}$/i.test(acceptedHash)) throw new Error('CORE_CARRIER_INSTALLER_HASH');
+      const installer = resolve(zipPath);
+      const core = join(dirname(installer), 'core');
+      await ordinary(installer);
+      await ordinary(core, true);
+      console.log(run('pwsh', ['-NoProfile', '-NonInteractive', '-File', installerScript,
+        '-CorePath', core, '-ZipPath', installer, '-InstallerSha256', acceptedHash]));
     } else throw new Error('CORE_COMMAND_REQUIRED');
   } catch (error) {
     console.error(JSON.stringify({ kind: 'core-failed', code: /^CORE_[A-Z_]+$/.test(error.message) ? error.message : 'CORE_BUILD_FAILED' }));

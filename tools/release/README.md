@@ -2,15 +2,27 @@
 
 这里维护唯一 Core 的本地构建、源码核验及 Node win-x64 与桌面 NativeAOT 许可输入。Host SDK 的许可由 `src/host/build.mjs` 处理。构建结果记录实际验证范围，平台和玩家验收沿 OpenSpec 原任务进行。
 
+## 版本与制品
+
+产品版本以根 `package.json` 为准，Host 和托管程序集沿现有生成方式读取。日常改动和 CI 按提交定位。只有需要试装或验证换版的实际内部候选才使用编号，例如 `1.0.0-dev.1`。同一个已安装或交付的版本使用同一 Core 清单。实验探针用现有测试入口完成。玩家功能的验收使用普通 Release 构建。
+
+首发正式版本为 `1.0.0`。正式发布状态可称为 prod，版本号使用稳定的数字版本。准备首发时先将根版本设为 `1.0.0`，再由同一构建入口产出安装 ZIP 和市场内容目录。记录实际验收的提交、版本及安装 ZIP SHA-256，保留该次 `artifacts/release` 目录。正式发布使用此次验收的原制品。需要修改内容时重新构建和验收，已对外分发的版本不得用不同字节覆盖。
+
+```powershell
+pnpm verify:core <安装ZIP路径> <验收时记录的ZIP-SHA-256>
+```
+
+校验从 ZIP 同级的 `core` 目录读取市场内容，核对验收摘要、清单和两处文件字节，并回报版本、源码提交及 Core 清单摘要。可将整组制品转移到另一台机器后复核。命令只读文件，适用于发布前复核及渠道下载比对。将回报与原验收记录核对，通过后向 GitHub 和 Gitee 上传同一 ZIP，按渠道要求使用同一 `core` 内容。渠道发布结果和实际下载摘要沿原发行任务回读。
+
 ## Core 构建与源码核验
 
-`pnpm build:core` 仅在准确干净的 Git checkout 中执行，并要求 `artifacts/host`、`artifacts/nativeaot`、`artifacts/dotnet` 及 `artifacts/developer-core` 均不存在。已有开发输出会明确拒绝，不删除、不复用、不把当前 HEAD 贴到旧二进制上。先在独立工作树通过现有 pnpm 冻结安装准备依赖；官方 Mod 工具链仍须正常可用。该命令会实际依次构建 Host、NativeAOT Launcher/Setup 和普通 Release Mod，不部署或启动游戏。不要与其他构建共享输出目录。
+`pnpm build:core` 仅在准确干净的 Git checkout 中执行，并要求 `artifacts/host`、`artifacts/nativeaot`、`artifacts/dotnet` 及 `artifacts/release` 均不存在。已有开发输出会明确拒绝，不删除、不复用、不把当前 HEAD 贴到旧二进制上。先在独立工作树通过现有 pnpm 冻结安装准备依赖；官方 Mod 工具链仍须正常可用。该命令会实际依次构建 Host、NativeAOT Launcher/Setup 和普通 Release Mod，不部署或启动游戏。不要与其他构建共享输出目录。
 
 组装只消费本轮固定输出路径。构建前后核对 MSBuild 实际求值的 `ProjectReference`、`Compile`、`EmbeddedResource` 和 `AdditionalFiles`。项目引用按准确路径对照同一份依赖声明，编译输入逐项对照 Git 文件，前后比较实际依赖图及输入路径摘要。源码目录不允许未跟踪的编译或脚本输入。Mod 的 `Library` 由工程明确排除。外部 SDK、游戏程序集和锁定包仍由已声明的工具链提供。
 
 `inspect-core-inputs.ps1` 使用 BCL PEReader/MetadataReader 检查程序集身份、AssemblyRef、正式 BuildMode 属性与 CodeView，不反射加载或执行游戏 DLL。完整 informational version 必须对应本次产品版本及准确 commit；它不会仅凭数值 AssemblyVersion 把不同 prerelease 混为一版。元数据与 SHA-256/大小在同一个只读句柄下取得，后续复制字节必须一致。四个自有托管程序集的实际依赖必须符合当前有限关系；游戏、Unity 和 Newtonsoft.Json 仍由游戏提供，不复制进候选。IntegrationProbe、未知 DLL 或文件、错版程序集、实际本机 PDB 路径均拒绝。当前普通 Mod 的 Burst 后处理没有编译自有方法，生成的空 Burst 产物和 PDB 留在开发构建目录。玩家包只纳入实际使用的模组程序集、运行文件和许可。nvm 的受管 Node 入口仅在最开始解析为真实版本 exe，再按固定官方 SHA/许可核验与复制；其他路径的重解析限制不放宽。
 
-候选写入 `artifacts/developer-core/core`，包含普通 Mod、Host、精确官方 Node 及其许可、两个 NativeAOT 入口、一份经两端核对的 .NET 许可与通知、项目 LICENSE 和 `SOURCE.txt`。`SOURCE.txt` 链接 GitHub 和 Gitee 的准确源码提交。准备发行时先确认两边的源码可以公开获取。`git archive` 的源码文件集合及各文件实际解压内容的 Git blob hash 均与准确提交树逐项核对，源码总量与 ZIP 在读取和展开前均有限额。构建报告保留归档哈希。构建还检查私有路径、文件类型和 PE 调试路径，发布前沿原流程核对实际公开内容。
+候选写入 `artifacts/release/core`，包含普通 Mod、Host、精确官方 Node 及其许可、两个 NativeAOT 入口、一份经两端核对的 .NET 许可与通知、项目 LICENSE 和 `SOURCE.txt`。`SOURCE.txt` 链接 GitHub 和 Gitee 的准确源码提交。准备发行时先确认两边的源码可以公开获取。`git archive` 的源码文件集合及各文件实际解压内容的 Git blob hash 均与准确提交树逐项核对，源码总量与 ZIP 在读取和展开前均有限额。构建报告保留归档哈希。构建还检查私有路径、文件类型和 PE 调试路径，发布前沿原流程核对实际公开内容。
 
 复用 `CoreManifest:1`，文件按相对路径排序，清单不列自身。直接运行候选内实际 NativeAOT Setup 的 `verify-core` 后，检查 `core` 目录只有清单及其列出的文件。此目录用于 Paradox Mods 的内容输入。构建从它生成同级 `SkylinesLink-<版本>-win-x64.zip`，作为 GitHub 与 Gitee 发行页共用的同一精简安装包，并重新打开 ZIP，逐项核对展开内容与清单的 SHA-256。玩家解压后从 `desktop/setup/SkylinesLink.Setup.exe` 开始安装。
 
