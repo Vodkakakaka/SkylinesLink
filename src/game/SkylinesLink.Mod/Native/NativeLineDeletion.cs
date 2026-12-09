@@ -151,26 +151,34 @@ namespace SkylinesLink.Mod.Native
             int connections = 0;
             foreach (var stop in stops)
             {
-                if (!entities.TryGetBuffer<ConnectedRoute>(stop, true, out var routes)) continue;
+                if (!entities.TryGetBuffer<ConnectedRoute>(stop, true, out var routes)) return null;
                 if (routes.Length > MaximumCount - connections) return null;
                 connections += routes.Length;
                 foreach (var route in routes)
                 {
                     var waypoint = route.m_Waypoint;
-                    if (!ownedWaypoints.Contains(waypoint) &&
-                        NativeEntityRead.Published(entities, waypoint) &&
-                        entities.TryGetComponent<Owner>(waypoint, out var owner) &&
-                        NativeEntityRead.Published(entities, owner.m_Owner))
-                    {
-                        if (owner.m_Owner == line) return null;
-                        otherLinks[(stop, waypoint)] = owner.m_Owner;
-                    }
+                    if (ownedWaypoints.Contains(waypoint)) continue;
+                    var link = (stop, waypoint);
+                    if (!TryRegisteredOwner(entities, stop, waypoint, out var otherLine) || otherLine == line || otherLinks.ContainsKey(link))
+                        return null;
+                    otherLinks.Add(link, otherLine);
                 }
             }
             return new WatchedLine(ownedWaypoints, ownedSegments, stops, otherLinks);
 
             bool Owned(Entity child) => NativeEntityRead.Published(entities, child) &&
                 entities.TryGetComponent<Owner>(child, out var owner) && owner.m_Owner == line;
+        }
+
+        private static bool TryRegisteredOwner(EntityManager entities, Entity stop, Entity waypoint, out Entity line)
+        {
+            line = Entity.Null;
+            if (!NativeEntityRead.Published(entities, waypoint) ||
+                !entities.TryGetComponent<Connected>(waypoint, out var connected) || connected.m_Connected != stop ||
+                !entities.TryGetComponent<Owner>(waypoint, out var owner) || !NativeEntityRead.Published(entities, owner.m_Owner))
+                return false;
+            line = owner.m_Owner;
+            return true;
         }
 
         private static bool IsStop(EntityManager entities, Entity target) => entities.HasComponent<TransportStop>(target) ||
@@ -195,7 +203,7 @@ namespace SkylinesLink.Mod.Native
                 foreach (var stop in stops)
                 {
                     if (!NativeEntityRead.Published(entities, stop) || !IsStop(entities, stop)) { stopsMissing++; continue; }
-                    if (!entities.TryGetBuffer<ConnectedRoute>(stop, true, out var routes)) continue;
+                    if (!entities.TryGetBuffer<ConnectedRoute>(stop, true, out var routes)) return null;
                     if (routes.Length > MaximumCount - connections) return null;
                     connections += routes.Length;
                     foreach (var route in routes)
@@ -203,9 +211,8 @@ namespace SkylinesLink.Mod.Native
                         var waypoint = route.m_Waypoint;
                         if (waypoints.Contains(waypoint)) lineLinks++;
                         else if (otherLinks.TryGetValue((stop, waypoint), out var original) &&
-                            NativeEntityRead.Published(entities, waypoint) &&
-                            entities.TryGetComponent<Owner>(waypoint, out var owner) && owner.m_Owner == original &&
-                            NativeEntityRead.Published(entities, original)) seen.Add((stop, waypoint));
+                            TryRegisteredOwner(entities, stop, waypoint, out var otherLine) && otherLine == original)
+                            seen.Add((stop, waypoint));
                     }
                 }
                 return new TransportLineDeleteEvidence(!entities.Exists(line), waypointsRemaining, segmentsRemaining,
