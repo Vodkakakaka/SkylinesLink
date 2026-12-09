@@ -703,6 +703,33 @@
       "output": "city-overview-v2"
     },
     {
+      "id": "economy.budget.get",
+      "toolName": "skylines_economy_budget_get",
+      "schemaRevision": "1",
+      "description": "按当前加载读取原版预算面板的收入、支出明细和净额。金额为每原版模拟日的预算速率，支出用负号表达，对照实际资金变化时请另读城市余额。",
+      "effect": "read",
+      "input": "economy-query",
+      "output": "economy-budget-result"
+    },
+    {
+      "id": "economy.loan.get",
+      "toolName": "skylines_economy_loan_get",
+      "schemaRevision": "1",
+      "description": "读取当前贷款本金、利率、利息和信用上限。给出目标总本金可取得原版只读报价，另列受信用及现金条件限制的报价本金和预计借还差额。",
+      "effect": "read",
+      "input": "economy-loan-query",
+      "output": "economy-loan-result"
+    },
+    {
+      "id": "economy.taxes.get",
+      "toolName": "skylines_economy_taxes_get",
+      "schemaRevision": "1",
+      "description": "按当前加载读取原版财政税率。一次返回全市、住宅/商业/工业/办公基准税率、五档学历及应税产品分项。每项以百分比表示，另列原版参数上下限。",
+      "effect": "read",
+      "input": "economy-query",
+      "output": "economy-taxes-result"
+    },
+    {
       "id": "utilities.overview.get",
       "toolName": "skylines_utility_overview_get",
       "schemaRevision": "1",

@@ -480,5 +480,10 @@
   "urn:skylineslink:contract:transport-route-preflight-result:1": "2c786054de0a665910c4aa8946422e0e84ff2bb523e601d0e1194d61f2f7f6bc",
   "urn:skylineslink:contract:game-launch-presentation-result:2": "2432a9f9db8d3035bfba230b4d9b2dbd31a253d4ef83bc74e067fd220a688a3c",
   "urn:skylineslink:contract:transport-route-preflight-result:2": "840b520f58a0f9e1c5ef143aa3c8b740ff0f75b6332f137ebe38109384f52f85",
-  "urn:skylineslink:contract:game-launch-receipt-result:4": "3989432ca45d82b77593142d84f6714801810e0e6e689d58e19838a9c1a4f33f"
+  "urn:skylineslink:contract:game-launch-receipt-result:4": "3989432ca45d82b77593142d84f6714801810e0e6e689d58e19838a9c1a4f33f",
+  "urn:skylineslink:contract:economy-budget-result:1": "3018a122a263bf69c234bb89ea26d6613475aad3c2fc49a3b17b1b42ab70db0c",
+  "urn:skylineslink:contract:economy-query:1": "649195f767ea8d57830eda2c9aabc71a5535811b77526cd4ae51e6edca6c8daf",
+  "urn:skylineslink:contract:economy-taxes-result:1": "5a47f6383721d7daa1601ff8fe3e173595232a9e10bb2c32c39e0c1f9e7cceab",
+  "urn:skylineslink:contract:economy-loan-query:1": "23b449f64d014a54a632e3a67c5a3310f8f4fdc4f72f40947aa189e3e4c5fa49",
+  "urn:skylineslink:contract:economy-loan-result:1": "3351a19b54bd739cb8a21adf10ef788a14c4ade78d893a699d0cff7fe9e0a116"
 }

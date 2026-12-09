@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-loan-query:1",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "targetPrincipal": {
+      "description": "拟调整后的总本金，按原版货币计。0 表示询问本次能否全部偿还。省略时只读当前贷款。",
+      "type": "integer", "minimum": 0, "maximum": 2147483647
+    }
+  },
+  "required": ["scope"],
+  "additionalProperties": false
+}

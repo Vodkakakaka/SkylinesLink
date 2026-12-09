@@ -22,6 +22,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportRoutePreflightQuery, type TransportRoutePreflightResultV2, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
+  type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
   type WorkplaceQuery, type WorkplaceResult } from '@skylineslink/contracts';
@@ -59,6 +60,9 @@ const entityReadIds = new Set([
   'buildings.upgrades.list',
   'buildings.upgrades.preflight',
   'workplaces.get',
+  'economy.budget.get',
+  'economy.loan.get',
+  'economy.taxes.get',
   'utilities.overview.get',
   'utilities.edge.get',
   'utilities.facility.get',
@@ -77,11 +81,11 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
   TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
-export type EntityQuery = EntityTargetQuery | UtilityOverviewQuery;
+export type EntityQuery = EntityTargetQuery | EconomyQuery | EconomyLoanQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResult | RoadZoningPreflightResultV4 |
-  UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  EconomyBudgetResult | EconomyLoanResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
@@ -130,6 +134,19 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
   if (!validReadScope(result.scope, instanceId) ||
       result.scope.instanceId !== input.scope.instanceId || result.scope.generation !== input.scope.generation)
     throw invalidResult();
+  if (binding.id === 'economy.budget.get') {
+    if (result.kind !== 'budget') throw invalidResult();
+    return result;
+  }
+  if (binding.id === 'economy.loan.get') {
+    if (result.kind !== 'loan' || result.offer?.targetPrincipal !== (input as EconomyLoanQuery).targetPrincipal ||
+        (result.offer && result.offer.principalChange !== result.offer.quoted.principal - result.current.principal)) throw invalidResult();
+    return result;
+  }
+  if (binding.id === 'economy.taxes.get') {
+    if (result.kind !== 'taxes') throw invalidResult();
+    return result;
+  }
   if (binding.id === 'utilities.overview.get') {
     if (result.kind !== 'utilities' || !(result.electricity || result.electricityTrade || result.water || result.waterTrade))
       throw invalidResult();

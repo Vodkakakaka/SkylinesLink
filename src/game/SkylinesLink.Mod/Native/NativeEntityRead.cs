@@ -104,6 +104,12 @@ namespace SkylinesLink.Mod.Native
                 return new EntityReadCapture(scope, NativeTransportStops.Capture(entities, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.TransportTaxiStands)
                 return new EntityReadCapture(scope, NativeTaxiStands.Capture(entities, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.EconomyBudget)
+                return new EntityReadCapture(scope, NativeEconomyBudget.Capture(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.EconomyLoan)
+                return new EntityReadCapture(scope, NativeEconomyLoan.Capture(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.EconomyTaxes)
+                return new EntityReadCapture(scope, NativeEconomyTaxes.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.UtilityOverview)
                 return new EntityReadCapture(scope, NativeUtilityOverview.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.UtilityOutside)
@@ -175,6 +181,9 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.NetworkAsset => new EntityReadCapture(scope, NativeNetworkAsset.Unavailable(reason)),
                 EntityReadKind.NetworkEdgeSearch => new EntityReadCapture(scope, NativeNetworkSearch.Unavailable(reason)),
                 EntityReadKind.BuildingSearch => new EntityReadCapture(scope, NativeBuildingSearch.Unavailable(reason)),
+                EntityReadKind.EconomyBudget => new EntityReadCapture(scope, NativeEconomyBudget.Unavailable(reason)),
+                EntityReadKind.EconomyLoan => new EntityReadCapture(scope, NativeEconomyLoan.Unavailable(reason)),
+                EntityReadKind.EconomyTaxes => new EntityReadCapture(scope, NativeEconomyTaxes.Unavailable(reason)),
                 EntityReadKind.UtilityOverview => new EntityReadCapture(scope, NativeUtilityOverview.Unavailable(reason)),
                 EntityReadKind.UtilityEdge => new EntityReadCapture(scope, NativeUtilityEdge.Unavailable(reason)),
                 EntityReadKind.UtilityFacility => new EntityReadCapture(scope, NativeUtilityFacility.Unavailable(reason)),

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-taxes-result:1",
+  "description": "当前存档的配置税率及原版税率区间，单位为百分比。区间来自原版参数，实际调整资格由游戏及对应操作确定。税率不含地区政策等修正。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "taxes" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "city": { "$ref": "#/$defs/Rate" },
+        "areas": { "$ref": "#/$defs/Areas" },
+        "residentialByEducation": {
+          "description": "索引 0 至 4 依次为未受教育、受教育程度低、受过教育、受过良好教育、受过高等教育。",
+          "type": "array", "minItems": 5, "maxItems": 5, "items": { "$ref": "#/$defs/Percent" }
+        },
+        "educationLimits": { "$ref": "#/$defs/Range" },
+        "resourceLimits": { "$ref": "#/$defs/Range" },
+        "resources": {
+          "description": "按原生资源标识列出应税产品。单个税区为 null 表示产品不属于该税区，整个分组为 null 表示产品目录不可用。",
+          "anyOf": [
+            { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/Resource" } },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["kind", "scope", "simulationFrame", "city", "areas", "residentialByEducation", "educationLimits", "resourceLimits", "resources"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Percent": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "NullablePercent": { "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647 },
+    "Range": {
+      "type": "object",
+      "properties": {
+        "minPercent": { "$ref": "#/$defs/Percent" },
+        "maxPercent": { "$ref": "#/$defs/Percent" }
+      },
+      "required": ["minPercent", "maxPercent"],
+      "additionalProperties": false
+    },
+    "Rate": {
+      "type": "object",
+      "properties": {
+        "percent": { "$ref": "#/$defs/Percent" },
+        "limits": { "$ref": "#/$defs/Range" }
+      },
+      "required": ["percent", "limits"],
+      "additionalProperties": false
+    },
+    "Areas": {
+      "type": "object",
+      "properties": {
+        "residential": { "$ref": "#/$defs/Rate" },
+        "commercial": { "$ref": "#/$defs/Rate" },
+        "industrial": { "$ref": "#/$defs/Rate" },
+        "office": { "$ref": "#/$defs/Rate" }
+      },
+      "required": ["residential", "commercial", "industrial", "office"],
+      "additionalProperties": false
+    },
+    "Resource": {
+      "type": "object",
+      "properties": {
+        "resource": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "commercialPercent": { "$ref": "#/$defs/NullablePercent" },
+        "industrialPercent": { "$ref": "#/$defs/NullablePercent" },
+        "officePercent": { "$ref": "#/$defs/NullablePercent" }
+      },
+      "required": ["resource", "commercialPercent", "industrialPercent", "officePercent"],
+      "additionalProperties": false
+    }
+  }
+}

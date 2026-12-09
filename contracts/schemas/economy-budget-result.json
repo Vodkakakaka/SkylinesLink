@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-budget-result:1",
+  "description": "当前存档的原版预算面板口径。金额为每原版模拟日的预算速率，以原版货币计。模拟帧是本次读取时刻。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "budget" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "incomePerSimulationDay": { "$ref": "#/$defs/Total" },
+        "expensesPerSimulationDay": { "$ref": "#/$defs/Total" },
+        "balancePerSimulationDay": { "$ref": "#/$defs/Total" },
+        "income": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/Entry" } },
+        "expenses": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/Entry" } }
+      },
+      "required": ["kind", "scope", "simulationFrame", "incomePerSimulationDay", "expensesPerSimulationDay", "balancePerSimulationDay", "income", "expenses"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Total": { "type": "integer", "minimum": -274877906944, "maximum": 274877906944 },
+    "Entry": {
+      "description": "source 是原版类别，金额沿预算面板用负号表示支出方向。",
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amountPerSimulationDay": { "type": "integer", "minimum": -2147483648, "maximum": 2147483648 }
+      },
+      "required": ["source", "amountPerSimulationDay"],
+      "additionalProperties": false
+    }
+  }
+}

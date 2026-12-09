@@ -6,7 +6,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   IndustryCompanyQuery, IndustryCompanyResult, IndustryResourceQuery, IndustryResourceResult,
   IndustrySupplyQuery, IndustrySupplyResult,
   UtilityEdgeQuery, UtilityEdgeResult, UtilityFacilityQuery, UtilityFacilityResult, UtilityOutsideQuery, UtilityOutsideResult,
-  UtilityOverviewQuery, UtilityOverviewResult,
+  EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult, EconomyTaxesResult, UtilityOverviewQuery, UtilityOverviewResult,
   BuildingSearchQueryV2, BuildingSearchResultV2,
   BuildingGarbageTransfersQuery, BuildingGarbageTransfersResult,
   BuildingServiceDistrictsQuery, BuildingServiceDistrictsResult,
@@ -514,6 +514,112 @@ test('路网空间查询在认证 MCP 保留高度范围和确切引用', async 
     await client.close();
     await host.close();
   }
+});
+
+test('MCP 预算明细保留支出方向、零收入和同次加载标识', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'budget-fixture', generation: '12' };
+  const query: EconomyQuery = { scope };
+  const sample = {
+    kind: 'budget', scope, simulationFrame: 818,
+    incomePerSimulationDay: 60, expensesPerSimulationDay: -82, balancePerSimulationDay: -22,
+    income: [
+      { source: 'TaxCommercial', amountPerSimulationDay: 60 },
+      { source: 'FeeParking', amountPerSimulationDay: 0 },
+    ],
+    expenses: [
+      { source: 'ServiceUpkeep', amountPerSimulationDay: -80 },
+      { source: 'LoanInterest', amountPerSimulationDay: -2 },
+    ],
+  } satisfies EconomyBudgetResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'economy.budget.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'budget-fixture', version: '1' }, { capabilities: {} });
+  try {
+    const headers = { authorization: 'Bearer ' + token };
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers } }));
+    const call = () => client.callTool({ name: 'skylines_economy_budget_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    reply = { ...sample, scope: { ...scope, instanceId: 'previous-game' } };
+    assert.equal((await call()).isError, true);
+    reply = { ...sample, expenses: [{ source: 'LoanInterest', amountPerSimulationDay: -2.5 }] };
+    assert.equal((await call()).isError, true);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 贷款报价关联目标本金，保留原版约束及预计偿还额', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'loan-fixture', generation: '18' };
+  let query: EconomyLoanQuery = { scope, targetPrincipal: 0 };
+  const sample = {
+    kind: 'loan', scope, simulationFrame: 129, creditLimit: 600000,
+    current: { principal: 100000, interestPercentPerSimulationDay: 5, interestPerSimulationDay: 5000 },
+    offer: {
+      targetPrincipal: 0,
+      quoted: { principal: 75000, interestPercentPerSimulationDay: 4, interestPerSimulationDay: 3000 },
+      principalChange: -25000,
+    }
+  } satisfies EconomyLoanResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'economy.loan.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'loan-fixture', version: '1' }, { capabilities: {} });
+  try {
+    const headers = { authorization: 'Bearer ' + token };
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers } }));
+    const call = () => client.callTool({ name: 'skylines_economy_loan_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    reply = { ...sample, offer: { ...sample.offer, targetPrincipal: 5 } };
+    assert.equal((await call()).isError, true);
+    reply = { ...sample, offer: { ...sample.offer, principalChange: 75000 } };
+    assert.equal((await call()).isError, true);
+    reply = { ...sample, offer: null };
+    assert.equal((await call()).isError, true);
+    query = { scope };
+    assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 财政税率归属当前加载并保留零税率、负税率和不适用项', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'economy-fixture', generation: '9' };
+  const query: EconomyQuery = { scope };
+  const baseline = { percent: 10, limits: { minPercent: -10, maxPercent: 30 } };
+  const sample = {
+    kind: 'taxes', scope, simulationFrame: 129,
+    city: baseline,
+    areas: { residential: baseline, commercial: baseline, industrial: baseline, office: baseline },
+    residentialByEducation: [-6, 0, 8, 10, 12],
+    educationLimits: baseline.limits, resourceLimits: baseline.limits,
+    resources: [{ resource: 'Food', commercialPercent: 0, industrialPercent: -5, officePercent: null }],
+  } satisfies EconomyTaxesResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'economy.taxes.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'economy-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: 'Bearer ' + token } } }));
+    const call = () => client.callTool({ name: 'skylines_economy_taxes_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    reply = { ...sample, resources: null };
+    assert.deepEqual((await call()).structuredContent, reply);
+    reply = { ...sample, scope: { ...scope, generation: '8' } };
+    assert.equal((await call()).isError, true);
+    reply = { ...sample, residentialByEducation: [0, 8, 10, 12] };
+    assert.equal((await call()).isError, true);
+    reply = { kind: 'unavailable', reason: 'TAX_PARAMETERS_UNAVAILABLE' };
+    assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
 test('公用设施总览经认证 MCP 区分容量、实际满足和外部流量', async () => {

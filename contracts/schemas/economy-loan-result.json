@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-loan-result:1",
+  "description": "当前存档的贷款状态及可选原版只读报价。不同本金可有不同利率。货币和模拟时间均沿原版口径。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "loan" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "creditLimit": { "$ref": "#/$defs/Principal" },
+        "current": { "$ref": "#/$defs/Terms" },
+        "offer": { "anyOf": [{ "$ref": "#/$defs/Offer" }, { "type": "null" }] }
+      },
+      "required": ["kind", "scope", "simulationFrame", "creditLimit", "current", "offer"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Principal": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "Terms": {
+      "type": "object",
+      "properties": {
+        "principal": { "$ref": "#/$defs/Principal" },
+        "interestPercentPerSimulationDay": { "type": "number", "minimum": -1.0e40, "maximum": 1.0e40 },
+        "interestPerSimulationDay": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+      },
+      "required": ["principal", "interestPercentPerSimulationDay", "interestPerSimulationDay"],
+      "additionalProperties": false
+    },
+    "Offer": {
+      "type": "object",
+      "properties": {
+        "targetPrincipal": { "$ref": "#/$defs/Principal" },
+        "quoted": { "$ref": "#/$defs/Terms" },
+        "principalChange": {
+          "description": "报价本金减当前本金。正数为预计新借金额，负数为预计偿还金额。",
+          "type": "integer", "minimum": -2147483647, "maximum": 2147483647
+        }
+      },
+      "required": ["targetPrincipal", "quoted", "principalChange"],
+      "additionalProperties": false
+    }
+  }
+}
