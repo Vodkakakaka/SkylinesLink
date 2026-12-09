@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import schemaIdentities from '../../../contracts/schema-identities.generated.json' with { type: 'json' };
 
-export const currentMixedHistoryRevision = 34;
+export const currentMixedHistoryRevision = Math.max(...Object.keys(schemaIdentities)
+  .map(id => Number(/^urn:skylineslink:contract:operation-history-checkpoint:(\d+)$/.exec(id)?.[1] ?? 0)));
+assert.ok(currentMixedHistoryRevision > 2 && currentMixedHistoryRevision <= 255, 'current checkpoint revision must fit the frame');
 
 // The reader enforces its own 5s protocol deadline after CLR startup. The
 // parent also owns process setup and pipe drain; it must not kill at that same 5s.

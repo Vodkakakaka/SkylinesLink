@@ -504,69 +504,38 @@ namespace SkylinesLink.RuntimeProbe
                     }
                     if (includeEconomyTax)
                     {
-                        const string id = "synthetic-food-tax";
-                        var target = new EconomyTaxTarget("commercial", null, "Food", 10, 14);
-                        var key = new SubmissionKey(operationKey.WriteContextId, id);
-                        var intent = new OperationIntent(id, operationSource.InstanceId, key, OperationCommandHash.Compute(operationSource, target),
-                            profile, subject.AuthorityEpoch, subject.Epoch, operationSource, target, subject.ProfileInstanceId);
-                        using var ticket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture tax credit unavailable.");
-                        await Done(ticket.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
-                        await Done(ticket.AppendAsync(new CommitIntended(id, target, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
-                        var actual = new SkylinesLink.Contracts.EconomyTaxObservation {
+                        var actualTax = new SkylinesLink.Contracts.EconomyTaxObservation {
                             SelectedPercent = 14, CityPercent = 10, ResidentialPercent = 10, CommercialPercent = 11,
                             IndustrialPercent = 10, OfficePercent = 10, ResidentialByEducation = new() { 10, 10, 10, 10, 10 },
                             ResourceNames = new() { "Food" }, CommercialByResource = new() { 14 },
                             IndustrialByResource = new() { 10 }, OfficeByResource = new() { null },
                         };
-                        await Done(ticket.AppendAsync(new EconomyTaxFinished(id, SubmissionKnowledge.Submitted,
-                            "TAX_RATE_APPLIED", actual), JournalSlot.Terminal));
+                        await AppendSetting(new EconomyTaxTarget("commercial", null, "Food", 10, 14), new EconomyTaxFinished(
+                            "synthetic-food-tax", SubmissionKnowledge.Submitted, "TAX_RATE_APPLIED", actualTax));
 
-                        const string feeId = "synthetic-water-fee";
-                        var feeTarget = new EconomyServiceFeeTarget(14, 2, "Water", 0.2, 0.1);
-                        var feeKey = new SubmissionKey(operationKey.WriteContextId, feeId);
-                        var feeIntent = new OperationIntent(feeId, operationSource.InstanceId, feeKey,
-                            OperationCommandHash.Compute(operationSource, feeTarget), profile, subject.AuthorityEpoch, subject.Epoch, operationSource, feeTarget, subject.ProfileInstanceId);
-                        using var feeTicket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture service fee credit unavailable.");
-                        await Done(feeTicket.AppendAsync(new OperationAccepted(feeIntent), JournalSlot.Normal));
-                        await Done(feeTicket.AppendAsync(new CommitIntended(feeId, feeTarget, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
-                        await Done(feeTicket.AppendAsync(new EconomyServiceFeeFinished(feeId, SubmissionKnowledge.Submitted,
-                            "SERVICE_FEE_APPLIED", feeTarget.DesiredRate), JournalSlot.Terminal));
-
-                        const string loanId = "synthetic-repay-loan";
-                        var loan = new EconomyLoanTarget(12000, 0);
-                        var loanKey = new SubmissionKey(operationKey.WriteContextId, loanId);
-                        var loanIntent = new OperationIntent(loanId, operationSource.InstanceId, loanKey,
-                            OperationCommandHash.Compute(operationSource, loan), profile, subject.AuthorityEpoch, subject.Epoch,
-                            operationSource, loan, subject.ProfileInstanceId);
-                        using var loanTicket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture loan credit unavailable.");
-                        await Done(loanTicket.AppendAsync(new OperationAccepted(loanIntent), JournalSlot.Normal));
-                        await Done(loanTicket.AppendAsync(new CommitIntended(loanId, loan, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
-                        await Done(loanTicket.AppendAsync(new EconomyLoanFinished(loanId, SubmissionKnowledge.Submitted,
-                            "LOAN_PRINCIPAL_OBSERVED", 0), JournalSlot.Terminal));
-
-                        const string budgetId = "synthetic-water-budget";
-                        var budget = new EconomyServiceBudgetTarget(14, 2, 100, 125);
-                        var budgetKey = new SubmissionKey(operationKey.WriteContextId, budgetId);
-                        var budgetIntent = new OperationIntent(budgetId, operationSource.InstanceId, budgetKey,
-                            OperationCommandHash.Compute(operationSource, budget), profile, subject.AuthorityEpoch, subject.Epoch,
-                            operationSource, budget, subject.ProfileInstanceId);
-                        using var budgetTicket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture service budget credit unavailable.");
-                        await Done(budgetTicket.AppendAsync(new OperationAccepted(budgetIntent), JournalSlot.Normal));
-                        await Done(budgetTicket.AppendAsync(new CommitIntended(budgetId, budget, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
-                        await Done(budgetTicket.AppendAsync(new EconomyServiceBudgetFinished(budgetId, SubmissionKnowledge.Submitted,
-                            "SERVICE_BUDGET_APPLIED", 125), JournalSlot.Terminal));
-
-                        const string cityPolicyId = "synthetic-city-policy";
+                        var fee = new EconomyServiceFeeTarget(14, 2, "Water", 0.2, 0.1);
+                        await AppendSetting(fee, new EconomyServiceFeeFinished("synthetic-water-fee", SubmissionKnowledge.Submitted,
+                            "SERVICE_FEE_APPLIED", fee.DesiredRate));
+                        await AppendSetting(new EconomyLoanTarget(12000, 0), new EconomyLoanFinished(
+                            "synthetic-repay-loan", SubmissionKnowledge.Submitted, "LOAN_PRINCIPAL_OBSERVED", 0));
+                        await AppendSetting(new EconomyServiceBudgetTarget(14, 2, 100, 125), new EconomyServiceBudgetFinished(
+                            "synthetic-water-budget", SubmissionKnowledge.Submitted, "SERVICE_BUDGET_APPLIED", 125));
                         var policy = new CityPolicyTarget(51, 4, (false, 0), (true, 0.2), (66, 3));
-                        var policyKey = new SubmissionKey(operationKey.WriteContextId, cityPolicyId);
-                        var policyIntent = new OperationIntent(cityPolicyId, operationSource.InstanceId, policyKey,
-                            OperationCommandHash.Compute(operationSource, policy), profile, subject.AuthorityEpoch, subject.Epoch,
-                            operationSource, policy, subject.ProfileInstanceId);
-                        using var policyTicket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture city policy credit unavailable.");
-                        await Done(policyTicket.AppendAsync(new OperationAccepted(policyIntent), JournalSlot.Normal));
-                        await Done(policyTicket.AppendAsync(new CommitIntended(cityPolicyId, policy, new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
-                        await Done(policyTicket.AppendAsync(new CityPolicyFinished(cityPolicyId, SubmissionKnowledge.Submitted,
-                            "CITY_POLICY_APPLIED", policy.Desired), JournalSlot.Terminal));
+                        await AppendSetting(policy, new CityPolicyFinished("synthetic-city-policy", SubmissionKnowledge.Submitted,
+                            "CITY_POLICY_APPLIED", policy.Desired));
+
+                        async Task AppendSetting(OperationTarget target, NativeMutationFinished terminal)
+                        {
+                            var key = new SubmissionKey(operationKey.WriteContextId, terminal.OperationId);
+                            var intent = new OperationIntent(terminal.OperationId, operationSource.InstanceId, key,
+                                OperationCommandHash.Compute(operationSource, target), profile, subject.AuthorityEpoch, subject.Epoch,
+                                operationSource, target, subject.ProfileInstanceId);
+                            using var ticket = journal.TryReserveOperation() ?? throw new InvalidOperationException("Fixture setting credit unavailable.");
+                            await Done(ticket.AppendAsync(new OperationAccepted(intent), JournalSlot.Normal));
+                            await Done(ticket.AppendAsync(new CommitIntended(terminal.OperationId, target,
+                                new NativeHostIdentity(101, 123456)), JournalSlot.Normal));
+                            await Done(ticket.AppendAsync(terminal, JournalSlot.Terminal));
+                        }
                     }
                     publisher = new HistoryPublisher(journal, new AtomicHistoryStore(boundary, lease, environment), environment,
                         taskCount == 8 ? RepeatScalar(0x1f600, 64) : "0.1.0-fixture",
