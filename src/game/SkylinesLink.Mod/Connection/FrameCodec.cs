@@ -8,7 +8,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Contracts;
 using SkylinesLink.Application.Operations;
-using SkylinesLink.Mod.Runtime;
 
 namespace SkylinesLink.Mod.Connection
 {
@@ -31,18 +30,21 @@ namespace SkylinesLink.Mod.Connection
                 if (waitForData) timeout.CancelAfter(deadline);
                 // In byte mode an OS read returns available data up to the full header.
                 // Later fragments share this same deadline.
-                if (received < header.Length) await ReadHeaderRemainderAsync(stream, header, received, timeout.Token).ConfigureAwait(false);
+                if (received < header.Length) await ReadRemainderAsync(stream, header, received, timeout.Token).ConfigureAwait(false);
                 int length = DecodeLength(header, limits.MaximumPayloadBytes);
                 string json;
-                try
+                using (ReservePayload(payloadBudget, length))
                 {
-                    using (var payload = await OwnedPayload.ReadExactlyAsync(stream, length,
-                        payloadBudget ?? new CapacityBudget(1, limits.MaximumPayloadBytes), timeout.Token).ConfigureAwait(false))
-                    using (var reader = payload.TryAcquireReader()!) json = reader.DecodeUtf8();
+                    var payload = new byte[length];
+                    try
+                    {
+                        await ReadRemainderAsync(stream, payload, 0, timeout.Token).ConfigureAwait(false);
+                        json = StrictUtf8.GetString(payload);
+                    }
+                    catch (DecoderFallbackException) { throw new PipeProtocolException("INVALID_UTF8"); }
+                    catch (EndOfStreamException) { throw new PipeProtocolException("TRUNCATED_FRAME"); }
+                    finally { Array.Clear(payload, 0, payload.Length); }
                 }
-                catch (DecoderFallbackException) { throw new PipeProtocolException("INVALID_UTF8"); }
-                catch (EndOfStreamException) { throw new PipeProtocolException("TRUNCATED_FRAME"); }
-                catch (PayloadCapacityException) { throw new PipeProtocolException("PAYLOAD_BUDGET"); }
                 try { return (ContractJson.ParseWire(json, limits.MaximumJsonDepth, limits.MaximumJsonTokens), length); }
                 catch (ContractValidationException error) { throw WireJsonError(error); }
             }
@@ -88,24 +90,21 @@ namespace SkylinesLink.Mod.Connection
             header[0] = (byte)'S'; header[1] = (byte)'L'; header[2] = (byte)'N'; header[3] = (byte)'K'; header[4] = 1;
             uint length = checked((uint)frame.PayloadBytes);
             header[8] = (byte)length; header[9] = (byte)(length >> 8); header[10] = (byte)(length >> 16); header[11] = (byte)(length >> 24);
-            OwnedPayload payload;
+            using var reservation = ReservePayload(payloadBudget, frame.PayloadBytes);
+            var payload = new byte[frame.PayloadBytes];
             try
             {
-                payload = OwnedPayload.FromUtf8(frame.Json, frame.PayloadBytes,
-                    payloadBudget ?? new CapacityBudget(1, limits.MaximumPayloadBytes));
-            }
-            catch (PayloadCapacityException) { throw new PipeProtocolException("PAYLOAD_BUDGET"); }
-            using (payload)
-            using (var reader = payload.TryAcquireReader()!)
-            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
-            using (timeout.Token.Register(stream.Dispose))
-            {
+                int written = StrictUtf8.GetBytes(frame.Json, 0, frame.Json.Length, payload, 0);
+                if (written != payload.Length) throw new InvalidOperationException("The frozen frame length changed.");
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                using var cleanup = timeout.Token.Register(stream.Dispose);
                 timeout.CancelAfter(limits.SendTimeout);
-                // 握手期间串行；认证后仅owned sender使用此入口，头和载荷不能交错。
+                // The single sender holds the buffer and its budget until the actual writes complete.
                 await stream.WriteAsync(header, 0, header.Length, timeout.Token).ConfigureAwait(false);
-                await reader.WriteToAsync(stream, timeout.Token).ConfigureAwait(false);
+                await stream.WriteAsync(payload, 0, payload.Length, timeout.Token).ConfigureAwait(false);
                 await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
             }
+            finally { Array.Clear(payload, 0, payload.Length); }
         }
 
         internal sealed class FrozenFrame
@@ -118,7 +117,10 @@ namespace SkylinesLink.Mod.Connection
         private static PipeProtocolException WireJsonError(ContractValidationException error) =>
             new PipeProtocolException(error.Issues[0].Code == "JSON_LIMIT" ? "JSON_LIMIT" : "INVALID_JSON");
 
-        private static async Task ReadHeaderRemainderAsync(Stream stream, byte[] buffer, int offset, CancellationToken cancellation)
+        private static CapacityReservation? ReservePayload(CapacityBudget? budget, int length) =>
+            budget == null ? null : budget.TryReserve(length) ?? throw new PipeProtocolException("PAYLOAD_BUDGET");
+
+        private static async Task ReadRemainderAsync(Stream stream, byte[] buffer, int offset, CancellationToken cancellation)
         {
             while (offset < buffer.Length)
             {
