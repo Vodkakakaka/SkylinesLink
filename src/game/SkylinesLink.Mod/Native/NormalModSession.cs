@@ -267,6 +267,26 @@ namespace SkylinesLink.Mod.Native
             }
         }
 
+        private SystemResourcesResultV2Graphics? ReadGraphicsResources()
+        {
+            try
+            {
+                var device = UnityEngine.SystemInfo.graphicsDeviceType;
+                if (device == UnityEngine.Rendering.GraphicsDeviceType.Null) return null;
+                int memory = UnityEngine.SystemInfo.graphicsMemorySize;
+                return new() {
+                    Api = device.ToString(), ObservedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    ApproximateMemoryMB = memory > 0 ? memory : (long?)null,
+                    SavePreviewReadbackSupported = NativeCitySave.SupportsPreviewReadback()
+                };
+            }
+            catch (UnityEngine.UnityException error)
+            {
+                report?.Invoke("SkylinesLink graphics capability sample unavailable: " + error.GetType().Name);
+                return null;
+            }
+        }
+
         private void StartLifetime(ApplyRequest? request)
         {
             RequireMainThread();
@@ -277,7 +297,7 @@ namespace SkylinesLink.Mod.Native
                 launch == Guid.Empty && presentation == null ? null :
                     (id, commit) => presentation?.RequestRelease(id, commit) ?? "unavailable",
                 launch == Guid.Empty && presentation == null ? null : id => presentation?.RequestRead(id),
-                requireBundledMatch: loadedModSource == LoadedModSource.ParadoxMods);
+                requireBundledMatch: loadedModSource == LoadedModSource.ParadoxMods, graphicsResources: ReadGraphicsResources());
             connection = created;
             cityOverviewCollector = new NativeCityOverviewCollector(updateSystem, created.Context);
             buildingCollector = new NativeBuildingInspectionCollector(updateSystem, created.Context);

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startRelayChild, relayClientTransport } from './relay-fixture.ts';
 import { startRuntimeFixture } from './runtime-fixture.ts';
-import { capabilities, requireContract, schemaIds, type OperationLookupV39, type SystemResourcesResult, type TaskCreateDecisionLookup, type TaskCreateResult,
+import { capabilities, requireContract, schemaIds, type OperationLookupV39, type SystemResourcesResultV2, type TaskCreateDecisionLookup, type TaskCreateResult,
   type TaskWriteContext, type TaskListV2, type TaskGoalReviseQuery, type TaskGoalRevisionDecision } from '../../contracts/ts/index.ts';
 import { startHttpHost, type HttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
@@ -281,8 +281,8 @@ test('真实HTTP两跳：两代SDK经发现与net48查回同一持久受理，�
       const resources = await client.callTool({ name: 'skylines_system_resources_get', arguments: {} });
       assert.notEqual(resources.isError, true);
       noSecrets(resources);
-      requireContract(schemaIds.SystemResourcesResult, resources.structuredContent);
-      const sample = resources.structuredContent as SystemResourcesResult;
+      requireContract(schemaIds.SystemResourcesResultV2, resources.structuredContent);
+      const sample = resources.structuredContent as SystemResourcesResultV2;
       assert.equal(sample.instanceId, fixture.ready.instanceId);
       assert.ok(sample.systemLogicalProcessors !== null && sample.systemLogicalProcessors > 0);
       assert.ok(sample.processWorkingSetBytes !== null && sample.processWorkingSetBytes > 0);

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace SkylinesLink.Application.Operations
 {
@@ -41,13 +42,19 @@ namespace SkylinesLink.Application.Operations
             lock (sync) return new CapacityUsage(count, capacity, peakCount, peakCapacity);
         }
 
-        internal void Release(int releasedCapacity)
+        internal void Release(ref CapacityBudget? owner, int releasedCapacity)
         {
-            lock (sync) { count--; capacity -= releasedCapacity; }
+            lock (sync)
+            {
+                if (!ReferenceEquals(owner, this)) return;
+                count--;
+                capacity -= releasedCapacity;
+                Volatile.Write(ref owner, null);
+            }
         }
     }
 
-    public sealed class CapacityUsage
+    public readonly struct CapacityUsage
     {
         internal CapacityUsage(int count, long capacity, int peakCount, long peakCapacity)
         { Count = count; Capacity = capacity; PeakCount = peakCount; PeakCapacity = peakCapacity; }
@@ -59,18 +66,9 @@ namespace SkylinesLink.Application.Operations
 
     public sealed class CapacityReservation : IDisposable
     {
-        private readonly object sync = new object();
         private CapacityBudget? budget;
         internal CapacityReservation(CapacityBudget budget, int capacity) { this.budget = budget; Capacity = capacity; }
         public int Capacity { get; }
-        public void Dispose()
-        {
-            lock (sync)
-            {
-                if (budget == null) return;
-                budget.Release(Capacity);
-                budget = null;
-            }
-        }
+        public void Dispose() => Volatile.Read(ref budget)?.Release(ref budget, Capacity);
     }
 }

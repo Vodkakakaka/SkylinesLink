@@ -372,11 +372,11 @@
     {
       "id": "system.resources.get",
       "toolName": "skylines_system_resources_get",
-      "schemaRevision": "1",
-      "description": "按需读取游戏所在系统的逻辑处理器和物理内存、系统提交余量、游戏进程的可提交空间和工作集。内存数值以字节计。",
+      "schemaRevision": "2",
+      "description": "读取当前游戏实例的 CPU、内存和图形设备能力，区分系统提交余量、进程可提交、工作集和 Unity 报告的图形内存。缺失计量保留 null。",
       "effect": "read",
       "input": "empty",
-      "output": "system-resources-result"
+      "output": "system-resources-result-v2"
     },
     {
       "id": "game.maps.list",

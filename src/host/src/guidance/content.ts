@@ -322,7 +322,7 @@ When the player explicitly asks to take over, call \`skylines_game_launch_releas
 
 When the user asks to exit, use \`skylines_game_exit\` with Control and a current submission key. For save and exit, first confirm a save in the current loaded city and pass its operation ID as \`saveOperationId\`. Pass \`null\` when the user chooses to quit without saving. Use the original key to query the request. \`GAME_EXIT_REQUESTED\` means the native quit call was made. Use an explicit history query with the same key to retrieve the published request after disconnect. The history response may include the original process observation. A gone process with no exit code leaves the outcome unknown.
 
-For expensive work, use \`skylines_system_resources_get\` with \`{}\` and Read permission. Physical availability, system and process commit headroom, process address space and working set each describe a different resource. Memory counters are sampled in bytes, and \`null\` means a counter is unavailable. Use the relevant headroom, CPU affinity and the cost of the work to size optional batches. Keep capacity for saves, cancellation and reliable results.
+For expensive work, use \`skylines_system_resources_get\` with \`{}\` and Read permission. Use CPU affinity, physical availability, system and process commit headroom, and the cost of the work to size optional batches. Process address space and working set are separate byte counts. \`graphics\` reports the game’s graphics API, estimated video memory in MB, and whether the device supports save-preview readback. \`null\` means the observation is unavailable. Keep capacity for saves, cancellation and reliable results.
 
 Keep distant areas at the level of purpose, relationships and constraints. Refine the near-term area and its dependencies. For work about to be built, obtain the required native geometry, impacts and cost checks for that area.
 
@@ -388,7 +388,7 @@ Player actions can change the facts during work. Recheck affected evidence and q
 
 用户要求退出时，持 Control 权限和当前提交键调用 \`skylines_game_exit\`。需要保存时，先确认当前加载范围的保存已完成，再将该次操作 ID 填入 \`saveOperationId\`。用户明确无需保存时传 \`null\`。用原提交键查询。\`GAME_EXIT_REQUESTED\` 表示已调用原版退出接口，断开后可用原键显式查询已发布历史。离线查询同时观察原进程。仅确认原进程已消失时，退出码和退出是否正常仍未知。
 
-安排高成本工作前，持 Read 权限以 \`{}\` 调用 \`skylines_system_resources_get\`。可用物理内存、系统和进程提交余量、进程地址空间与工作集分别衡量不同资源。内存按字节计，\`null\` 表示本次读不到该指标。按相关资源余量、CPU 亲和范围及操作成本确定可选批次大小，保留保存、取消和可靠回执所需容量。
+安排高成本工作前，持 Read 权限以 \`{}\` 调用 \`skylines_system_resources_get\`。按 CPU 亲和范围、可用物理内存、系统和进程提交余量及操作成本确定可选批次。进程地址空间和工作集分别以字节计。\`graphics\` 给出游戏实际使用的图形 API、估计图形内存（MB）和存档预览回读能力。\`null\` 表示观测缺失。保留保存、取消和可靠回执所需容量。
 
 远期区域保留用途、关系和约束。细化近期要施工的范围及其依赖，核齐该范围的原生几何、影响和费用。
 

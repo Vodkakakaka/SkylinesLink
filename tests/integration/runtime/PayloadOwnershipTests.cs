@@ -25,6 +25,13 @@ namespace SkylinesLink.RuntimeProbe
                 Check(budget.Read().Count == 1 && budget.Read().Capacity == 8, "reservation releases once");
             }
             Check(budget.Read().Count == 0 && budget.Read().PeakCapacity == 16, "capacity peak survives release");
+            using (var shared = budget.TryReserve(5)!)
+            using (var remaining = budget.TryReserve(7)!)
+            {
+                await Program.MustComplete(Task.WhenAll(Task.Run(shared.Dispose), Task.Run(shared.Dispose)));
+                var usage = budget.Read();
+                Check(usage.Count == 1 && usage.Capacity == 7, "concurrent disposal releases only the original reservation");
+            }
             Program.Expect<PayloadCapacityException>(() => OwnedPayload.CopyFrom(new byte[17], budget)); checks++;
             Check(budget.Read().Capacity == 0, "single oversized payload refused before ownership");
 

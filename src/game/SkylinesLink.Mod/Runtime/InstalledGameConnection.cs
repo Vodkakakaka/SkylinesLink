@@ -34,6 +34,7 @@ namespace SkylinesLink.Mod.Runtime
         private readonly Func<Guid, Func<Action, bool>, string>? releasePresentation;
         private readonly Func<Guid, DeferredCapabilityRead?>? readPresentation;
         private readonly GameConnectionLifecycle lifecycle;
+        private readonly SystemResourcesResultV2Graphics? graphicsResources;
         private InstalledCoreBinding? binding;
         private Task<bool>? closing;
         private Task? configuration;
@@ -45,7 +46,8 @@ namespace SkylinesLink.Mod.Runtime
             string? initialProfile = null, bool allowCityChanges = false, ModBundleOrigin? bundledOrigin = null,
             ScheduledOperationExecutors? scheduledOperations = null, bool? localHttp = null, Guid launchRequest = default,
             Func<Guid, Func<Action, bool>, string>? releasePresentation = null,
-            Func<Guid, DeferredCapabilityRead?>? readPresentation = null, bool requireBundledMatch = false)
+            Func<Guid, DeferredCapabilityRead?>? readPresentation = null, bool requireBundledMatch = false,
+            SystemResourcesResultV2Graphics? graphicsResources = null)
         {
             this.environment = AuthorizationState.NormalizeEnvironment(environment);
             if (components == null) throw new ArgumentNullException(nameof(components));
@@ -60,6 +62,7 @@ namespace SkylinesLink.Mod.Runtime
             this.launchRequest = launchRequest;
             this.releasePresentation = releasePresentation;
             this.readPresentation = readPresentation;
+            this.graphicsResources = graphicsResources;
             Context = new WorldContextTracker(Guid.NewGuid().ToString("N"));
             Context.MarkUnavailable();
             Modules = new ModuleRuntimeObservationBroker(Context.Read().InstanceId);
@@ -196,7 +199,7 @@ namespace SkylinesLink.Mod.Runtime
                     buildingPlacement: BuildingPlacement, buildingDefinition: BuildingDefinition, zoneReads: ZoneReads,
                     releasePresentation: releasePresentation == null ? null : (id, subject) =>
                         releasePresentation(id, decide => lifecycle.Owner?.Authority.TryCommit(subject, GrantScope.Control, decide) == true),
-                    readPresentation: readPresentation == null ? null : ReadPresentation),
+                    readPresentation: readPresentation == null ? null : ReadPresentation, graphicsResources: graphicsResources),
                 initializeEmpty: initialProfile != null, cancellationToken: cancellation, recoverLocalSaves: scheduledOperations?.SupportsSaveRecovery == true,
                 launchRequest: launchRequest).ConfigureAwait(false);
             if (owner == null)

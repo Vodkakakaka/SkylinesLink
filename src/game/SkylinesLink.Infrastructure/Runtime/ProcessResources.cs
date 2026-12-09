@@ -7,9 +7,12 @@ namespace SkylinesLink.Infrastructure.Runtime
 {
     public static class ProcessResources
     {
-        public static SystemResourcesResult Read(string instanceId)
+        public static SystemResourcesResultV2 Read(string instanceId, SystemResourcesResultV2Graphics? graphics = null)
         {
-            var result = new SystemResourcesResult { InstanceId = instanceId, SampledAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+            var result = new SystemResourcesResultV2 {
+                InstanceId = instanceId, SampledAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Graphics = graphics
+            };
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return result;
 
             var process = GetCurrentProcess();

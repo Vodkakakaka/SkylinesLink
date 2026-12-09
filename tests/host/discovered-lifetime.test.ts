@@ -50,6 +50,8 @@ test('资源采样只接受当前认证实例，拒绝错绑后同一连接仍�
     systemCommitAvailableBytes: 19327352832, processCommitAvailableBytes: 19327352832,
     processVirtualAvailableBytes: 140737488355328, processPrivateCommitBytes: 1073741824,
     processWorkingSetBytes: 536870912,
+    graphics: { api: 'Direct3D11', observedAtUnixMs: 1699999999800,
+      approximateMemoryMB: 8192, savePreviewReadbackSupported: true },
   };
   let result = { ...sample, instanceId: 'previous-game' };
   let calls = 0;
@@ -58,10 +60,10 @@ test('资源采样只接受当前认证实例，拒绝错绑后同一连接仍�
     connect: async () => ({ connection, usage: { closed: false }, async call() { calls++; return result; }, async close() {} }),
   });
   try {
-    await assert.rejects(game.call('system.resources.get', '1', {}, signal()),
+    await assert.rejects(game.call('system.resources.get', '2', {}, signal()),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
     result = sample;
-    assert.equal(await game.call('system.resources.get', '1', {}, signal()), sample);
+    assert.equal(await game.call('system.resources.get', '2', {}, signal()), sample);
     assert.equal(calls, 2);
   } finally { await game.close(); }
 });

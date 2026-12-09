@@ -355,11 +355,13 @@ namespace SkylinesLink.Mod.Native
         private static SaveOperationFinished WithReason(SaveOperationFinished value, string reason) =>
             new SaveOperationFinished(value.OperationId, value.Submission, reason, value.NativeReturnValue, value.CompletionEventSuccess, value.Artifact);
 
+        internal static bool SupportsPreviewReadback() =>
+            SystemInfo.supportsAsyncGPUReadback && SystemInfo.IsFormatSupported(PreviewFormat, FormatUsage.Render) &&
+            SystemInfo.IsFormatSupported(PreviewFormat, FormatUsage.ReadPixels);
+
         private static void RequirePreviewDevice()
         {
-            if (!SystemInfo.supportsAsyncGPUReadback || !SystemInfo.IsFormatSupported(PreviewFormat, FormatUsage.Render) ||
-                !SystemInfo.IsFormatSupported(PreviewFormat, FormatUsage.ReadPixels))
-                throw new OperationRejectedException("SAVE_PREVIEW_DEVICE_UNSUPPORTED");
+            if (!SupportsPreviewReadback()) throw new OperationRejectedException("SAVE_PREVIEW_DEVICE_UNSUPPORTED");
         }
 
         private static async Task<ScreenCaptureHelper.AsyncRequest> CapturePreviewAsync(World world)

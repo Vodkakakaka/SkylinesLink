@@ -2401,7 +2401,8 @@ namespace SkylinesLink.RuntimeProbe
             f.Context.EnterLoading();
             long earliest = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await Send(client, f.Limits, "loading-resources", capability, new JObject());
-            var result = ContractCodec.DecodeSystemResourcesResult((await Read(client, f.Limits, capability))["result"]!);
+            var result = ContractCodec.DecodeSystemResourcesResultV2((await Read(client, f.Limits, capability))["result"]!);
+            Check(result.Graphics == null, "Windows resource sampling leaves GPU facts unknown without a native graphics observer");
             Check(result.InstanceId == f.Identity.InstanceId && result.SampledAtUnixMs >= earliest &&
                 result.SystemLogicalProcessors is > 0 && (result.ProcessAffinityLogicalProcessors == null ||
                     result.ProcessAffinityLogicalProcessors <= result.SystemLogicalProcessors),

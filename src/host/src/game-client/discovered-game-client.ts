@@ -293,7 +293,7 @@ export class DiscoveredGameClient implements GameClient {
       const game = await this.#live(combined);
       const response = game.call(id, revision, args, combined);
       const menuScoped = isMenuScopedRead(id, revision);
-      const resourceSample = id === 'system.resources.get' && revision === '1';
+      const resourceSample = id === 'system.resources.get';
       if (!menuScoped && !resourceSample) return response;
       const result = await response;
       this.#checkOpen(combined);

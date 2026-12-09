@@ -59,6 +59,7 @@ namespace SkylinesLink.Mod.Connection
         private readonly ContinueGameReadBroker? continueGame;
         private readonly NewGameMapReadBroker? newGameMaps;
         private readonly AutosaveSettingsReadBroker? autosaveSettings;
+        private readonly SystemResourcesResultV2Graphics? graphicsResources;
         private readonly bool enableSaves;
         private readonly Func<Guid, GrantSnapshot, string>? releasePresentation;
         private readonly Func<Guid, DeferredCapabilityRead?>? readPresentation;
@@ -71,7 +72,8 @@ namespace SkylinesLink.Mod.Connection
             EntityReadBroker? entityReads = null, Func<Guid, GrantSnapshot, string>? releasePresentation = null,
             Func<Guid, DeferredCapabilityRead?>? readPresentation = null, ObjectNameReadBroker? objectNames = null,
             PlacementAssetReadBroker? placementAssets = null, BuildingPlacementReadBroker? buildingPlacement = null,
-            PlacementDefinitionReadBroker? buildingDefinition = null, ZoneReadBroker? zoneReads = null)
+            PlacementDefinitionReadBroker? buildingDefinition = null, ZoneReadBroker? zoneReads = null,
+            SystemResourcesResultV2Graphics? graphicsResources = null)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context)); this.operations = operations;
             this.releasePresentation = releasePresentation;
@@ -99,6 +101,7 @@ namespace SkylinesLink.Mod.Connection
             this.newGameMaps = newGameMaps;
             this.autosaveSettings = autosaveSettings;
             this.enableSaves = enableSaves;
+            this.graphicsResources = graphicsResources;
         }
         private static DeferredCapabilityRead EntityResult(EntityReadBroker.ReadLease? read) => read == null
             ? Immediate(EntityReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"))
@@ -430,8 +433,8 @@ namespace SkylinesLink.Mod.Connection
         }
         public JToken Execute(string capabilityId, string revision, JToken arguments, GrantSnapshot subject)
         {
-            if (capabilityId == "system.resources.get" && revision == "1")
-                return ContractCodec.EncodeSystemResourcesResult(ProcessResources.Read(context.Read().InstanceId));
+            if (capabilityId == "system.resources.get" && revision == "2")
+                return ContractCodec.EncodeSystemResourcesResultV2(ProcessResources.Read(context.Read().InstanceId, graphicsResources));
             if (capabilityId == "tasks.list" && revision == "2")
             {
                 try
