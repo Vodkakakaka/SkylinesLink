@@ -9,9 +9,9 @@ import { readContractSchemas } from './schemas.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const check=process.argv.includes('--check');
 const productVersion=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
-if(typeof productVersion!=='string' || productVersion.length>64 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(productVersion))
-  throw new Error('package.json version 必须使用受支持的 major.minor.patch[-prerelease] 发行格式');
-if(productVersion.split('-')[0].split('.').some(component=>Number(component)>65534))
+if(typeof productVersion!=='string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(productVersion))
+  throw new Error('package.json version 必须使用 a.b.c 三段整数格式');
+if(productVersion.split('.').some(component=>Number(component)>65534))
   throw new Error('package.json version 的数字分量必须在 0—65534 内，以匹配受支持的 managed 构建版本');
 const config=JSON.parse(fs.readFileSync(path.join(root,'contracts/capabilities.json'),'utf8'));
 const controlTransportProfile=requireControlTransportProfile(

@@ -269,13 +269,13 @@ export async function buildCore() {
   if (JSON.stringify(await trackedInputs(tracked)) !== JSON.stringify(compileInputs)) throw new Error('CORE_COMPILE_INPUTS_CHANGED');
 
   const contract = await helpers();
-  if (contract.productVersion !== pkg.version || !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(pkg.version)) throw new Error('CORE_PRODUCT_VERSION');
+  if (contract.productVersion !== pkg.version) throw new Error('CORE_PRODUCT_VERSION');
   const mod = join(root, 'artifacts/dotnet/bin/SkylinesLink.Mod/release');
   const host = join(root, 'artifacts/host'), launcher = join(root, 'artifacts/nativeaot/launcher'), setup = join(root, 'artifacts/nativeaot/setup');
   for (const [path, kind] of [[mod, 'mod'], [host, 'host'], [launcher, 'Launcher'], [setup, 'Setup']]) await inventory(path, kind);
   const images = JSON.parse(run('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'tools/release/inspect-core-inputs.ps1', '-ModDirectory', mod, '-LauncherDirectory', launcher, '-SetupDirectory', setup]));
   const informationalVersion = `${pkg.version}+${sourceCommit}`;
-  validateManagedClosure(images.assemblies, `${pkg.version.split('-')[0]}.0`, informationalVersion);
+  validateManagedClosure(images.assemblies, `${pkg.version}.0`, informationalVersion);
   if (images.native.some(image => image.file.endsWith('.exe') && image.informationalVersion !== informationalVersion)) throw new Error('CORE_NATIVE_VERSION');
   const inspected = new Map([...images.assemblies, ...images.native].map(image => [image.file, { size: image.size, sha256: image.sha256 }]));
 

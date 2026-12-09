@@ -36,14 +36,14 @@ test('两个发行入口共用同一清单，额外文件和内容漂移拒绝�
   const payload = join(host, 'host.cjs');
   const manifest = join(core, 'core-manifest.json');
   const extra = join(core, '.local-settings.json');
-  const installer = join(temp, 'SkylinesLink-0.1.0-win-x64.zip');
+  const installer = join(temp, 'SkylinesLink-12.34.56-win-x64.zip');
   const digest = value => createHash('sha256').update(value).digest('hex');
   const contents = 'trusted host bytes';
   mkdirSync(host, { recursive: true });
   try {
     writeFileSync(payload, contents);
     const sourceCommit = 'a'.repeat(40);
-    const fixture = { version: '0.1.0', sourceCommit, files: [{ path: 'host/host.cjs', sha256: digest(contents) }] };
+    const fixture = { version: '12.34.56', sourceCommit, files: [{ path: 'host/host.cjs', sha256: digest(contents) }] };
     const manifestText = JSON.stringify(fixture);
     writeFileSync(manifest, manifestText);
     const pack = () => spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(root, 'tools/release/installer-zip.ps1'),
