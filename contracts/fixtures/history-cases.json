@@ -158,13 +158,13 @@
   {
     "name": "查询40线请求缺省live",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"39\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}}}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"40\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}}}}",
     "valid": true
   },
   {
     "name": "查询40线请求明确history",
     "schemaId": "urn:skylineslink:contract:wire-request:1",
-    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"39\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}},\"source\":\"history\"}}",
+    "json": "{\"kind\":\"request\",\"requestId\":\"wire-current\",\"capabilityId\":\"operations.get\",\"schemaRevision\":\"40\",\"arguments\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx\",\"requestId\":\"请求\"}},\"source\":\"history\"}}",
     "valid": true
   },
   {
@@ -173,7 +173,7 @@
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-current\",\"result\":{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-1\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"found\",\"operationId\":\"op-1\",\"originInstanceId\":\"instance-old\",\"state\":\"failed\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":false,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":false,\"observationEnd\":\"ownerStopped\"},\"reasonCode\":\"LOAD_RETURNED_FALSE\"}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "39"
+      "schemaRevision": "40"
     },
     "valid": true
   },
@@ -183,7 +183,7 @@
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-current\",\"result\":{\"selector\":{\"kind\":\"submissionKey\",\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"}},\"result\":{\"kind\":\"history\",\"access\":\"offlineLease\",\"source\":{\"kind\":\"mixed\",\"checkpoint\":{\"formatVersion\":2,\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"storeId\":\"store-1\",\"throughSequence\":5,\"producerVersion\":\"0.1.0-dev.0\",\"producerInstanceId\":\"producer-2\",\"producerCoreManifestSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"journalSchemaRevision\":3,\"publishedAtUnixMs\":1,\"selection\":\"confirmedTaskMetadataAndOperationTerminals\",\"throughBytes\":2048}},\"ageMs\":null,\"integrity\":\"sha256Verified\",\"lookup\":{\"kind\":\"found\",\"record\":{\"terminalSequence\":5,\"submissionKey\":{\"writeContextId\":\"ctx-1\",\"requestId\":\"req-1\"},\"operationId\":\"op-1\",\"originInstanceId\":\"origin-1\",\"sourceContext\":{\"instanceId\":\"origin-1\",\"generation\":\"1\",\"gameState\":\"ready\",\"cityId\":\"city-a\"},\"state\":\"succeeded\",\"mayHaveApplied\":true,\"durability\":\"durable\",\"load\":{\"physicalTaskState\":\"ranToCompletion\",\"loadReturnValue\":true,\"targetMatch\":\"exact\",\"isObservationCurrent\":false,\"correlatedTargetReady\":true,\"historicalCompletionProven\":true,\"observationEnd\":\"expired\",\"observationContext\":{\"instanceId\":\"origin-1\",\"generation\":\"2\",\"gameState\":\"ready\",\"cityId\":\"city-b\"}}}}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "39"
+      "schemaRevision": "40"
     },
     "valid": true
   },
@@ -265,7 +265,7 @@
     "json": "{\"kind\":\"result\",\"requestId\":\"wire-retention\",\"result\":{\"selector\":{\"kind\":\"operationId\",\"operationId\":\"op-retired\"},\"result\":{\"kind\":\"live\",\"instanceId\":\"instance-now\",\"lookup\":{\"kind\":\"unavailable\",\"reason\":\"RETENTION_NOT_COVERED\"}}}}",
     "binding": {
       "capabilityId": "operations.get",
-      "schemaRevision": "39"
+      "schemaRevision": "40"
     },
     "valid": true
   },
