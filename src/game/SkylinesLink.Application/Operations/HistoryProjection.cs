@@ -134,12 +134,12 @@ namespace SkylinesLink.Application.Operations
             TransportLineFareHistorySnapshot? lineFare, TransportVehicleSelectionHistorySnapshot? vehicleSelection,
             TransportLineServiceHistorySnapshot? lineService, TransportLineVehicleCountHistorySnapshot? lineVehicleCount,
             TransportLineDeleteHistorySnapshot? lineDelete, TransportLineColorHistorySnapshot? lineColor,
-            EconomyTaxHistorySnapshot? economyTax, EconomyServiceFeeHistorySnapshot? economyServiceFee)
+            EconomyTaxHistorySnapshot? economyTax, EconomyServiceFeeHistorySnapshot? economyServiceFee, EconomyLoanHistorySnapshot? economyLoan)
         { Source = source; Record = record; Save = save; Autosave = autosave; Simulation = simulation; Advance = advance;
             Milestone = milestone; Development = development; LandPurchase = landPurchase; GameExit = gameExit; ObjectName = objectName;
             ZonePaint = zonePaint; RoadBuild = roadBuild; BuildingBuild = buildingBuild; RoadZoning = roadZoning;
             BuildingServicePolicy = buildingServicePolicy; BuildingServiceDistrict = buildingServiceDistrict; LineFare = lineFare;
-            VehicleSelection = vehicleSelection; LineService = lineService; LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; EconomyTax = economyTax; EconomyServiceFee = economyServiceFee; }
+            VehicleSelection = vehicleSelection; LineService = lineService; LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; EconomyTax = economyTax; EconomyServiceFee = economyServiceFee; EconomyLoan = economyLoan; }
         public HistorySourceSnapshot Source { get; }
         public HistoryRecordSnapshot? Record { get; }
         public SaveHistoryRecordSnapshot? Save { get; }
@@ -165,6 +165,7 @@ namespace SkylinesLink.Application.Operations
         public TransportLineColorHistorySnapshot? LineColor { get; }
         public EconomyTaxHistorySnapshot? EconomyTax { get; }
         public EconomyServiceFeeHistorySnapshot? EconomyServiceFee { get; }
+        public EconomyLoanHistorySnapshot? EconomyLoan { get; }
     }
 
     /// <summary>一次已确认出版的不可变普通值；选中结果不保活整个记录数组。</summary>
@@ -196,7 +197,8 @@ namespace SkylinesLink.Application.Operations
                 TransportLineDeletions.FirstOrDefault(record => record.OperationId == operationId),
                 TransportLineColors.FirstOrDefault(record => record.OperationId == operationId),
                 EconomyTaxes.FirstOrDefault(record => record.OperationId == operationId),
-                EconomyServiceFees.FirstOrDefault(record => record.OperationId == operationId));
+                EconomyServiceFees.FirstOrDefault(record => record.OperationId == operationId),
+                EconomyLoans.FirstOrDefault(record => record.OperationId == operationId));
         public HistorySelection Select(SubmissionKey key)
             => new HistorySelection(Source, Records.FirstOrDefault(record => record.Key.Equals(key)),
                 SaveRecords.FirstOrDefault(record => record.Key.Equals(key)),
@@ -221,6 +223,7 @@ namespace SkylinesLink.Application.Operations
                 TransportLineDeletions.FirstOrDefault(record => record.Key.Equals(key)),
                 TransportLineColors.FirstOrDefault(record => record.Key.Equals(key)),
                 EconomyTaxes.FirstOrDefault(record => record.Key.Equals(key)),
-                EconomyServiceFees.FirstOrDefault(record => record.Key.Equals(key)));
+                EconomyServiceFees.FirstOrDefault(record => record.Key.Equals(key)),
+                EconomyLoans.FirstOrDefault(record => record.Key.Equals(key)));
     }
 }

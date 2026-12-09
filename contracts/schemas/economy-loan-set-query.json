@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-loan-set-query:1",
+  "description": "把当前存档贷款调整到指定总本金。期望本金和目标本金都使用游戏货币整数单位。目标为 0 表示申请清偿。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "target": { "$ref": "#/$defs/EconomyLoanCommand" },
+    "submissionKey": { "$ref": "#/$defs/SubmissionKey" }
+  },
+  "required": ["scope", "target", "submissionKey"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    },
+    "EconomyLoanPrincipal": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "EconomyLoanCommand": {
+      "type": "object",
+      "properties": {
+        "expectedPrincipal": { "$ref": "#/$defs/EconomyLoanPrincipal" },
+        "desiredPrincipal": { "$ref": "#/$defs/EconomyLoanPrincipal" }
+      },
+      "required": ["expectedPrincipal", "desiredPrincipal"],
+      "additionalProperties": false
+    }
+  }
+}

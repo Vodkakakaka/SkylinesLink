@@ -614,6 +614,16 @@ namespace SkylinesLink.Mod.Connection
                     query.Scope.InstanceId, generation);
                 return WriteAcceptance(key, receipt);
             }
+            if (capabilityId == "economy.loan.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("LOAN_CHANGE_UNAVAILABLE");
+                var query = ContractCodec.DecodeEconomyLoanSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new EconomyLoanTarget((int)query.Target.ExpectedPrincipal, (int)query.Target.DesiredPrincipal);
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginEconomyLoan(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
             if (capabilityId == "economy.services.fee.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_FEE_UNAVAILABLE");

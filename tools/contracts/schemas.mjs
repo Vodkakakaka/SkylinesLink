@@ -101,7 +101,7 @@ export function readContractSchemas(directory) {
     journal.description = description;
     delete journal.$defs.BuildingServicePolicyCommand;
     delete journal.$defs.ServiceBuilding;
-    for (const name of [entity, value, command]) journal.$defs[name] = query.$defs[name];
+    for (const name of entity ? [entity, value, command] : [value, command]) journal.$defs[name] = query.$defs[name];
     for (const entry of journal.properties.entry.oneOf) {
       if (entry.properties.target) entry.properties.target = ref(command);
       else {
@@ -261,7 +261,11 @@ export function readContractSchemas(directory) {
   addMutationHistory(currentCheckpoint, operationLookup, feeJournal, 'economyServiceFee',
     ['EconomyServiceReference', 'EconomyServiceFeeRate']);
 
-  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:32';
+  const loanJournal = numericSettingJournal('economy-loan-set-query', 39, 'economyLoan',
+    'EconomyLoanCommand', null, 'EconomyLoanPrincipal', '记录当前城市的贷款本金目标、提交及原生回读。');
+  addMutationHistory(currentCheckpoint, operationLookup, loanJournal, 'economyLoan', ['EconomyLoanPrincipal']);
+
+  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:33';
   currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
   currentCheckpoint.required = ['base'];
   for (const [name, field] of Object.entries(currentCheckpoint.properties)) {
@@ -269,7 +273,7 @@ export function readContractSchemas(directory) {
     if (field.type !== 'array') throw new Error('Unexpected checkpoint field: ' + name);
     field.minItems = 1;
   }
-  register({ name: 'operation-history-checkpoint-v32', schema: currentCheckpoint });
+  register({ name: 'operation-history-checkpoint-v33', schema: currentCheckpoint });
 
   const lookupDefinitions = structuredClone(operationLookup.$defs);
   operationLookup.$defs = lookupDefinitions;
@@ -305,12 +309,12 @@ export function readContractSchemas(directory) {
     for (const child of Object.values(node)) shareEntityReference(child);
   }
   shareEntityReference(lookupDefinitions);
-  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:37';
+  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:38';
   operationLookup.description = '按提交键或操作 ID 查询财政设置及既有操作。';
   operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
     .find(branch => branch.properties.kind.const === 'mixed');
   delete operationLookup.$defs.Legacy;
-  register({ name: 'operation-lookup-v37', schema: operationLookup });
+  register({ name: 'operation-lookup-v38', schema: operationLookup });
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
@@ -321,7 +325,7 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:6',
+    $id: 'urn:skylineslink:contract:native-operation-capture:7',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
       formatVersion: { type: 'integer', minimum: 3, maximum: 3 },

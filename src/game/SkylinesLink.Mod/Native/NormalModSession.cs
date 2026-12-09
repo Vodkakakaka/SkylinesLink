@@ -40,6 +40,7 @@ namespace SkylinesLink.Mod.Native
         private readonly NativePolicyChanges policyChanges;
         private readonly NativeLineDeletion lineDeletion;
         private readonly NativeLineColorChanges lineColorChanges;
+        private readonly NativeLoanChanges loanChanges;
         private readonly Func<WorldContextSnapshot, SimulationProgressPoint?> sampleSimulation;
         private readonly LoadedManagedComponent[] components;
         private readonly NativeModuleRuntimeCollector collector = new NativeModuleRuntimeCollector();
@@ -86,6 +87,7 @@ namespace SkylinesLink.Mod.Native
             policyChanges = new NativePolicyChanges(updateSystem);
             lineDeletion = new NativeLineDeletion(updateSystem);
             lineColorChanges = new NativeLineColorChanges(updateSystem);
+            loanChanges = new NativeLoanChanges(updateSystem);
             scheduledOperations = new ScheduledOperationExecutors(
                 save: (id, target, enter) => NativeCitySave.QueueAsync(this.updateSystem, id, target, enter, this.report),
                 load: (target, requirePreparationCurrent, enter) =>
@@ -121,7 +123,8 @@ namespace SkylinesLink.Mod.Native
                 lineDelete: lineDeletion.RunAsync,
                 lineColor: lineColorChanges.SetAsync,
                 economyTax: (id, scope, target, apply) => NativeEconomyTaxChange.Apply(this.updateSystem, connection?.Context, id, scope, target, apply),
-                economyServiceFee: (id, scope, target, apply) => NativeEconomyServices.SetFee(this.updateSystem, connection?.Context, id, scope, target, apply));
+                economyServiceFee: (id, scope, target, apply) => NativeEconomyServices.SetFee(this.updateSystem, connection?.Context, id, scope, target, apply),
+                economyLoan: loanChanges.SetAsync);
             sampleSimulation = scope => NativeSimulationSpeed.Observe(updateSystem, scope);
             // These four actual type anchors describe the loaded cohort, regardless
             // of its market/cache path. No AppDomain-first or path fallback.
@@ -317,6 +320,7 @@ namespace SkylinesLink.Mod.Native
                 policyChanges.Observe(connection?.Context);
                 lineDeletion.Observe(connection?.Context);
                 lineColorChanges.Observe(connection?.Context);
+                loanChanges.Observe(connection?.Context);
                 definitionCollector.ObserveUpgradeRegistration(connection?.Context);
                 roadDefinitionCollector.ObserveRoadCommit();
                 roadDefinitionCollector.ObserveZoningReadback(connection?.Context);
@@ -353,6 +357,7 @@ namespace SkylinesLink.Mod.Native
                 policyChanges.Stop();
                 lineDeletion.Stop();
                 lineColorChanges.Stop();
+                loanChanges.Stop();
                 definitionCollector.StopUpgradeRegistration();
                 roadDefinitionCollector.StopRoadCommit();
                 roadDefinitionCollector.StopZoningReadback();
@@ -728,6 +733,7 @@ namespace SkylinesLink.Mod.Native
             policyChanges.Stop();
             lineDeletion.Stop();
             lineColorChanges.Stop();
+            loanChanges.Stop();
             definitionCollector.StopUpgradeRegistration();
             roadDefinitionCollector.StopRoadCommit();
             roadDefinitionCollector.StopZoningReadback();

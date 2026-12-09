@@ -174,6 +174,7 @@ namespace SkylinesLink.Application.Operations
             if (target is TransportLineVehicleCountTarget || entry is TransportLineVehicleCountFinished) return 34;
             if (target is EconomyTaxTarget || entry is EconomyTaxFinished) return 37;
             if (target is EconomyServiceFeeTarget || entry is EconomyServiceFeeFinished) return 38;
+            if (target is EconomyLoanTarget || entry is EconomyLoanFinished) return 39;
             if (target is TransportLineColorTarget || entry is TransportLineColorFinished) return 36;
             if (target is TransportLineDeleteTarget || entry is TransportLineDeleteFinished) return 35;
             if (target is TransportLineServiceTarget || entry is TransportLineServiceFinished) return 33;
@@ -309,7 +310,8 @@ namespace SkylinesLink.Application.Operations
             (WorldContextSnapshot Source, TransportLineDeleteTarget Target, TransportLineDeleteFinished? Receipt)? lineDelete = null,
             (WorldContextSnapshot Source, TransportLineColorTarget Target, TransportLineColorFinished? Receipt)? lineColor = null,
             (WorldContextSnapshot Source, EconomyTaxTarget Target, EconomyTaxFinished? Receipt)? economyTax = null,
-            (WorldContextSnapshot Source, EconomyServiceFeeTarget Target, EconomyServiceFeeFinished? Receipt)? economyServiceFee = null)
+            (WorldContextSnapshot Source, EconomyServiceFeeTarget Target, EconomyServiceFeeFinished? Receipt)? economyServiceFee = null,
+            (WorldContextSnapshot Source, EconomyLoanTarget Target, EconomyLoanFinished? Receipt)? economyLoan = null)
         { Kind = kind; OperationId = operationId; OriginInstanceId = originInstanceId; State = state; MayHaveApplied = mayHaveApplied;
             Durability = durability; Load = load; IsObservationCurrent = isObservationCurrent; Reason = reason; SaveTarget = saveTarget; Save = save;
             AutosaveTarget = autosaveTarget; Autosave = autosave; OverwriteRecovery = overwriteRecovery;
@@ -322,7 +324,7 @@ namespace SkylinesLink.Application.Operations
             BuildingBuildTarget = buildingBuildTarget; BuildingBuild = buildingBuild; BuildingBuildSource = buildingBuildSource;
             RoadZoning = roadZoning; ServicePolicy = servicePolicy; ServiceDistrict = serviceDistrict; LineFare = lineFare;
             VehicleSelection = vehicleSelection; LineService = lineService;
-            LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; EconomyTax = economyTax; EconomyServiceFee = economyServiceFee; }
+            LineVehicleCount = lineVehicleCount; LineDelete = lineDelete; LineColor = lineColor; EconomyTax = economyTax; EconomyServiceFee = economyServiceFee; EconomyLoan = economyLoan; }
         public string Kind { get; }
         public string? OperationId { get; }
         public string? OriginInstanceId { get; }
@@ -371,6 +373,7 @@ namespace SkylinesLink.Application.Operations
         public (WorldContextSnapshot Source, TransportLineColorTarget Target, TransportLineColorFinished? Receipt)? LineColor { get; }
         public (WorldContextSnapshot Source, EconomyTaxTarget Target, EconomyTaxFinished? Receipt)? EconomyTax { get; }
         public (WorldContextSnapshot Source, EconomyServiceFeeTarget Target, EconomyServiceFeeFinished? Receipt)? EconomyServiceFee { get; }
+        public (WorldContextSnapshot Source, EconomyLoanTarget Target, EconomyLoanFinished? Receipt)? EconomyLoan { get; }
         public (WorldContextSnapshot Source, TransportLineDeleteTarget Target, TransportLineDeleteFinished? Receipt)? LineDelete { get; }
     }
 }

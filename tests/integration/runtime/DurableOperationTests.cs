@@ -264,7 +264,7 @@ namespace SkylinesLink.RuntimeProbe
                     "a retired control or business frame version cannot activate a writer or partial index");
                 Check(f.Ops.Lookup(id, f.Subject).Reason == "JOURNAL_INCOMPATIBLE" && f.Ops.Lookup("missing", f.Subject).Kind == "unavailable",
                     "incompatible storage is explicit and never healthy absent");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV37, QueryCurrent(f, id)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV38, QueryCurrent(f, id)).Valid,
                     "incompatible lookup uses the active generated envelope");
                 Reject(() => f.Ops.IssueWriteContext(f.Subject), "JOURNAL_UNAVAILABLE");
                 await f.Close();
@@ -321,7 +321,7 @@ namespace SkylinesLink.RuntimeProbe
                 f.Now = 70000;
                 Check((await f.Ops.SubmitAsync(key, Target, f.Subject)).OperationId == found.OperationId, "known key dedupes before context expiry");
                 Check(f.Ops.Lookup(new SubmissionKey(write, "unused"), f.Subject).Kind == "expired", "known expired context has separate lookup");
-                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV37, QueryCurrent(f, found.OperationId!)).Valid,
+                Check(ContractCatalog.Validate(SchemaIds.OperationLookupV38, QueryCurrent(f, found.OperationId!)).Valid,
                     "real operation query validates active generated envelope");
                 await f.Grants.UpdateAsync("reader", GrantScope.Read, HandshakeProof.RandomHex(), null);
                 var reader = f.Grants.Read("reader")!;
@@ -913,7 +913,7 @@ namespace SkylinesLink.RuntimeProbe
         }
 
         private static JToken QueryCurrent(Fixture fixture, string operationId) => new SnapshotCapabilityDispatcher(fixture.Context, Program.ProductVersion, fixture.Ops).Execute(
-            "operations.get", "38", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
+            "operations.get", "39", new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = operationId } }, fixture.Subject);
         private sealed class IdentityProof : INativeHostIdentitySource
         {
             private readonly NativeHostState state;

@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "38",
+      "schemaRevision": "39",
       "description": "按原键或操作 ID 查活动或已发布的回执。包含财政税率调整、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v37"
+      "output": "operation-lookup-v38"
     },
     {
       "id": "simulation.speed.set",
@@ -988,6 +988,15 @@
       "description": "需要 Control。用当前线路列表中的加载范围、线路引用和原颜色填写 scope、target.line 和 target.expected，再填写目标 RGBA。用原提交键查询线路及已登记车辆的实际颜色。",
       "effect": "write",
       "input": "transport-line-color-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "economy.loan.set",
+      "toolName": "skylines_economy_loan_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。先用 economy.loan.get 查询当前本金及目标报价。提交原值和目标总本金，原版在其作业阶段处理。目标 0 表示清偿。按原键回查实际本金。",
+      "effect": "write",
+      "input": "economy-loan-set-query",
       "output": "save-create-result"
     },
     {

@@ -89,7 +89,7 @@ test('操作历史绑定完整身份，停止历史同样用该身份执行lease
   }, close: async () => {} };
   const game = new DiscoveredGameClient(selection, { historyReader: reader });
   try {
-    await game.call('operations.get', '38', historyQuery, waiting());
+    await game.call('operations.get', '39', historyQuery, waiting());
     const bound = game.subject!;
     const pending = game.call('tasks.stop.get', '1', query, waiting());
     assert.equal(requests[0]?.expectedAuthorityEpoch, bound.authorityEpoch);

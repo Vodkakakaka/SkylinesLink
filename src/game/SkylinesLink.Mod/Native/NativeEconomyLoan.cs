@@ -11,15 +11,7 @@ namespace SkylinesLink.Mod.Native
     {
         internal static EconomyLoanResult Capture(World world, EntityReadQuery query, uint frame)
         {
-            if (world.GetExistingSystemManaged<LoanSystem>() is not { } loans ||
-                world.GetExistingSystemManaged<CitySystem>() is not { } city)
-                return Unavailable("SOURCE_UNAVAILABLE");
-
-            var entities = world.EntityManager;
-            var entity = city.City;
-            if (!NativeEntityRead.Published(entities, entity) || !entities.HasComponent<Creditworthiness>(entity) ||
-                !entities.HasBuffer<CityModifier>(entity) ||
-                (query.TargetPrincipal.HasValue && !entities.HasComponent<PlayerMoney>(entity)))
+            if (!TrySource(world, query.TargetPrincipal.HasValue, out var loans, out _))
                 return Unavailable("SOURCE_UNAVAILABLE");
 
             var current = loans.CurrentLoan;
@@ -57,6 +49,16 @@ namespace SkylinesLink.Mod.Native
                 },
                 Offer = offer
             };
+        }
+
+        internal static bool TrySource(World world, bool needsMoney, out LoanSystem loans, out Entity city)
+        {
+            loans = world.GetExistingSystemManaged<LoanSystem>()!;
+            city = world.GetExistingSystemManaged<CitySystem>()?.City ?? Entity.Null;
+            if (loans == null) return false;
+            var entities = world.EntityManager;
+            return NativeEntityRead.Published(entities, city) && entities.HasComponent<Creditworthiness>(city) &&
+                entities.HasBuffer<CityModifier>(city) && (!needsMoney || entities.HasComponent<PlayerMoney>(city));
         }
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

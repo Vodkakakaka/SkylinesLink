@@ -136,6 +136,7 @@ namespace SkylinesLink.Infrastructure.Operations
             36 => SchemaIds.OperationJournalRecordV36,
             37 => SchemaIds.OperationJournalRecordV37,
             38 => SchemaIds.OperationJournalRecordV38,
+            39 => SchemaIds.OperationJournalRecordV39,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -237,6 +238,8 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is EconomyLoanTarget loan)
+                return new JObject { ["expectedPrincipal"] = loan.ExpectedPrincipal, ["desiredPrincipal"] = loan.DesiredPrincipal };
             if (value is EconomyServiceFeeTarget serviceFee)
                 return new JObject { ["servicePrefab"] = new JObject { ["index"] = serviceFee.Index, ["version"] = serviceFee.Version },
                     ["resource"] = serviceFee.Resource, ["expectedRate"] = (double)serviceFee.ExpectedRate, ["desiredRate"] = (double)serviceFee.DesiredRate };
@@ -358,6 +361,7 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            39 => new EconomyLoanTarget((int)value["expectedPrincipal"]!, (int)value["desiredPrincipal"]!),
             38 => new EconomyServiceFeeTarget((int)value["servicePrefab"]!["index"]!, (int)value["servicePrefab"]!["version"]!,
                 (string)value["resource"]!, (double)value["expectedRate"]!, (double)value["desiredRate"]!),
             37 => new EconomyTaxTarget((string)value["area"]!, (int?)value["educationLevel"], (string?)value["resource"],
