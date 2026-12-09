@@ -108,6 +108,8 @@ namespace SkylinesLink.RuntimeProbe
             var altered = LoadTarget.NativeNewGame(map, data,
                 new NewGameConfiguration(options.CityName, options.ThemeId, options.ModeId, options.LeftHandTraffic, naturalDisasters: true));
             var hash = OperationCommandHash.Compute(menu, target);
+            Check(hash == "aab4fd9811c4d981facf55ff7a8b3eec2b84829f67a125d2584b32417c6f6341",
+                "existing new-game command digest preserves null markers and UTF-8 byte lengths");
             Check(hash != OperationCommandHash.Compute(menu, altered), "a change to an option changes the original command identity");
             var intent = new OperationIntent("start-city", menu.InstanceId, new SubmissionKey("menu-write", "start"),
                 hash, "planner", 1, 2, menu, target, Incarnation);

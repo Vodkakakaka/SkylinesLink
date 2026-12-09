@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,6 +9,8 @@ namespace SkylinesLink.Application.Operations
 {
     public static class OperationCommandHash
     {
+        private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+
         public static string Compute(WorldContextSnapshot source, OperationTarget target, TaskSaveBinding? taskSave = null,
             TaskSaveSource? taskSaveSource = null)
         {
@@ -135,17 +136,28 @@ namespace SkylinesLink.Application.Operations
                 values[count + 3] = taskSaveSource.Version.Bytes.ToString(CultureInfo.InvariantCulture);
                 values[count + 4] = taskSaveSource.Version.Sha256;
             }
-            var bytes = new List<byte>(1024);
-            foreach (var value in values)
+            var lengths = new int[values.Length];
+            int total = values.Length;
+            for (int field = 0; field < values.Length; field++)
             {
-                if (value == null) { bytes.Add(0); continue; }
-                bytes.Add(1);
-                byte[] encoded = new UTF8Encoding(false, true).GetBytes(value);
-                uint length = checked((uint)encoded.Length);
-                for (int shift = 0; shift != 32; shift += 8) bytes.Add((byte)(length >> shift));
-                bytes.AddRange(encoded);
+                if (values[field] is not string value) continue;
+                lengths[field] = Utf8.GetByteCount(value);
+                total = checked(total + sizeof(int) + lengths[field]);
             }
-            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes.ToArray())).Replace("-", "").ToLowerInvariant();
+
+            var bytes = new byte[total];
+            int offset = 0;
+            for (int field = 0; field < values.Length; field++)
+            {
+                string? value = values[field];
+                bytes[offset++] = (byte)(value != null ? 1 : 0);
+                if (value == null) continue;
+                int length = lengths[field];
+                for (int shift = 0; shift != 32; shift += 8) bytes[offset++] = (byte)(length >> shift);
+                offset += Utf8.GetBytes(value, 0, value.Length, bytes, offset);
+            }
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
     }
 }
