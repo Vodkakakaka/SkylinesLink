@@ -23,7 +23,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQueryV2, type CityPoliciesResultV2, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
-  type EconomyParkingQuery, type EconomyParkingResult, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
+  type EconomyParkingQuery, type EconomyParkingResultV2, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
   type WorkplaceQuery, type WorkplaceResultV2 } from '@skylineslink/contracts';
@@ -90,7 +90,7 @@ export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQuery
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResultV2 | RoadZoningPreflightResultV4 |
-  CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResultV2 | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV2 |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
@@ -175,6 +175,7 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
       const count = row.observedLanes + row.closedLanes + row.pendingLanes;
       if (count === 0 || locations.has(row.location) || (row.location === 'facility') !== (target.kind === 'facility') ||
           (row.minFee === null) !== (row.observedLanes === 0) || (row.maxFee === null) !== (row.observedLanes === 0) ||
+          (row.feeSource === null) !== (row.observedLanes === 0) ||
           row.minFee !== null && row.maxFee !== null && row.minFee > row.maxFee) throw invalidResult();
       lanes += count;
       locations.add(row.location);

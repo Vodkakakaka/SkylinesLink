@@ -689,17 +689,18 @@ test('MCP 全城政策保留原版锁、互斥组和滑块零值，拒绝过期�
   } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
-test('MCP 停车收费保留免费、禁停和待更新车道并拒绝错绑', async () => {
+test('MCP 停车收费保留计费范围、免费、禁停和待更新车道并拒绝错绑', async () => {
   const token = randomBytes(32).toString('hex');
   const query = { scope: { instanceId: 'parking-fixture', generation: '21' },
     parkingTarget: { kind: 'road', index: 444, version: 2 } };
-  const left = { location: 'left', observedLanes: 1, closedLanes: 0, pendingLanes: 0, minFee: 0, maxFee: 0 };
-  const right = { location: 'right', observedLanes: 0, closedLanes: 1, pendingLanes: 2, minFee: null, maxFee: null };
+  const left = { location: 'left', observedLanes: 1, closedLanes: 0, pendingLanes: 0, minFee: 0, maxFee: 0,
+    feeSource: { kind: 'area', district: { index: 71, version: 2 }, overlayDistrict: null } };
+  const right = { location: 'right', observedLanes: 0, closedLanes: 1, pendingLanes: 2, minFee: null, maxFee: null, feeSource: null };
   const sample = { kind: 'parking', ...query, simulationFrame: 501, groups: [left, right] };
   let reply: unknown = sample;
   const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
     game: { call: async (id, revision, args) => {
-      assert.equal(id, 'economy.parking.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      assert.equal(id, 'economy.parking.get'); assert.equal(revision, '2'); assert.deepEqual(args, query);
       return reply;
     }, close: async () => {} } });
   const client = new Client({ name: 'parking-fixture', version: '1' }, { capabilities: {} });
@@ -712,6 +713,8 @@ test('MCP 停车收费保留免费、禁停和待更新车道并拒绝错绑', a
       { parkingTarget: { ...query.parkingTarget, version: 1 } },
       { groups: [left, { ...right, minFee: 0, maxFee: 0 }] },
       { groups: [left, { ...right, location: 'left' }] },
+      { groups: [{ ...left, feeSource: null }, right] },
+      { groups: [left, { ...right, feeSource: left.feeSource }] },
     ]) {
       reply = { ...sample, ...tampered };
       assert.equal((await call()).isError, true);

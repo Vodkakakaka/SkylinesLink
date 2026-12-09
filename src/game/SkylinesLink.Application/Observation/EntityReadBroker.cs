@@ -266,7 +266,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, BuildingSearchResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyBudgetResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyLoanResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, EconomyParkingResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, EconomyParkingResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, CityDemographicsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, CityPoliciesResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyServicesResult result) : this(scope, (object)result) { }
@@ -396,7 +396,7 @@ namespace SkylinesLink.Application.Observation
                 BuildingSearchResultV2Unavailable _ => query.Kind == EntityReadKind.BuildingSearch,
                 EconomyBudgetResultUnavailable _ => query.Kind == EntityReadKind.EconomyBudget,
                 EconomyLoanResultUnavailable _ => query.Kind == EntityReadKind.EconomyLoan,
-                EconomyParkingResultUnavailable _ => query.Kind is EntityReadKind.RoadParking or EntityReadKind.FacilityParking,
+                EconomyParkingResultV2Unavailable _ => query.Kind is EntityReadKind.RoadParking or EntityReadKind.FacilityParking,
                 CityDemographicsResultUnavailable _ => query.Kind == EntityReadKind.CityDemographics,
                 CityPoliciesResultV2Unavailable _ => query.Kind == EntityReadKind.CityPolicies,
                 EconomyServicesResultUnavailable _ => query.Kind == EntityReadKind.EconomyServices,
@@ -511,7 +511,7 @@ namespace SkylinesLink.Application.Observation
                 EconomyLoanResultLoan loan => query.Kind == EntityReadKind.EconomyLoan &&
                     loan.Scope.InstanceId == query.InstanceId && loan.Scope.Generation == query.Generation &&
                     loan.Offer?.TargetPrincipal == query.TargetPrincipal,
-                EconomyParkingResultParking parking => (query.Kind is EntityReadKind.RoadParking or EntityReadKind.FacilityParking) &&
+                EconomyParkingResultV2Parking parking => (query.Kind is EntityReadKind.RoadParking or EntityReadKind.FacilityParking) &&
                     query.ParkingOnRoad == (parking.ParkingTarget.Kind == "road") &&
                     query.MatchesReference(parking.Scope.InstanceId, parking.Scope.Generation, parking.ParkingTarget.Index, parking.ParkingTarget.Version),
                 CityDemographicsResultDemographics stats => query.Kind == EntityReadKind.CityDemographics &&
@@ -583,7 +583,7 @@ namespace SkylinesLink.Application.Observation
             BuildingSearchResultV2 search => ContractCodec.EncodeBuildingSearchResultV2(search),
             EconomyBudgetResult budget => ContractCodec.EncodeEconomyBudgetResult(budget),
             EconomyLoanResult loan => ContractCodec.EncodeEconomyLoanResult(loan),
-            EconomyParkingResult parking => ContractCodec.EncodeEconomyParkingResult(parking),
+            EconomyParkingResultV2 parking => ContractCodec.EncodeEconomyParkingResultV2(parking),
             CityDemographicsResult stats => ContractCodec.EncodeCityDemographicsResult(stats),
             CityPoliciesResultV2 policies => ContractCodec.EncodeCityPoliciesResultV2(policies),
             EconomyServicesResult services => ContractCodec.EncodeEconomyServicesResult(services),

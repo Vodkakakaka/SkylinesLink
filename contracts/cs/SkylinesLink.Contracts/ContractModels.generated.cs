@@ -844,12 +844,20 @@ public sealed class EconomyLoanSetQuery { public EconomyLoanSetQueryScope Scope 
 public sealed class EconomyParkingQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
 public sealed class EconomyParkingQueryParkingTarget { public string Kind { get; set; } = default!; public long Index { get; set; } public long Version { get; set; } }
 public sealed class EconomyParkingQuery { public EconomyParkingQueryScope Scope { get; set; } = default!; public EconomyParkingQueryParkingTarget ParkingTarget { get; set; } = default!; }
-public abstract class EconomyParkingResult { internal EconomyParkingResult() {} }
-public sealed class EconomyParkingResultParkingScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
-public sealed class EconomyParkingResultParkingParkingTarget { public string Kind { get; set; } = default!; public long Index { get; set; } public long Version { get; set; } }
-public sealed class EconomyParkingResultParkingGroupsItem { public string Location { get; set; } = default!; public long ObservedLanes { get; set; } public long ClosedLanes { get; set; } public long PendingLanes { get; set; } public long? MinFee { get; set; } public long? MaxFee { get; set; } }
-public sealed class EconomyParkingResultParking : EconomyParkingResult { public string Kind { get; set; } = default!; public EconomyParkingResultParkingScope Scope { get; set; } = default!; public EconomyParkingResultParkingParkingTarget ParkingTarget { get; set; } = default!; public long SimulationFrame { get; set; } public List<EconomyParkingResultParkingGroupsItem> Groups { get; set; } = default!; }
-public sealed class EconomyParkingResultUnavailable : EconomyParkingResult { public string Kind { get; set; } = default!; public string Reason { get; set; } = default!; }
+public abstract class EconomyParkingResultV2 { internal EconomyParkingResultV2() {} }
+public sealed class EconomyParkingResultV2ParkingScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
+public sealed class EconomyParkingResultV2ParkingParkingTarget { public string Kind { get; set; } = default!; public long Index { get; set; } public long Version { get; set; } }
+public abstract class EconomyParkingResultV2ParkingGroupsItemFeeSource { internal EconomyParkingResultV2ParkingGroupsItemFeeSource() {} }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceBuildingBuilding { public long Index { get; set; } public long Version { get; set; } }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceBuilding : EconomyParkingResultV2ParkingGroupsItemFeeSource { public string Kind { get; set; } = default!; public EconomyParkingResultV2ParkingGroupsItemFeeSourceBuildingBuilding Building { get; set; } = default!; }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceAreaDistrict { public long Index { get; set; } public long Version { get; set; } }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceAreaOverlayDistrict { public long Index { get; set; } public long Version { get; set; } }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceArea : EconomyParkingResultV2ParkingGroupsItemFeeSource { public string Kind { get; set; } = default!; public EconomyParkingResultV2ParkingGroupsItemFeeSourceAreaDistrict? District { get; set; } = default!; public EconomyParkingResultV2ParkingGroupsItemFeeSourceAreaOverlayDistrict? OverlayDistrict { get; set; } = default!; }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceMixed : EconomyParkingResultV2ParkingGroupsItemFeeSource { public string Kind { get; set; } = default!; }
+public sealed class EconomyParkingResultV2ParkingGroupsItemFeeSourceUnconfirmed : EconomyParkingResultV2ParkingGroupsItemFeeSource { public string Kind { get; set; } = default!; }
+public sealed class EconomyParkingResultV2ParkingGroupsItem { public string Location { get; set; } = default!; public long ObservedLanes { get; set; } public long ClosedLanes { get; set; } public long PendingLanes { get; set; } public long? MinFee { get; set; } public long? MaxFee { get; set; } public EconomyParkingResultV2ParkingGroupsItemFeeSource? FeeSource { get; set; } = default!; }
+public sealed class EconomyParkingResultV2Parking : EconomyParkingResultV2 { public string Kind { get; set; } = default!; public EconomyParkingResultV2ParkingScope Scope { get; set; } = default!; public EconomyParkingResultV2ParkingParkingTarget ParkingTarget { get; set; } = default!; public long SimulationFrame { get; set; } public List<EconomyParkingResultV2ParkingGroupsItem> Groups { get; set; } = default!; }
+public sealed class EconomyParkingResultV2Unavailable : EconomyParkingResultV2 { public string Kind { get; set; } = default!; public string Reason { get; set; } = default!; }
 public sealed class EconomyQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
 public sealed class EconomyQuery { public EconomyQueryScope Scope { get; set; } = default!; }
 public sealed class EconomyServiceBudgetSetQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }

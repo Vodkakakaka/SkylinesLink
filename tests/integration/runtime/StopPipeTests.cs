@@ -1835,16 +1835,18 @@ namespace SkylinesLink.RuntimeProbe
             await WaitUntil(() => broker.TryClaim(out work));
             Check(work!.Query.Kind == EntityReadKind.FacilityParking && work.Query.Index == 38 && work.Query.Version == 2 &&
                 work.Query.MatchesScope(scope), "parking schedules capture for the precise loaded facility");
-            var sample = new EconomyParkingResultParking {
+            var sample = new EconomyParkingResultV2Parking {
                 Kind = "parking", Scope = new() { InstanceId = scope.InstanceId, Generation = scope.Generation.ToString() },
                 ParkingTarget = new() { Kind = "facility", Index = 38, Version = 2 }, SimulationFrame = 251,
                 Groups = new() { new() { Location = "facility", ObservedLanes = 1, PendingLanes = 2, ClosedLanes = 1,
-                    MinFee = 0, MaxFee = 0 } }
+                    MinFee = 0, MaxFee = 0, FeeSource = new EconomyParkingResultV2ParkingGroupsItemFeeSourceBuilding {
+                        Kind = "building", Building = new() { Index = 38, Version = 2 }
+                    } } }
             };
             broker.Complete(work, new EntityReadCapture(scope, sample));
             var payload = (await Read(observer, fixture.Limits, tool))["result"]!;
-            Check(JToken.DeepEquals(payload, ContractCodec.EncodeEconomyParkingResult(sample)),
-                "free parking and pending or closed lanes are distinct in the receipt");
+            Check(JToken.DeepEquals(payload, ContractCodec.EncodeEconomyParkingResultV2(sample)),
+                "the precise charge scope, free price, pending lanes and closed lanes remain distinct");
             await Program.MustComplete(broker.WhenIdle);
         }
 

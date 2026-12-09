@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:economy-parking-result:1",
+  "$id": "urn:skylineslink:contract:economy-parking-result:2",
   "description": "道路或设施当前已生成的停车车道费用和状态。金额为每次停车的游戏货币，按当前模拟帧读取。",
   "oneOf": [
     {
@@ -39,9 +39,10 @@
               "closedLanes": { "$ref": "#/$defs/LaneCount" },
               "pendingLanes": { "$ref": "#/$defs/LaneCount" },
               "minFee": { "$ref": "#/$defs/Fee" },
-              "maxFee": { "$ref": "#/$defs/Fee" }
+              "maxFee": { "$ref": "#/$defs/Fee" },
+              "feeSource": { "anyOf": [{ "$ref": "#/$defs/ParkingFeeSource" }, { "type": "null" }] }
             },
-            "required": ["location", "observedLanes", "closedLanes", "pendingLanes", "minFee", "maxFee"],
+            "required": ["location", "observedLanes", "closedLanes", "pendingLanes", "minFee", "maxFee", "feeSource"],
             "additionalProperties": false
           }
         }
@@ -60,6 +61,51 @@
     }
   ],
   "$defs": {
+    "FeeScopeReference": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "ParkingFeeSource": {
+      "description": "可用车道的原版计费作用域。建筑计费只读建筑政策，边界道路只读对应侧普通地区，其他道路可同时读普通与叠加地区。混合表示同组车道确有不同作用域，未确认表示尚无单一可用结论。无可观察车道时本字段为 null。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "building" },
+            "building": { "$ref": "#/$defs/FeeScopeReference" }
+          },
+          "required": ["kind", "building"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "area" },
+            "district": { "anyOf": [{ "$ref": "#/$defs/FeeScopeReference" }, { "type": "null" }] },
+            "overlayDistrict": { "anyOf": [{ "$ref": "#/$defs/FeeScopeReference" }, { "type": "null" }] }
+          },
+          "required": ["kind", "district", "overlayDistrict"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "mixed" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "unconfirmed" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "LaneCount": { "type": "integer", "minimum": 0, "maximum": 1024 },
     "Fee": {
       "description": "只汇总可用车道的实际收费。0 表示免费，null 表示没有可报告金额。",

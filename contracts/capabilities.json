@@ -741,11 +741,11 @@
     {
       "id": "economy.parking.get",
       "toolName": "skylines_economy_parking_get",
-      "schemaRevision": "1",
-      "description": "读取当前存档一条道路或一处设施的实际停车收费。按道路侧别或设施汇总可观察车道的游戏货币金额，并列出禁停及待更新车道。免费为 0。",
+      "schemaRevision": "2",
+      "description": "读取当前存档一条道路或一处设施的实际停车收费。按道路侧别或设施汇总可观察车道的游戏货币金额，并列出禁停及待更新车道。免费为 0。附可追到确切建筑、道路侧普通地区或叠加地区的计费作用域。",
       "effect": "read",
       "input": "economy-parking-query",
-      "output": "economy-parking-result"
+      "output": "economy-parking-result-v2"
     },
     {
       "id": "economy.services.get",
