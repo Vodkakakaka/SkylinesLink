@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-parking-result:1",
+  "description": "道路或设施当前已生成的停车车道费用和状态。金额为每次停车的游戏货币，按当前模拟帧读取。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "parking" },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+          },
+          "required": ["instanceId", "generation"],
+          "additionalProperties": false
+        },
+        "parkingTarget": {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "enum": ["road", "facility"] },
+            "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+          },
+          "required": ["kind", "index", "version"],
+          "additionalProperties": false
+        },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "groups": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "道路左右侧以原生区段方向为准。道路侧别未登记时为 unspecified。空列表表示范围内没有正式停车车道。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "location": { "type": "string", "enum": ["left", "right", "unspecified", "facility"] },
+              "observedLanes": { "$ref": "#/$defs/LaneCount" },
+              "closedLanes": { "$ref": "#/$defs/LaneCount" },
+              "pendingLanes": { "$ref": "#/$defs/LaneCount" },
+              "minFee": { "$ref": "#/$defs/Fee" },
+              "maxFee": { "$ref": "#/$defs/Fee" }
+            },
+            "required": ["location", "observedLanes", "closedLanes", "pendingLanes", "minFee", "maxFee"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["kind", "scope", "parkingTarget", "simulationFrame", "groups"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "LaneCount": { "type": "integer", "minimum": 0, "maximum": 1024 },
+    "Fee": {
+      "description": "只汇总可用车道的实际收费。0 表示免费，null 表示没有可报告金额。",
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 65535
+    }
+  }
+}

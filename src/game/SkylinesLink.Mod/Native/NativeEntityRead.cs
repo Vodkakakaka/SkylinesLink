@@ -136,6 +136,7 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.Lane => entities.HasComponent<Lane>(entity)
                     ? new EntityReadCapture(scope, ReadLane(entities, entity, query, frame))
                     : Unavailable("NOT_NETWORK_LANE"),
+                EntityReadKind.RoadParking or EntityReadKind.FacilityParking => new EntityReadCapture(scope, NativeParkingFees.Read(entities, entity, query, frame)),
                 EntityReadKind.UtilityEdge => new EntityReadCapture(scope, NativeUtilityEdge.Capture(entities, entity, query, frame)),
                 EntityReadKind.UtilityFacility => new EntityReadCapture(scope, NativeUtilityFacility.Capture(entities, entity, query, frame)),
                 EntityReadKind.IndustryCompany => new EntityReadCapture(scope, NativeIndustryCompany.Capture(entities, entity, query, frame)),
@@ -185,6 +186,7 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.BuildingSearch => new EntityReadCapture(scope, NativeBuildingSearch.Unavailable(reason)),
                 EntityReadKind.EconomyBudget => new EntityReadCapture(scope, NativeEconomyBudget.Unavailable(reason)),
                 EntityReadKind.EconomyLoan => new EntityReadCapture(scope, NativeEconomyLoan.Unavailable(reason)),
+                EntityReadKind.RoadParking or EntityReadKind.FacilityParking => new EntityReadCapture(scope, NativeParkingFees.Unavailable(reason)),
                 EntityReadKind.EconomyServices => new EntityReadCapture(scope, NativeEconomyServices.Unavailable(reason)),
                 EntityReadKind.EconomyTaxes => new EntityReadCapture(scope, NativeEconomyTaxes.Unavailable(reason)),
                 EntityReadKind.UtilityOverview => new EntityReadCapture(scope, NativeUtilityOverview.Unavailable(reason)),

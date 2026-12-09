@@ -53,6 +53,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckTransportLineSettingsPort();
             await CheckTransportStopsPort();
             await CheckTaxiStandsPort();
+            await CheckParkingFeesPort();
             await CheckPlacementAssetResolvePort();
             await CheckBuildingSearchPort();
             await CheckBuildingServiceDistrictsPort();
@@ -1775,6 +1776,36 @@ namespace SkylinesLink.RuntimeProbe
             broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportTaxiStandsResult(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(result, sample), "known zero and an unresolved native request survive the ordinary pipe");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckParkingFeesPort()
+        {
+            Program.Stage = "parking fees carry the exact selected road or facility and the current native frame";
+            using var fixture = new Fixture(withEntityReads: true);
+            using var observer = await fixture.Connect("observer", fixture.ObserverToken);
+            var scope = fixture.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["parkingTarget"] = new JObject { ["kind"] = "facility", ["index"] = 38, ["version"] = 2 }
+            };
+            const string tool = "economy.parking.get";
+            await Send(observer, fixture.Limits, "parking-fees", tool, query);
+            EntityReadBroker.CaptureWork? work = null;
+            var broker = fixture.EntityReads!;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.FacilityParking && work.Query.Index == 38 && work.Query.Version == 2 &&
+                work.Query.MatchesScope(scope), "parking schedules capture for the precise loaded facility");
+            var sample = new EconomyParkingResultParking {
+                Kind = "parking", Scope = new() { InstanceId = scope.InstanceId, Generation = scope.Generation.ToString() },
+                ParkingTarget = new() { Kind = "facility", Index = 38, Version = 2 }, SimulationFrame = 251,
+                Groups = new() { new() { Location = "facility", ObservedLanes = 1, PendingLanes = 2, ClosedLanes = 1,
+                    MinFee = 0, MaxFee = 0 } }
+            };
+            broker.Complete(work, new EntityReadCapture(scope, sample));
+            var payload = (await Read(observer, fixture.Limits, tool))["result"]!;
+            Check(JToken.DeepEquals(payload, ContractCodec.EncodeEconomyParkingResult(sample)),
+                "free parking and pending or closed lanes are distinct in the receipt");
             await Program.MustComplete(broker.WhenIdle);
         }
 

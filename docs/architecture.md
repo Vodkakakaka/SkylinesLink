@@ -43,6 +43,8 @@ With a city loaded, run `--cli describe economy.taxes.get` and call `economy.tax
 
 With a Control connection, use `economy.loan.set` (MCP `skylines_economy_loan_set`) to set one total principal. Quote the target first, then pass the current and desired principals with the same city scope and a new submission key. Use `operations.get` with that key to check the observed principal after the game processes the request. If the result is unknown, look up the original operation and read the current loan before deciding how to proceed.
 
+Use `economy.parking.get` (MCP `skylines_economy_parking_get`) with the current scope and an exact road or facility reference. Each group reports the observed fee range, closed lanes and lanes awaiting an update. Road sides follow the native segment direction. Zero is free. An empty group list means there are no published parking lanes for the selected object.
+
 To adjust one rate, use `economy.taxes.set` (MCP `skylines_economy_tax_set`) with a Control connection, the current city scope, the expected and desired percentages, and a new submission key. Choose the city, an area, one residential education level, or one eligible product within its taxable area. Check `operations.get` with the original key for the actual normalized setting. Its product rate arrays use the same order as `resourceNames`. A confirmed rate change describes the setting, while fiscal results develop over simulation time.
 
 Use `economy.services.budget.set` (MCP `skylines_economy_service_budget_set`) with Control to set the configured budget of one unlocked, adjustable public service. Select the exact service from `economy.services.get` and pass its current percentage and a target between 50 and 150. The original submission key identifies the configured percentage. Read service performance and the city’s budget separately as the simulation updates.
@@ -203,6 +205,8 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 城市载入后，用 `--cli describe economy.taxes.get` 查税率接口，再带 `skylines_context` 返回的当前 `scope` 调用 `economy.taxes.get`。MCP 工具名是 `skylines_economy_taxes_get`。结果按百分比返回全市、各用地、五档学历和应税产品的设定值。产品税率 `0` 是当前设定，单项 `null` 表示该产品不属于对应税区，产品表整体为 `null` 表示目录暂不可用。此处读取的是地区政策修正前的配置。沿同一代次调用 `economy.budget.get`（MCP `skylines_economy_budget_get`）可查看预算面板按模拟日折算的收入、负向支出及净额，实际现金请读 `city.overview`。用 `economy.loan.get`（MCP `skylines_economy_loan_get`）读取当前本金、信用上限和利息。传入 `targetPrincipal` 可询价，返回目标、原版核准的报价本金和预计借还差额。目标为 `0` 时询问能否全额偿还。
 
 Control 连接可用 `economy.loan.set`（MCP `skylines_economy_loan_set`）调整贷款总本金。先询价，再带同一存档的 `scope`、读到的原本金、目标本金和新提交键操作。用原键查询 `operations.get`，核对游戏处理后实际读到的本金。结果未知时，先回查原操作和当前贷款，再决定后续操作。
+
+用 `economy.parking.get`（MCP `skylines_economy_parking_get`）查询确切道路或设施的停车收费，带当前 `scope` 和该对象的引用。每组分别给出可用车道的收费范围、禁停车道数和待更新车道数。道路侧别沿原生区段方向。金额为 0 时免费，分组列表为空表示所选对象没有已发布的停车车道。
 
 调整税率时，用具备 Control 的连接调用 `economy.taxes.set`（MCP `skylines_economy_tax_set`），带当前存档的 `scope`、读到的原值、目标百分比和新提交键。一次选全市、一个税区、一档住宅学历或某税区的一项应税产品。用原提交键调用 `operations.get`，核对原版归一化后的设定。回执中的产品税率数组按 `resourceNames` 对齐。实际财政变化随模拟推进。
 

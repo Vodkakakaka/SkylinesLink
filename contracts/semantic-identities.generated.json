@@ -509,7 +509,9 @@
     "urn:skylineslink:contract:native-operation-capture:8": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-history-checkpoint:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-journal-record:40": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:operation-lookup:39": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:operation-lookup:39": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-parking-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-parking-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -1011,6 +1013,9 @@
     },
     "economy.services.budget.set": {
       "1": "09a37b2963c7e793273ed41480661c605e662978b7ecef88d4085bd87a8f4cdf"
+    },
+    "economy.parking.get": {
+      "1": "b8cec6cae462c6006d07d3a5a8957bc19e314f3031505f744f77de1e3fd0669d"
     }
   }
 }

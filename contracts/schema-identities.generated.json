@@ -507,5 +507,7 @@
   "urn:skylineslink:contract:native-operation-capture:8": "d1a3be794da040cf0133d132010d8692d4ebb3b4e36c9ed3d22022ecf7fbab0b",
   "urn:skylineslink:contract:operation-history-checkpoint:34": "761854a28e78d845ea44894356bdb6a9b5bf218b68763d7745d737806f23e4d1",
   "urn:skylineslink:contract:operation-journal-record:40": "9a6e6cc718a3af9b7549fb6a6328ae014056cd479a272f6fe0d8644d58aa3f2c",
-  "urn:skylineslink:contract:operation-lookup:39": "37ca5464cbbaa8c35ed66f91e2c86056db98be5b683d684bd49107bc9bba3380"
+  "urn:skylineslink:contract:operation-lookup:39": "37ca5464cbbaa8c35ed66f91e2c86056db98be5b683d684bd49107bc9bba3380",
+  "urn:skylineslink:contract:economy-parking-query:1": "df20b890500895ae71233c5893095377c5e3eca382c7cc740d9755f74037b1bb",
+  "urn:skylineslink:contract:economy-parking-result:1": "324568b200a1f57daf6a17ee5759453234221895b25942aa1ca8aa329eca31ee"
 }

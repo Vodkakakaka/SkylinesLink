@@ -588,6 +588,36 @@ test('MCP 贷款报价关联目标本金，保留原版约束及预计偿还额'
   } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
+test('MCP 停车收费保留免费、禁停和待更新车道并拒绝错绑', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query = { scope: { instanceId: 'parking-fixture', generation: '21' },
+    parkingTarget: { kind: 'road', index: 444, version: 2 } };
+  const left = { location: 'left', observedLanes: 1, closedLanes: 0, pendingLanes: 0, minFee: 0, maxFee: 0 };
+  const right = { location: 'right', observedLanes: 0, closedLanes: 1, pendingLanes: 2, minFee: null, maxFee: null };
+  const sample = { kind: 'parking', ...query, simulationFrame: 501, groups: [left, right] };
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'economy.parking.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'parking-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url,
+      { requestInit: { headers: { authorization: 'Bearer ' + token } } }));
+    const call = () => client.callTool({ name: 'skylines_economy_parking_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    for (const tampered of [
+      { parkingTarget: { ...query.parkingTarget, version: 1 } },
+      { groups: [left, { ...right, minFee: 0, maxFee: 0 }] },
+      { groups: [left, { ...right, location: 'left' }] },
+    ]) {
+      reply = { ...sample, ...tampered };
+      assert.equal((await call()).isError, true);
+    }
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
 test('MCP 服务预算先发现服务，再按确切同代引用读取收费', async () => {
   const token = randomBytes(32).toString('hex');
   const scope = { instanceId: 'services-fixture', generation: '19' };
