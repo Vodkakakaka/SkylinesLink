@@ -29,7 +29,7 @@ namespace SkylinesLink.Mod.Runtime
         private readonly bool? initialLocalHttp;
         private readonly ModBundleOrigin? bundledOrigin;
         private readonly bool requireBundledMatch;
-        private readonly SaveOverwriteRecoveryExecutor? recoverSave;
+        private readonly ScheduledOperationExecutors? scheduledOperations;
         private readonly Guid launchRequest;
         private readonly Func<Guid, Func<Action, bool>, string>? releasePresentation;
         private readonly Func<Guid, DeferredCapabilityRead?>? readPresentation;
@@ -43,7 +43,7 @@ namespace SkylinesLink.Mod.Runtime
 
         public InstalledGameConnection(string environment, IReadOnlyCollection<LoadedManagedComponent> components,
             string? initialProfile = null, bool allowCityChanges = false, ModBundleOrigin? bundledOrigin = null,
-            SaveOverwriteRecoveryExecutor? recoverSave = null, bool? localHttp = null, Guid launchRequest = default,
+            ScheduledOperationExecutors? scheduledOperations = null, bool? localHttp = null, Guid launchRequest = default,
             Func<Guid, Func<Action, bool>, string>? releasePresentation = null,
             Func<Guid, DeferredCapabilityRead?>? readPresentation = null, bool requireBundledMatch = false)
         {
@@ -56,7 +56,7 @@ namespace SkylinesLink.Mod.Runtime
             initialLocalHttp = localHttp;
             this.bundledOrigin = bundledOrigin;
             this.requireBundledMatch = requireBundledMatch;
-            this.recoverSave = recoverSave;
+            this.scheduledOperations = scheduledOperations;
             this.launchRequest = launchRequest;
             this.releasePresentation = releasePresentation;
             this.readPresentation = readPresentation;
@@ -123,16 +123,11 @@ namespace SkylinesLink.Mod.Runtime
                         { Phase: GameConnectionPhase.Stopped, NativeLeaseRetained: true, FailureCode: null };
             }
         }
-        internal void AdvanceScheduledOperation(LocalSaveExecutor save, SavedGameLoadExecutor load, AutosaveSettingsExecutor autosave,
-            SimulationSpeedExecutor simulation, SimulationAdvanceExecutor simulationAdvance, MilestoneCloseExecutor milestoneClose,
-            DevelopmentUnlockExecutor developmentUnlock, LandPurchaseExecutor landPurchase, GameExitExecutor gameExit,
-            ObjectNameChangeExecutor objectName, ZonePaintExecutor zonePaint, RoadBuildExecutor roadBuild, BuildingBuildExecutor buildingBuild,
-            RoadZoningExecutor roadZoning, BuildingServicePolicyExecutor servicePolicy, BuildingServiceDistrictExecutor serviceDistrict,
-            TransportLineFareExecutor lineFare, TransportVehicleSelectionExecutor vehicleSelection, TransportLineServiceExecutor lineService,
-            TransportLineVehicleCountExecutor lineVehicleCount, TransportLineDeleteExecutor lineDelete, TransportLineColorExecutor lineColor)
-            => lifecycle.Owner?.Operations.AdvanceScheduledOperation(save, load, autosave, recoverSave, simulation, simulationAdvance,
-                milestoneClose, developmentUnlock, landPurchase, gameExit, objectName, zonePaint, roadBuild, buildingBuild, roadZoning,
-                servicePolicy, serviceDistrict, lineFare, vehicleSelection, lineService, lineVehicleCount, lineDelete, lineColor);
+        internal void AdvanceScheduledOperation()
+        {
+            if (scheduledOperations != null)
+                lifecycle.Owner?.Operations.AdvanceScheduledOperation(scheduledOperations);
+        }
         public string? ProductVersion { get { lock (sync) return version; } }
         internal VerifiedGameLaunch? Launch => lifecycle.Owner?.Launch;
         internal SetupInitializationSnapshot? ReadPreparation()
@@ -202,7 +197,7 @@ namespace SkylinesLink.Mod.Runtime
                     releasePresentation: releasePresentation == null ? null : (id, subject) =>
                         releasePresentation(id, decide => lifecycle.Owner?.Authority.TryCommit(subject, GrantScope.Control, decide) == true),
                     readPresentation: readPresentation == null ? null : ReadPresentation),
-                initializeEmpty: initialProfile != null, cancellationToken: cancellation, recoverLocalSaves: recoverSave != null,
+                initializeEmpty: initialProfile != null, cancellationToken: cancellation, recoverLocalSaves: scheduledOperations?.SupportsSaveRecovery == true,
                 launchRequest: launchRequest).ConfigureAwait(false);
             if (owner == null)
             {

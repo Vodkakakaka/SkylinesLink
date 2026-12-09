@@ -259,11 +259,11 @@ namespace SkylinesLink.RuntimeProbe
             int attempts = 0;
             var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             LocalSaveExecutor noSave = (_, _, _) => throw new InvalidOperationException("Recovery never invokes the old save.");
-            f.Ops.AdvanceScheduledOperation(noSave, recover: Recover);
+            f.Ops.AdvanceScheduledOperation(new(noSave, recover: Recover));
             Check(attempts == 0 && !sealing.IsCompleted && !f.Ops.IsRecoveryReady, "loading waits for a stable native scope and keeps new writes closed");
             f.Context.EnterMenu();
-            f.Ops.AdvanceScheduledOperation(noSave, recover: Recover);
-            f.Ops.AdvanceScheduledOperation(noSave, recover: Recover);
+            f.Ops.AdvanceScheduledOperation(new(noSave, recover: Recover));
+            f.Ops.AdvanceScheduledOperation(new(noSave, recover: Recover));
             try
             {
                 Check(attempts == 1 && !sealing.IsCompleted && f.Fold().Operations.Single().SaveFinal == null,
@@ -290,11 +290,11 @@ namespace SkylinesLink.RuntimeProbe
             var completing = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Func<bool>? activeScope = null;
             sealing = f.Ops.SealRecoveryAsync();
-            f.Ops.AdvanceScheduledOperation(noSave, recover: (_, _, _, _, current) =>
+            f.Ops.AdvanceScheduledOperation(new(noSave, recover: (_, _, _, _, current) =>
             {
                 activeScope = current;
                 return completing.Task;
-            });
+            }));
             var closing = f.Ops.CloseAsync();
             try
             {
@@ -313,7 +313,7 @@ namespace SkylinesLink.RuntimeProbe
             await f.Reopen(sealRecovery: false, recoverLocalSaves: true);
             var beforeConflict = f.Journal.CaptureConfirmedPrefix()!.ThroughSequence;
             sealing = f.Ops.SealRecoveryAsync();
-            f.Ops.AdvanceScheduledOperation(noSave, recover: (_, _, _, _, _) => Task.FromResult(false));
+            f.Ops.AdvanceScheduledOperation(new(noSave, recover: (_, _, _, _, _) => Task.FromResult(false)));
             await Program.MustComplete(sealing);
             Check(f.Ops.IsRecoveryReady && f.Journal.CaptureConfirmedPrefix()!.ThroughSequence == beforeConflict &&
                 f.Ops.Lookup(interrupted, f.Subject).Save?.ReasonCode == "RECOVERY_SEALED",
@@ -328,8 +328,8 @@ namespace SkylinesLink.RuntimeProbe
             flush.Arm(1);
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, recover: (id, _, proof, scope, current) =>
-                    Task.FromResult(id == interrupted.RequestId && proof.DataAssetId == evidence.DataAssetId && scope.State == "ready" && current()));
+                f.Ops.AdvanceScheduledOperation(new(noSave, recover: (id, _, proof, scope, current) =>
+                    Task.FromResult(id == interrupted.RequestId && proof.DataAssetId == evidence.DataAssetId && scope.State == "ready" && current())));
                 await Program.MustComplete(flush.Entered.Task);
                 Check(f.Ops.Lookup(interrupted, f.Subject).Save?.ReasonCode == "RECOVERY_SEALED" &&
                     f.Journal.CaptureConfirmedPrefix()!.ThroughSequence == before.ThroughSequence,
@@ -374,11 +374,11 @@ namespace SkylinesLink.RuntimeProbe
             // The older missing terminal can use its ordinary asynchronous flush first.
             for (int i = 0; i < 100 && attempted == null && !sealing.IsCompleted; i++)
             {
-                f.Ops.AdvanceScheduledOperation(noSave, recover: (id, _, _, _, _) =>
+                f.Ops.AdvanceScheduledOperation(new(noSave, recover: (id, _, _, _, _) =>
                 {
                     attempted = id;
                     return latestFrame.Task;
-                });
+                }));
                 if (attempted == null) await Task.Delay(10);
             }
             try { Check(attempted == latest.RequestId, "the latest commit for the same local name owns the automatic recovery attempt"); }
@@ -433,16 +433,16 @@ namespace SkylinesLink.RuntimeProbe
             flush.Arm(1);
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, simulation: Select);
+                f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Select));
                 await Program.MustComplete(flush.Entered.Task);
-                f.Ops.AdvanceScheduledOperation(noSave, simulation: Select);
+                f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Select));
                 Check(invocations == 0, "the time UI is untouched before the commit intent is confirmed");
             }
             finally { flush.Release.Set(); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(noSave, simulation: Select);
+            f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Select));
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(noSave, simulation: Select);
+            f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Select));
             var verified = f.Ops.Lookup(key, subject);
             var prefix = f.Journal.CaptureConfirmedPrefix()!;
             Check(invocations == 1 && verified.SimulationTarget?.Speed == 4 && verified.Simulation?.SelectedSpeed == 4 &&
@@ -456,9 +456,9 @@ namespace SkylinesLink.RuntimeProbe
             var pauseKey = f.Key("paused-by-barrier");
             string pauseId = f.Ops.BeginScheduledOperation(pauseKey, new SimulationSpeedTarget(0), subject).OperationId!;
             await Program.MustComplete(f.Ops.DrainAsync(pauseId));
-            f.Ops.AdvanceScheduledOperation(noSave, simulation: Barrier);
+            f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Barrier));
             await Program.MustComplete(f.Ops.DrainAsync(pauseId));
-            f.Ops.AdvanceScheduledOperation(noSave, simulation: Barrier);
+            f.Ops.AdvanceScheduledOperation(new(noSave, simulation: Barrier));
             await Program.MustComplete(f.Ops.DrainAsync(pauseId));
             Check(f.Ops.Lookup(pauseKey, subject).Simulation is { ReasonCode: "SIMULATION_PAUSE_BARRIER", SelectedSpeed: null,
                 Submission: SubmissionKnowledge.NotSubmitted }, "native barrier remains a durable rejection without invented speed evidence");
@@ -505,10 +505,10 @@ namespace SkylinesLink.RuntimeProbe
                 new DevelopmentPointReadback(8, 5), unlocked: true);
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, developmentUnlock: unlock);
+                f.Ops.AdvanceScheduledOperation(new(noSave, developmentUnlock: unlock));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
                 Check(calls == 0, "the native command waits for durable intent");
-                f.Ops.AdvanceScheduledOperation(noSave, developmentUnlock: unlock);
+                f.Ops.AdvanceScheduledOperation(new(noSave, developmentUnlock: unlock));
                 Check(calls == 1 && f.Ops.HasNativeFence && f.Ops.Lookup(key, subject).State == "running",
                     "the native call is one-shot and remains pending until observed");
                 RejectRead(() => f.Ops.BeginDevelopmentUnlock(f.Key("second-unlock"), target, subject, source.InstanceId, source.Generation), "OPERATION_ADMISSION_BUSY");
@@ -580,10 +580,10 @@ namespace SkylinesLink.RuntimeProbe
             };
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, objectName: rename);
+                f.Ops.AdvanceScheduledOperation(new(noSave, objectName: rename));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
                 Check(calls == 0, "rename waits for the flushed commit intent");
-                f.Ops.AdvanceScheduledOperation(noSave, objectName: rename);
+                f.Ops.AdvanceScheduledOperation(new(noSave, objectName: rename));
                 Check(calls == 1 && f.Ops.Lookup(key, f.Subject).State == "running", "one call awaits actual readback");
             }
             finally
@@ -629,9 +629,9 @@ namespace SkylinesLink.RuntimeProbe
                 apply(() => calls++);
                 return Task.FromResult(new ObjectNameChangeFinished(operationId, SubmissionKnowledge.Submitted, "OBJECT_NAME_UNCONFIRMED"));
             };
-            f.Ops.AdvanceScheduledOperation(noSave, objectName: endedWithoutReadback);
+            f.Ops.AdvanceScheduledOperation(new(noSave, objectName: endedWithoutReadback));
             await Program.MustComplete(f.Ops.DrainAsync(clearId));
-            f.Ops.AdvanceScheduledOperation(noSave, objectName: endedWithoutReadback);
+            f.Ops.AdvanceScheduledOperation(new(noSave, objectName: endedWithoutReadback));
             await Program.MustComplete(f.Ops.DrainAsync(clearId));
             var unconfirmed = f.Ops.Lookup(clearKey, f.Subject);
             Check(calls == 2 && unconfirmed.State == "unknown" && unconfirmed.MayHaveApplied && !f.Ops.HasNativeFence &&
@@ -679,14 +679,14 @@ namespace SkylinesLink.RuntimeProbe
             flush.Arm(1);
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, zonePaint: paint);
+                f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: paint));
                 await Program.MustComplete(flush.Entered.Task);
-                f.Ops.AdvanceScheduledOperation(noSave, zonePaint: paint);
+                f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: paint));
                 Check(calls == 0, "a native edit cannot start while its commit intent is waiting to flush");
             }
             finally { flush.Release.Set(); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(noSave, zonePaint: paint);
+            f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: paint));
             await Program.MustComplete(f.Ops.DrainAsync(id));
             var lookup = f.Ops.Lookup(key, f.Subject);
             Check(calls == 1 && lookup.State == "succeeded" && lookup.Durability == "durable" &&
@@ -711,9 +711,9 @@ namespace SkylinesLink.RuntimeProbe
                 apply(() => { calls++; throw new IOException("Synthetic failure after entering the native edit."); });
                 throw new InvalidOperationException("The expected edit did not run.");
             };
-            f.Ops.AdvanceScheduledOperation(noSave, zonePaint: interruptedPaint);
+            f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: interruptedPaint));
             await Program.MustComplete(f.Ops.DrainAsync(interruptedId));
-            f.Ops.AdvanceScheduledOperation(noSave, zonePaint: interruptedPaint);
+            f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: interruptedPaint));
             await Program.MustComplete(f.Ops.DrainAsync(interruptedId));
             await f.Reopen();
             var unknown = f.Ops.Lookup(interruptedKey, f.Subject);
@@ -731,9 +731,9 @@ namespace SkylinesLink.RuntimeProbe
                 apply(() => calls++);
                 return new ZonePaintFinished(operationId, SubmissionKnowledge.NotSubmitted, "ZONE_PAINT_CONTEXT_CHANGED");
             };
-            f.Ops.AdvanceScheduledOperation(noSave, zonePaint: supersededPaint);
+            f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: supersededPaint));
             await Program.MustComplete(f.Ops.DrainAsync(supersededId));
-            f.Ops.AdvanceScheduledOperation(noSave, zonePaint: supersededPaint);
+            f.Ops.AdvanceScheduledOperation(new(noSave, zonePaint: supersededPaint));
             await Program.MustComplete(f.Ops.DrainAsync(supersededId));
             var rejected = f.Ops.Lookup(supersededKey, f.Subject);
             Check(calls == 2 && !rejected.MayHaveApplied && rejected.ZonePaint?.ReasonCode == "ZONE_PAINT_CONTEXT_CHANGED",
@@ -828,7 +828,7 @@ namespace SkylinesLink.RuntimeProbe
             Check(!drain.IsCompleted && f.Ops.HasNativeFence &&
                 f.Ops.Lookup(key, f.Subject) is { State: "running", MayHaveApplied: true },
                 "the accepted edit remains fenced until the game's later readback");
-            f.Ops.AdvanceScheduledOperation(noSave, roadZoning: UnexpectedNativeCall);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadZoning: UnexpectedNativeCall));
             Check(writes == 1, "a second tick waits for readback without replaying the native apply");
             readback.SetResult(new RoadZoningFinished(operationId, SubmissionKnowledge.Submitted, "ROAD_ZONING_APPLIED",
                 target.EnabledSides, cellsVerified: true, entrancesVerified: true));
@@ -841,10 +841,10 @@ namespace SkylinesLink.RuntimeProbe
             Program.Stage = "road zoning distinguishes an old decision from a stale scope";
             var pending = f.Ops.BeginRoadZoning(f.Key("zoning-pending"), target, f.Subject);
             await Program.MustComplete(f.Ops.DrainAsync(pending.OperationId!));
-            f.Ops.AdvanceScheduledOperation(noSave, roadZoning: UnexpectedNativeCall);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadZoning: UnexpectedNativeCall));
             await Program.MustComplete(f.Ops.DrainAsync(pending.OperationId!));
             f.Ready("city-b");
-            f.Ops.AdvanceScheduledOperation(noSave, roadZoning: UnexpectedNativeCall);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadZoning: UnexpectedNativeCall));
             await Program.MustComplete(f.Ops.DrainAsync(pending.OperationId!));
             RejectRead(() => f.Ops.BeginRoadZoning(f.Key("zoning-after-load"), target, f.Subject), "STALE_CONTEXT");
             Check(f.Ops.Lookup(pending.OperationId!, f.Subject) is { State: "failed", MayHaveApplied: false,
@@ -919,9 +919,9 @@ namespace SkylinesLink.RuntimeProbe
             async Task AdvanceToNative(string id, RoadZoningExecutor execute)
             {
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(noSave, roadZoning: execute);
+                f.Ops.AdvanceScheduledOperation(new(noSave, roadZoning: execute));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(noSave, roadZoning: execute);
+                f.Ops.AdvanceScheduledOperation(new(noSave, roadZoning: execute));
             }
 
             async Task CheckSettlementHistory()
@@ -1241,9 +1241,9 @@ namespace SkylinesLink.RuntimeProbe
             async Task Finish(string operationId, BuildingBuildExecutor execute)
             {
                 await Program.MustComplete(f.Ops.DrainAsync(operationId));
-                f.Ops.AdvanceScheduledOperation(noSave, buildingBuild: execute);
+                f.Ops.AdvanceScheduledOperation(new(noSave, buildingBuild: execute));
                 await Program.MustComplete(f.Ops.DrainAsync(operationId));
-                f.Ops.AdvanceScheduledOperation(noSave, buildingBuild: execute);
+                f.Ops.AdvanceScheduledOperation(new(noSave, buildingBuild: execute));
                 await Program.MustComplete(f.Ops.DrainAsync(operationId));
             }
         }
@@ -1285,14 +1285,14 @@ namespace SkylinesLink.RuntimeProbe
             flush.Arm(1);
             try
             {
-                f.Ops.AdvanceScheduledOperation(noSave, roadBuild: finish);
+                f.Ops.AdvanceScheduledOperation(new(noSave, roadBuild: finish));
                 await Program.MustComplete(flush.Entered.Task);
-                f.Ops.AdvanceScheduledOperation(noSave, roadBuild: finish);
+                f.Ops.AdvanceScheduledOperation(new(noSave, roadBuild: finish));
                 Check(calls == 0, "the road write waits for its commit intent to become durable");
             }
             finally { flush.Release.Set(); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(noSave, roadBuild: finish);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadBuild: finish));
             Check(calls == 0 && f.Ops.Lookup(key, f.Subject).State == "running",
                 "the road remains in flight while the executor waits for the native phase");
             nativePhase.SetResult(true);
@@ -1317,9 +1317,9 @@ namespace SkylinesLink.RuntimeProbe
                 apply(() => calls++);
                 return Task.FromResult(new RoadBuildFinished(operationId, SubmissionKnowledge.Unknown, "ROAD_APPLY_UNCONFIRMED", charge: 740));
             };
-            f.Ops.AdvanceScheduledOperation(noSave, roadBuild: interrupt);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadBuild: interrupt));
             await Program.MustComplete(f.Ops.DrainAsync(interruptedId));
-            f.Ops.AdvanceScheduledOperation(noSave, roadBuild: interrupt);
+            f.Ops.AdvanceScheduledOperation(new(noSave, roadBuild: interrupt));
             await Program.MustComplete(f.Ops.DrainAsync(interruptedId));
             await f.Reopen();
             var unknown = f.Ops.Lookup(interruptedKey, f.Subject);
@@ -1365,10 +1365,10 @@ namespace SkylinesLink.RuntimeProbe
                 return LandPurchaseFinished.FromNativeResult(operationId, quote, returned: false,
                     new LandPurchaseEvidence(9000, 7800, 3, 1, 2));
             }
-            f.Ops.AdvanceScheduledOperation(noSave, landPurchase: Buy);
+            f.Ops.AdvanceScheduledOperation(new(noSave, landPurchase: Buy));
             await Program.MustComplete(f.Ops.DrainAsync(id));
             Check(calls == 0, "purchase waits for the durable submission intent");
-            f.Ops.AdvanceScheduledOperation(noSave, landPurchase: Buy);
+            f.Ops.AdvanceScheduledOperation(new(noSave, landPurchase: Buy));
             await Program.MustComplete(f.Ops.DrainAsync(id));
             var result = f.Ops.Lookup(key, subject);
             Check(calls == 1 && result.State == "succeeded" && result.Durability == "durable" &&
@@ -1432,9 +1432,9 @@ namespace SkylinesLink.RuntimeProbe
                 return new MilestoneCloseFinished(operationId, SubmissionKnowledge.Submitted, "MILESTONE_CLOSE_VERIFIED", closed: true);
             }
 
-            f.Ops.AdvanceScheduledOperation(noSave, milestoneClose: Close);
+            f.Ops.AdvanceScheduledOperation(new(noSave, milestoneClose: Close));
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(noSave, milestoneClose: Close);
+            f.Ops.AdvanceScheduledOperation(new(noSave, milestoneClose: Close));
             await Program.MustComplete(f.Ops.DrainAsync(id));
             var completed = f.Ops.Lookup(key, subject);
             Check(invokes == 1 && completed.State == "succeeded" && completed.Durability == "durable" && completed.Milestone?.Closed == true &&
@@ -1445,7 +1445,7 @@ namespace SkylinesLink.RuntimeProbe
             string staleId = f.Ops.BeginMilestoneClose(stale, target, subject, source.InstanceId, source.Generation).OperationId!;
             await Program.MustComplete(f.Ops.DrainAsync(staleId));
             f.Ready("another-city");
-            f.Ops.AdvanceScheduledOperation(noSave, milestoneClose: Close);
+            f.Ops.AdvanceScheduledOperation(new(noSave, milestoneClose: Close));
             await Program.MustComplete(f.Ops.DrainAsync(staleId));
             Check(f.Ops.Lookup(stale, subject).Milestone is { Closed: false, Submission: SubmissionKnowledge.NotSubmitted },
                 "a queued close is rejected after loading a different city");
@@ -1506,14 +1506,14 @@ namespace SkylinesLink.RuntimeProbe
                 flush.Arm(1);
                 try
                 {
-                    f.Ops.AdvanceScheduledOperation(noSave, simulationAdvance: execute);
+                    f.Ops.AdvanceScheduledOperation(new(noSave, simulationAdvance: execute));
                     await Program.MustComplete(flush.Entered.Task);
-                    f.Ops.AdvanceScheduledOperation(noSave, simulationAdvance: execute);
+                    f.Ops.AdvanceScheduledOperation(new(noSave, simulationAdvance: execute));
                     Check(permit == null, "no native batch can start before the commit intent is confirmed");
                 }
                 finally { flush.Release.Set(); }
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(noSave, simulationAdvance: execute);
+                f.Ops.AdvanceScheduledOperation(new(noSave, simulationAdvance: execute));
                 Check(permit != null && permit(() => applied++) && permit(() => applied++) && applied == 2,
                     "multiple bounded batches share the same original committed operation");
                 Check(f.Ops.RequestSimulationAdvanceStop(id, subject) && !permit!(() => applied++) && applied == 2,
@@ -1644,9 +1644,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(f.Ops.DrainAsync(id));
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             int calls = 0;
-            f.Ops.AdvanceScheduledOperation(Execute);
+            f.Ops.AdvanceScheduledOperation(new(Execute));
             await Program.MustComplete(f.Ops.DrainAsync(id));
-            f.Ops.AdvanceScheduledOperation(Execute);
+            f.Ops.AdvanceScheduledOperation(new(Execute));
             try { await Done(f.Ops.StopTaskAsync(taskId, 1, f.Subject)); }
             finally { release.TrySetResult(true); }
             await Program.MustComplete(f.Ops.DrainAsync(id));
@@ -1675,9 +1675,9 @@ namespace SkylinesLink.RuntimeProbe
             var saveKey = f.Key("exit-save");
             string save = f.Ops.BeginScheduledSave(saveKey, new LocalSaveTarget("Exit save", 4096), null, f.Subject).OperationId!;
             await Program.MustComplete(f.Ops.DrainAsync(save));
-            f.Ops.AdvanceScheduledOperation(Save);
+            f.Ops.AdvanceScheduledOperation(new(Save));
             await Program.MustComplete(f.Ops.DrainAsync(save));
-            f.Ops.AdvanceScheduledOperation(Save);
+            f.Ops.AdvanceScheduledOperation(new(Save));
             await Program.MustComplete(f.Ops.DrainAsync(save));
             Check(f.Ops.Lookup(saveKey, f.Subject).State == "succeeded", "the explicit save is durably confirmed before exit acceptance");
 
@@ -1688,7 +1688,7 @@ namespace SkylinesLink.RuntimeProbe
             int nativeCalls = 0;
             for (int i = 0; i < 2; i++)
             {
-                f.Ops.AdvanceScheduledOperation(Save, gameExit: Quit);
+                f.Ops.AdvanceScheduledOperation(new(Save, gameExit: Quit));
                 await Program.MustComplete(f.Ops.DrainAsync(exit));
             }
             var receipt = f.Ops.Lookup(key, f.Subject);
@@ -1957,9 +1957,9 @@ namespace SkylinesLink.RuntimeProbe
                 var selectedBinding = scopeBinding ?? binding;
                 string id = f.Ops.BeginScheduledSave(key, save, selectedBinding, f.Subject).OperationId!;
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(Execute);
+                f.Ops.AdvanceScheduledOperation(new(Execute));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(Execute);
+                f.Ops.AdvanceScheduledOperation(new(Execute));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
                 Check(f.Ops.Lookup(key, f.Subject).Save?.Artifact?.Sha256 == artifact.Sha256 &&
                     f.Ops.BeginScheduledSave(key, save, selectedBinding, f.Subject).OperationId == id,
@@ -1981,9 +1981,9 @@ namespace SkylinesLink.RuntimeProbe
                     LoadTarget.ExactLocalSave(artifact.MetadataAssetId, sha, artifact.Bytes);
                 string id = f.Ops.BeginScheduledOperation(f.Key("load-version"), target, f.Subject).OperationId!;
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(NoSave, Confirm);
+                f.Ops.AdvanceScheduledOperation(new(NoSave, Confirm));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(NoSave, Confirm);
+                f.Ops.AdvanceScheduledOperation(new(NoSave, Confirm));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
 
                 Task<LoadReadyObservation?> Confirm(LoadTarget request, Action requirePreparationCurrent, Func<INativeLoadPort, bool> enter)
@@ -2029,14 +2029,14 @@ namespace SkylinesLink.RuntimeProbe
                 try
                 {
                     flush.Arm(1);
-                    f.Ops.AdvanceScheduledOperation(NoSave, autosave: Execute);
+                    f.Ops.AdvanceScheduledOperation(new(NoSave, autosave: Execute));
                     await Program.MustComplete(flush.Entered.Task);
-                    f.Ops.AdvanceScheduledOperation(NoSave, autosave: Execute);
+                    f.Ops.AdvanceScheduledOperation(new(NoSave, autosave: Execute));
                     Check(calls == 0 && !f.Ops.Lookup(key, f.Subject).MayHaveApplied, "pending intent Flush cannot call settings Apply");
                 }
                 finally { flush.Release.Set(); }
                 await Program.MustComplete(f.Ops.DrainAsync(id));
-                f.Ops.AdvanceScheduledOperation(NoSave, autosave: Execute);
+                f.Ops.AdvanceScheduledOperation(new(NoSave, autosave: Execute));
                 await Program.MustComplete(f.Ops.DrainAsync(id));
                 var complete = f.Ops.Lookup(id, f.Subject);
                 Check(calls == 1 && complete.Autosave?.Submission == SubmissionKnowledge.Submitted &&
@@ -2125,9 +2125,9 @@ namespace SkylinesLink.RuntimeProbe
                 bool prepared = false, released = false;
                 try
                 {
-                    f.Ops.AdvanceScheduledOperation(NoSave, Prepare);
+                    f.Ops.AdvanceScheduledOperation(new(NoSave, Prepare));
                     await Program.MustComplete(f.Ops.DrainAsync(id));
-                    f.Ops.AdvanceScheduledOperation(NoSave, Prepare);
+                    f.Ops.AdvanceScheduledOperation(new(NoSave, Prepare));
                     Check(prepared && !f.Ops.HasNativeFence, "valid preparation starts without a native submission");
                     if (revoke)
                         await Program.MustComplete(f.Grants.UpdateAsync("probe", GrantScope.Read, new string('c', 64), null));

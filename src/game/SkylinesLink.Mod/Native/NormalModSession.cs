@@ -33,34 +33,14 @@ namespace SkylinesLink.Mod.Native
         private volatile GameLaunchPresentationSession? presentation;
         private readonly bool readPreferences;
         private readonly Func<bool> updater;
-        private readonly LocalSaveExecutor saveExecutor;
-        private readonly SavedGameLoadExecutor loadExecutor;
-        private readonly SimulationSpeedExecutor simulationExecutor;
+        private readonly ScheduledOperationExecutors scheduledOperations;
         private readonly NativeSimulationAdvance simulationAdvance;
-        private readonly SimulationAdvanceExecutor simulationAdvanceExecutor;
-        private readonly MilestoneCloseExecutor milestoneCloseExecutor;
         private readonly NativeDevelopmentUnlock developmentUnlock;
-        private readonly DevelopmentUnlockExecutor developmentUnlockExecutor;
         private readonly NativeObjectNameChanges objectNameChanges;
-        private readonly ObjectNameChangeExecutor objectNameChangeExecutor;
         private readonly NativePolicyChanges policyChanges;
-        private readonly BuildingServicePolicyExecutor buildingServicePolicyExecutor;
-        private readonly TransportLineFareExecutor transportLineFareExecutor;
-        private readonly TransportVehicleSelectionExecutor transportVehicleSelectionExecutor;
-        private readonly TransportLineServiceExecutor transportLineServiceExecutor;
-        private readonly TransportLineVehicleCountExecutor transportLineVehicleCountExecutor;
         private readonly NativeLineDeletion lineDeletion;
         private readonly NativeLineColorChanges lineColorChanges;
-        private readonly TransportLineColorExecutor transportLineColorExecutor;
-        private readonly TransportLineDeleteExecutor transportLineDeleteExecutor;
-        private readonly BuildingServiceDistrictExecutor buildingServiceDistrictExecutor;
-        private readonly LandPurchaseExecutor landPurchaseExecutor;
-        private readonly ZonePaintExecutor zonePaintExecutor;
-        private readonly RoadBuildExecutor roadBuildExecutor;
-        private readonly RoadZoningExecutor roadZoningExecutor;
-        private readonly BuildingBuildExecutor buildingBuildExecutor;
         private readonly Func<WorldContextSnapshot, SimulationProgressPoint?> sampleSimulation;
-        private static readonly AutosaveSettingsExecutor AutosaveExecutor = NativeAutosaveSettings.ApplyAsync;
         private readonly LoadedManagedComponent[] components;
         private readonly NativeModuleRuntimeCollector collector = new NativeModuleRuntimeCollector();
         private readonly NativeSaveList saveListCollector = new NativeSaveList();
@@ -100,47 +80,46 @@ namespace SkylinesLink.Mod.Native
             this.environment = AuthorizationState.NormalizeEnvironment(environment);
             this.readPreferences = readPreferences;
             updater = Tick;
-            saveExecutor = (id, target, enter) => NativeCitySave.QueueAsync(updateSystem, id, target, enter, report);
-            loadExecutor = (target, requirePreparationCurrent, enter) =>
-                NativeCityLoad.LoadAsync(updateSystem, target, requirePreparationCurrent, enter, RefreshWorldContext, report);
-            simulationExecutor = (id, source, target, enter) => NativeSimulationSpeed.ApplyAsync(updateSystem, id, source, target, enter);
             simulationAdvance = new NativeSimulationAdvance(updateSystem);
-            simulationAdvanceExecutor = simulationAdvance.RunAsync;
-            milestoneCloseExecutor = (id, scope, target, applyIfCurrent) => NativeMilestones.Apply(updateSystem, id, scope, target, applyIfCurrent);
             developmentUnlock = new NativeDevelopmentUnlock(updateSystem);
-            developmentUnlockExecutor = developmentUnlock.RunAsync;
             objectNameChanges = new NativeObjectNameChanges(updateSystem);
-            objectNameChangeExecutor = objectNameChanges.RunAsync;
             policyChanges = new NativePolicyChanges(updateSystem);
-            buildingServiceDistrictExecutor = (id, scope, change, apply) => NativeServiceDistrictChange.Run(updateSystem, id, scope, change, apply);
-            buildingServicePolicyExecutor = policyChanges.SetBuildingAsync;
-            transportLineFareExecutor = policyChanges.SetFareAsync;
-            transportLineServiceExecutor = policyChanges.SetLineServiceAsync;
-            transportLineVehicleCountExecutor = policyChanges.SetVehicleCountAsync;
             lineDeletion = new NativeLineDeletion(updateSystem);
-            transportLineDeleteExecutor = lineDeletion.RunAsync;
             lineColorChanges = new NativeLineColorChanges(updateSystem);
-            transportLineColorExecutor = lineColorChanges.SetAsync;
-            transportVehicleSelectionExecutor = (id, scope, target, apply) =>
-                NativeTransportVehicleOptions.ReplaceSelection(this.updateSystem, id, scope, target, apply);
-            landPurchaseExecutor = (id, scope, target, applyIfCurrent) =>
-                NativeLand.Purchase(updateSystem, connection?.Context, id, scope, target, applyIfCurrent);
-            zonePaintExecutor = (id, scope, target, applyIfCurrent) =>
-                ScopedZoneApplyJob.Apply(updateSystem, id, scope, target, applyIfCurrent);
-            roadBuildExecutor = (id, scope, target, applyIfCurrent) =>
-                connection?.Context is { } context
-                    ? roadDefinitionCollector.ScheduleRoad(id, context, scope, target, applyIfCurrent)
-                    : Task.FromResult(new RoadBuildFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_BUILD_CONTEXT_UNAVAILABLE"));
-            roadZoningExecutor = (id, scope, target, applyIfCurrent) =>
-                connection?.Context is { } context
-                    ? roadDefinitionCollector.SubmitZoning(id, context, scope, target, applyIfCurrent)
-                    : Task.FromResult(new RoadZoningFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_ZONING_CONTEXT_UNAVAILABLE"));
-            buildingBuildExecutor = (id, scope, target, applyIfCurrent) =>
-                connection?.Context is { } context
-                    ? definitionCollector.Submit(id, context, scope, target, applyIfCurrent)
+            scheduledOperations = new ScheduledOperationExecutors(
+                save: (id, target, enter) => NativeCitySave.QueueAsync(this.updateSystem, id, target, enter, this.report),
+                load: (target, requirePreparationCurrent, enter) =>
+                    NativeCityLoad.LoadAsync(this.updateSystem, target, requirePreparationCurrent, enter, RefreshWorldContext, this.report),
+                autosave: NativeAutosaveSettings.ApplyAsync,
+                recover: NativeCitySave.RecoverInterruptedAsync,
+                simulation: (id, source, target, enter) => NativeSimulationSpeed.ApplyAsync(this.updateSystem, id, source, target, enter),
+                simulationAdvance: simulationAdvance.RunAsync,
+                milestoneClose: (id, scope, target, apply) => NativeMilestones.Apply(this.updateSystem, id, scope, target, apply),
+                developmentUnlock: developmentUnlock.RunAsync,
+                landPurchase: (id, scope, target, apply) => NativeLand.Purchase(this.updateSystem, connection?.Context, id, scope, target, apply),
+                gameExit: GameExit,
+                objectName: objectNameChanges.RunAsync,
+                zonePaint: (id, scope, target, apply) => ScopedZoneApplyJob.Apply(this.updateSystem, id, scope, target, apply),
+                roadBuild: (id, scope, target, apply) => connection?.Context is { } context
+                    ? roadDefinitionCollector.ScheduleRoad(id, context, scope, target, apply)
+                    : Task.FromResult(new RoadBuildFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_BUILD_CONTEXT_UNAVAILABLE")),
+                buildingBuild: (id, scope, target, apply) => connection?.Context is { } context
+                    ? definitionCollector.Submit(id, context, scope, target, apply)
                     : Task.FromResult(target.IsFixedUpgrade
                         ? BuildingBuildFinished.FixedUpgrade(id, SubmissionKnowledge.NotSubmitted, "BUILDING_BUILD_CONTEXT_UNAVAILABLE")
-                        : new BuildingBuildFinished(id, SubmissionKnowledge.NotSubmitted, "BUILDING_BUILD_CONTEXT_UNAVAILABLE"));
+                        : new BuildingBuildFinished(id, SubmissionKnowledge.NotSubmitted, "BUILDING_BUILD_CONTEXT_UNAVAILABLE")),
+                roadZoning: (id, scope, target, apply) => connection?.Context is { } context
+                    ? roadDefinitionCollector.SubmitZoning(id, context, scope, target, apply)
+                    : Task.FromResult(new RoadZoningFinished(id, SubmissionKnowledge.NotSubmitted, "ROAD_ZONING_CONTEXT_UNAVAILABLE")),
+                servicePolicy: policyChanges.SetBuildingAsync,
+                serviceDistrict: (id, scope, target, apply) => NativeServiceDistrictChange.Run(this.updateSystem, id, scope, target, apply),
+                lineFare: policyChanges.SetFareAsync,
+                vehicleSelection: (id, scope, target, apply) =>
+                    NativeTransportVehicleOptions.ReplaceSelection(this.updateSystem, id, scope, target, apply),
+                lineService: policyChanges.SetLineServiceAsync,
+                lineVehicleCount: policyChanges.SetVehicleCountAsync,
+                lineDelete: lineDeletion.RunAsync,
+                lineColor: lineColorChanges.SetAsync);
             sampleSimulation = scope => NativeSimulationSpeed.Observe(updateSystem, scope);
             // These four actual type anchors describe the loaded cohort, regardless
             // of its market/cache path. No AppDomain-first or path fallback.
@@ -288,7 +267,7 @@ namespace SkylinesLink.Mod.Native
             lock (sync) if (stopping) return;
             Guid launch = request == null ? GameLaunchReceipt.ReadRequestArgument(Environment.GetCommandLineArgs()) : Guid.Empty;
             var created = new InstalledGameConnection(environment, components, request?.Profile,
-                request?.CityChanges ?? false, bundledOrigin, NativeCitySave.RecoverInterruptedAsync, request?.LocalHttp, launch,
+                request?.CityChanges ?? false, bundledOrigin, scheduledOperations, request?.LocalHttp, launch,
                 launch == Guid.Empty && presentation == null ? null :
                     (id, commit) => presentation?.RequestRelease(id, commit) ?? "unavailable",
                 launch == Guid.Empty && presentation == null ? null : id => presentation?.RequestRead(id),
@@ -344,10 +323,7 @@ namespace SkylinesLink.Mod.Native
                 ApplyRequest? request;
                 lock (sync) { request = pending; pending = null; }
                 if (request != null) ApplyOnMainThread(request);
-                connection?.AdvanceScheduledOperation(saveExecutor, loadExecutor, AutosaveExecutor, simulationExecutor, simulationAdvanceExecutor,
-                    milestoneCloseExecutor, developmentUnlockExecutor, landPurchaseExecutor, GameExit, objectNameChangeExecutor,
-                    zonePaintExecutor, roadBuildExecutor, buildingBuildExecutor, roadZoningExecutor, buildingServicePolicyExecutor, buildingServiceDistrictExecutor, transportLineFareExecutor, transportVehicleSelectionExecutor,
-                    transportLineServiceExecutor, transportLineVehicleCountExecutor, transportLineDeleteExecutor, transportLineColorExecutor);
+                connection?.AdvanceScheduledOperation();
                 connection?.SimulationProgress.Observe(sampleSimulation);
                 CaptureModules();
                 CaptureCityOverview();

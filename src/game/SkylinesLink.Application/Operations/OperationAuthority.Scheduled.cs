@@ -129,19 +129,9 @@ namespace SkylinesLink.Application.Operations
                 expectedScope: (target.InstanceId, target.Generation)));
         }
 
-        public void AdvanceScheduledOperation(LocalSaveExecutor save, SavedGameLoadExecutor? load = null,
-            AutosaveSettingsExecutor? autosave = null, SaveOverwriteRecoveryExecutor? recover = null,
-            SimulationSpeedExecutor? simulation = null, SimulationAdvanceExecutor? simulationAdvance = null,
-            MilestoneCloseExecutor? milestoneClose = null, DevelopmentUnlockExecutor? developmentUnlock = null,
-            LandPurchaseExecutor? landPurchase = null, GameExitExecutor? gameExit = null, ObjectNameChangeExecutor? objectName = null,
-            ZonePaintExecutor? zonePaint = null, RoadBuildExecutor? roadBuild = null, BuildingBuildExecutor? buildingBuild = null,
-            RoadZoningExecutor? roadZoning = null, BuildingServicePolicyExecutor? servicePolicy = null,
-            BuildingServiceDistrictExecutor? serviceDistrict = null, TransportLineFareExecutor? lineFare = null,
-            TransportVehicleSelectionExecutor? vehicleSelection = null, TransportLineServiceExecutor? lineService = null,
-            TransportLineVehicleCountExecutor? lineVehicleCount = null, TransportLineDeleteExecutor? lineDelete = null,
-            TransportLineColorExecutor? lineColor = null)
+        public void AdvanceScheduledOperation(ScheduledOperationExecutors executors)
         {
-            if (recover != null) AdvanceSaveRecovery(recover);
+            if (executors.Recover != null) AdvanceSaveRecovery(executors.Recover);
             var pending = scheduledOperation;
             if (pending == null || pending.PreparationWork != null) return;
             TaskCompletionSource<Task<LoadReadyObservation?>>? loading = null;
@@ -166,27 +156,27 @@ namespace SkylinesLink.Application.Operations
                 }
                 string? unavailable = pending.Intent.Target switch
                 {
-                    LoadTarget when load == null => "LOAD_UNAVAILABLE",
-                    AutosaveSettingsChangeTarget when autosave == null => "SETTINGS_UNAVAILABLE",
-                    SimulationSpeedTarget when simulation == null => "SIMULATION_UNAVAILABLE",
-                    SimulationAdvanceTarget when simulationAdvance == null => "SIMULATION_UNAVAILABLE",
-                    MilestoneCloseTarget when milestoneClose == null => "MILESTONE_CLOSE_UNAVAILABLE",
-                    LandPurchaseTarget when landPurchase == null => "LAND_PURCHASE_UNAVAILABLE",
-                    GameExitTarget when gameExit == null => "GAME_EXIT_UNAVAILABLE",
-                    DevelopmentUnlockTarget when developmentUnlock == null => "DEVELOPMENT_UNLOCK_UNAVAILABLE",
-                    ObjectNameChangeTarget when objectName == null => "OBJECT_NAME_UNAVAILABLE",
-                    BuildingServicePolicyTarget when servicePolicy == null => "SERVICE_POLICY_UNAVAILABLE",
-                    BuildingServiceDistrictTarget when serviceDistrict == null => "SERVICE_DISTRICT_UNAVAILABLE",
-                    TransportLineFareTarget when lineFare == null => "TRANSPORT_FARE_UNAVAILABLE",
-                    TransportLineVehicleCountTarget when lineVehicleCount == null => "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE",
-                    TransportLineColorTarget when lineColor == null => TransportLineColorFinished.ReasonPrefix + "UNAVAILABLE",
-                    TransportLineDeleteTarget when lineDelete == null => "TRANSPORT_LINE_DELETE_UNAVAILABLE",
-                    TransportLineServiceTarget when lineService == null => "TRANSPORT_LINE_SERVICE_UNAVAILABLE",
-                    TransportVehicleSelectionTarget when vehicleSelection == null => "TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE",
-                    ZonePaintTarget when zonePaint == null => "ZONE_PAINT_UNAVAILABLE",
-                    RoadBuildTarget when roadBuild == null => "ROAD_BUILD_UNAVAILABLE",
-                    RoadZoningTarget when roadZoning == null => "ROAD_ZONING_UNAVAILABLE",
-                    BuildingBuildTarget when buildingBuild == null => "BUILDING_BUILD_UNAVAILABLE",
+                    LoadTarget when executors.Load == null => "LOAD_UNAVAILABLE",
+                    AutosaveSettingsChangeTarget when executors.Autosave == null => "SETTINGS_UNAVAILABLE",
+                    SimulationSpeedTarget when executors.Simulation == null => "SIMULATION_UNAVAILABLE",
+                    SimulationAdvanceTarget when executors.SimulationAdvance == null => "SIMULATION_UNAVAILABLE",
+                    MilestoneCloseTarget when executors.MilestoneClose == null => "MILESTONE_CLOSE_UNAVAILABLE",
+                    LandPurchaseTarget when executors.LandPurchase == null => "LAND_PURCHASE_UNAVAILABLE",
+                    GameExitTarget when executors.GameExit == null => "GAME_EXIT_UNAVAILABLE",
+                    DevelopmentUnlockTarget when executors.DevelopmentUnlock == null => "DEVELOPMENT_UNLOCK_UNAVAILABLE",
+                    ObjectNameChangeTarget when executors.ObjectName == null => "OBJECT_NAME_UNAVAILABLE",
+                    BuildingServicePolicyTarget when executors.ServicePolicy == null => "SERVICE_POLICY_UNAVAILABLE",
+                    BuildingServiceDistrictTarget when executors.ServiceDistrict == null => "SERVICE_DISTRICT_UNAVAILABLE",
+                    TransportLineFareTarget when executors.LineFare == null => "TRANSPORT_FARE_UNAVAILABLE",
+                    TransportLineVehicleCountTarget when executors.LineVehicleCount == null => "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE",
+                    TransportLineColorTarget when executors.LineColor == null => TransportLineColorFinished.ReasonPrefix + "UNAVAILABLE",
+                    TransportLineDeleteTarget when executors.LineDelete == null => "TRANSPORT_LINE_DELETE_UNAVAILABLE",
+                    TransportLineServiceTarget when executors.LineService == null => "TRANSPORT_LINE_SERVICE_UNAVAILABLE",
+                    TransportVehicleSelectionTarget when executors.VehicleSelection == null => "TRANSPORT_VEHICLE_SELECTION_UNAVAILABLE",
+                    ZonePaintTarget when executors.ZonePaint == null => "ZONE_PAINT_UNAVAILABLE",
+                    RoadBuildTarget when executors.RoadBuild == null => "ROAD_BUILD_UNAVAILABLE",
+                    RoadZoningTarget when executors.RoadZoning == null => "ROAD_ZONING_UNAVAILABLE",
+                    BuildingBuildTarget when executors.BuildingBuild == null => "BUILDING_BUILD_UNAVAILABLE",
                     _ => null,
                 };
                 if (unavailable != null)
@@ -200,32 +190,32 @@ namespace SkylinesLink.Application.Operations
                     pending.PreparationWork = ObserveScheduledLoadAsync(pending, loading.Task);
                 }
             }
-            if (pending.Intent.Target is AutosaveSettingsChangeTarget) TryCommitAutosaveAtSafePoint(pending, autosave!);
-            else if (pending.Intent.Target is SimulationSpeedTarget) TryCommitSimulationSpeedAtSafePoint(pending, simulation!);
-            else if (pending.Intent.Target is SimulationAdvanceTarget) TryCommitSimulationAdvanceAtSafePoint(pending, simulationAdvance!);
-            else if (pending.Intent.Target is MilestoneCloseTarget) TryCommitMilestoneCloseAtSafePoint(pending, milestoneClose!);
-            else if (pending.Intent.Target is LandPurchaseTarget) TryCommitLandPurchaseAtSafePoint(pending, landPurchase!);
-            else if (pending.Intent.Target is GameExitTarget) TryCommitGameExitAtSafePoint(pending, gameExit!);
-            else if (pending.Intent.Target is DevelopmentUnlockTarget) TryCommitDevelopmentUnlockAtSafePoint(pending, developmentUnlock!);
-            else if (pending.Intent.Target is ObjectNameChangeTarget) TryCommitObjectNameAtSafePoint(pending, objectName!);
-            else if (pending.Intent.Target is BuildingServicePolicyTarget) TryCommitBuildingServicePolicyAtSafePoint(pending, servicePolicy!);
-            else if (pending.Intent.Target is BuildingServiceDistrictTarget) TryCommitBuildingServiceDistrictAtSafePoint(pending, serviceDistrict!);
-            else if (pending.Intent.Target is TransportLineFareTarget) TryCommitTransportLineFareAtSafePoint(pending, lineFare!);
-            else if (pending.Intent.Target is TransportLineVehicleCountTarget) TryCommitTransportLineVehicleCountAtSafePoint(pending, lineVehicleCount!);
-            else if (pending.Intent.Target is TransportLineColorTarget) TryCommitTransportLineColorAtSafePoint(pending, lineColor!);
-            else if (pending.Intent.Target is TransportLineDeleteTarget) TryCommitTransportLineDeleteAtSafePoint(pending, lineDelete!);
-            else if (pending.Intent.Target is TransportLineServiceTarget) TryCommitTransportLineServiceAtSafePoint(pending, lineService!);
-            else if (pending.Intent.Target is TransportVehicleSelectionTarget) TryCommitTransportVehicleSelectionAtSafePoint(pending, vehicleSelection!);
-            else if (pending.Intent.Target is ZonePaintTarget) TryCommitZonePaintAtSafePoint(pending, zonePaint!);
-            else if (pending.Intent.Target is RoadBuildTarget) TryCommitRoadBuildAtSafePoint(pending, roadBuild!);
-            else if (pending.Intent.Target is RoadZoningTarget) TryCommitRoadZoningAtSafePoint(pending, roadZoning!);
-            else if (pending.Intent.Target is BuildingBuildTarget) TryCommitBuildingBuildAtSafePoint(pending, buildingBuild!);
-            else if (loading == null) TryCommitSaveAtSafePoint(pending.Intent.OperationId, save, pending);
+            if (pending.Intent.Target is AutosaveSettingsChangeTarget) TryCommitAutosaveAtSafePoint(pending, executors.Autosave!);
+            else if (pending.Intent.Target is SimulationSpeedTarget) TryCommitSimulationSpeedAtSafePoint(pending, executors.Simulation!);
+            else if (pending.Intent.Target is SimulationAdvanceTarget) TryCommitSimulationAdvanceAtSafePoint(pending, executors.SimulationAdvance!);
+            else if (pending.Intent.Target is MilestoneCloseTarget) TryCommitMilestoneCloseAtSafePoint(pending, executors.MilestoneClose!);
+            else if (pending.Intent.Target is LandPurchaseTarget) TryCommitLandPurchaseAtSafePoint(pending, executors.LandPurchase!);
+            else if (pending.Intent.Target is GameExitTarget) TryCommitGameExitAtSafePoint(pending, executors.GameExit!);
+            else if (pending.Intent.Target is DevelopmentUnlockTarget) TryCommitDevelopmentUnlockAtSafePoint(pending, executors.DevelopmentUnlock!);
+            else if (pending.Intent.Target is ObjectNameChangeTarget) TryCommitObjectNameAtSafePoint(pending, executors.ObjectName!);
+            else if (pending.Intent.Target is BuildingServicePolicyTarget) TryCommitBuildingServicePolicyAtSafePoint(pending, executors.ServicePolicy!);
+            else if (pending.Intent.Target is BuildingServiceDistrictTarget) TryCommitBuildingServiceDistrictAtSafePoint(pending, executors.ServiceDistrict!);
+            else if (pending.Intent.Target is TransportLineFareTarget) TryCommitTransportLineFareAtSafePoint(pending, executors.LineFare!);
+            else if (pending.Intent.Target is TransportLineVehicleCountTarget) TryCommitTransportLineVehicleCountAtSafePoint(pending, executors.LineVehicleCount!);
+            else if (pending.Intent.Target is TransportLineColorTarget) TryCommitTransportLineColorAtSafePoint(pending, executors.LineColor!);
+            else if (pending.Intent.Target is TransportLineDeleteTarget) TryCommitTransportLineDeleteAtSafePoint(pending, executors.LineDelete!);
+            else if (pending.Intent.Target is TransportLineServiceTarget) TryCommitTransportLineServiceAtSafePoint(pending, executors.LineService!);
+            else if (pending.Intent.Target is TransportVehicleSelectionTarget) TryCommitTransportVehicleSelectionAtSafePoint(pending, executors.VehicleSelection!);
+            else if (pending.Intent.Target is ZonePaintTarget) TryCommitZonePaintAtSafePoint(pending, executors.ZonePaint!);
+            else if (pending.Intent.Target is RoadBuildTarget) TryCommitRoadBuildAtSafePoint(pending, executors.RoadBuild!);
+            else if (pending.Intent.Target is RoadZoningTarget) TryCommitRoadZoningAtSafePoint(pending, executors.RoadZoning!);
+            else if (pending.Intent.Target is BuildingBuildTarget) TryCommitBuildingBuildAtSafePoint(pending, executors.BuildingBuild!);
+            else if (loading == null) TryCommitSaveAtSafePoint(pending.Intent.OperationId, executors.Save, pending);
             else
             {
                 try
                 {
-                    loading.SetResult(load!((LoadTarget)pending.Intent.Target, () => RequireLoadPreparationCurrent(pending),
+                    loading.SetResult(executors.Load!((LoadTarget)pending.Intent.Target, () => RequireLoadPreparationCurrent(pending),
                         port => CommitScheduledLoad(pending, port)));
                 }
                 catch (Exception error) { loading.SetException(error); }

@@ -206,10 +206,10 @@ namespace SkylinesLink.RuntimeProbe
                                 throw new InvalidOperationException("Fixture exit needs the admitted operation.");
                             for (int i = 0; i < 2; i++)
                             {
-                                owner.Operations.AdvanceScheduledOperation((_, _, _) => throw new InvalidOperationException("Unexpected fixture save."),
+                                owner.Operations.AdvanceScheduledOperation(new((_, _, _) => throw new InvalidOperationException("Unexpected fixture save."),
                                     gameExit: (id, _, enter) => enter(() => exitRequested = true)
                                         ? new GameExitFinished(id, SubmissionKnowledge.Submitted, "GAME_EXIT_REQUESTED")
-                                        : new GameExitFinished(id, SubmissionKnowledge.NotSubmitted, "GAME_EXIT_GUARD_REJECTED"));
+                                        : new GameExitFinished(id, SubmissionKnowledge.NotSubmitted, "GAME_EXIT_GUARD_REJECTED")));
                                 await MustComplete(owner.Operations.DrainAsync(operation));
                             }
                             if (!exitRequested) throw new InvalidOperationException("Fixture native exit was not requested.");
