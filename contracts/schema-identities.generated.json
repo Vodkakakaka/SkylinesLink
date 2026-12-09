@@ -519,5 +519,7 @@
   "urn:skylineslink:contract:operation-journal-record:41": "5492ae57a1fa286682b8057cfcc28a0f740b4cd7f0c16f6b6cc630c0d5534e95",
   "urn:skylineslink:contract:operation-lookup:40": "70252f053441f9c5838abff2765480cfbf8a5eaddc242f353651ef6233bd257b",
   "urn:skylineslink:contract:transport-route-preflight-result:3": "1df2c7ab46add5dcca5b16f406af5b4d4dbd170732acae85bc3f5dcbf519211f",
-  "urn:skylineslink:contract:transport-stop-lines-result:2": "cf7f6a5cff08e64d1e8a39b330a59671d7eb458808a731407086c3bc9c0ca4f2"
+  "urn:skylineslink:contract:transport-stop-lines-result:2": "cf7f6a5cff08e64d1e8a39b330a59671d7eb458808a731407086c3bc9c0ca4f2",
+  "urn:skylineslink:contract:city-demographics-result:1": "15ebea59628937e853955e4795386f6b910fa8fbb6fb637dba8cfaf4928923de",
+  "urn:skylineslink:contract:city-scope-query:1": "4470b32522bb53f385bf86c997897d42489f353f984de9abe972d169d3710ab3"
 }

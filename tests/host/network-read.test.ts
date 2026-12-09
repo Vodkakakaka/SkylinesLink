@@ -6,7 +6,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   IndustryCompanyQuery, IndustryCompanyResult, IndustryResourceQuery, IndustryResourceResult,
   IndustrySupplyQuery, IndustrySupplyResult,
   UtilityEdgeQuery, UtilityEdgeResult, UtilityFacilityQuery, UtilityFacilityResult, UtilityOutsideQuery, UtilityOutsideResult,
-  EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult,
+  CityDemographicsResult, EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult,
   EconomyServicesQuery, EconomyServicesResult, EconomyTaxesResult, UtilityOverviewQuery, UtilityOverviewResult,
   BuildingSearchQueryV2, BuildingSearchResultV2,
   BuildingGarbageTransfersQuery, BuildingGarbageTransfersResult,
@@ -533,6 +533,49 @@ test('路网空间查询在认证 MCP 保留高度范围和确切引用', async 
     await client.close();
     await host.close();
   }
+});
+
+test('MCP 人口统计保留原生住宅余额、学历分项和各来源覆盖', async () => {
+  const token = randomBytes(32).toString('hex');
+  const query = { scope: { instanceId: 'demographics-fixture', generation: '12' } };
+  const sample = {
+    kind: 'demographics', ...query, simulationFrame: 219,
+    residents: {
+      movedInHouseholds: 4, movedInResidents: 8, homelessHouseholds: 1, homelessResidents: 1,
+      children: 1, teens: 1, adults: 5, seniors: 1, students: 2,
+      byEducation: [1, 2, 3, 2, 0], workableResidents: 4, workersWithLocalJob: 3, unemploymentPercent: 25,
+    },
+    housing: {
+      low: { totalDwellings: 2, marketVacancyBalance: -1 },
+      medium: { totalDwellings: 0, marketVacancyBalance: 0 },
+      high: { totalDwellings: 13, marketVacancyBalance: 5 },
+    },
+    jobsByEducation: [0, 1, 2, 3, 4].map(level => ({ total: level + 1, available: level })),
+  } satisfies CityDemographicsResult;
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'city.demographics.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'demographics-fixture', version: '1' }, { capabilities: {} });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(host.url,
+      { requestInit: { headers: { authorization: 'Bearer ' + token } } }));
+    const call = () => client.callTool({ name: 'skylines_city_demographics_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    reply = { ...sample, housing: null, residents: null };
+    assert.deepEqual((await call()).structuredContent, reply);
+    for (const invalid of [
+      { scope: { ...query.scope, generation: '11' } },
+      { jobsByEducation: sample.jobsByEducation.slice(0, 4) },
+      { residents: { ...sample.residents, unemploymentPercent: 101 } },
+      { residents: null, housing: null, jobsByEducation: null },
+    ]) {
+      reply = { ...sample, ...invalid };
+      assert.equal((await call()).isError, true);
+    }
+  } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
 test('MCP 预算明细保留支出方向、零收入和同次加载标识', async () => {

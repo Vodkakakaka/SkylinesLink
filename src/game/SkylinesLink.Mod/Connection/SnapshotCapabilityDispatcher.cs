@@ -240,6 +240,8 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeEconomyLoanQuery(arguments)));
                 case ("economy.parking.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeEconomyParkingQuery(arguments)));
+                case ("city.demographics.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeCityScopeQuery(arguments)));
                 case ("city.policies.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeCityPoliciesQuery(arguments)));
                 case ("economy.services.get", "1"):

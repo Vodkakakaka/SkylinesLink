@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-demographics-result:1",
+  "description": "当前城市最近发布的人口家庭、住宅和岗位统计。采集帧标明查询时点，原生各组计数可能来自不同更新批次。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "demographics" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "residents": {
+          "description": "原生已迁入人口、家庭、年龄、学历和劳动指标。无住所居民在原生人口内；有本地岗位的居民不代表已到场。",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "movedInHouseholds": { "$ref": "#/$defs/Count" },
+                "movedInResidents": { "$ref": "#/$defs/Count" },
+                "homelessHouseholds": { "$ref": "#/$defs/Count" },
+                "homelessResidents": { "$ref": "#/$defs/Count" },
+                "children": { "$ref": "#/$defs/Count" },
+                "teens": { "$ref": "#/$defs/Count" },
+                "adults": { "$ref": "#/$defs/Count" },
+                "seniors": { "$ref": "#/$defs/Count" },
+                "students": { "$ref": "#/$defs/Count" },
+                "byEducation": {
+                  "description": "学历等级 0–4 对应居民人数，按原生等级升序。",
+                  "type": "array", "minItems": 5, "maxItems": 5, "items": { "$ref": "#/$defs/Count" }
+                },
+                "workableResidents": { "$ref": "#/$defs/Count" },
+                "workersWithLocalJob": { "$ref": "#/$defs/Count" },
+                "unemploymentPercent": {
+                  "description": "原版面板的百分数，使用同组可工作居民和本地岗位雇员，保留原版零分母规则。",
+                  "type": "number", "minimum": 0, "maximum": 100
+                }
+              },
+              "required": ["movedInHouseholds", "movedInResidents", "homelessHouseholds", "homelessResidents", "children",
+                "teens", "adults", "seniors", "students", "byEducation", "workableResidents", "workersWithLocalJob",
+                "unemploymentPercent"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "housing": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "low": { "$ref": "#/$defs/HousingBand" },
+                "medium": { "$ref": "#/$defs/HousingBand" },
+                "high": { "$ref": "#/$defs/HousingBand" }
+              },
+              "required": ["low", "medium", "high"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "jobsByEducation": {
+          "description": "学历要求 0–4 的原生岗位配置与剩余岗位，按等级升序。两项由原生统计分别汇总。",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array", "minItems": 5, "maxItems": 5,
+              "items": {
+                "type": "object",
+                "properties": { "total": { "$ref": "#/$defs/Count" }, "available": { "$ref": "#/$defs/Count" } },
+                "required": ["total", "available"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "required": ["kind", "scope", "simulationFrame", "residents", "housing", "jobsByEducation"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "HousingBand": {
+      "type": "object",
+      "properties": {
+        "totalDwellings": { "$ref": "#/$defs/Count" },
+        "marketVacancyBalance": {
+          "description": "上架或等待上架住宅的原生产能减登记家庭之和。有符号，保留超额占用造成的负值。",
+          "type": "integer", "minimum": -2147483648, "maximum": 2147483647
+        }
+      },
+      "required": ["totalDwellings", "marketVacancyBalance"],
+      "additionalProperties": false
+    }
+  }
+}

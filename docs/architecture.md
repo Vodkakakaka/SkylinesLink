@@ -47,6 +47,8 @@ Use `economy.parking.get` (MCP `skylines_economy_parking_get`) with the current 
 
 To adjust one rate, use `economy.taxes.set` (MCP `skylines_economy_tax_set`) with a Control connection, the current city scope, the expected and desired percentages, and a new submission key. Choose the city, an area, one residential education level, or one eligible product within its taxable area. Check `operations.get` with the original key for the actual normalized setting. Its product rate arrays use the same order as `resourceNames`. A confirmed rate change describes the setting, while fiscal results develop over simulation time.
 
+Use `city.demographics.get` (MCP `skylines_city_demographics_get`) with the current `scope` to read the latest native households, age, education, residential capacity and job counts. The three sources publish independently. Housing `marketVacancyBalance` counts capacity minus renters for homes on or entering the market and may be negative. Education buckets 0–4 match the game's education levels. The native unemployment figure uses eligible residents and employees with local jobs. Use workplace and trip observations to verify attendance.
+
 Use `city.policies.get` (MCP `skylines_city_policies_get`) with Read to list the current city's native policies. Pass its active `scope` and `offset: 0`, then follow `nextOffset` until it is null. Each page carries the simulation frame, exact policy references, locks, exclusive groups, and native slider values and ranges. With Control, `city.policies.set` changes one policy. Pass its current and desired state and the active peer it will replace, or null if no peer changes. Check the confirmed configuration by the original operation key. Read actual city effects separately.
 
 Use `economy.services.budget.set` (MCP `skylines_economy_service_budget_set`) with Control to set the configured budget of one unlocked, adjustable public service. Select the exact service from `economy.services.get` and pass its current percentage and a target between 50 and 150. The original submission key identifies the configured percentage. Read service performance and the city’s budget separately as the simulation updates.
@@ -211,6 +213,8 @@ Control 连接可用 `economy.loan.set`（MCP `skylines_economy_loan_set`）调�
 用 `economy.parking.get`（MCP `skylines_economy_parking_get`）查询确切道路或设施的停车收费，带当前 `scope` 和该对象的引用。每组分别给出可用车道的收费范围、禁停车道数和待更新车道数。道路侧别沿原生区段方向。金额为 0 时免费，分组列表为空表示所选对象没有已发布的停车车道。
 
 调整税率时，用具备 Control 的连接调用 `economy.taxes.set`（MCP `skylines_economy_tax_set`），带当前存档的 `scope`、读到的原值、目标百分比和新提交键。一次选全市、一个税区、一档住宅学历或某税区的一项应税产品。用原提交键调用 `operations.get`，核对原版归一化后的设定。回执中的产品税率数组按 `resourceNames` 对齐。实际财政变化随模拟推进。
+
+用当前 `scope` 调用 `city.demographics.get`（MCP `skylines_city_demographics_get`），读取原生家庭、年龄、学历、住宅容量和岗位。三类来源独立更新。住宅 `marketVacancyBalance` 是上架或待上架住宅的容量减登记住户，保留负值。居民学历及岗位要求按游戏等级 0–4。原版失业率使用可工作居民及有本地岗位的居民，实际到场沿雇主名册与行程核对。
 
 Read 连接用 `city.policies.get`（MCP `skylines_city_policies_get`）读取当前城市的原版全城政策。传入当前 `scope`，从 `offset: 0` 开始，按 `nextOffset` 翻页。每页记录模拟帧，并列出确切政策引用、锁定状态、互斥分组和原版滑块值及范围。Control 连接用 `city.policies.set` 调整一项政策，提交当前与目标状态，同组会被停用的政策填写确切引用，没有替换项时填 null。用原操作键确认原版配置。实际城市效果另行观察。
 

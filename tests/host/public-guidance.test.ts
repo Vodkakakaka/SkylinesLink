@@ -268,6 +268,7 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     ['zoning.lot.assets.list', 'skylines_zoning_lot_assets_list', 'read'],
     ['zoning.lot.buildings.get', 'skylines_zoning_lot_buildings_get', 'read'],
     ['city.demand.get', 'skylines_city_demand_get', 'read'],
+    ['city.demographics.get', 'skylines_city_demographics_get', 'read'],
     ['utilities.overview.get', 'skylines_utility_overview_get', 'read'],
     ['utilities.edge.get', 'skylines_utility_edge_get', 'read'],
     ['utilities.facility.get', 'skylines_utility_facility_get', 'read'],

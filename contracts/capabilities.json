@@ -334,6 +334,15 @@
       "output": "zone-lot-buildings-result"
     },
     {
+      "id": "city.demographics.get",
+      "toolName": "skylines_city_demographics_get",
+      "schemaRevision": "1",
+      "description": "读取当前城市的原生家庭、年龄、学历、失业率、住宅容量及岗位。住宅按密度，岗位按学历，分别保留来源缺失；登记雇员与实际到场分别观察。",
+      "effect": "read",
+      "input": "city-scope-query",
+      "output": "city-demographics-result"
+    },
+    {
       "id": "city.demand.get",
       "toolName": "skylines_city_demand_get",
       "schemaRevision": "1",

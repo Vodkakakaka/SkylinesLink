@@ -22,7 +22,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
-  type CityPoliciesQuery, type CityPoliciesResult, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
+  type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQuery, type CityPoliciesResult, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
   type EconomyParkingQuery, type EconomyParkingResult, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
@@ -61,6 +61,7 @@ const entityReadIds = new Set([
   'buildings.upgrades.list',
   'buildings.upgrades.preflight',
   'workplaces.get',
+  'city.demographics.get',
   'city.policies.get',
   'economy.budget.get',
   'economy.loan.get',
@@ -85,11 +86,11 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
   TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
-export type EntityQuery = EntityTargetQuery | CityPoliciesQuery | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
+export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQuery | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResult | RoadZoningPreflightResultV4 |
-  CityPoliciesResult | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  CityDemographicsResult | CityPoliciesResult | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV2 |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
@@ -140,6 +141,11 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
   if (!validReadScope(result.scope, instanceId) ||
       result.scope.instanceId !== input.scope.instanceId || result.scope.generation !== input.scope.generation)
     throw invalidResult();
+  if (binding.id === 'city.demographics.get') {
+    if (result.kind !== 'demographics' || !(result.residents || result.housing || result.jobsByEducation))
+      throw invalidResult();
+    return result;
+  }
   if (binding.id === 'city.policies.get') {
     if (result.kind !== 'cityPolicies' || result.offset !== (input as CityPoliciesQuery).offset ||
         result.nextOffset !== null && (result.policies.length === 0 || result.nextOffset !== result.offset + result.policies.length))
