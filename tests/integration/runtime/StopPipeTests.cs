@@ -1792,17 +1792,19 @@ namespace SkylinesLink.RuntimeProbe
             string generation = scope.Generation.ToString();
             var query = new JObject {
                 ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = generation },
+                ["district"] = new JObject { ["index"] = 61, ["version"] = 3 },
                 ["offset"] = 16
             };
             await Send(observer, fixture.Limits, "city-policies", tool, query);
             var broker = fixture.EntityReads!;
             EntityReadBroker.CaptureWork? work = null;
             await WaitUntil(() => broker.TryClaim(out work));
-            Check(work!.Query.Kind == EntityReadKind.CityPolicies && work.Query.PageOffset == 16 && work.Query.MatchesScope(scope),
+            Check(work!.Query.Kind == EntityReadKind.CityPolicies && work.Query.PageOffset == 16 &&
+                  work.Query.Index == 61 && work.Query.Version == 3 && work.Query.MatchesScope(scope),
                 "city policy directory capture is tied to the requested page and loaded game");
-            var sample = new CityPoliciesResultCityPolicies {
+            var sample = new CityPoliciesResultV2CityPolicies {
                 Kind = "cityPolicies", Scope = new() { InstanceId = scope.InstanceId, Generation = generation },
-                SimulationFrame = 253, Offset = 16, NextOffset = null,
+                SimulationFrame = 253, District = new() { Index = 61, Version = 3, Kind = "overlay" }, Offset = 16, NextOffset = null,
                 Policies = new() { new() {
                     Policy = new() { Index = 51, Version = 4 }, Name = "ExampleCityPolicy", DisplayName = null,
                     Active = false, Locked = true, Required = false, ExclusiveGroup = null,
@@ -1811,7 +1813,7 @@ namespace SkylinesLink.RuntimeProbe
             };
             broker.Complete(work, new EntityReadCapture(scope, sample));
             var result = (await Read(observer, fixture.Limits, tool))["result"]!;
-            Check(JToken.DeepEquals(result, ContractCodec.EncodeCityPoliciesResult(sample)),
+            Check(JToken.DeepEquals(result, ContractCodec.EncodeCityPoliciesResultV2(sample)),
                 "the named pipe preserves policy identity, unknown title, lock, and explicit zero adjustment");
             await Program.MustComplete(broker.WhenIdle);
         }

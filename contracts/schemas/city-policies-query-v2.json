@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:city-policies-query:1",
+  "$id": "urn:skylineslink:contract:city-policies-query:2",
   "type": "object",
   "properties": {
     "scope": {
@@ -10,6 +10,16 @@
         "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
       },
       "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "district": {
+      "description": "从 districts.list 获取的当前地区引用。省略时查询全城级政策。",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
       "additionalProperties": false
     },
     "offset": {

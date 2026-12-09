@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Colossal.Entities;
+using Game.Areas;
 using Game.City;
 using Game.Policies;
 using Game.Prefabs;
@@ -9,7 +10,7 @@ using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Unity.Collections;
 using Unity.Entities;
-using PolicyRow = SkylinesLink.Contracts.CityPoliciesResultCityPoliciesPoliciesItem;
+using PolicyRow = SkylinesLink.Contracts.CityPoliciesResultV2CityPoliciesPoliciesItem;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -18,23 +19,42 @@ namespace SkylinesLink.Mod.Native
         private const int MaximumDefinitions = 512;
         private const int PageSize = 16;
 
-        internal static CityPoliciesResult Capture(World world, EntityReadQuery query, uint frame)
+        internal static CityPoliciesResultV2 Capture(World world, EntityReadQuery query, uint frame)
         {
-            if (world.GetExistingSystemManaged<CitySystem>() is not { } city ||
-                world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs)
+            if (world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs)
                 return Unavailable("SOURCE_UNAVAILABLE");
 
             var entities = world.EntityManager;
-            if (ReadBuffer(entities, city.City, out var policies) is { } unavailable)
+            bool districtRead = query.Index != 0;
+            bool overlay = false;
+            Entity target;
+            if (districtRead)
+            {
+                target = new Entity { Index = query.Index, Version = query.Version };
+                if (!NativeEntityRead.Published(entities, target)) return Unavailable("DISTRICT_UNAVAILABLE");
+                overlay = entities.HasComponent<OverlayDistrict>(target);
+                if (!overlay && !entities.HasComponent<District>(target)) return Unavailable("NOT_DISTRICT");
+            }
+            else
+            {
+                if (world.GetExistingSystemManaged<CitySystem>() is not { } city) return Unavailable("SOURCE_UNAVAILABLE");
+                target = city.City;
+            }
+            if (ReadBuffer(entities, target, out var policies) is { } unavailable)
                 return Unavailable(unavailable);
 
             using var directory = entities.CreateEntityQuery(new EntityQueryDesc {
                 All = new[] { ComponentType.ReadOnly<PolicyData>() },
-                Any = new[] { ComponentType.ReadOnly<CityOptionData>(), ComponentType.ReadOnly<CityModifierData>() }
+                Any = districtRead
+                    ? new[] { ComponentType.ReadOnly<DistrictOptionData>(), ComponentType.ReadOnly<DistrictModifierData>(),
+                        ComponentType.ReadOnly<OverlayDistrictPolicyData>() }
+                    : new[] { ComponentType.ReadOnly<CityOptionData>(), ComponentType.ReadOnly<CityModifierData>() }
             });
             if (directory.CalculateEntityCount() > MaximumDefinitions)
                 return Unavailable("WORK_LIMIT");
 
+            // PoliciesUISystem uses bit 0 for the leisure overlay district.
+            uint overlayMask = overlay && entities.HasComponent<LeisureDistrict>(target) ? 1u : 0u;
             int skip = query.PageOffset;
             bool hasMore = false;
             var page = new List<PolicyRow>(PageSize);
@@ -44,32 +64,39 @@ namespace SkylinesLink.Mod.Native
                 if (!prefabs.TryGetPrefab<PolicyPrefab>(policy, out var prefab))
                     return Unavailable("POLICY_DEFINITION_UNAVAILABLE");
                 if (prefab.m_Visibility == PolicyVisibility.HideFromPolicyList) continue;
+                if (districtRead)
+                {
+                    bool overlayPolicy = entities.TryGetComponent<OverlayDistrictPolicyData>(policy, out var definition);
+                    if (overlayPolicy != overlay || overlay && definition.m_TypeMask != 0 && (definition.m_TypeMask & overlayMask) == 0)
+                        continue;
+                }
                 if (skip > 0) { skip--; continue; }
                 if (page.Count == PageSize) { hasMore = true; break; }
                 if (ReadRow(entities, policies, policy, prefab) is not { } row)
                     return Unavailable("POLICY_STATE_UNCONFIRMED");
                 page.Add(row);
             }
-            return new CityPoliciesResultCityPolicies {
+            return new CityPoliciesResultV2CityPolicies {
                 Kind = "cityPolicies",
                 Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
                 SimulationFrame = frame,
+                District = districtRead ? new() { Index = target.Index, Version = target.Version, Kind = overlay ? "overlay" : "district" } : null,
                 Offset = query.PageOffset,
                 NextOffset = hasMore ? query.PageOffset + page.Count : (long?)null,
                 Policies = page
             };
         }
 
-        internal static string? ReadBuffer(EntityManager entities, Entity city, out DynamicBuffer<Policy> policies)
+        internal static string? ReadBuffer(EntityManager entities, Entity target, out DynamicBuffer<Policy> policies)
         {
             policies = default;
-            if (!NativeEntityRead.Published(entities, city) || !entities.HasBuffer<Policy>(city)) return "SOURCE_UNAVAILABLE";
+            if (!NativeEntityRead.Published(entities, target) || !entities.HasBuffer<Policy>(target)) return "SOURCE_UNAVAILABLE";
 
             using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>());
             var writers = source.GetDependency();
             if (!writers.IsCompleted) return "SOURCE_BUSY";
             writers.Complete();
-            policies = entities.GetBuffer<Policy>(city, isReadOnly: true);
+            policies = entities.GetBuffer<Policy>(target, isReadOnly: true);
             return policies.Length <= MaximumDefinitions ? null : "WORK_LIMIT";
         }
 
@@ -110,6 +137,6 @@ namespace SkylinesLink.Mod.Native
             return row;
         }
 
-        internal static CityPoliciesResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static CityPoliciesResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

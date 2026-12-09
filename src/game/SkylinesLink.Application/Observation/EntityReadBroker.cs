@@ -101,8 +101,9 @@ namespace SkylinesLink.Application.Observation
                 null, null, checked((int)query.StandOffset)) { }
         internal EntityReadQuery(CityScopeQuery query)
             : this(EntityReadKind.CityDemographics, query.Scope.InstanceId, query.Scope.Generation, 0, 0, null, null) { }
-        internal EntityReadQuery(CityPoliciesQuery query)
-            : this(EntityReadKind.CityPolicies, query.Scope.InstanceId, query.Scope.Generation, 0, 0,
+        internal EntityReadQuery(CityPoliciesQueryV2 query)
+            : this(EntityReadKind.CityPolicies, query.Scope.InstanceId, query.Scope.Generation,
+                query.District.HasValue ? query.District.Value.Index : 0, query.District.HasValue ? query.District.Value.Version : 0,
                 null, null, checked((int)query.Offset)) { }
 
         internal EntityReadQuery(EconomyParkingQuery query)
@@ -267,7 +268,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, EconomyLoanResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyParkingResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, CityDemographicsResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, CityPoliciesResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, CityPoliciesResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyServicesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyTaxesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, UtilityOverviewResult result) : this(scope, (object)result) { }
@@ -319,7 +320,7 @@ namespace SkylinesLink.Application.Observation
         public ReadLease Capture(EconomyLoanQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(EconomyParkingQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(CityScopeQuery query) => Request(new EntityReadQuery(query));
-        public ReadLease Capture(CityPoliciesQuery query) => Request(new EntityReadQuery(query));
+        public ReadLease Capture(CityPoliciesQueryV2 query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(EconomyServicesQuery query) => Request(new EntityReadQuery(query));
         public ReadLease CaptureTaxes(EconomyQuery query) => Request(new EntityReadQuery(EntityReadKind.EconomyTaxes, query));
         public ReadLease Capture(UtilityOverviewQuery query) => Request(new EntityReadQuery(query));
@@ -397,7 +398,7 @@ namespace SkylinesLink.Application.Observation
                 EconomyLoanResultUnavailable _ => query.Kind == EntityReadKind.EconomyLoan,
                 EconomyParkingResultUnavailable _ => query.Kind is EntityReadKind.RoadParking or EntityReadKind.FacilityParking,
                 CityDemographicsResultUnavailable _ => query.Kind == EntityReadKind.CityDemographics,
-                CityPoliciesResultUnavailable _ => query.Kind == EntityReadKind.CityPolicies,
+                CityPoliciesResultV2Unavailable _ => query.Kind == EntityReadKind.CityPolicies,
                 EconomyServicesResultUnavailable _ => query.Kind == EntityReadKind.EconomyServices,
                 EconomyTaxesResultUnavailable _ => query.Kind == EntityReadKind.EconomyTaxes,
                 UtilityOverviewResultUnavailable _ => query.Kind == EntityReadKind.UtilityOverview,
@@ -515,8 +516,9 @@ namespace SkylinesLink.Application.Observation
                     query.MatchesReference(parking.Scope.InstanceId, parking.Scope.Generation, parking.ParkingTarget.Index, parking.ParkingTarget.Version),
                 CityDemographicsResultDemographics stats => query.Kind == EntityReadKind.CityDemographics &&
                     stats.Scope.InstanceId == query.InstanceId && stats.Scope.Generation == query.Generation,
-                CityPoliciesResultCityPolicies policies => query.Kind == EntityReadKind.CityPolicies &&
-                    policies.Scope.InstanceId == query.InstanceId && policies.Scope.Generation == query.Generation &&
+                CityPoliciesResultV2CityPolicies policies => query.Kind == EntityReadKind.CityPolicies &&
+                    query.MatchesReference(policies.Scope.InstanceId, policies.Scope.Generation,
+                        policies.District?.Index ?? 0, policies.District?.Version ?? 0) &&
                     policies.Offset == query.PageOffset && (!policies.NextOffset.HasValue ||
                         policies.Policies.Count != 0 && policies.NextOffset == policies.Offset + policies.Policies.Count),
                 EconomyServicesResultServices services => query.Kind == EntityReadKind.EconomyServices &&
@@ -583,7 +585,7 @@ namespace SkylinesLink.Application.Observation
             EconomyLoanResult loan => ContractCodec.EncodeEconomyLoanResult(loan),
             EconomyParkingResult parking => ContractCodec.EncodeEconomyParkingResult(parking),
             CityDemographicsResult stats => ContractCodec.EncodeCityDemographicsResult(stats),
-            CityPoliciesResult policies => ContractCodec.EncodeCityPoliciesResult(policies),
+            CityPoliciesResultV2 policies => ContractCodec.EncodeCityPoliciesResultV2(policies),
             EconomyServicesResult services => ContractCodec.EncodeEconomyServicesResult(services),
             EconomyTaxesResult taxes => ContractCodec.EncodeEconomyTaxesResult(taxes),
             UtilityOverviewResult utilities => ContractCodec.EncodeUtilityOverviewResult(utilities),

@@ -524,7 +524,9 @@
     "urn:skylineslink:contract:transport-stop-lines-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:city-demographics-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:city-scope-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:workplace-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:workplace-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:city-policies-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:city-policies-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -1036,7 +1038,8 @@
       "1": "b8cec6cae462c6006d07d3a5a8957bc19e314f3031505f744f77de1e3fd0669d"
     },
     "city.policies.get": {
-      "1": "66cb9bce19a49f7facaeb07ef441a0f3bf4b05e7d47e4161474e9c98557ce12d"
+      "1": "66cb9bce19a49f7facaeb07ef441a0f3bf4b05e7d47e4161474e9c98557ce12d",
+      "2": "7866269d1608846fd736c179ec1464f603177f78eb9ca33cd592ece84bf17f03"
     },
     "city.policies.set": {
       "1": "5ea88449fdbf3d31ddc41866272f81512c94024d24370bfb29bd5910192c5139"

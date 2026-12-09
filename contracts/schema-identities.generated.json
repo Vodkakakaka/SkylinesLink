@@ -522,5 +522,7 @@
   "urn:skylineslink:contract:transport-stop-lines-result:2": "cf7f6a5cff08e64d1e8a39b330a59671d7eb458808a731407086c3bc9c0ca4f2",
   "urn:skylineslink:contract:city-demographics-result:1": "15ebea59628937e853955e4795386f6b910fa8fbb6fb637dba8cfaf4928923de",
   "urn:skylineslink:contract:city-scope-query:1": "4470b32522bb53f385bf86c997897d42489f353f984de9abe972d169d3710ab3",
-  "urn:skylineslink:contract:workplace-result:2": "2fa2a95015994ee7ec0778935d2d8b7ec3397a4e38d60f462ae6c0bb053182ad"
+  "urn:skylineslink:contract:workplace-result:2": "2fa2a95015994ee7ec0778935d2d8b7ec3397a4e38d60f462ae6c0bb053182ad",
+  "urn:skylineslink:contract:city-policies-query:2": "879cbf94a40002dbe7f49b98cdf1eb1cc0c1377788de1efa9c56317696bccae7",
+  "urn:skylineslink:contract:city-policies-result:2": "84bc2097aa00a4da21a891b91769619500ab4579baa206460c43e56555f7dc4b"
 }

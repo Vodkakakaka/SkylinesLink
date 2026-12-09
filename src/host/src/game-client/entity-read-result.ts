@@ -22,7 +22,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
-  type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQuery, type CityPoliciesResult, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
+  type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQueryV2, type CityPoliciesResultV2, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
   type EconomyParkingQuery, type EconomyParkingResult, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
@@ -86,11 +86,11 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
   TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
-export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQuery | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
+export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQueryV2 | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResultV2 | RoadZoningPreflightResultV4 |
-  CityDemographicsResult | CityPoliciesResult | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV2 |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
@@ -113,6 +113,7 @@ export function readEntityQuery(binding: Capability, value: unknown): EntityQuer
 export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   const scope = { ...query.scope };
   if ('lineAsset' in query) return { ...query, scope, lineAsset: { ...query.lineAsset }, stops: query.stops.map(stop => ({ ...stop })) };
+  if ('district' in query && query.district) return { ...query, scope, district: { ...query.district } };
   if ('parkingTarget' in query) return { ...query, scope, parkingTarget: { ...query.parkingTarget } };
   if ('servicePrefab' in query && query.servicePrefab) return { ...query, scope, servicePrefab: { ...query.servicePrefab } };
   if ('asset' in query) return { ...query, scope, asset: { ...query.asset } };
@@ -147,7 +148,10 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
     return result;
   }
   if (binding.id === 'city.policies.get') {
-    if (result.kind !== 'cityPolicies' || result.offset !== (input as CityPoliciesQuery).offset ||
+    const requested = input as CityPoliciesQueryV2;
+    if (result.kind !== 'cityPolicies' || result.offset !== requested.offset ||
+        (requested.district ? result.district?.index !== requested.district.index ||
+          result.district.version !== requested.district.version : result.district !== null) ||
         result.nextOffset !== null && (result.policies.length === 0 || result.nextOffset !== result.offset + result.policies.length))
       throw invalidResult();
     return result;

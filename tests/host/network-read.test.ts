@@ -6,7 +6,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   IndustryCompanyQuery, IndustryCompanyResult, IndustryResourceQuery, IndustryResourceResult,
   IndustrySupplyQuery, IndustrySupplyResult,
   UtilityEdgeQuery, UtilityEdgeResult, UtilityFacilityQuery, UtilityFacilityResult, UtilityOutsideQuery, UtilityOutsideResult,
-  CityDemographicsResult, EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult,
+  CityDemographicsResult, CityPoliciesQueryV2, EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult,
   EconomyServicesQuery, EconomyServicesResult, EconomyTaxesResult, UtilityOverviewQuery, UtilityOverviewResult,
   BuildingSearchQueryV2, BuildingSearchResultV2,
   BuildingGarbageTransfersQuery, BuildingGarbageTransfersResult,
@@ -651,17 +651,17 @@ test('MCP 贷款报价关联目标本金，保留原版约束及预计偿还额'
 
 test('MCP 全城政策保留原版锁、互斥组和滑块零值，拒绝过期页', async () => {
   const token = randomBytes(32).toString('hex');
-  const query = { scope: { instanceId: 'policies-fixture', generation: '21' }, offset: 16 };
+  let query: CityPoliciesQueryV2 = { scope: { instanceId: 'policies-fixture', generation: '21' }, offset: 16 };
   const item = {
     policy: { index: 77, version: 3 }, name: 'ExampleCityPolicy', displayName: '示例政策',
     active: false, locked: true, required: false, exclusiveGroup: { index: 18, version: 1 },
     slider: { adjustment: 0, defaultAdjustment: 0, minimum: 0, maximum: 100, step: 5, unit: 'percentage' },
   };
-  const sample = { kind: 'cityPolicies', ...query, simulationFrame: 501, nextOffset: null, policies: [item] };
+  const sample = { kind: 'cityPolicies', ...query, district: null, simulationFrame: 501, nextOffset: null, policies: [item] };
   let reply: unknown = sample;
   const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
     game: { call: async (id, revision, args) => {
-      assert.equal(id, 'city.policies.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      assert.equal(id, 'city.policies.get'); assert.equal(revision, '2'); assert.deepEqual(args, query);
       return reply;
     }, close: async () => {} } });
   const client = new Client({ name: 'policies-fixture', version: '1' }, { capabilities: {} });
@@ -675,10 +675,17 @@ test('MCP 全城政策保留原版锁、互斥组和滑块零值，拒绝过期�
       { offset: 0 },
       { nextOffset: 16 },
       { nextOffset: 30 },
+      { district: { index: 19, version: 8, kind: 'overlay' } },
     ]) {
       reply = { ...sample, ...invalid };
       assert.equal((await call()).isError, true);
     }
+    const district = { index: 19, version: 8 };
+    query = { ...query, district };
+    reply = { ...sample, district: { ...district, kind: 'overlay' } };
+    assert.deepEqual((await call()).structuredContent, reply);
+    reply = { ...sample, district: { ...district, version: 9, kind: 'overlay' } };
+    assert.equal((await call()).isError, true);
   } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
