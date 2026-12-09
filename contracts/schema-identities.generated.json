@@ -532,5 +532,7 @@
   "urn:skylineslink:contract:operation-lookup:41": "581029860a9d322df6ba21c83458561658873d442caf718479776fd3f5f7e8f2",
   "urn:skylineslink:contract:economy-parking-result:2": "5828f2c04a3deb05b44d51809592ffa74dd31c8812e1b911b8ff98b45c54a993",
   "urn:skylineslink:contract:transport-stop-lines-result:3": "a39040240949ca48060f2a281d79c1335ec39ee6fa710063389e4d0f8f274981",
-  "urn:skylineslink:contract:transport-stops-result:2": "c6608e926880d7a02b2a6b9bd0542f16538caf1cd2060574a3a7f13a95fb9abd"
+  "urn:skylineslink:contract:transport-stops-result:2": "c6608e926880d7a02b2a6b9bd0542f16538caf1cd2060574a3a7f13a95fb9abd",
+  "urn:skylineslink:contract:transport-outside-query:1": "b63b5fbe0bb62a867f2291236bed65f94a34112a59ea9cefb88c0c79d0d51aef",
+  "urn:skylineslink:contract:transport-outside-result:1": "40c5731315c3a750798463b703fdce682bb8f3b83bf46447af76403dc586ccb5"
 }

@@ -20,7 +20,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
-  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResultV2, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
+  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportOutsideQuery, type TransportOutsideResult, type TransportStopsQuery, type TransportStopsResultV2, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQueryV2, type CityPoliciesResultV2, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
   type EconomyParkingQuery, type EconomyParkingResultV2, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
@@ -53,6 +53,7 @@ const entityReadIds = new Set([
   'transport.line.vehicles.get',
   'transport.line.vehicle-options.get',
   'transport.line.settings.get',
+  'transport.outside.list',
   'transport.stops.list',
   'transport.route.preflight',
   'transport.taxi.stands.list',
@@ -85,7 +86,7 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   WorkplaceQuery | RoadZoningPreflightQuery | UtilityEdgeQuery | UtilityFacilityQuery | UtilityOutsideQuery |
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
-  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
+  TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportOutsideQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
 export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQueryV2 | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
@@ -93,7 +94,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResultV2 | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV3 |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResultV2 | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportOutsideResult | TransportStopsResultV2 | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadBinding(id: string, revision?: string): Capability | undefined {
   const binding = entityReadBindings.get(id);
@@ -136,7 +137,7 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
   if (!binding.validateOutput(value).valid) throw invalidResult();
   const query = input as EntityTargetQuery;
   const isDistrictList = 'districtType' in query && !('building' in query);
-  const isUpgrade = 'offset' in query && !('employer' in query) && !('fleet' in query) && !('districtType' in query);
+  const isUpgrade = 'building' in query && 'offset' in query && !('employer' in query) && !('fleet' in query) && !('districtType' in query);
   const result = value as EntityReadResult;
   if (result.kind === 'unavailable') return result;
   if (!validReadScope(result.scope, instanceId) ||
@@ -379,6 +380,12 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
     }
     return result;
   }
+  if (binding.id === 'transport.outside.list') {
+    if (result.kind !== 'transportOutside' || new Set(result.entries.map(row => row.connection.index)).size !== result.entries.length ||
+        result.entries.some(row => row.modes && new Set(row.modes).size !== row.modes.length)) throw invalidResult();
+    requireCompleteWindow(result, (input as TransportOutsideQuery).offset);
+    return result;
+  }
   if ('stopOffset' in query) {
     if (result.kind !== 'transportStops' || new Set(result.entries.map(row => row.stop.index)).size !== result.entries.length ||
         result.entries.some(row => (row.passenger === null) !== (row.cargo === null) || row.mode !== null && row.passenger === null))
@@ -464,8 +471,10 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
     throw invalidResult();
 
   const [kind, expected] = 'node' in query ? ['node', query.node]
-    : 'lane' in query ? ['lane', query.lane] : 'building' in query ? ['infrastructure', query.building] : ['edge', query.edge];
-  if (result.kind !== kind) throw invalidResult();
+    : 'lane' in query ? ['lane', query.lane]
+    : 'building' in query ? ['infrastructure', query.building]
+    : 'edge' in query ? ['edge', query.edge] : [];
+  if (!expected || result.kind !== kind) throw invalidResult();
 
   const actual = result.kind === 'node' ? result.node : result.kind === 'lane' ? result.lane
     : result.kind === 'infrastructure' ? result.building : result.edge;

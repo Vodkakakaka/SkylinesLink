@@ -1081,6 +1081,15 @@
       "output": "transport-line-settings-result-v2"
     },
     {
+      "id": "transport.outside.list",
+      "toolName": "skylines_transport_outside_list",
+      "schemaRevision": "1",
+      "description": "从当前存档读客货运输外联点，返回原版公路、铁路、航空和水运登记、确切位置和可继续检查的路网节点或线路站点。用 nextOffset 续读。",
+      "effect": "read",
+      "input": "transport-outside-query",
+      "output": "transport-outside-result"
+    },
+    {
       "id": "transport.stops.list",
       "toolName": "skylines_transport_stops_list",
       "schemaRevision": "2",

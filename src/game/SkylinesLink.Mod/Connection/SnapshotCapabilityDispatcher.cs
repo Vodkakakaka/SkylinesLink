@@ -224,6 +224,8 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSettingsQueryV2(arguments)));
                 case ("transport.route.preflight", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportRoutePreflightQuery(arguments)));
+                case ("transport.outside.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportOutsideQuery(arguments)));
                 case ("transport.stops.list", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopsQuery(arguments)));
                 case ("transport.taxi.stands.list", "1"):

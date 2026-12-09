@@ -52,6 +52,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckTransportLineVehiclesPort();
             await CheckTransportLineSettingsPort();
             await CheckTransportStopsPort();
+            await CheckTransportOutsidePort();
             await CheckTaxiStandsPort();
             await CheckCityPoliciesPort();
             await CheckParkingFeesPort();
@@ -1751,6 +1752,37 @@ namespace SkylinesLink.RuntimeProbe
             var payload = (await Read(observer, fixture.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(payload, ContractCodec.EncodeTransportStopsResultV2(sample)),
                 "the exact stop identity, native facility and known zero survive the ordinary pipe");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckTransportOutsidePort()
+        {
+            Program.Stage = "outside transport keeps published modes and exact network nodes in the pipe";
+            using var fixture = new Fixture(withEntityReads: true);
+            using var observer = await fixture.Connect("observer", fixture.ObserverToken);
+            const string capability = "transport.outside.list";
+            var scope = fixture.Context.Read();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = scope.Generation.ToString() },
+                ["offset"] = 1
+            };
+            await Send(observer, fixture.Limits, "transport-outside", capability, query);
+            var broker = fixture.EntityReads!;
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.TransportOutside && work.Query.PageOffset == 1 && work.Query.MatchesScope(scope),
+                "outside discovery keeps the current load and requested page");
+            var sample = new TransportOutsideResultTransportOutside {
+                Kind = "transportOutside", Scope = new() { InstanceId = scope.InstanceId, Generation = scope.Generation.ToString() },
+                SimulationFrame = 341, Offset = 1, TotalSlots = 2, NextOffset = null,
+                Entries = new() { new() { Slot = 1, Connection = new() { Index = 18, Version = 2 },
+                    NetworkNode = new() { Index = 41, Version = 3 }, LineStop = true,
+                    Modes = new() { "rail" }, Position = new() { 1490, 13, 103 } } }
+            };
+            broker.Complete(work, new EntityReadCapture(scope, sample));
+            var result = (await Read(observer, fixture.Limits, capability))["result"]!;
+            Check(JToken.DeepEquals(result, ContractCodec.EncodeTransportOutsideResult(sample)),
+                "outside connection, attached node and optional line stop remain distinct");
             await Program.MustComplete(broker.WhenIdle);
         }
 

@@ -417,6 +417,25 @@ test('线路站点目录保留确切设施、原生用途和零候客数', () =>
   assert.throws(() => requireEntityReadResult(binding, request, { ...result, entries: [{ ...row, station: { ...row.station, kind: 'none' } }] }), GameClientError);
 });
 
+test('外联目录保留原生运输方式、站点和所附原版路网节点', () => {
+  const binding = entityReadBinding('transport.outside.list')!;
+  const request = readEntityQuery(binding, { scope: query.scope, offset: 16 });
+  const row = { slot: 16, connection: { index: 101, version: 4 }, networkNode: { index: 103, version: 9 },
+    modes: ['rail', 'ship'], position: [1000, 10, 128], lineStop: true };
+  const result = { kind: 'transportOutside', scope: query.scope, simulationFrame: 14, offset: 16, totalSlots: 17,
+    nextOffset: null, entries: [row] };
+  assert.deepEqual(requireEntityReadResult(binding, request, result), result);
+  const withoutModes = { ...result, entries: [{ ...row, modes: null }] };
+  assert.deepEqual(requireEntityReadResult(binding, request, withoutModes), withoutModes);
+  for (const invalid of [
+    { ...result, offset: 15 },
+    { ...result, entries: [{ ...row, modes: ['rail', 'rail'] }] },
+    { ...result, entries: [{ ...row, modes: ['electricity'] }] },
+  ]) {
+    assert.throws(() => requireEntityReadResult(binding, request, invalid), GameClientError);
+  }
+});
+
 test('线路预检回读原站序、重复停靠和闭环相邻距离', () => {
   const binding = entityReadBinding('transport.route.preflight')!;
   const first = { index: 31, version: 1 }, closed = { index: 48, version: 2 }, third = { index: 62, version: 3 };

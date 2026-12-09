@@ -100,6 +100,8 @@ namespace SkylinesLink.Mod.Native
                 return new EntityReadCapture(scope, NativeTransportLines.CaptureModes(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.TransportRoutePreflight)
                 return new EntityReadCapture(scope, NativeTransportRoutePreflight.Capture(entities, entity, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.TransportOutside)
+                return new EntityReadCapture(scope, NativeTransportOutside.Capture(entities, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.TransportStops)
                 return new EntityReadCapture(scope, NativeTransportStops.Capture(entities, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.TransportTaxiStands)
@@ -177,6 +179,7 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.TransportLineVehicleOptions => new EntityReadCapture(scope, NativeTransportVehicleOptions.Unavailable(reason)),
                 EntityReadKind.TransportLineSettings => new EntityReadCapture(scope, NativeTransportLineSettings.Unavailable(reason)),
                 EntityReadKind.TransportRoutePreflight => new EntityReadCapture(scope, NativeTransportRoutePreflight.Unavailable(reason)),
+                EntityReadKind.TransportOutside => new EntityReadCapture(scope, NativeTransportOutside.Unavailable(reason)),
                 EntityReadKind.TransportStops => new EntityReadCapture(scope, NativeTransportStops.Unavailable(reason)),
                 EntityReadKind.TransportTaxiStands => new EntityReadCapture(scope, NativeTaxiStands.Unavailable(reason)),
                 EntityReadKind.PlacementAssetResolve => new EntityReadCapture(scope, NativePlacementAssets.ResolveUnavailable(reason)),

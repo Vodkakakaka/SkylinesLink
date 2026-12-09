@@ -141,6 +141,8 @@ To change a line color, start with the current line reference and color from `tr
 
 To delete a specified line with Control, pass its current `scope`, `target.line`, and `submissionKey` to `transport.line.delete`. The game removes the line and its owned route elements. Check `operations.get` with the same key for any remaining elements or missing stop and shared-line links. If cleanup is uncertain, use the current line and stop reads to resolve it before taking another action.
 
+Use `transport.outside.list` with the current scope and `offset: 0` to find registered road, rail, air and ship connections. Continue with `nextOffset`. Pass a returned network node to `network.node.get`, or a connection marked `lineStop` to `transport.stop.lines.get`. Verify actual movement and freight transfers on the resulting routes.
+
 Use `transport.stops.list` with the current scope and `stopOffset: 0` to find line-based transport stops. Each page provides exact stop references, installed mode and service, positions, station facility, and available waiting counts. Group stops by the returned facility when examining a hub. Follow `nextOffset`. Use a returned stop reference with `transport.stop.lines.get` to verify registered routes and waypoint slots. `access` shows the native pedestrian lane, other lane, or spawn anchor for this stop. An anchor can help locate where to inspect the network. Verify the full walking route and the transfer separately. `boarding` reports the vehicle currently boarding passengers or handling freight at that stop, after checking its native target and flags. `none` means the native stop slot is empty. A single sample does not record completed boarding, unloading or a round trip.
 
 Use `transport.taxi.stands.list` with the current scope and `standOffset: 0` for taxi stands. Each page reports waiting passengers, the computed starting fare, and the stand's current vehicle request when it can be verified. Follow `nextOffset` for more stands. Check vehicle arrival separately from the request and registration counts.
@@ -311,6 +313,8 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 要改线路颜色，先用 `transport.lines.list` 取得本次加载的线路引用和颜色。具备 Control 时，调用 `transport.line.color.set`，将当前颜色传给 `target.expected`，将目标颜色传给 `target.desired`。两者都采用四个 0 至 255 的 RGBA 通道。用 `operations.get` 按原键核对实际线路颜色、读回时仍登记在线路上的车辆数及颜色一致的数量。车队证据缺失时，两项计数返回 null，已读到的线路颜色仍会保留。
 
 具备 Control 且玩家明确要求删线时，用当前 `scope`、确切的 `target.line` 和 `submissionKey` 调用 `transport.line.delete`。沿原键查询 `operations.get`，核对线路、自有途经点和区段的清理，以及站点和共线登记的保留。结果待核时，先读取当前线路和站点再决定下一步。
+
+用当前范围和 `offset: 0` 调用 `transport.outside.list`，查看客货运输的公路、铁路、航空和水运外联登记，按 `nextOffset` 续读。用 `network.node.get` 检查返回的确切路网节点。外联标记同时是 `lineStop` 时，可用 `transport.stop.lines.get` 查线路。实际通行和货流中转另按运营取证。
 
 用当前加载范围和 `stopOffset: 0` 调用 `transport.stops.list`，查看线路型交通站点的确切引用、原生运输方式、服务类型、位置、所属运营设施和可读候客人数。核对枢纽时按确切设施引用汇总站点。按 `nextOffset` 续页。把返回的站点引用传给 `transport.stop.lines.get`，核对已登记线路及其途经点。`access` 返回本站原生登记的步行车道、其他车道或出入锚点。可据此定位步行网；两站间的完整路径和实际换乘继续单独核查。`boarding` 用车辆的原生目标及标记核对该站当前登乘或装卸，原生槽为空时返回 `none`。单次采样只反映当时状态，已完成的登乘、装卸和往返各须另行观察。
 

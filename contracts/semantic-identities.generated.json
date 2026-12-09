@@ -534,7 +534,9 @@
     "urn:skylineslink:contract:operation-lookup:41": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:economy-parking-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-stop-lines-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:transport-stops-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:transport-stops-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-outside-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:transport-outside-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -1059,6 +1061,9 @@
     },
     "city.demographics.get": {
       "1": "4d5cc523ae0dbefa10052348b09579b307c99ad80a59ec55e9a3b55559832e25"
+    },
+    "transport.outside.list": {
+      "1": "fc95edba8fed03ee491a1db5c2da4d59f2f671270a9ae6075b3994247ba86308"
     }
   }
 }

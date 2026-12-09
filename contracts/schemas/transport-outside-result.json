@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:transport-outside-result:1",
+  "description": "原版运输外联对象目录。运输方式来自资产配置，实际通行、装卸和外联流量各自观察。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "transportOutside"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "generation": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 19
+            }
+          },
+          "required": [
+            "instanceId",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "simulationFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "offset": {
+          "$ref": "#/$defs/Slot"
+        },
+        "totalSlots": {
+          "$ref": "#/$defs/Slot"
+        },
+        "nextOffset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/OutsideConnection"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "simulationFrame",
+        "offset",
+        "totalSlots",
+        "nextOffset",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Slot": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "OutsideConnection": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "$ref": "#/$defs/Slot"
+        },
+        "connection": {
+          "$ref": "#/$defs/Entity"
+        },
+        "networkNode": {
+          "description": "该原生外联对象所附的确切路网节点。可交 network.node.get 核相连路段。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modes": {
+          "description": "原生资产登记的运输方式。空列表表示已确认无方式，null 表示登记未知。",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "enum": [
+              "road",
+              "rail",
+              "air",
+              "ship"
+            ]
+          }
+        },
+        "position": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -2000000,
+            "maximum": 2000000
+          }
+        },
+        "lineStop": {
+          "description": "该外联对象同时具备原生线路站点。可交 transport.stop.lines.get 检查登记。",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "slot",
+        "connection",
+        "networkNode",
+        "modes",
+        "position",
+        "lineStop"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
