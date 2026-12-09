@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-route-preflight-result:2",
+  "$id": "urn:skylineslink:contract:transport-route-preflight-result:3",
   "description": "同帧检查线路资产、站点及相邻位置，保留每次停靠的独立结果。",
   "oneOf": [
     {
@@ -187,6 +187,10 @@
             }
           ]
         },
+        "nextRepeatsStop": {
+          "description": "下一槽位是否引用同一站点（索引和版本均相同）。末站比较首站；即使站点位置不可用也保留判定。",
+          "type": "boolean"
+        },
         "nextMeetsMinimumDistance": {
           "description": "两站位置可读时，按线路资产的最小距离核下一段的站点间距。末站回到首站。位置缺失时为空。",
           "type": [
@@ -213,6 +217,7 @@
         "position",
         "issue",
         "nextDistance",
+        "nextRepeatsStop",
         "nextMeetsMinimumDistance"
       ],
       "additionalProperties": false

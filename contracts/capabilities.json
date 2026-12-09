@@ -930,11 +930,11 @@
     {
       "id": "transport.route.preflight",
       "toolName": "skylines_transport_route_preflight",
-      "schemaRevision": "2",
-      "description": "按当前线路资产核有序站点的方式、客货资格及开放状态，返回每次停靠的问题和下一段是否满足最小站距。末站连回首站。路径从实际线路区段读取。",
+      "schemaRevision": "3",
+      "description": "按当前线路资产核有序站点的方式、客货资格及开放状态，返回每次停靠的问题、下一槽是否重复同一站和是否满足最小站距。末站连回首站。路径从实际线路区段读取。",
       "effect": "read",
       "input": "transport-route-preflight-query",
-      "output": "transport-route-preflight-result-v2"
+      "output": "transport-route-preflight-result-v3"
     },
     {
       "id": "transport.line.modes.list",

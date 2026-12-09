@@ -15,7 +15,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineListQuery, TransportLineListResultV2, TransportLineWaypointsQuery, TransportLineWaypointsResultV2,
   TransportLineSegmentsQuery, TransportLineSegmentsResult,
   TransportSegmentPathQuery, TransportSegmentPathResult,
-  TransportStopLinesQuery, TransportStopLinesResult, TransportRoutePreflightQuery, TransportRoutePreflightResultV2,
+  TransportStopLinesQuery, TransportStopLinesResult, TransportRoutePreflightQuery, TransportRoutePreflightResultV3,
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
@@ -410,11 +410,11 @@ test('线路预检回读原站序、重复停靠和闭环相邻距离', () => {
   const result = { kind: 'transportRoutePreflight', scope: request.scope, lineAsset: request.lineAsset,
     service: request.service, simulationFrame: 123, mode: 'Bus', minimumWaypointDistance: 20,
     stops: [
-      { slot: 0, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 10, nextMeetsMinimumDistance: false },
-      { slot: 1, stop: closed, issue: 'STOP_CLOSED', position: { x: 11, y: 2, z: 3 }, nextDistance: 10, nextMeetsMinimumDistance: false },
-      { slot: 2, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 20, nextMeetsMinimumDistance: true },
-      { slot: 3, stop: third, issue: null, position: { x: 21, y: 2, z: 3 }, nextDistance: 20, nextMeetsMinimumDistance: true },
-    ] } satisfies TransportRoutePreflightResultV2;
+      { slot: 0, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 10, nextRepeatsStop: false, nextMeetsMinimumDistance: false },
+      { slot: 1, stop: closed, issue: 'STOP_CLOSED', position: { x: 11, y: 2, z: 3 }, nextDistance: 10, nextRepeatsStop: false, nextMeetsMinimumDistance: false },
+      { slot: 2, stop: first, issue: null, position: { x: 1, y: 2, z: 3 }, nextDistance: 20, nextRepeatsStop: false, nextMeetsMinimumDistance: true },
+      { slot: 3, stop: third, issue: null, position: { x: 21, y: 2, z: 3 }, nextDistance: 20, nextRepeatsStop: false, nextMeetsMinimumDistance: true },
+    ] } satisfies TransportRoutePreflightResultV3;
   assert.deepEqual(requireEntityReadResult(binding, frozen, result), result);
   assert.throws(() => requireEntityReadResult(binding, frozen, { ...result,
     stops: [result.stops[0], result.stops[2], result.stops[1], result.stops[3]] }), GameClientError);
@@ -428,6 +428,17 @@ test('线路预检回读原站序、重复停靠和闭环相邻距离', () => {
     { ...result.stops[3], position: null, issue: 'STOP_POSITION_UNAVAILABLE', nextDistance: null, nextMeetsMinimumDistance: null },
   ] };
   assert.deepEqual(requireEntityReadResult(binding, frozen, unlocated), unlocated);
+
+  const otherVersion = { ...first, version: 7 };
+  const repeatedRequest = { ...request, stops: [first, first, otherVersion, third, first] };
+  const repeatedQuery = readEntityQuery(binding, repeatedRequest);
+  const repeatedResult = { ...result, stops: repeatedRequest.stops.map((stop, slot) => ({
+    slot, stop, issue: 'STOP_POSITION_UNAVAILABLE' as const, position: null, nextDistance: null,
+    nextMeetsMinimumDistance: null, nextRepeatsStop: slot === 0 || slot === 4,
+  })) };
+  assert.deepEqual(requireEntityReadResult(binding, repeatedQuery, repeatedResult), repeatedResult);
+  assert.throws(() => requireEntityReadResult(binding, repeatedQuery, { ...repeatedResult, stops: repeatedResult.stops.map(
+    (stop, slot) => slot === 1 ? { ...stop, nextRepeatsStop: true } : stop) }), GameClientError);
 });
 
 test('出租车候客点保留零候车数、起步费和待确认车辆请求', () => {

@@ -20,7 +20,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
-  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV2, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
+  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type CityPoliciesQuery, type CityPoliciesResult, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
   type EconomyParkingQuery, type EconomyParkingResult, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
@@ -92,7 +92,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   CityPoliciesResult | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadBinding(id: string, revision?: string): Capability | undefined {
   const binding = entityReadBindings.get(id);
@@ -191,11 +191,15 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
   if ('lineAsset' in query) {
     if (result.kind !== 'transportRoutePreflight' || result.lineAsset.index !== query.lineAsset.index ||
         result.lineAsset.version !== query.lineAsset.version || result.service !== query.service ||
-        result.stops.length !== query.stops.length || result.stops.some((row, slot) =>
-          row.slot !== slot || row.stop.index !== query.stops[slot]!.index ||
-          row.stop.version !== query.stops[slot]!.version ||
-          (row.nextDistance === null) !== (row.position === null || result.stops[(slot + 1) % result.stops.length]!.position === null) ||
-          row.nextMeetsMinimumDistance !== (row.nextDistance === null ? null : row.nextDistance >= result.minimumWaypointDistance)))
+        result.stops.length !== query.stops.length || result.stops.some((row, slot) => {
+          const expected = query.stops[slot]!;
+          const nextSlot = (slot + 1) % result.stops.length;
+          const next = query.stops[nextSlot]!;
+          return row.slot !== slot || row.stop.index !== expected.index || row.stop.version !== expected.version ||
+            row.nextRepeatsStop !== (expected.index === next.index && expected.version === next.version) ||
+            (row.nextDistance === null) !== (row.position === null || result.stops[nextSlot]!.position === null) ||
+            row.nextMeetsMinimumDistance !== (row.nextDistance === null ? null : row.nextDistance >= result.minimumWaypointDistance);
+        }))
       throw invalidResult();
     return result;
   }
