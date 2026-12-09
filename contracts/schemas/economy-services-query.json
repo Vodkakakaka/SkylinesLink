@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-services-query:1",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "servicePrefab": {
+      "description": "沿服务目录返回的确切引用查一个服务及其费项。省略时读取服务目录。",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["scope"],
+  "additionalProperties": false
+}

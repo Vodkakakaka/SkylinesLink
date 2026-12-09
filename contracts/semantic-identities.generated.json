@@ -487,7 +487,9 @@
     "urn:skylineslink:contract:economy-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:economy-taxes-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:economy-loan-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:economy-loan-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:economy-loan-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-services-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-services-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -970,6 +972,9 @@
     },
     "economy.loan.get": {
       "1": "a0bcdf413b0ad9b0af22911186baef3fad82578eca2bd54aa8f7d5ee86e1dec8"
+    },
+    "economy.services.get": {
+      "1": "10700aa601b59f9d5d4f7677d3ba98a20ee7179c4457fb8731928f42cfedf71e"
     }
   }
 }

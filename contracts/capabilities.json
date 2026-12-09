@@ -721,6 +721,15 @@
       "output": "economy-loan-result"
     },
     {
+      "id": "economy.services.get",
+      "toolName": "skylines_economy_services_get",
+      "schemaRevision": "1",
+      "description": "按当前加载读取公共服务目录。返回原版服务类别、锁状态、预算与效率百分比。传入目录中的 servicePrefab 引用可读取这一项及其市级服务收费配置、正常范围和可调状态。停车与线路票价按自己的入口查询。",
+      "effect": "read",
+      "input": "economy-services-query",
+      "output": "economy-services-result"
+    },
+    {
       "id": "economy.taxes.get",
       "toolName": "skylines_economy_taxes_get",
       "schemaRevision": "1",

@@ -108,6 +108,8 @@ namespace SkylinesLink.Mod.Native
                 return new EntityReadCapture(scope, NativeEconomyBudget.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.EconomyLoan)
                 return new EntityReadCapture(scope, NativeEconomyLoan.Capture(world, query, simulation.frameIndex));
+            if (query.Kind == EntityReadKind.EconomyServices)
+                return new EntityReadCapture(scope, NativeEconomyServices.Capture(world, query, entity, simulation.frameIndex));
             if (query.Kind == EntityReadKind.EconomyTaxes)
                 return new EntityReadCapture(scope, NativeEconomyTaxes.Capture(world, query, simulation.frameIndex));
             if (query.Kind == EntityReadKind.UtilityOverview)
@@ -183,6 +185,7 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.BuildingSearch => new EntityReadCapture(scope, NativeBuildingSearch.Unavailable(reason)),
                 EntityReadKind.EconomyBudget => new EntityReadCapture(scope, NativeEconomyBudget.Unavailable(reason)),
                 EntityReadKind.EconomyLoan => new EntityReadCapture(scope, NativeEconomyLoan.Unavailable(reason)),
+                EntityReadKind.EconomyServices => new EntityReadCapture(scope, NativeEconomyServices.Unavailable(reason)),
                 EntityReadKind.EconomyTaxes => new EntityReadCapture(scope, NativeEconomyTaxes.Unavailable(reason)),
                 EntityReadKind.UtilityOverview => new EntityReadCapture(scope, NativeUtilityOverview.Unavailable(reason)),
                 EntityReadKind.UtilityEdge => new EntityReadCapture(scope, NativeUtilityEdge.Unavailable(reason)),

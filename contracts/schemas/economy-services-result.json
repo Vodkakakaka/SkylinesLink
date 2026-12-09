@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-services-result:1",
+  "description": "当前加载的原版公共服务预算目录及单项收费资料。费项按各原生资源的计费口径返回。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "services" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "$ref": "#/$defs/SimulationFrame" },
+        "services": {
+          "description": "指定服务引用时只返回同一服务。",
+          "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/Service" }
+        },
+        "fees": {
+          "description": "查询单项服务时返回费项。null 表示未请求费项或收费来源尚未就绪，空列表表示来源已就绪且当前未列出费项。",
+          "anyOf": [
+            { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/Fee" } },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["kind", "scope", "simulationFrame", "services", "fees"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "SimulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "Integer": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Service": {
+      "type": "object",
+      "properties": {
+        "servicePrefab": { "$ref": "#/$defs/Entity" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "locked": { "type": "boolean" },
+        "budgetAdjustable": { "type": "boolean" },
+        "budgetPercent": { "$ref": "#/$defs/Integer" },
+        "efficiencyPercent": { "$ref": "#/$defs/Integer" }
+      },
+      "required": ["servicePrefab", "name", "category", "locked", "budgetAdjustable", "budgetPercent", "efficiencyPercent"],
+      "additionalProperties": false
+    },
+    "BoundedRate": { "type": ["number", "null"], "minimum": -3.403e38, "maximum": 3.403e38 },
+    "Fee": {
+      "type": "object",
+      "properties": {
+        "resource": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rate": { "$ref": "#/$defs/BoundedRate" },
+        "minRate": { "$ref": "#/$defs/BoundedRate" },
+        "maxRate": { "$ref": "#/$defs/BoundedRate" },
+        "adjustable": { "type": ["boolean", "null"] }
+      },
+      "required": ["resource", "rate", "minRate", "maxRate", "adjustable"],
+      "additionalProperties": false
+    }
+  }
+}

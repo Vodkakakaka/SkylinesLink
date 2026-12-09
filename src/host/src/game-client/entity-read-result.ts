@@ -22,7 +22,8 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
   type TransportRoutePreflightQuery, type TransportRoutePreflightResultV2, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
-  type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult, type EconomyTaxesResult,
+  type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
+  type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
   type WorkplaceQuery, type WorkplaceResult } from '@skylineslink/contracts';
@@ -62,6 +63,7 @@ const entityReadIds = new Set([
   'workplaces.get',
   'economy.budget.get',
   'economy.loan.get',
+  'economy.services.get',
   'economy.taxes.get',
   'utilities.overview.get',
   'utilities.edge.get',
@@ -81,11 +83,11 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
   IndustryResourceQuery | IndustryCompanyQuery | IndustrySupplyQuery |
   TransportLineWaypointsQuery | TransportLineSegmentsQuery | TransportSegmentPathQuery | TransportStopLinesQuery |
   TransportLineModesQueryV2 | TransportLineVehiclesQuery | TransportLineVehicleOptionsQuery | TransportLineSettingsQueryV2 | TransportRoutePreflightQuery | TransportStopsQuery | TransportTaxiStandsQuery | PlacementAssetResolveQuery;
-export type EntityQuery = EntityTargetQuery | EconomyQuery | EconomyLoanQuery | UtilityOverviewQuery;
+export type EntityQuery = EntityTargetQuery | EconomyQuery | EconomyLoanQuery | EconomyServicesQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResult | RoadZoningPreflightResultV4 |
-  EconomyBudgetResult | EconomyLoanResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
+  EconomyBudgetResult | EconomyLoanResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV2 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
@@ -108,6 +110,7 @@ export function readEntityQuery(binding: Capability, value: unknown): EntityQuer
 export function cloneEntityQuery(query: EntityQuery): EntityQuery {
   const scope = { ...query.scope };
   if ('lineAsset' in query) return { ...query, scope, lineAsset: { ...query.lineAsset }, stops: query.stops.map(stop => ({ ...stop })) };
+  if ('servicePrefab' in query && query.servicePrefab) return { ...query, scope, servicePrefab: { ...query.servicePrefab } };
   if ('asset' in query) return { ...query, scope, asset: { ...query.asset } };
   if ('bounds' in query) return { ...query, scope, bounds: { min: { ...query.bounds.min }, max: { ...query.bounds.max } } };
   if ('node' in query) return { ...query, scope, node: { ...query.node } };
@@ -141,6 +144,13 @@ export function requireEntityReadResult(binding: Capability, input: EntityQuery,
   if (binding.id === 'economy.loan.get') {
     if (result.kind !== 'loan' || result.offer?.targetPrincipal !== (input as EconomyLoanQuery).targetPrincipal ||
         (result.offer && result.offer.principalChange !== result.offer.quoted.principal - result.current.principal)) throw invalidResult();
+    return result;
+  }
+  if (binding.id === 'economy.services.get') {
+    const target = (input as EconomyServicesQuery).servicePrefab;
+    if (result.kind !== 'services') throw invalidResult();
+    if (target ? result.services.length !== 1 || result.services[0]!.servicePrefab.index !== target.index ||
+        result.services[0]!.servicePrefab.version !== target.version : result.fees !== null) throw invalidResult();
     return result;
   }
   if (binding.id === 'economy.taxes.get') {

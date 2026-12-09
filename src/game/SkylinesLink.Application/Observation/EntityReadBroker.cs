@@ -12,7 +12,7 @@ namespace SkylinesLink.Application.Observation
     {
         Edge, Node, Lane, BuildingInfrastructure, Workplace, NetworkAsset, NetworkEdgeSearch,
         BuildingUpgrades, BuildingUpgradePreflight, RoadZoningPreflight, BuildingServiceStatus, BuildingServiceDistricts,
-        BuildingGarbageTransfers, BuildingSearch, DistrictList, EconomyBudget, EconomyLoan, EconomyTaxes, UtilityOverview, UtilityEdge, UtilityFacility, UtilityOutside,
+        BuildingGarbageTransfers, BuildingSearch, DistrictList, EconomyBudget, EconomyLoan, EconomyServices, EconomyTaxes, UtilityOverview, UtilityEdge, UtilityFacility, UtilityOutside,
         IndustryResources, IndustryCompany, IndustrySupply,
         TransportLineList, TransportLineWaypoints, TransportLineSegments, TransportSegmentPath, TransportStopLines, TransportStops, TransportLineModes,
         TransportLineVehicles, TransportLineVehicleOptions, TransportLineSettings, TransportTaxiStands, TransportRoutePreflight, PlacementAssetResolve
@@ -99,6 +99,11 @@ namespace SkylinesLink.Application.Observation
         internal EntityReadQuery(TransportTaxiStandsQuery query)
             : this(EntityReadKind.TransportTaxiStands, query.Scope.InstanceId, query.Scope.Generation, 0, 0,
                 null, null, checked((int)query.StandOffset)) { }
+        internal EntityReadQuery(EconomyServicesQuery query)
+            : this(EntityReadKind.EconomyServices, query.Scope.InstanceId, query.Scope.Generation,
+                query.ServicePrefab.HasValue ? query.ServicePrefab.Value.Index : 0,
+                query.ServicePrefab.HasValue ? query.ServicePrefab.Value.Version : 0, null, null) { }
+
         internal EntityReadQuery(EconomyLoanQuery query)
             : this(EntityReadKind.EconomyLoan, query.Scope.InstanceId, query.Scope.Generation, 0, 0, null, null)
         { TargetPrincipal = Offset(query.TargetPrincipal); }
@@ -249,6 +254,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, BuildingSearchResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyBudgetResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyLoanResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, EconomyServicesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, EconomyTaxesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, UtilityOverviewResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, UtilityEdgeResult result) : this(scope, (object)result) { }
@@ -297,6 +303,7 @@ namespace SkylinesLink.Application.Observation
         public ReadLease Capture(NetworkAssetQuery query) => Request(new EntityReadQuery(query));
         public ReadLease CaptureBudget(EconomyQuery query) => Request(new EntityReadQuery(EntityReadKind.EconomyBudget, query));
         public ReadLease Capture(EconomyLoanQuery query) => Request(new EntityReadQuery(query));
+        public ReadLease Capture(EconomyServicesQuery query) => Request(new EntityReadQuery(query));
         public ReadLease CaptureTaxes(EconomyQuery query) => Request(new EntityReadQuery(EntityReadKind.EconomyTaxes, query));
         public ReadLease Capture(UtilityOverviewQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(UtilityEdgeQuery query) => Request(new EntityReadQuery(query));
@@ -371,6 +378,7 @@ namespace SkylinesLink.Application.Observation
                 BuildingSearchResultV2Unavailable _ => query.Kind == EntityReadKind.BuildingSearch,
                 EconomyBudgetResultUnavailable _ => query.Kind == EntityReadKind.EconomyBudget,
                 EconomyLoanResultUnavailable _ => query.Kind == EntityReadKind.EconomyLoan,
+                EconomyServicesResultUnavailable _ => query.Kind == EntityReadKind.EconomyServices,
                 EconomyTaxesResultUnavailable _ => query.Kind == EntityReadKind.EconomyTaxes,
                 UtilityOverviewResultUnavailable _ => query.Kind == EntityReadKind.UtilityOverview,
                 UtilityEdgeResultUnavailable _ => query.Kind == EntityReadKind.UtilityEdge,
@@ -482,6 +490,10 @@ namespace SkylinesLink.Application.Observation
                 EconomyLoanResultLoan loan => query.Kind == EntityReadKind.EconomyLoan &&
                     loan.Scope.InstanceId == query.InstanceId && loan.Scope.Generation == query.Generation &&
                     loan.Offer?.TargetPrincipal == query.TargetPrincipal,
+                EconomyServicesResultServices services => query.Kind == EntityReadKind.EconomyServices &&
+                    services.Scope.InstanceId == query.InstanceId && services.Scope.Generation == query.Generation &&
+                    (query.Index == 0 ? services.Fees == null : services.Services.Count == 1 &&
+                        services.Services[0].ServicePrefab.Index == query.Index && services.Services[0].ServicePrefab.Version == query.Version),
                 EconomyTaxesResultTaxes taxes => query.Kind == EntityReadKind.EconomyTaxes &&
                     taxes.Scope.InstanceId == query.InstanceId && taxes.Scope.Generation == query.Generation,
                 UtilityOverviewResultUtilities utilities => query.Kind == EntityReadKind.UtilityOverview &&
@@ -540,6 +552,7 @@ namespace SkylinesLink.Application.Observation
             BuildingSearchResultV2 search => ContractCodec.EncodeBuildingSearchResultV2(search),
             EconomyBudgetResult budget => ContractCodec.EncodeEconomyBudgetResult(budget),
             EconomyLoanResult loan => ContractCodec.EncodeEconomyLoanResult(loan),
+            EconomyServicesResult services => ContractCodec.EncodeEconomyServicesResult(services),
             EconomyTaxesResult taxes => ContractCodec.EncodeEconomyTaxesResult(taxes),
             UtilityOverviewResult utilities => ContractCodec.EncodeUtilityOverviewResult(utilities),
             UtilityEdgeResult utilityEdge => ContractCodec.EncodeUtilityEdgeResult(utilityEdge),

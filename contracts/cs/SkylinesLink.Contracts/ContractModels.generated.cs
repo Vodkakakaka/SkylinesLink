@@ -801,6 +801,16 @@ public sealed class EconomyLoanResultLoan : EconomyLoanResult { public string Ki
 public sealed class EconomyLoanResultUnavailable : EconomyLoanResult { public string Kind { get; set; } = default!; public string Reason { get; set; } = default!; }
 public sealed class EconomyQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
 public sealed class EconomyQuery { public EconomyQueryScope Scope { get; set; } = default!; }
+public sealed class EconomyServicesQueryScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
+public sealed class EconomyServicesQueryServicePrefab { public long Index { get; set; } public long Version { get; set; } }
+public sealed class EconomyServicesQuery { public EconomyServicesQueryScope Scope { get; set; } = default!; public Optional<EconomyServicesQueryServicePrefab> ServicePrefab { get; set; } }
+public abstract class EconomyServicesResult { internal EconomyServicesResult() {} }
+public sealed class EconomyServicesResultServicesScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
+public sealed class EconomyServicesResultServicesServicesItemServicePrefab { public long Index { get; set; } public long Version { get; set; } }
+public sealed class EconomyServicesResultServicesServicesItem { public EconomyServicesResultServicesServicesItemServicePrefab ServicePrefab { get; set; } = default!; public string Name { get; set; } = default!; public string Category { get; set; } = default!; public bool Locked { get; set; } public bool BudgetAdjustable { get; set; } public long BudgetPercent { get; set; } public long EfficiencyPercent { get; set; } }
+public sealed class EconomyServicesResultServicesFeesItem { public string Resource { get; set; } = default!; public double? Rate { get; set; } public double? MinRate { get; set; } public double? MaxRate { get; set; } public bool? Adjustable { get; set; } }
+public sealed class EconomyServicesResultServices : EconomyServicesResult { public string Kind { get; set; } = default!; public EconomyServicesResultServicesScope Scope { get; set; } = default!; public long SimulationFrame { get; set; } public List<EconomyServicesResultServicesServicesItem> Services { get; set; } = default!; public List<EconomyServicesResultServicesFeesItem>? Fees { get; set; } = default!; }
+public sealed class EconomyServicesResultUnavailable : EconomyServicesResult { public string Kind { get; set; } = default!; public string Reason { get; set; } = default!; }
 public abstract class EconomyTaxesResult { internal EconomyTaxesResult() {} }
 public sealed class EconomyTaxesResultTaxesScope { public string InstanceId { get; set; } = default!; public string Generation { get; set; } = default!; }
 public sealed class EconomyTaxesResultTaxesCityLimits { public long MinPercent { get; set; } public long MaxPercent { get; set; } }

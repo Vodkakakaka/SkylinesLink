@@ -6,7 +6,8 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   IndustryCompanyQuery, IndustryCompanyResult, IndustryResourceQuery, IndustryResourceResult,
   IndustrySupplyQuery, IndustrySupplyResult,
   UtilityEdgeQuery, UtilityEdgeResult, UtilityFacilityQuery, UtilityFacilityResult, UtilityOutsideQuery, UtilityOutsideResult,
-  EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult, EconomyTaxesResult, UtilityOverviewQuery, UtilityOverviewResult,
+  EconomyQuery, EconomyBudgetResult, EconomyLoanQuery, EconomyLoanResult,
+  EconomyServicesQuery, EconomyServicesResult, EconomyTaxesResult, UtilityOverviewQuery, UtilityOverviewResult,
   BuildingSearchQueryV2, BuildingSearchResultV2,
   BuildingGarbageTransfersQuery, BuildingGarbageTransfersResult,
   BuildingServiceDistrictsQuery, BuildingServiceDistrictsResult,
@@ -584,6 +585,39 @@ test('MCP 贷款报价关联目标本金，保留原版约束及预计偿还额'
     assert.equal((await call()).isError, true);
     query = { scope };
     assert.deepEqual((await call()).structuredContent, reply);
+  } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('MCP 服务预算先发现服务，再按确切同代引用读取收费', async () => {
+  const token = randomBytes(32).toString('hex');
+  const scope = { instanceId: 'services-fixture', generation: '19' };
+  const servicePrefab = { index: 24, version: 2 };
+  let query: EconomyServicesQuery = { scope };
+  const sample = {
+    kind: 'services', scope, simulationFrame: 130, fees: null,
+    services: [{ servicePrefab, name: 'Healthcare', category: 'HealthcareAndDeathcare',
+      budgetPercent: 105, efficiencyPercent: 104, locked: false, budgetAdjustable: true }],
+  } satisfies EconomyServicesResult;
+  const fee = { resource: 'Healthcare', rate: 0, minRate: 0, maxRate: 2.5, adjustable: true };
+  let reply: unknown = sample;
+  const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
+    game: { call: async (id, revision, args) => {
+      assert.equal(id, 'economy.services.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+      return reply;
+    }, close: async () => {} } });
+  const client = new Client({ name: 'services-fixture', version: '1' }, { capabilities: {} });
+  try {
+    const headers = { authorization: 'Bearer ' + token };
+    await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers } }));
+    const call = () => client.callTool({ name: 'skylines_economy_services_get', arguments: query });
+    assert.deepEqual((await call()).structuredContent, sample);
+    query = { scope, servicePrefab };
+    reply = { ...sample, fees: [fee] };
+    assert.deepEqual((await call()).structuredContent, reply);
+    reply = { ...sample, fees: [{ ...fee, rate: null }] };
+    assert.deepEqual((await call()).structuredContent, reply);
+    reply = { ...sample, services: [{ ...sample.services[0], servicePrefab: { ...servicePrefab, version: 1 } }] };
+    assert.equal((await call()).isError, true);
   } finally { try { await client.close(); } finally { await host.close(); } }
 });
 
