@@ -502,5 +502,10 @@
   "urn:skylineslink:contract:native-operation-capture:7": "45f758ae1bf864ee675ca7b3f71fe87a31d803b65c8f6a9947009b67314b5d02",
   "urn:skylineslink:contract:operation-history-checkpoint:33": "1acc829c3fb28d49417e5ec8e3991f88d3a40e52e31b3449978b96606060fd99",
   "urn:skylineslink:contract:operation-journal-record:39": "e08ec642ef4f26493a20e334700acdf9ff5c8e1c16641b4379212cbd8e6c5d29",
-  "urn:skylineslink:contract:operation-lookup:38": "d9503811aac33ef85efca6176e6dd40857b06207c87594d92d21fe5cc2c7950f"
+  "urn:skylineslink:contract:operation-lookup:38": "d9503811aac33ef85efca6176e6dd40857b06207c87594d92d21fe5cc2c7950f",
+  "urn:skylineslink:contract:economy-service-budget-set-query:1": "9fe9ae66bc875767363c671acf5cfd0b7861b60212ab13c28a5e11b7bc8b67d6",
+  "urn:skylineslink:contract:native-operation-capture:8": "d1a3be794da040cf0133d132010d8692d4ebb3b4e36c9ed3d22022ecf7fbab0b",
+  "urn:skylineslink:contract:operation-history-checkpoint:34": "761854a28e78d845ea44894356bdb6a9b5bf218b68763d7745d737806f23e4d1",
+  "urn:skylineslink:contract:operation-journal-record:40": "9a6e6cc718a3af9b7549fb6a6328ae014056cd479a272f6fe0d8644d58aa3f2c",
+  "urn:skylineslink:contract:operation-lookup:39": "37ca5464cbbaa8c35ed66f91e2c86056db98be5b683d684bd49107bc9bba3380"
 }

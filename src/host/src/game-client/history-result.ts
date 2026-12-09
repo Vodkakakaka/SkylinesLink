@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV38,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV39,
   type TransportLineFareCommand, type TransportLineFareReceipt, type EconomyTaxCommand, type EconomyTaxReceipt,
   type EconomyServiceFeeCommand, type EconomyServiceFeeReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
@@ -411,6 +411,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = playing && validDeletionReceipt(record.receipt); break;
     case 'economyServiceFeeFound':
       valid = playing && validServiceFeeReceipt(record.target, record.receipt); break;
+    case 'economyServiceBudgetFound':
+      valid = playing && validNumericReceipt(record.target.expectedPercent, record.target.desiredPercent, record.receipt); break;
     case 'economyLoanFound':
       valid = playing && validNumericReceipt(record.target.expectedPrincipal, record.target.desiredPrincipal, record.receipt); break;
     case 'economyTaxFound':
@@ -456,11 +458,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV38 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV39 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV38, value); }
+  try { requireContract(schemaIds.OperationLookupV39, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV38;
+  const result = value as OperationLookupV39;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -471,13 +473,16 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
-    if (lookup.kind === 'economyTaxFound' || lookup.kind === 'economyServiceFeeFound' || lookup.kind === 'economyLoanFound') {
+    if (lookup.kind === 'economyTaxFound' || lookup.kind === 'economyServiceFeeFound' ||
+        lookup.kind === 'economyLoanFound' || lookup.kind === 'economyServiceBudgetFound') {
       const { sourceContext: scope, receipt } = lookup;
       const matches = lookup.kind === 'economyTaxFound'
         ? validTaxReceipt(lookup.target, lookup.receipt)
         : lookup.kind === 'economyServiceFeeFound'
           ? validServiceFeeReceipt(lookup.target, lookup.receipt)
-          : validNumericReceipt(lookup.target.expectedPrincipal, lookup.target.desiredPrincipal, lookup.receipt);
+          : lookup.kind === 'economyLoanFound'
+            ? validNumericReceipt(lookup.target.expectedPrincipal, lookup.target.desiredPrincipal, lookup.receipt)
+            : validNumericReceipt(lookup.target.expectedPercent, lookup.target.desiredPercent, lookup.receipt);
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
           scope.generation === '0' || !generation(scope.generation) || !matches) throw invalidLookup();
       if (receipt === null) {

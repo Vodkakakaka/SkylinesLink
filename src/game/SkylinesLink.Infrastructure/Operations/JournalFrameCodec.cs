@@ -137,6 +137,7 @@ namespace SkylinesLink.Infrastructure.Operations
             37 => SchemaIds.OperationJournalRecordV37,
             38 => SchemaIds.OperationJournalRecordV38,
             39 => SchemaIds.OperationJournalRecordV39,
+            40 => SchemaIds.OperationJournalRecordV40,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -238,6 +239,9 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is EconomyServiceBudgetTarget budget)
+                return new JObject { ["servicePrefab"] = new JObject { ["index"] = budget.Index, ["version"] = budget.Version },
+                    ["expectedPercent"] = budget.ExpectedPercent, ["desiredPercent"] = budget.DesiredPercent };
             if (value is EconomyLoanTarget loan)
                 return new JObject { ["expectedPrincipal"] = loan.ExpectedPrincipal, ["desiredPrincipal"] = loan.DesiredPrincipal };
             if (value is EconomyServiceFeeTarget serviceFee)
@@ -361,6 +365,8 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            40 => new EconomyServiceBudgetTarget((int)value["servicePrefab"]!["index"]!, (int)value["servicePrefab"]!["version"]!,
+                (int)value["expectedPercent"]!, (int)value["desiredPercent"]!),
             39 => new EconomyLoanTarget((int)value["expectedPrincipal"]!, (int)value["desiredPrincipal"]!),
             38 => new EconomyServiceFeeTarget((int)value["servicePrefab"]!["index"]!, (int)value["servicePrefab"]!["version"]!,
                 (string)value["resource"]!, (double)value["expectedRate"]!, (double)value["desiredRate"]!),

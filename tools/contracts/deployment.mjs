@@ -123,6 +123,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   publicMethods.push('public static EconomyTaxRecord DecodeEconomyTaxRecord(JsonElement value) { ValidateEconomyTaxRecord(value); return ReadEconomyTaxRecord(value); }');
   publicMethods.push('public static EconomyServiceFeeRecord DecodeEconomyServiceFeeRecord(JsonElement value) { ValidateEconomyServiceFeeRecord(value); return ReadEconomyServiceFeeRecord(value); }');
   publicMethods.push('public static EconomyLoanRecord DecodeEconomyLoanRecord(JsonElement value) { ValidateEconomyLoanRecord(value); return ReadEconomyLoanRecord(value); }');
+  publicMethods.push('public static EconomyServiceBudgetRecord DecodeEconomyServiceBudgetRecord(JsonElement value) { ValidateEconomyServiceBudgetRecord(value); return ReadEconomyServiceBudgetRecord(value); }');
   publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   publicMethods.push('public static HistoryRecord DecodeHistoryRecord(JsonElement value) { ValidateHistoryRecord(value); return ReadHistoryRecord(value); }');

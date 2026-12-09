@@ -64,6 +64,11 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case EconomyServiceBudgetFinished budget:
+                    body = new JObject { ["kind"] = "economyServiceBudgetTerminal", ["operationId"] = budget.OperationId,
+                        ["submissionKnowledge"] = Word(budget.Submission), ["reasonCode"] = budget.ReasonCode,
+                        ["observed"] = budget.Observed is int percent ? new JValue(percent) : JValue.CreateNull() };
+                    break;
                 case EconomyLoanFinished loan:
                     body = new JObject { ["kind"] = "economyLoanTerminal", ["operationId"] = loan.OperationId,
                         ["submissionKnowledge"] = Word(loan.Submission), ["reasonCode"] = loan.ReasonCode,
@@ -248,6 +253,10 @@ namespace SkylinesLink.Infrastructure.Operations
                     break;
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "economyServiceBudgetTerminal":
+                    entry = new EconomyServiceBudgetFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
                     break;
                 case "economyLoanTerminal":

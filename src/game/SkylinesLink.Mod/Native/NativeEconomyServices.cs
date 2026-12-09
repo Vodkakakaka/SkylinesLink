@@ -121,6 +121,43 @@ namespace SkylinesLink.Mod.Native
             EconomyServiceFeeFinished Rejected(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
         }
 
+        internal static EconomyServiceBudgetFinished SetBudget(UpdateSystem update, string id, WorldContextSnapshot scope,
+            EconomyServiceBudgetTarget target, Action<Action> applyIfCurrent)
+        {
+            if (NativeMenuBindings.ReadCityMutationContext(update, scope, out var world, out _) is { } blocked)
+                return Rejected(blocked);
+            if (world.GetExistingSystemManaged<CityServiceBudgetSystem>() is not { } budgets ||
+                world.GetExistingSystemManaged<CitySystem>() is not { } city ||
+                !NativeEntityRead.Published(world.EntityManager, city.City))
+                return Rejected("SERVICE_BUDGET_UNAVAILABLE");
+
+            var entities = world.EntityManager;
+            var service = new Entity { Index = target.Index, Version = target.Version };
+            if (!TryServiceData(entities, service, out var data) || entities.HasEnabledComponent<Locked>(service))
+                return Rejected("SERVICE_UNAVAILABLE_OR_LOCKED");
+            if (!data.m_BudgetAdjustable) return Rejected("SERVICE_BUDGET_FIXED");
+
+            int original = budgets.GetServiceBudget(service);
+            if (original <= 0) return Rejected("SERVICE_BUDGET_UNAVAILABLE");
+            if (original != target.ExpectedPercent) return Rejected("SERVICE_BUDGET_CHANGED");
+            if (original == target.DesiredPercent)
+                return new(id, SubmissionKnowledge.NotSubmitted, "SERVICE_BUDGET_UNCHANGED", original);
+
+            bool invoked = false;
+            applyIfCurrent(() =>
+            {
+                invoked = true;
+                budgets.SetServiceBudget(service, target.DesiredPercent);
+            });
+            if (!invoked) return Rejected("SERVICE_BUDGET_COMMIT_REJECTED");
+            int applied = budgets.GetServiceBudget(service);
+            return applied == target.DesiredPercent
+                ? new(id, SubmissionKnowledge.Submitted, "SERVICE_BUDGET_APPLIED", applied)
+                : new(id, SubmissionKnowledge.Submitted, "SERVICE_BUDGET_UNCONFIRMED");
+
+            EconomyServiceBudgetFinished Rejected(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
+        }
+
         private static bool TryServiceData(EntityManager entities, Entity entry, out ServiceData data)
         {
             data = default;

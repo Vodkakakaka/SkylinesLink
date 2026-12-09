@@ -85,7 +85,8 @@ test('工具回执按实际转义后的文本及完整信封校验字节预算',
   const value = { ...syntheticContext, instanceId: '城"\\\0🌆'.repeat(12) };
   const text = JSON.stringify(value);
   const response = { structuredContent: value, content: [{ type: 'text', text }] };
-  const bytes = measureJson(response, probeLimits);
+  const bytes = Buffer.byteLength(JSON.stringify(response), 'utf8');
+  assert.equal(measureJson(response, probeLimits), bytes);
   for (const messageBytes of [bytes, bytes - 1]) {
     const server = createMcpServer({ limits: { ...probeLimits, messageBytes },
       game: { call: async () => value, close: async () => {} } });

@@ -504,7 +504,12 @@
     "urn:skylineslink:contract:native-operation-capture:7": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-history-checkpoint:33": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:operation-journal-record:39": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:operation-lookup:38": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:operation-lookup:38": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-service-budget-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:8": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:34": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:40": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:39": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -552,7 +557,8 @@
       "36": "5660b2e05d726f8ac0d6ebf1e5139e351ee852abd9fa0e7052dd0e929006cde7",
       "37": "5b77e12eb66efba8c484db8a0a223804e936c0424770b4087587f44b92630f2e",
       "38": "448d77107feb9b014563ca18170584e1cb384381405d129224fa3c2359da4628",
-      "39": "2e423c70673287d971c3eb08b25ed1cffa905a30ec2f28f79c18710adffae985"
+      "39": "2e423c70673287d971c3eb08b25ed1cffa905a30ec2f28f79c18710adffae985",
+      "40": "fda7dcd92cc12039851d2b1c28022909bd9d3709c12dfc5f9f9dbe3dee196654"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -1002,6 +1008,9 @@
     },
     "economy.loan.set": {
       "1": "85cd0df54c40352dd8046b875d148c4a24a036a1b56058833177b87e2ab564cc"
+    },
+    "economy.services.budget.set": {
+      "1": "09a37b2963c7e793273ed41480661c605e662978b7ecef88d4085bd87a8f4cdf"
     }
   }
 }

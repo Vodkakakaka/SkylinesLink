@@ -208,6 +208,12 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
     const loanRead = await read({ kind: 'operationId', operationId: loanAdjustment.operationId });
     assert.equal(loanRead.code, 0);
     assert.deepEqual(loanRead.value.lookup, { kind: 'economyLoanFound', record: loanAdjustment });
+    const [budgetAdjustment] = checkpoint.economyServiceBudgetRecords;
+    assert.deepEqual(budgetAdjustment.target, { servicePrefab: { index: 14, version: 2 }, expectedPercent: 100, desiredPercent: 125 });
+    assert.equal(budgetAdjustment.receipt.observed, 125);
+    const budgetRead = await read({ kind: 'submissionKey', submissionKey: budgetAdjustment.submissionKey });
+    assert.equal(budgetRead.code, 0);
+    assert.deepEqual(budgetRead.value.lookup, { kind: 'economyServiceBudgetFound', record: budgetAdjustment });
 
     const [painted] = checkpoint.transportLineColorRecords;
     const colorKey = { kind: 'submissionKey', submissionKey: painted.submissionKey };

@@ -624,6 +624,17 @@ namespace SkylinesLink.Mod.Connection
                 return WriteAcceptance(key, operations.BeginEconomyLoan(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
             }
+            if (capabilityId == "economy.services.budget.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_BUDGET_UNAVAILABLE");
+                var query = ContractCodec.DecodeEconomyServiceBudgetSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new EconomyServiceBudgetTarget((int)query.Target.ServicePrefab.Index, (int)query.Target.ServicePrefab.Version,
+                    (int)query.Target.ExpectedPercent, (int)query.Target.DesiredPercent);
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginEconomyServiceBudget(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
             if (capabilityId == "economy.services.fee.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_FEE_UNAVAILABLE");

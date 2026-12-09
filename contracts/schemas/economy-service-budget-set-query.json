@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-service-budget-set-query:1",
+  "description": "设置当前存档一项公共服务的预算百分比。目标使用原版预算滑块的 50 至 150 整数区间。",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "target": {
+      "$ref": "#/$defs/EconomyServiceBudgetCommand"
+    },
+    "submissionKey": {
+      "$ref": "#/$defs/SubmissionKey"
+    }
+  },
+  "required": [
+    "scope",
+    "target",
+    "submissionKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 19
+        }
+      },
+      "required": [
+        "instanceId",
+        "generation"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "writeContextId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "EconomyServiceReference": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "index",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "EconomyServiceBudgetPercent": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 150
+    },
+    "EconomyServiceBudgetCommand": {
+      "type": "object",
+      "properties": {
+        "servicePrefab": {
+          "$ref": "#/$defs/EconomyServiceReference"
+        },
+        "expectedPercent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "desiredPercent": {
+          "$ref": "#/$defs/EconomyServiceBudgetPercent"
+        }
+      },
+      "required": [
+        "servicePrefab",
+        "expectedPercent",
+        "desiredPercent"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

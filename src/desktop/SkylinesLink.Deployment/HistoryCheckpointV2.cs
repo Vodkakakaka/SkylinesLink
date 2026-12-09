@@ -209,11 +209,15 @@ internal static partial class HistoryCheckpointV2
             if (payload.TryGetProperty("transportLineDeleteRecords", out var transportLineDeleteRecords)) CheckLineDeletions(transportLineDeleteRecords);
             if (payload.TryGetProperty("transportLineColorRecords", out var transportLineColorRecords)) CheckLineColors(transportLineColorRecords);
             if (payload.TryGetProperty("economyTaxRecords", out var economyTaxRecords)) CheckEconomyTaxes(economyTaxRecords);
-            if (payload.TryGetProperty("economyServiceFeeRecords", out var serviceFeeRecords)) CheckFiscalAmounts(serviceFeeRecords, serviceFee: true);
-            if (payload.TryGetProperty("economyLoanRecords", out var loanRecords)) CheckFiscalAmounts(loanRecords, serviceFee: false);
+            if (payload.TryGetProperty("economyServiceFeeRecords", out var serviceFeeRecords))
+                CheckFiscalAmounts(serviceFeeRecords, "expectedRate", "desiredRate", serviceFee: true);
+            if (payload.TryGetProperty("economyLoanRecords", out var loanRecords))
+                CheckFiscalAmounts(loanRecords, "expectedPrincipal", "desiredPrincipal");
+            if (payload.TryGetProperty("economyServiceBudgetRecords", out var serviceBudgetRecords))
+                CheckFiscalAmounts(serviceBudgetRecords, "expectedPercent", "desiredPercent");
             if (operationCount > 32) throw Corrupt();
 
-            void CheckFiscalAmounts(JsonElement rows, bool serviceFee)
+            void CheckFiscalAmounts(JsonElement rows, string expectedField, string desiredField, bool serviceFee = false)
             {
                 operationCount += rows.GetArrayLength();
                 foreach (var record in rows.EnumerateArray())
@@ -223,8 +227,8 @@ internal static partial class HistoryCheckpointV2
                     var target = record.GetProperty("target");
                     if (ReadSource(scope).State != "ready" || Text(scope, "generation") == "0" ||
                         serviceFee && string.IsNullOrWhiteSpace(Text(target, "resource"))) throw Corrupt();
-                    double expected = serviceFee ? (float)target.GetProperty("expectedRate").GetDouble() : Number(target, "expectedPrincipal");
-                    double desired = serviceFee ? (float)target.GetProperty("desiredRate").GetDouble() : Number(target, "desiredPrincipal");
+                    double expected = serviceFee ? (float)target.GetProperty(expectedField).GetDouble() : Number(target, expectedField);
+                    double desired = serviceFee ? (float)target.GetProperty(desiredField).GetDouble() : Number(target, desiredField);
                     var receipt = record.GetProperty("receipt");
                     var observed = receipt.GetProperty("observed");
                     string submission = Text(receipt, "submissionKnowledge");

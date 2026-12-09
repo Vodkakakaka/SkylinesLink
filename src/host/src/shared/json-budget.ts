@@ -53,7 +53,7 @@ export function measureJson(value: unknown, limits: TransportLimits): number {
     if (tokens > limits.jsonTokens || item.depth > limits.jsonDepth) throw new TransportBudgetError('输出结构超过上限。');
     const v = item.value;
     if (v === null || v === undefined) bytes += 4;
-    else if (typeof v === 'boolean') bytes += 5;
+    else if (typeof v === 'boolean') bytes += v ? 4 : 5;
     else if (typeof v === 'number') {
       if (!Number.isFinite(v)) throw new TransportBudgetError('输出包含非有限数值。');
       bytes += String(v).length;
@@ -79,7 +79,7 @@ export function measureJson(value: unknown, limits: TransportLimits): number {
       bytes += 2;
       if (array) {
         // Count holes too; do not first copy every descriptor or build an entries array.
-        bytes += v.length;
+        bytes += Math.max(0, v.length - 1);
         if (bytes > limits.messageBytes) throw new TransportBudgetError('输出超过字节上限。');
         for (let index = 0; index < v.length; index++) {
           const key = String(index);
@@ -91,12 +91,14 @@ export function measureJson(value: unknown, limits: TransportLimits): number {
       } else {
         // Only enumerable own keys participate in JSON.stringify. Per-property checks stop
         // before a descriptor-object copy of an oversized value; V8's key enumeration is not zero-allocation.
+        let separator = 1; // The first property needs only the colon.
         for (const key in v) {
           if (!Object.hasOwn(v, key)) continue;
           tokens += 2; // The key and its value are both part of the global reservation.
           if (tokens > limits.jsonTokens) throw new TransportBudgetError('输出条目超过上限。');
           if (key.length > limits.messageBytes) throw new TransportBudgetError('输出键超过上限。');
-          bytes += Buffer.byteLength(JSON.stringify(key), 'utf8') + 2;
+          bytes += Buffer.byteLength(JSON.stringify(key), 'utf8') + separator;
+          separator = 2;
           if (bytes > limits.messageBytes) throw new TransportBudgetError('输出超过字节上限。');
           const descriptor = Object.getOwnPropertyDescriptor(v, key);
           if (!descriptor || !('value' in descriptor)) throw new TransportBudgetError('输出不能包含访问器。');

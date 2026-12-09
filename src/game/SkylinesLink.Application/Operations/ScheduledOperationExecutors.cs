@@ -15,7 +15,8 @@ namespace SkylinesLink.Application.Operations
             TransportVehicleSelectionExecutor? vehicleSelection = null, TransportLineServiceExecutor? lineService = null,
             TransportLineVehicleCountExecutor? lineVehicleCount = null, TransportLineDeleteExecutor? lineDelete = null,
             TransportLineColorExecutor? lineColor = null, EconomyTaxExecutor? economyTax = null,
-            EconomyServiceFeeExecutor? economyServiceFee = null, EconomyLoanExecutor? economyLoan = null)
+            EconomyServiceFeeExecutor? economyServiceFee = null, EconomyLoanExecutor? economyLoan = null,
+            EconomyServiceBudgetExecutor? economyServiceBudget = null)
         {
             Save = save ?? throw new ArgumentNullException(nameof(save));
             Load = load;
@@ -42,6 +43,7 @@ namespace SkylinesLink.Application.Operations
             LineColor = lineColor;
             EconomyTax = economyTax;
             EconomyServiceFee = economyServiceFee;
+            EconomyServiceBudget = economyServiceBudget;
             EconomyLoan = economyLoan;
         }
 
@@ -70,6 +72,7 @@ namespace SkylinesLink.Application.Operations
         internal readonly TransportLineColorExecutor? LineColor;
         internal readonly EconomyTaxExecutor? EconomyTax;
         internal readonly EconomyServiceFeeExecutor? EconomyServiceFee;
+        internal readonly EconomyServiceBudgetExecutor? EconomyServiceBudget;
         internal readonly EconomyLoanExecutor? EconomyLoan;
 
         public bool SupportsSaveRecovery => Recover != null;
