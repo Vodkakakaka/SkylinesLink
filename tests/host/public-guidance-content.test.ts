@@ -10,15 +10,15 @@ const bounded = (value: string, maximum: number) => {
   assert.ok(scalarLength(value) >= 1 && scalarLength(value) <= maximum);
 };
 
-test('公共指引五主题成对中英文，稳定ID/修订/能力引用一致', () => {
-  assert.equal(guideTranslations.length, 10);
+test('公共指引六主题成对中英文，稳定ID/修订/能力引用一致', () => {
+  assert.equal(guideTranslations.length, 12);
   const groups = new Map<string, (typeof guideTranslations)[number][]>();
   for (const guide of guideTranslations) {
     const group = groups.get(guide.guideId) ?? [];
     assert.equal(group.some(item => item.language === guide.language), false);
     group.push(guide); groups.set(guide.guideId, group);
   }
-  assert.deepEqual([...groups.keys()].sort(), ['building-inspection', 'getting-started', 'module-runtime', 'operation-status', 'planning']);
+  assert.deepEqual([...groups.keys()].sort(), ['building-inspection', 'getting-started', 'module-runtime', 'operation-status', 'planning', 'transport-observation']);
   for (const group of groups.values()) {
     assert.deepEqual(group.map(item => item.language).sort(), ['en', 'zh-CN']);
     const english = group.find(item => item.language === 'en')!;
@@ -76,6 +76,8 @@ test('随包公共内容字段与标量长度有限，所有引用绑定当前�
     'buildings.upgrades.install',
     'buildings.build',
     'saves.autosave.set',
+    'transport.outside.list', 'network.node.get', 'transport.stops.list', 'transport.stop.lines.get',
+    'transport.line.segments.get', 'transport.segment.path.get', 'economy.parking.get', 'city.policies.get',
   ]);
   for (const guide of guideTranslations) {
     requireContract(schemaIds.GuidanceDocument, { sourceKind: 'productGuide', productVersion, ...guide });

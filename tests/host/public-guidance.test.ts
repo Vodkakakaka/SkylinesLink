@@ -359,12 +359,12 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     assert.deepEqual(tool.inputSchema, listedSchema(capability.inputSchema));
     assert.deepEqual(tool.outputSchema, listedSchema(capability.outputSchema));
   }
-  const browse = await call(client, 'skylines_guidance_search', {});
+  const browse = await call(client, 'skylines_guidance_search', { limit: 8 });
   assert.notEqual(browse.isError, true);
   requireContract(schemaIds.GuidanceSearchResult, browse.structuredContent);
   const search = browse.structuredContent as { sourceKind: string; language: string; query: string; truncated: boolean; results: { guideId: string; revision: string }[] };
   assert.equal(search.sourceKind, 'productGuide'); assert.equal(search.language, 'en');
-  assert.equal(search.query, ''); assert.equal(search.truncated, false); assert.equal(search.results.length, 5);
+  assert.equal(search.query, ''); assert.equal(search.truncated, false); assert.equal(search.results.length, 6);
   const limited = await call(client, 'skylines_guidance_search', { limit: 1 });
   assert.equal((limited.structuredContent as { truncated: boolean }).truncated, true);
   assert.equal((limited.structuredContent as { results: unknown[] }).results.length, 1);
@@ -377,6 +377,8 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
   }
   const chinese = await call(client, 'skylines_guidance_search', { query: '规划', language: 'zh-CN' });
   assert.ok((chinese.structuredContent as { results: unknown[] }).results.length > 0);
+  const transport = await call(client, 'skylines_guidance_search', { query: '停车', language: 'zh-CN' });
+  assert.ok((transport.structuredContent as { results: { guideId: string }[] }).results.some(item => item.guideId === 'transport-observation'));
   const empty = await call(client, 'skylines_guidance_search', { query: 'no-such-public-guide-fixture' });
   assert.deepEqual((empty.structuredContent as { results: unknown[] }).results, []);
   await verifyDescriptions(client, descriptions);

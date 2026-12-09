@@ -44,6 +44,11 @@ const constructionRefs = references(
   'buildings.build', 'buildings.inspect', 'buildings.upgrades.definition.get', 'buildings.upgrades.install',
 );
 
+const transportRefs = references(
+  'system.context', 'transport.outside.list', 'network.node.get', 'transport.stops.list', 'transport.stop.lines.get',
+  'transport.line.segments.get', 'transport.segment.path.get', 'economy.parking.get', 'city.policies.get',
+);
+
 /** Public packaged text. Capability schemas and runtime evidence remain separate authorities. */
 export const guideTranslations = deepFreeze([
   {
@@ -604,5 +609,33 @@ Transform 使用世界米及 xyzw 四元数。prefabLocalBounds 是 ObjectGeomet
 字段 null 与 reason 联合保留，超长名称/ID 不静默截断，原生 PrefabID 不等于安装/订阅结论。MENU/LOADING/NO_SELECTION/SELECTION_CHANGED/CONTEXT_MISMATCH/ENTITY_UNAVAILABLE/SCOPE_CHANGED 分别保留；ENTITY_UNAVAILABLE 不能区分消失和旧版本。DELETED/PREVIEW/NOT_BUILDING 是观察到的不适用目标；施工中的正式建筑不自动等于 Temp。不按最近坐标换对象，也不回退原始工具选择。
 
 读取或取消等待不会施工或改模拟，collector/publisher 真实结束前仍保有责任。合成测试不证明正常城市 selectedInfo 阳性或玩家与 AI 并行，二者须保留独立实机证据。`,
+  },
+  {
+    guideId: 'transport-observation', revision: '1', language: 'en',
+    title: 'Inspect stops, outside connections and parking fees',
+    summary: 'Follow native transport and parking facts from the current map to exact stops, paths and policies.',
+    capabilityRefs: transportRefs,
+    bodyMarkdown: `# Inspect the current transport network
+
+Read system.context and reuse both instanceId and generation as scope. With the fixed Launcher, use --cli tools --match transport, --cli describe TOOL and --cli call TOOL --json-file PATH. The CLI and MCP share the same arguments.
+
+1. Call transport.outside.list with offset 0. Follow nextOffset and check the registered mode. Pass networkNode to network.node.get to inspect connected edges. When lineStop is true, the connection can be used directly as a stop reference.
+2. Call transport.stops.list with stopOffset 0. Group stops by the exact station.facility reference. Query transport.stop.lines.get with that stop and routeOffset 0. The access field describes the local anchor; boarding describes activity during this observation. Verify a full walking route and actual transfer separately.
+3. For a returned line, call transport.line.segments.get with segmentOffset 0. Read each segment with transport.segment.path.get and page null; then use the returned nextOffset and pathRevision. Restart that segment's pages on TRANSPORT_PATH_CHANGED. Report registration, path readiness and actual boarding or loading as separate findings.
+4. Call economy.parking.get with parkingTarget.kind road or facility and its exact reference. A fee of 0 means free. Pending and closed lanes have their own counts. When an area feeSource provides a district or overlayDistrict, pass that reference to city.policies.get with offset 0. Observe actual charges separately from fee configuration.`,
+  },
+  {
+    guideId: 'transport-observation', revision: '1', language: 'zh-CN',
+    title: '核对站点、运输外联与停车收费',
+    summary: '读取当前城市的交通外联、站点、路径与停车政策。',
+    capabilityRefs: transportRefs,
+    bodyMarkdown: `# 核对当前交通网络
+
+先调 system.context，从结果取 instanceId 和 generation 组成 scope。固定 Launcher 可用 --cli tools --match transport 找工具，--cli describe <工具> 查参数，--cli call <工具> --json-file <文件> 提交查询。CLI 与 MCP 共用参数。
+
+1. 用 transport.outside.list 传 offset: 0，沿 nextOffset 继续，核对运输方式。把 networkNode 交给 network.node.get 查相连道路；lineStop 为 true 的外联对象可直接作为站点查询。
+2. 用 transport.stops.list 传 stopOffset: 0，按确切的 station.facility 汇总枢纽站点。把站点引用和 routeOffset: 0 传给 transport.stop.lines.get。access 给出本站接入锚点，boarding 给出采样时的乘降或装卸。两站间完整步行路径和实际换乘另行核对。
+3. 用 transport.line.segments.get 传 segmentOffset: 0，得到有向区段。用 transport.segment.path.get 读取各区段，首页 page 为 null，续页沿 nextOffset 和 pathRevision。遇到 TRANSPORT_PATH_CHANGED，从该区段第一页重读。分别报告线路登记、路径就绪和实际乘降装卸。
+4. 用 economy.parking.get 查询停车，parkingTarget 填 road 或 facility 及其确切引用。0 表示免费，待更新和禁停车道分别计数。feeSource 带确切地区引用时，把相应的 district 或 overlayDistrict 用作 city.policies.get 的 district，传 offset: 0 查政策。政策设定与实际扣款分别核对。`,
   },
 ] as const satisfies readonly PublicGuideTranslation[]);
