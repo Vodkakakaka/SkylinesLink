@@ -183,11 +183,11 @@
     {
       "id": "workplaces.get",
       "toolName": "skylines_workplaces_get",
-      "schemaRevision": "1",
-      "description": "沿当前建筑引用找到原生雇主，或读取指定雇主的岗位容量、当前名册、岗位归属和市民是否在实际楼内。employer 为 null 时浏览雇主；每次读取至多 16 个槽位，从 offset 0 开始。这是本次观察，实际通勤需另核路线。",
+      "schemaRevision": "2",
+      "description": "沿当前建筑找雇主，或读取指定雇主的岗位容量、名册、在场、学历和当前通勤证据。employer 为 null 时浏览雇主；从 offset 0 开始，每页至多 16 槽。",
       "effect": "read",
       "input": "workplace-query",
-      "output": "workplace-result"
+      "output": "workplace-result-v2"
     },
     {
       "id": "objects.name.get",

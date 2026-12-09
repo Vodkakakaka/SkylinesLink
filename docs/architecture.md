@@ -107,7 +107,7 @@ Use `utilities.outside.list` with `scope`, `outsideNetwork` and `afterNodeIndex:
 
 Use `industry.resources.get` with `scope` and `resourceName: null` to discover the resources shown by the city's production panel. Pass an exact name from the response to reread that resource. The result includes inventory, smoothed daily production and processing use, estimated capacity, and the daily outside inventory trade balance in native resource units. A positive balance denotes net exports. The balance reflects the game's inventory adjustments at outside connections. Each source updates on its own schedule.
 
-Use `workplaces.get` to find the current employer at a building. Pass the employer reference as `company` to `industry.company.get` with the same `scope` and `building`. Its recipe preserves the two input slots and output, along with stock levels. Costs describe the current and last closed accounting periods. If the company moves, refresh the employer list at that building.
+Read a selected employer Pass the employer reference as `company` to `industry.company.get` with the same `scope` and `building`. Its recipe preserves the two input slots and output, along with stock levels. Costs describe the current and last closed accounting periods. If the company moves, refresh the employer list at that building.
 
 Pass the same references and `offset: 0` to `industry.supply.get` to read supplier search, queued pickups and owned purchasing trucks. The trucks report their current target, path state, load and pickup plan. Continue with `nextOffset`. The queues can change between observations, so use each page's simulation frame when comparing results.
 
@@ -275,6 +275,8 @@ MCP 返回客户端可直接使用的游戏事实。每次原生加载刷新代�
 用 `utilities.outside.list` 按 `scope`、`outsideNetwork` 和首屏 `afterNodeIndex: null` 查找电力或水务外联点。用 `nextAfterNodeIndex` 续页。每个物理接入点分别回报实际进口和出口，水务另报污水外排。用返回的节点调用 `network.node.get`，沿接入边比较物理容量与实际贸易量。
 
 用 `industry.resources.get` 带上 `scope` 和 `resourceName: null` 发现城市生产面板中的资源，再用结果中的原生名称回读单项。回包提供库存、平滑日产出和加工消耗、估算容量及外联库存日净结算。数量沿用原生资源单位。外联库存结算为正表示净出口，各项沿原版统计节奏分别更新。
+
+指定雇主后用 `workplaces.get` 读取名册，分别核对居民学历、岗位等级、雇佣关系和楼内在场。`workTripPurpose` 是原生上班出行意图。`travellingToEmployer` 还核到本人的行程及确切目的地。`arrivedAtEmployer` 和 `workingAtEmployer` 同时核对雇主与实际所在建筑。可在有限推进前后分别采样查看状态变化。
 
 用 `workplaces.get` 找到该建筑的当前雇主，将返回的引用作为 `company`，沿同一 `scope` 和 `building` 调用 `industry.company.get`。回包包含两个原生配方输入槽、产出、对应库存，以及本期和上期的采购支出。公司迁出时重新获取该建筑的雇主列表。
 

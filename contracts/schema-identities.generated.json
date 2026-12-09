@@ -521,5 +521,6 @@
   "urn:skylineslink:contract:transport-route-preflight-result:3": "1df2c7ab46add5dcca5b16f406af5b4d4dbd170732acae85bc3f5dcbf519211f",
   "urn:skylineslink:contract:transport-stop-lines-result:2": "cf7f6a5cff08e64d1e8a39b330a59671d7eb458808a731407086c3bc9c0ca4f2",
   "urn:skylineslink:contract:city-demographics-result:1": "15ebea59628937e853955e4795386f6b910fa8fbb6fb637dba8cfaf4928923de",
-  "urn:skylineslink:contract:city-scope-query:1": "4470b32522bb53f385bf86c997897d42489f353f984de9abe972d169d3710ab3"
+  "urn:skylineslink:contract:city-scope-query:1": "4470b32522bb53f385bf86c997897d42489f353f984de9abe972d169d3710ab3",
+  "urn:skylineslink:contract:workplace-result:2": "2fa2a95015994ee7ec0778935d2d8b7ec3397a4e38d60f462ae6c0bb053182ad"
 }

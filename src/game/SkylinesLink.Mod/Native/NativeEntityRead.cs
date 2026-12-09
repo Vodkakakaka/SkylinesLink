@@ -184,7 +184,7 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.BuildingUpgrades => new EntityReadCapture(scope, NativeBuildingUpgrades.Unavailable(reason)),
                 EntityReadKind.BuildingUpgradePreflight => new EntityReadCapture(scope, NativeBuildingUpgrades.PreflightUnavailable(reason)),
                 EntityReadKind.RoadZoningPreflight => new EntityReadCapture(scope, NativeRoadZoningPreflight.Unavailable(reason)),
-                EntityReadKind.Workplace => new EntityReadCapture(scope, new WorkplaceResultUnavailable { Kind = "unavailable", Reason = reason }),
+                EntityReadKind.Workplace => new EntityReadCapture(scope, NativeWorkplaceRead.Unavailable(reason)),
                 EntityReadKind.NetworkAsset => new EntityReadCapture(scope, NativeNetworkAsset.Unavailable(reason)),
                 EntityReadKind.NetworkEdgeSearch => new EntityReadCapture(scope, NativeNetworkSearch.Unavailable(reason)),
                 EntityReadKind.BuildingSearch => new EntityReadCapture(scope, NativeBuildingSearch.Unavailable(reason)),

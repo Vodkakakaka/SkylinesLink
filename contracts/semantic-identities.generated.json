@@ -523,7 +523,8 @@
     "urn:skylineslink:contract:transport-route-preflight-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:transport-stop-lines-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:city-demographics-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:city-scope-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:city-scope-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:workplace-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -817,7 +818,8 @@
       "1": "67aea86dbba04b2a19554e3c5b33b339ee6b13138d83baecf07eab379ed4256e"
     },
     "workplaces.get": {
-      "1": "72e02b2523fbfbb120d60913e9bf3818e722c73f5e58446722decf0f1ceda0e8"
+      "1": "72e02b2523fbfbb120d60913e9bf3818e722c73f5e58446722decf0f1ceda0e8",
+      "2": "7e4fc880aee4c9ac64bc9ca1faf111c71b18d910bc15a54d8f4c8a47788b4947"
     },
     "network.road.definition.get": {
       "1": "c9d7eb1d2e1d60da18092d56759bbd899b29a82f05458bc1988215590cb7f178",

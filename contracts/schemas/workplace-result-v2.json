@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:workplace-result:1",
+  "$id": "urn:skylineslink:contract:workplace-result:2",
   "description": "一次原生观察。不同响应的偏移窗可能来自变化后的缓冲。所在楼宇用于定位，实际通勤路线需另行观察。",
   "oneOf": [
     {
@@ -182,6 +182,15 @@
                   }
                 ]
               },
+              "workerEducationLevel": { "$ref": "#/$defs/EducationLevel" },
+              "jobEducationLevel": { "$ref": "#/$defs/EducationLevel" },
+              "workActivity": {
+                "description": "按原生目的、当前行程对象、到达标记或楼内状态核实该雇员当前工作活动。null 表示未确认。",
+                "anyOf": [
+                  { "type": "null" },
+                  { "type": "string", "enum": ["workTripPurpose", "travellingToEmployer", "arrivedAtEmployer", "workingAtEmployer"] }
+                ]
+              },
               "inEmployerBuilding": {
                 "anyOf": [
                   {
@@ -197,7 +206,10 @@
               "slot",
               "citizen",
               "assignedToEmployer",
-              "inEmployerBuilding"
+              "inEmployerBuilding",
+              "workerEducationLevel",
+              "jobEducationLevel",
+              "workActivity"
             ],
             "additionalProperties": false
           }
@@ -251,6 +263,7 @@
     }
   ],
   "$defs": {
+    "EducationLevel": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
     "Scope": {
       "type": "object",
       "properties": {

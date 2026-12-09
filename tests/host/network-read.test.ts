@@ -25,7 +25,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   BuildingUpgradeDefinitionQueryV5, BuildingUpgradeDefinitionResultV13, BuildingUpgradePreflightQuery, BuildingUpgradePreflightResult,
   BuildingUpgradesQuery, BuildingUpgradesResult, BuildingServiceStatusQueryV2, BuildingServiceStatusResultV3,
   NetworkEdgeQueryV2, NetworkEdgeResultV4, NetworkEdgeSearchQuery, NetworkEdgeSearchResult, NetworkLaneQuery, NetworkLaneResult,
-  NetworkNodeQuery, NetworkNodeResultV3, RoadZoningPreflightQuery, RoadZoningPreflightResultV4, WorkplaceQuery, WorkplaceResult } from '../../contracts/ts/index.ts';
+  NetworkNodeQuery, NetworkNodeResultV3, RoadZoningPreflightQuery, RoadZoningPreflightResultV4, WorkplaceQuery, WorkplaceResultV2 } from '../../contracts/ts/index.ts';
 import { entityReadBinding, readEntityQuery, requireEntityReadResult } from '../../src/host/src/game-client/entity-read-result.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
@@ -979,7 +979,7 @@ test('从建筑雇主接续公司查询并核对确切建筑、公司和统计�
   const building = { index: 128, version: 4 }, company = { index: 684, version: 6 };
   const workplaceRequest = { scope, building, employer: null, offset: 0 } satisfies WorkplaceQuery;
   const workplaces = { kind: 'workplaces', scope, building, simulationFrame: 705, offset: 0, nextOffset: null,
-    totalSlots: 1, directEmployer: false, entries: [{ slot: 0, employer: company }] } satisfies WorkplaceResult;
+    totalSlots: 1, directEmployer: false, entries: [{ slot: 0, employer: company }] } satisfies WorkplaceResultV2;
   const sample = { kind: 'industryCompany', scope, building, company, simulationFrame: 710, activity: 'processing',
     recipe: { input1: { resourceName: 'Ore', recipeAmount: 2, stored: 0 }, input2: null,
       output: { resourceName: 'Metals', recipeAmount: 1, stored: null }, workPerUnit: 30 },
@@ -988,9 +988,8 @@ test('从建筑雇主接续公司查询并核对确切建筑、公司和统计�
   let response: unknown = sample;
   const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
     game: { call: async (id, revision, args) => {
-      assert.equal(revision, '1');
-      if (id === 'workplaces.get') { assert.deepEqual(args, workplaceRequest); return workplaces; }
-      assert.equal(id, 'industry.company.get'); assert.deepEqual(args, { scope, building, company });
+      if (id === 'workplaces.get') { assert.equal(revision, '2'); assert.deepEqual(args, workplaceRequest); return workplaces; }
+      assert.equal(id, 'industry.company.get'); assert.equal(revision, '1'); assert.deepEqual(args, { scope, building, company });
       return response;
     }, close: async () => {} } });
   const client = new Client({ name: 'company-fixture', version: '1' }, { capabilities: {} });
@@ -1831,19 +1830,23 @@ test('只读 MCP 区分同楼的不同雇主，回包保留实时窗口和缺失
     kind: 'workplaces', scope, building, simulationFrame: 100,
     directEmployer: false, offset: 0, totalSlots: 32, nextOffset: 16,
     entries: [{ slot: 1, employer }, { slot: 3, employer: otherEmployer }],
-  } satisfies WorkplaceResult;
+  } satisfies WorkplaceResultV2;
   const employees = {
     kind: 'workplace', scope, building, employer, simulationFrame: 101,
-    maximumWorkers: 6, offset: 0, totalSlots: 2, nextOffset: null, entries: [
-      { slot: 0, citizen: { index: 7, version: 3 }, assignedToEmployer: false, inEmployerBuilding: true },
-      { slot: 1, citizen: null, assignedToEmployer: null, inEmployerBuilding: null },
+    maximumWorkers: 6, offset: 0, totalSlots: 3, nextOffset: null, entries: [
+      { slot: 0, citizen: { index: 7, version: 3 }, assignedToEmployer: false, inEmployerBuilding: true,
+        workerEducationLevel: 4, jobEducationLevel: null, workActivity: null },
+      { slot: 1, citizen: null, assignedToEmployer: null, inEmployerBuilding: null,
+        workerEducationLevel: null, jobEducationLevel: null, workActivity: null },
+      { slot: 2, citizen: { index: 9, version: 1 }, assignedToEmployer: true, inEmployerBuilding: true,
+        workerEducationLevel: 3, jobEducationLevel: 2, workActivity: 'workingAtEmployer' },
     ],
-  } satisfies WorkplaceResult;
-  let returned: WorkplaceResult = workplaces;
+  } satisfies WorkplaceResultV2;
+  let returned: unknown = workplaces;
   let expected: WorkplaceQuery = query;
   const host = await startHttpHost({ port: 0, authorization: { token, profileId: 'reader', scopes: ['read'] },
     game: { call: async (id, revision, args) => {
-      assert.equal(id, 'workplaces.get'); assert.equal(revision, '1'); assert.deepEqual(args, expected);
+      assert.equal(id, 'workplaces.get'); assert.equal(revision, '2'); assert.deepEqual(args, expected);
       return returned;
     }, close: async () => {} } });
   const client = new Client({ name: 'workplace-fixture', version: '1' }, { capabilities: {} });
@@ -1866,7 +1869,9 @@ test('只读 MCP 区分同楼的不同雇主，回包保留实时窗口和缺失
       { ...employees, scope: { ...scope, generation: '3' } },
       { ...employees, entries: employees.entries.slice(0, 1) },
       { ...employees, totalSlots: null, nextOffset: 16, entries: [] },
-      { ...employees, entries: [employees.entries[0]!, { ...employees.entries[1]!, inEmployerBuilding: true }] },
+      { ...employees, entries: [employees.entries[0]!, { ...employees.entries[1]!, inEmployerBuilding: true }, employees.entries[2]!] },
+      { ...employees, entries: [{ ...employees.entries[0]!, workActivity: 'arrivedAtEmployer' }, ...employees.entries.slice(1)] },
+      { ...employees, entries: [...employees.entries.slice(0, 2), { ...employees.entries[2]!, inEmployerBuilding: false }] },
     ]) {
       returned = invalid;
       assert.equal((await call()).isError, true);
