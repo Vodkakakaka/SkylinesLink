@@ -45,7 +45,7 @@ pnpm build
 pnpm test
 ```
 
-These commands build and check the game-independent foundation. The Windows development workflow uses PowerShell 7 (`pwsh`) for scripts and test cleanup, under its effective execution policy. `pnpm build:mod` additionally requires the official game toolchain. NativeAOT desktop publishing has separate native build prerequisites. Ordinary builds do not deploy a mod or publish a release. These are contributor commands, not player installation instructions.
+These commands build and check the game-independent parts. Internal installation and public release share one Core build and verification flow. Daily development uses Git commits, and packages follow the [a.b.c version scheme](tools/release/README.md#版本与制品). The Windows development workflow uses PowerShell 7 (`pwsh`) for scripts and test cleanup, under its effective execution policy. `pnpm build:mod` additionally requires the official game toolchain. NativeAOT desktop publishing has separate native build prerequisites. Ordinary builds do not deploy a mod or publish a release. These are contributor commands, not player installation instructions.
 
 The reviewed Node executable distributed to players is a separate input with an exact version, checksum, and original license. When its patch differs from the development Node, set `SKYLINESLINK_NODE_RUNTIME` to that reviewed executable for packaging and desktop integration tests. CI prepares this input separately and keeps the development tools on their supported major versions.
 
