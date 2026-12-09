@@ -487,5 +487,10 @@
   "urn:skylineslink:contract:economy-loan-query:1": "23b449f64d014a54a632e3a67c5a3310f8f4fdc4f72f40947aa189e3e4c5fa49",
   "urn:skylineslink:contract:economy-loan-result:1": "3351a19b54bd739cb8a21adf10ef788a14c4ade78d893a699d0cff7fe9e0a116",
   "urn:skylineslink:contract:economy-services-query:1": "89f5ca21286aa2f2737ae6fd43ff250c6f3ccdc85bf25b9e7f3cf5ceed58cd22",
-  "urn:skylineslink:contract:economy-services-result:1": "51d74d4fbdd9d53dfd05e6df9cbf2e4dddbb7e71f698efc9b35ba7b90725649a"
+  "urn:skylineslink:contract:economy-services-result:1": "51d74d4fbdd9d53dfd05e6df9cbf2e4dddbb7e71f698efc9b35ba7b90725649a",
+  "urn:skylineslink:contract:economy-tax-set-query:1": "0f2938dcf7c4aaed1fc464f6971709832b7d2d2f711ec12e1c21b15405980042",
+  "urn:skylineslink:contract:native-operation-capture:5": "942f18f95dd535ba0189a406c927f71ab90b27e8e4d7a5cfbaa6c3a68930a18a",
+  "urn:skylineslink:contract:operation-history-checkpoint:31": "1fc3f4811d6d00f2ef84148b627358db681d8b355b9cf1fc31bf9ea610eff5d3",
+  "urn:skylineslink:contract:operation-journal-record:37": "bc21afa5a9b44dc458a479f854e61a0be138231f48b1eb05c54bc7e086b791c9",
+  "urn:skylineslink:contract:operation-lookup:36": "149f1f9eeebd1a93ba5c04608e56a00f8f36235b19157d2a10f9fa10599b125e"
 }

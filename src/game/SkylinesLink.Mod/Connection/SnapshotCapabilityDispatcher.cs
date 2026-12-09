@@ -614,6 +614,22 @@ namespace SkylinesLink.Mod.Connection
                     query.Scope.InstanceId, generation);
                 return WriteAcceptance(key, receipt);
             }
+            if (capabilityId == "economy.taxes.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("TAX_CHANGE_UNAVAILABLE");
+                var query = ContractCodec.DecodeEconomyTaxSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                EconomyTaxTarget target;
+                try
+                {
+                    target = new EconomyTaxTarget(query.Target.Area, checked((int?)query.Target.EducationLevel), query.Target.Resource,
+                        checked((int)query.Target.ExpectedPercent), checked((int)query.Target.DesiredPercent));
+                }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_TAX_SELECTOR"); }
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginEconomyTax(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
             if (capabilityId == "transport.line.fare.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("TRANSPORT_FARE_UNAVAILABLE");

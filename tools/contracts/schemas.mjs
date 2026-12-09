@@ -221,7 +221,42 @@ export function readContractSchemas(directory) {
   }
   register({ name: 'operation-journal-record-v36', schema: colorJournal });
   addMutationHistory(currentCheckpoint, operationLookup, colorJournal, 'transportLineColor', colorDefinitions);
-  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:30';
+  const taxQuery = schemas.get('economy-tax-set-query');
+  const taxJournal = structuredClone(policyJournal);
+  taxJournal.$id = 'urn:skylineslink:contract:operation-journal-record:37';
+  taxJournal.description = '记录一项税率调整的提交身份、原值与实际税率回读。';
+  delete taxJournal.$defs.BuildingServicePolicyCommand;
+  delete taxJournal.$defs.ServiceBuilding;
+  const taxDefinitions = ['EconomyTaxPercent', 'EconomyTaxResourceRates', 'EconomyTaxObservation'];
+  const taxPercent = ref('EconomyTaxPercent');
+  const ratesByResource = { type: 'array', maxItems: 64, items: nullable(taxPercent),
+    description: '顺序与 resourceNames 对应，null 表示该产品不在此税区。' };
+  Object.assign(taxJournal.$defs, {
+    EconomyTaxCommand: taxQuery.$defs.EconomyTaxCommand,
+    EconomyTaxPercent: taxQuery.$defs.EconomyTaxPercent,
+    EconomyTaxResourceRates: ratesByResource,
+    EconomyTaxObservation: closedObject({
+      selectedPercent: taxPercent, cityPercent: taxPercent,
+      residentialPercent: taxPercent, commercialPercent: taxPercent,
+      industrialPercent: taxPercent, officePercent: taxPercent,
+      residentialByEducation: { type: 'array', minItems: 5, maxItems: 5, items: taxPercent },
+      resourceNames: { type: 'array', maxItems: 64, items: { type: 'string', minLength: 1, maxLength: 80 } },
+      commercialByResource: ref('EconomyTaxResourceRates'),
+      industrialByResource: ref('EconomyTaxResourceRates'),
+      officeByResource: ref('EconomyTaxResourceRates'),
+    }),
+  });
+  for (const entry of taxJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('EconomyTaxCommand');
+    else {
+      entry.properties.kind.const = 'economyTaxTerminal';
+      entry.properties.observed = nullable(ref('EconomyTaxObservation'));
+    }
+  }
+  register({ name: 'operation-journal-record-v37', schema: taxJournal });
+  addMutationHistory(currentCheckpoint, operationLookup, taxJournal, 'economyTax', taxDefinitions);
+
+  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:31';
   currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
   currentCheckpoint.required = ['base'];
   for (const [name, field] of Object.entries(currentCheckpoint.properties)) {
@@ -229,19 +264,34 @@ export function readContractSchemas(directory) {
     if (field.type !== 'array') throw new Error('Unexpected checkpoint field: ' + name);
     field.minItems = 1;
   }
-  register({ name: 'operation-history-checkpoint-v30', schema: currentCheckpoint });
+  register({ name: 'operation-history-checkpoint-v31', schema: currentCheckpoint });
 
-  const colorLookup = operationLookup.$defs.LiveLookup.oneOf.at(-1);
-  shareReceiptFields(operationLookup, operationLookup.$defs.LiveLookup.oneOf, 'LiveReceiptIdentity',
-    ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'], colorLookup);
-  shareReceiptFields(operationLookup, operationLookup.$defs, 'HistoryReceiptIdentity',
-    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], operationLookup.$defs.TransportLineColorRecord);
-  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:35';
-  operationLookup.description = '按提交键或操作 ID 查询线路颜色及既有操作。';
+  const lookupDefinitions = operationLookup.$defs;
+  const liveReceipts = lookupDefinitions.LiveLookup.oneOf;
+  const liveIdentity = ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'];
+  shareReceiptFields(operationLookup, liveReceipts, 'LiveReceiptIdentity', liveIdentity, liveReceipts.at(-1));
+  const saveLookup = liveReceipts.find(branch => branch.properties?.kind.const === 'saveFound');
+  shareReceiptFields(operationLookup, liveReceipts, 'LiveSaveIdentity', liveIdentity, saveLookup);
+  shareReceiptFields(operationLookup, lookupDefinitions, 'HistoryReceiptIdentity',
+    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], lookupDefinitions.EconomyTaxRecord);
+  shareReceiptFields(operationLookup, lookupDefinitions, 'HistorySaveIdentity',
+    ['terminalSequence', 'submissionKey', 'operationId', 'sourceContext'], lookupDefinitions.Saved);
+
+  // The native references of these targets have the same index/version constraints.
+  lookupDefinitions.EntityReference = lookupDefinitions.BuiltBuilding;
+  const entityShape = JSON.stringify(lookupDefinitions.EntityReference);
+  for (const name of ['BuiltBuilding', 'ServiceBuilding', 'FareLine', 'TransportVehicleEntityRef',
+    'LineServiceEntityRef', 'VehicleCountLine', 'LineToDelete', 'LineToColor']) {
+    if (JSON.stringify(lookupDefinitions[name]) !== entityShape)
+      throw new Error('Mismatched operation lookup entity reference: ' + name);
+    lookupDefinitions[name] = ref('EntityReference');
+  }
+  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:36';
+  operationLookup.description = '按提交键或操作 ID 查询税率调整及既有操作。';
   operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
     .find(branch => branch.properties.kind.const === 'mixed');
   delete operationLookup.$defs.Legacy;
-  register({ name: 'operation-lookup-v35', schema: operationLookup });
+  register({ name: 'operation-lookup-v36', schema: operationLookup });
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
@@ -252,7 +302,7 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:4',
+    $id: 'urn:skylineslink:contract:native-operation-capture:5',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
       formatVersion: { type: 'integer', minimum: 3, maximum: 3 },

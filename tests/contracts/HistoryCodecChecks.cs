@@ -14,12 +14,12 @@ internal static class HistoryCodecChecks
         foreach (var sample in samples)
         {
             string id = (string)sample["schemaId"]!, json = (string)sample["json"]!;
-            if (id != SchemaIds.OperationHistoryCheckpointV30 &&
+            if (id != SchemaIds.OperationHistoryCheckpointV31 &&
                 id != SchemaIds.NativeHistoryRequestV3 && id != SchemaIds.NativeOperationCapture && id != SchemaIds.NativeTaskCapture) continue;
             bool valid;
             try
             {
-                if (id == SchemaIds.OperationHistoryCheckpointV30) { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(json)); }
+                if (id == SchemaIds.OperationHistoryCheckpointV31) { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(json)); }
                 else if (id == SchemaIds.NativeHistoryRequestV3) Desktop.DeploymentContract.ParseNativeHistoryRequestV3(json);
                 else if (id == SchemaIds.NativeTaskCapture) Desktop.DeploymentContract.ParseNativeTaskCapture(json);
                 else Desktop.DeploymentContract.ParseNativeOperationCapture(json);
@@ -30,11 +30,11 @@ internal static class HistoryCodecChecks
         }
         // This tests the private lexical envelope only. Real producer byte
         // provenance and complete Task replay have separate runtime/CLI tests.
-        var checkpointSample = samples.First(sample => (string)sample["schemaId"]! == SchemaIds.OperationHistoryCheckpointV30 && (bool)sample["valid"]!);
+        var checkpointSample = samples.First(sample => (string)sample["schemaId"]! == SchemaIds.OperationHistoryCheckpointV31 && (bool)sample["valid"]!);
         string largePrivateDocument = new string(' ', 1048576) + (string)checkpointSample["json"]!;
         try
         {
-            ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV30, largePrivateDocument);
+            ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV31, largePrivateDocument);
             using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(largePrivateDocument));
             if (document.RootElement.GetProperty("base").GetProperty("source").GetProperty("formatVersion").GetInt32() != 2)
                 failures.Add("Private checkpoint profile changed its source format.");
@@ -42,13 +42,13 @@ internal static class HistoryCodecChecks
         catch (Exception) { failures.Add("Private checkpoint lexical profile rejected its explicit large envelope."); }
         try { ContractJson.Parse(largePrivateDocument); failures.Add("Ordinary JSON inherited the private CP2 text limit."); }
         catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Ordinary JSON lost its lexical budget error."); }
-        try { ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV30, new string(' ', PrivateHistoryLimits.MaximumTextBytes + 1)); failures.Add("Private checkpoint text envelope was unbounded."); }
+        try { ContractCatalog.ParseAndValidate(SchemaIds.OperationHistoryCheckpointV31, new string(' ', PrivateHistoryLimits.MaximumTextBytes + 1)); failures.Add("Private checkpoint text envelope was unbounded."); }
         catch (ContractValidationException error) { if (error.Issues[0].Code != "BUDGET") failures.Add("Private checkpoint text envelope lost its budget error."); }
         var baseCapture = JObject.Parse((string)samples.First(s => (string)s["name"]! == "操作历史单条结果")["json"]!);
         var checkpointBase = new JObject { ["source"] = baseCapture["source"]!["checkpoint"]!.DeepClone(),
             ["records"] = new JArray(baseCapture["lookup"]!["record"]!.DeepClone()), ["taskRecords"] = new JArray() };
         var checkpoint = new JObject { ["base"] = checkpointBase };
-        var gameBase = ContractCodec.DecodeOperationHistoryCheckpointV30(checkpoint).Base;
+        var gameBase = ContractCodec.DecodeOperationHistoryCheckpointV31(checkpoint).Base;
         var gameSource = gameBase.Source;
         var gameRecord = gameBase.Records[0];
         Desktop.HistorySourceV2 desktopSource;
@@ -70,7 +70,7 @@ internal static class HistoryCodecChecks
         ((JArray)bad["base"]!["records"]!).Add(new JObject { ["invalidTail"] = true });
         try { using var document = Desktop.DeploymentContract.ParseCurrentHistoryCheckpoint(Encoding.UTF8.GetBytes(bad.ToString(Formatting.None))); failures.Add("Full checkpoint validation skipped invalid tail."); }
         catch (FormatException) { }
-        try { ContractCodec.DecodeOperationHistoryCheckpointV30(bad); failures.Add("Game checkpoint validation skipped invalid tail."); }
+        try { ContractCodec.DecodeOperationHistoryCheckpointV31(bad); failures.Add("Game checkpoint validation skipped invalid tail."); }
         catch (ContractValidationException) { }
         using (var invalidFragment = JsonDocument.Parse("{\"operationId\":\"op-1\"}"))
         {
@@ -112,7 +112,7 @@ internal static class HistoryCodecChecks
             record["submissionKey"]!["requestId"] = i.ToString("D2") + new string('\u0001', 126);
             ((JArray)worstBase["records"]!).Add(record);
         }
-        ContractCatalog.Require(SchemaIds.OperationHistoryCheckpointV30, worstCheckpoint);
+        ContractCatalog.Require(SchemaIds.OperationHistoryCheckpointV31, worstCheckpoint);
         byte[] checkpointBytes;
         using (var output = new MemoryStream())
         {

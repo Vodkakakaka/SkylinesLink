@@ -40,7 +40,7 @@ TS 和 C# 的严格解析入口拒绝注释、裸键、尾逗号、非法数字�
 
 `saves.continue.get` 在菜单尝试返回原版继续的候选或不可用原因。在运行中返回当前城市和来源。用 `saves.list` 显式找本地、云端及参考档，沿 `nextCursor` 续页。列表变化后从首页重读。用 `saves.reopen` 提交当前候选，本地档可带包指纹，云端档带提供方及可选原候选版本，参考档带原候选版本。新建用 `game.maps.list` 确认地图、数据资产、模式和主题，沿原游标读取，再向 `game.new` 提交本次所选值。加载是否成功由原操作回读区分原生任务完成、实际布尔返回值和确切目标就绪。
 
-`operations.get` 以原提交键或操作 ID 查询。当前绑定为 `OperationQueryV3` 和 `OperationLookupV35`，根为 `{selector,result}`。默认读活动权威。历史须显式选择，来源区分 `activeAuthority` 与 `offlineLease`。现行检查点为 SLHC30，由同一日志的已确认前缀生成。桌面离线读取在同一租约内核 Read 授权、环境、档案及完整文件，复制所选结果后释放。历史事实保留原实例及加载范围，活动观察随实际当前加载重算。
+`operations.get` 以原提交键或操作 ID 查询。当前绑定为 `OperationQueryV3` 和 `OperationLookupV36`，根为 `{selector,result}`。默认读活动权威。历史须显式选择，来源区分 `activeAuthority` 与 `offlineLease`。现行检查点为 SLHC30，由同一日志的已确认前缀生成。桌面离线读取在同一租约内核 Read 授权、环境、档案及完整文件，复制所选结果后释放。历史事实保留原实例及加载范围，活动观察随实际当前加载重算。
 
 | 查询结果 | 用法 |
 | --- | --- |

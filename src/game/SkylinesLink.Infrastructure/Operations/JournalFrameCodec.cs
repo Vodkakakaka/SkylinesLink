@@ -75,8 +75,7 @@ namespace SkylinesLink.Infrastructure.Operations
             if (header[0] != 'S' || header[1] != 'L' || header[2] != 'J' || header[3] != 'O' || header[5] != 0 || header[6] != 0 || header[7] != 0)
                 throw new InvalidDataException("Journal frame header invalid.");
             byte version = header[4];
-            if (version < JournalRecord.BaseSchemaRevision || version > JournalRecord.MaximumSchemaRevision)
-                throw new UnsupportedJournalVersionException();
+            string schema = Schema(version);
             uint size = (uint)header[8] | ((uint)header[9] << 8) | ((uint)header[10] << 16) | ((uint)header[11] << 24);
             int maximumPayload = version == 3 || version == 17 ? MaximumMetadataPayload : OperationLimits.MaximumRecordPayload;
             if (size == 0 || size > maximumPayload) throw new InvalidDataException("Journal frame length invalid.");
@@ -91,7 +90,7 @@ namespace SkylinesLink.Infrastructure.Operations
                     for (int i = 0; i < 32; i++) different |= hash[i] ^ frame[12 + (int)size + i];
                     if (different != 0) throw new InvalidDataException("Journal frame digest invalid.");
                 }
-                var value = (JObject)ContractCatalog.ParseAndValidate(Schema(version), Utf8.GetString(frame, 12, (int)size));
+                var value = (JObject)ContractCatalog.ParseAndValidate(schema, Utf8.GetString(frame, 12, (int)size));
                 var record = DecodeRecord(value, version);
                 if (!IsTaskMetadata(record.Entry) && size > OperationLimits.MaximumRecordPayload)
                     throw new InvalidDataException("Operation frame exceeds its own payload budget.");
@@ -135,6 +134,7 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => SchemaIds.OperationJournalRecordV34,
             35 => SchemaIds.OperationJournalRecordV35,
             36 => SchemaIds.OperationJournalRecordV36,
+            37 => SchemaIds.OperationJournalRecordV37,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -236,6 +236,9 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is EconomyTaxTarget tax)
+                return new JObject { ["area"] = tax.Area, ["educationLevel"] = (JToken?)tax.EducationLevel,
+                    ["resource"] = (JToken?)tax.Resource, ["expectedPercent"] = tax.ExpectedPercent, ["desiredPercent"] = tax.DesiredPercent };
             if (value is TransportLineColorTarget color)
                 return new JObject { ["line"] = new JObject { ["index"] = color.Index, ["version"] = color.Version },
                     ["expected"] = WriteLineColor(color.Expected), ["desired"] = WriteLineColor(color.Desired) };
@@ -351,6 +354,8 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            37 => new EconomyTaxTarget((string)value["area"]!, (int?)value["educationLevel"], (string?)value["resource"],
+                (int)value["expectedPercent"]!, (int)value["desiredPercent"]!),
             36 => new TransportLineColorTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 ReadLineColor(value["expected"]!), ReadLineColor(value["desired"]!)),
             26 or 27 => new RoadZoningTarget(ContractCodec.DecodeRoadZoningPreflightQuery(value["query"]!),

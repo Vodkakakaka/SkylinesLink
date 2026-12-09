@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV35,
-  type TransportLineFareCommand, type TransportLineFareReceipt,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV36,
+  type TransportLineFareCommand, type TransportLineFareReceipt, type EconomyTaxCommand, type EconomyTaxReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceReceipt,
   type TransportLineDeleteReceipt, type LineColor, type TransportLineColorCommand, type TransportLineColorReceipt,
@@ -310,6 +310,32 @@ function colorReceiptState(target: TransportLineColorCommand, receipt: Transport
   return complete ? 'succeeded' : 'unknown';
 }
 
+function validTaxReceipt(target: EconomyTaxCommand, receipt: EconomyTaxReceipt | null): boolean {
+  const { area, educationLevel, resource, expectedPercent, desiredPercent } = target;
+  if (educationLevel !== null && area !== 'residential' ||
+      resource !== null && (area === 'city' || area === 'residential')) return false;
+  if (receipt === null) return true;
+
+  const same = expectedPercent === desiredPercent;
+  if (receipt.submissionKnowledge === 'submitted' && same) return false;
+  const observed = receipt.observed;
+  if (observed === null) return true;
+  if (receipt.submissionKnowledge !== (same ? 'notSubmitted' : 'submitted') ||
+      observed.selectedPercent !== desiredPercent) return false;
+
+  const { resourceNames, commercialByResource, industrialByResource, officeByResource } = observed;
+  if ([commercialByResource, industrialByResource, officeByResource].some(column => column.length !== resourceNames.length))
+    return false;
+  if (educationLevel !== null) return observed.residentialByEducation[educationLevel] === desiredPercent;
+  if (resource !== null) {
+    const index = resourceNames.indexOf(resource);
+    const rates = area === 'commercial' ? commercialByResource : area === 'industrial' ? industrialByResource : officeByResource;
+    return index >= 0 && rates[index] === desiredPercent;
+  }
+  return observed[area === 'city' ? 'cityPercent' : area === 'residential' ? 'residentialPercent' :
+    area === 'commercial' ? 'commercialPercent' : area === 'industrial' ? 'industrialPercent' : 'officePercent'] === desiredPercent;
+}
+
 function requireHistoricalLookup(source: OperationHistorySource, lookup: OperationCapture['lookup'],
   selector: OperationSelector, environment: string | undefined, offline: boolean): void {
   requireMixedHistoryRange(source.checkpoint);
@@ -368,6 +394,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = validRoadZoningFacts(record.target, scope, record.receipt); break;
     case 'transportLineDeleteFound':
       valid = playing && validDeletionReceipt(record.receipt); break;
+    case 'economyTaxFound':
+      valid = playing && validTaxReceipt(record.target, record.receipt); break;
     case 'transportLineColorFound':
       valid = playing && colorReceiptState(record.target, record.receipt) !== null; break;
     case 'buildingServicePolicyFound':
@@ -409,11 +437,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV35 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV36 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV35, value); }
+  try { requireContract(schemaIds.OperationLookupV36, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV35;
+  const result = value as OperationLookupV36;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -424,6 +452,18 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
+    if (lookup.kind === 'economyTaxFound') {
+      const { sourceContext: scope, target, receipt } = lookup;
+      if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
+          scope.generation === '0' || !generation(scope.generation) || !validTaxReceipt(target, receipt)) throw invalidLookup();
+      if (receipt === null) {
+        if (lookup.state === 'succeeded') throw invalidLookup();
+      } else {
+        const mayHaveApplied = receipt.submissionKnowledge !== 'notSubmitted';
+        const state = receipt.observed !== null ? 'succeeded' : mayHaveApplied ? 'unknown' : 'failed';
+        if (lookup.state !== state || lookup.mayHaveApplied !== mayHaveApplied) throw invalidLookup();
+      }
+    }
     if (lookup.kind === 'transportLineDeleteFound' || lookup.kind === 'transportLineColorFound') {
       const { sourceContext: scope } = lookup;
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||

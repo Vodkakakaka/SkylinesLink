@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-tax-set-query:1",
+  "description": "调整当前加载的一个税率。area 可以是全市或一个税区。educationLevel 只用于住宅分项，resource 只用于非住宅分项。两个分项均为 null 时设置所选基准税率。税率为整数百分比。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "target": { "$ref": "#/$defs/EconomyTaxCommand" },
+    "submissionKey": { "$ref": "#/$defs/SubmissionKey" }
+  },
+  "required": ["scope", "target", "submissionKey"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    },
+    "EconomyTaxPercent": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "EconomyTaxCommand": {
+      "type": "object",
+      "properties": {
+        "area": { "type": "string", "enum": ["city", "residential", "commercial", "industrial", "office"] },
+        "educationLevel": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+        "resource": { "type": ["string", "null"], "minLength": 1, "maxLength": 80 },
+        "expectedPercent": { "$ref": "#/$defs/EconomyTaxPercent" },
+        "desiredPercent": { "$ref": "#/$defs/EconomyTaxPercent" }
+      },
+      "required": ["area", "educationLevel", "resource", "expectedPercent", "desiredPercent"],
+      "additionalProperties": false
+    }
+  }
+}

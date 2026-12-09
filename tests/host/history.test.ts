@@ -8,7 +8,7 @@ import { setImmediate as immediate } from 'node:timers/promises';
 import { ReadBuffer, serializeMessage, type Transport } from '@modelcontextprotocol/server';
 import { Client } from '@modelcontextprotocol/client';
 import { capabilities, requireContract, schemaById, schemaIds, validateContract, type NativeHistoryRequestV3,
-  type NativeOperationCapture, type AutosaveHistoryRecord, type OperationLookupV35, type OperationQueryV3,
+  type NativeOperationCapture, type AutosaveHistoryRecord, type OperationLookupV36, type OperationQueryV3,
   type SaveHistoryRecord, type FixedUpgradeRecordV2, type RoadZoningRecordV2 } from '../../contracts/ts/index.ts';
 import { NativeHistoryReader, type HistoryReader } from '../../src/host/src/game-client/history-reader.ts';
 import { DiscoveredGameClient, type LiveGameConnection } from '../../src/host/src/game-client/discovered-game-client.ts';
@@ -66,18 +66,18 @@ function setup(reader = new FakeReader(), value = connection) {
 test('history显式路由保旧生产者来源，首次主体固定且不绑定无关recordRevision', async () => {
   const { game, reader, counts } = setup();
   try {
-    const result = await game.call('operations.get', '36', historyQuery, signal()) as Record<string, unknown>;
-    requireContract(schemaIds.OperationLookupV35, result);
+    const result = await game.call('operations.get', '37', historyQuery, signal()) as Record<string, unknown>;
+    requireContract(schemaIds.OperationLookupV36, result);
     assert.equal((result.result as { kind: string }).kind, 'history');
     assert.deepEqual(counts(), { discoveries: 0, connections: 0 });
     assert.equal(reader.requests[0]?.expectedAuthorityEpoch, null);
     assert.deepEqual(game.subject, { environmentId: 'fixture', profileId: 'reader', authorityEpoch: 2, grantEpoch: 3, profileInstanceId: connection.profileInstanceId });
     reader.next = async () => ({ ...operationCapture, authorizationRecordRevision: 99, lookup: { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' } });
-    const missing = await game.call('operations.get', '36', historyQuery, signal()) as { result: { lookup: unknown; source: unknown } };
+    const missing = await game.call('operations.get', '37', historyQuery, signal()) as { result: { lookup: unknown; source: unknown } };
     assert.deepEqual(missing.result.lookup, { kind: 'unavailable', reason: 'HISTORY_NOT_COVERED' });
     assert.equal(reader.requests[1]?.expectedAuthorityEpoch, 2); assert.equal(reader.requests[1]?.expectedGrantEpoch, 3);
     reader.next = async () => ({ ...operationCapture, profileInstanceId: 'b'.repeat(32) });
-    await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('INVALID_HISTORY_RESULT'));
     assert.equal(game.subject?.profileInstanceId, connection.profileInstanceId);
   } finally { await game.close(); }
 });
@@ -95,20 +95,20 @@ test('保存查询保留原键、原生结果和文件证据，拒绝串键与�
   const { game, reader, live } = setup();
   try {
     reader.next = async () => capture;
-    const historical = await game.call('operations.get', '36', { selector, source: 'history' }, signal()) as OperationLookupV35;
+    const historical = await game.call('operations.get', '37', { selector, source: 'history' }, signal()) as OperationLookupV36;
     assert.equal(historical.result.kind, 'history');
     assert.deepEqual(historical.result.lookup, { kind: 'saveFound', record: save });
     reader.next = async () => ({ ...capture, lookup: { ...capture.lookup, record: { ...save, submissionKey: { ...save.submissionKey, requestId: 'another' } } } });
-    await assert.rejects(game.call('operations.get', '36', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
     const failedReceipt = { ...save.receipt, completionEventSuccess: false, artifact: null };
     const failure = { selector, result: { kind: 'live', instanceId: connection.instanceId, lookup: {
       kind: 'saveFound', operationId: save.operationId, originInstanceId: connection.instanceId,
       state: 'failed', durability: 'durable', mayHaveApplied: true, target: save.target, receipt: failedReceipt,
-    } } } satisfies OperationLookupV35;
+    } } } satisfies OperationLookupV36;
     live.result = () => failure;
-    assert.deepEqual(await game.call('operations.get', '36', { selector }, signal()), failure);
+    assert.deepEqual(await game.call('operations.get', '37', { selector }, signal()), failure);
     live.result = () => ({ ...failure, result: { ...failure.result, lookup: { ...failure.result.lookup, state: 'succeeded' } } });
-    await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await game.close(); }
 });
 
@@ -120,13 +120,13 @@ test('原退出请求在同一客户端断开后仍按原键回读，拒绝缺�
     state: 'unknown', durability: 'durable', mayHaveApplied: true, target: { saveOperationId: 'save-1' },
     receipt: { submissionKnowledge: 'submitted', reasonCode: 'GAME_EXIT_REQUESTED' },
   } as const;
-  const response = { selector, result: { kind: 'live', instanceId: connection.instanceId, lookup } } satisfies OperationLookupV35;
+  const response = { selector, result: { kind: 'live', instanceId: connection.instanceId, lookup } } satisfies OperationLookupV36;
   try {
     live.result = () => response;
-    assert.deepEqual(await game.call('operations.get', '36', { selector }, signal()), response);
+    assert.deepEqual(await game.call('operations.get', '37', { selector }, signal()), response);
     for (const invalid of [{ ...lookup, state: 'succeeded' }, { ...lookup, state: 'failed', mayHaveApplied: false }]) {
       live.result = () => ({ ...response, result: { ...response.result, lookup: invalid } });
-      await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+      await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
     }
     await live.close();
     const record = {
@@ -139,7 +139,7 @@ test('原退出请求在同一客户端断开后仍按原键回读，拒绝缺�
       lookup: { kind: 'gameExitFound', record, processObservation } } satisfies NativeOperationCapture;
     const query = { selector, source: 'history' } as const;
     reader.next = async () => capture;
-    const history = await game.call('operations.get', '36', query, signal()) as OperationLookupV35;
+    const history = await game.call('operations.get', '37', query, signal()) as OperationLookupV36;
     assert.equal(history.result.kind, 'history');
     assert.equal(history.result.access, 'offlineLease');
     assert.deepEqual(history.result.lookup, { kind: 'gameExitFound', record, processObservation });
@@ -147,10 +147,10 @@ test('原退出请求在同一客户端断开后仍按原键回读，拒绝缺�
     assert.deepEqual(counts(), { discoveries: 1, connections: 1 });
     for (const invalid of [{ ...record, nativeHost: null }, { ...record, submissionKey: { ...record.submissionKey, requestId: 'unrelated' } }]) {
       reader.next = async () => ({ ...capture, lookup: { ...capture.lookup, record: invalid } });
-      await assert.rejects(game.call('operations.get', '36', query, signal()), code('INVALID_HISTORY_RESULT'));
+      await assert.rejects(game.call('operations.get', '37', query, signal()), code('INVALID_HISTORY_RESULT'));
     }
     reader.next = async () => ({ ...capture, lookup: { ...capture.lookup, processObservation: { state: 'gone', exitCode: 23 } } });
-    await assert.rejects(game.call('operations.get', '36', query, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', query, signal()), code('INVALID_HISTORY_RESULT'));
   } finally { await game.close(); }
 });
 
@@ -178,7 +178,7 @@ test('预先观察的退出码只附给原实例和原进程身份', async () =>
       { ...record, sourceContext: { ...record.sourceContext, instanceId: 'other-instance' } }, record]) {
       reader.next = async () => ({ ...operationCapture, selector, source: { kind: 'mixed', checkpoint: taskCapture.source },
         lookup: { kind: 'gameExitFound', record: candidate, processObservation: gone } });
-      const value = await game.call('operations.get', '36', query, signal()) as OperationLookupV35;
+      const value = await game.call('operations.get', '37', query, signal()) as OperationLookupV36;
       assert.equal(value.result.kind, 'history');
       assert.deepEqual(value.result.lookup, { kind: 'gameExitFound', record: candidate,
         processObservation: candidate === record ? { state: 'exited', exitCode: 23 } : gone });
@@ -211,35 +211,35 @@ test('自动档查询保留应用值和文件值，拒绝矛盾回执和冒用�
   const { game, reader, live } = setup();
   try {
     reader.next = async () => capture;
-    const history = await game.call('operations.get', '36', { selector, source: 'history' }, signal()) as OperationLookupV35;
+    const history = await game.call('operations.get', '37', { selector, source: 'history' }, signal()) as OperationLookupV36;
     assert.deepEqual(history.result.lookup, { kind: 'autosaveFound', record: settings });
     reader.next = async () => ({ ...capture, lookup: { ...capture.lookup, record: { ...settings, receipt: { ...settings.receipt, applied: expected } } } });
-    await assert.rejects(game.call('operations.get', '36', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
     const liveResult = { selector, result: { kind: 'live', instanceId: connection.instanceId, lookup: {
       kind: 'autosaveFound', operationId: settings.operationId, originInstanceId: connection.instanceId,
       state: 'unknown', durability: 'durable', mayHaveApplied: true, target: settings.target,
       receipt: { ...settings.receipt, reasonCode: 'SETTINGS_PERSISTENCE_UNCONFIRMED', persisted: expected },
-    } } } satisfies OperationLookupV35;
+    } } } satisfies OperationLookupV36;
     live.result = () => liveResult;
-    assert.deepEqual(await game.call('operations.get', '36', { selector }, signal()), liveResult);
+    assert.deepEqual(await game.call('operations.get', '37', { selector }, signal()), liveResult);
     live.result = () => ({ ...liveResult, result: { ...liveResult.result, lookup: { ...liveResult.result.lookup, state: 'succeeded' } } });
-    await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await game.close(); }
 });
 
 test('缺省source仅live；实时失败当次不回退，真实关闭后的下一次显式history可只读', async () => {
   const { game, reader, live, counts } = setup();
   try {
-    await game.call('operations.get', '36', { selector: historyQuery.selector }, signal());
+    await game.call('operations.get', '37', { selector: historyQuery.selector }, signal());
     assert.equal(reader.requests.length, 0);
     live.failure = new GameClientError('UNAUTHORIZED', 'fixture');
-    await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('UNAUTHORIZED'));
+    await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('UNAUTHORIZED'));
     assert.equal(reader.requests.length, 0);
     live.failure = undefined; await live.close();
-    await game.call('operations.get', '36', historyQuery, signal());
+    await game.call('operations.get', '37', historyQuery, signal());
     assert.equal(reader.requests.length, 1);
     reader.next = async () => { throw new GameClientError('HISTORY_AUTHORITY_BUSY', 'fixture'); };
-    await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('GAME_DISCONNECTED'));
+    await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('GAME_DISCONNECTED'));
     assert.deepEqual(counts(), { discoveries: 1, connections: 1 });
   } finally { await game.close(); }
 });
@@ -249,9 +249,9 @@ test('操作查询固定受理时的selector和来源，跨发现与历史回读
   const selected = { kind: 'submissionKey' as const, submissionKey: { writeContextId: 'write-context', requestId: 'first' } };
   try {
     const original = structuredClone(selected);
-    const pending = active.game.call('operations.get', '36', { selector: selected }, signal());
+    const pending = active.game.call('operations.get', '37', { selector: selected }, signal());
     selected.submissionKey.requestId = 'different';
-    const result = await pending as OperationLookupV35;
+    const result = await pending as OperationLookupV36;
     assert.deepEqual(result.selector, original);
     assert.deepEqual(active.live.calls[0], { selector: original });
     active.live.result = forwarded => {
@@ -259,16 +259,16 @@ test('操作查询固定受理时的selector和来源，跨发现与历史回读
       Object.assign(forwarded.selector.submissionKey, { requestId: 'changed-by-live-adapter' });
       return activeLookup(forwarded);
     };
-    await assert.rejects(active.game.call('operations.get', '36', { selector: original }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(active.game.call('operations.get', '37', { selector: original }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await active.game.close(); }
 
   const historical = setup();
   const args = { ...structuredClone(historyQuery) };
   try {
-    const pending = historical.game.call('operations.get', '36', args, signal());
+    const pending = historical.game.call('operations.get', '37', args, signal());
     args.selector = { kind: 'operationId', operationId: 'different' };
     args.source = 'live';
-    const result = await pending as OperationLookupV35;
+    const result = await pending as OperationLookupV36;
     assert.deepEqual(result.selector, historyQuery.selector);
     assert.equal(result.result.kind, 'history');
     assert.deepEqual(historical.reader.requests[0]?.query.selector, historyQuery.selector);
@@ -276,7 +276,7 @@ test('操作查询固定受理时的selector和来源，跨发现与历史回读
       Object.assign(request.query.selector, { operationId: 'changed-by-history-reader' });
       return { ...operationCapture, lookup: { ...operationCapture.lookup, record: { ...operationCapture.lookup.record, operationId: 'changed-by-history-reader' } } };
     };
-    await assert.rejects(historical.game.call('operations.get', '36', historyQuery, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(historical.game.call('operations.get', '37', historyQuery, signal()), code('INVALID_HISTORY_RESULT'));
   } finally { await historical.game.close(); }
 });
 
@@ -288,8 +288,8 @@ test('并发首次历史与同主体认证都以完整身份核对，复用已�
   const game = new DiscoveredGameClient(selection, { historyReader: reader, discover: async () => live.connection,
     connect: () => new Promise(resolve => { authenticate = resolve; }) });
   try {
-    const historical = game.call('operations.get', '36', historyQuery, signal());
-    const realtime = game.call('operations.get', '36', { selector: historyQuery.selector }, signal());
+    const historical = game.call('operations.get', '37', historyQuery, signal());
+    const realtime = game.call('operations.get', '37', { selector: historyQuery.selector }, signal());
     await immediate(); capture(structuredClone(operationCapture)); await historical;
     const bound = game.subject;
     assert.equal(bound?.profileInstanceId, connection.profileInstanceId);
@@ -298,7 +298,7 @@ test('并发首次历史与同主体认证都以完整身份核对，复用已�
     assert.equal(game.subject?.profileInstanceId, connection.profileInstanceId);
     assert.equal(game.subject?.authorityEpoch, operationCapture.authorityEpoch);
     assert.equal(game.subject?.grantEpoch, operationCapture.grantEpoch);
-    assert.deepEqual(live.revisions, ['36']);
+    assert.deepEqual(live.revisions, ['37']);
   } finally { await game.close(); }
 });
 
@@ -306,17 +306,17 @@ test('只有明确authority busy可一次live；失败发现不因历史请求�
   const reader = new FakeReader(); reader.next = async () => { throw new GameClientError('HISTORY_UNAVAILABLE', 'fixture'); };
   const first = setup(reader);
   try {
-    await assert.rejects(first.game.call('operations.get', '36', historyQuery, signal()), code('HISTORY_UNAVAILABLE'));
+    await assert.rejects(first.game.call('operations.get', '37', historyQuery, signal()), code('HISTORY_UNAVAILABLE'));
     assert.equal(first.counts().discoveries, 0);
     reader.next = async () => { throw new GameClientError('HISTORY_AUTHORITY_BUSY', 'fixture'); };
-    await first.game.call('operations.get', '36', historyQuery, signal());
+    await first.game.call('operations.get', '37', historyQuery, signal());
     assert.deepEqual(first.counts(), { discoveries: 1, connections: 1 });
   } finally { await first.game.close(); }
   let discoveries = 0;
   const failed = new DiscoveredGameClient(selection, { historyReader: reader, discover: async () => { discoveries++; throw new GameClientError('GAME_UNAVAILABLE', 'fixture'); } });
   try {
     await assert.rejects(failed.call('system.context', '1', {}, signal()), code('GAME_UNAVAILABLE'));
-    await assert.rejects(failed.call('operations.get', '36', historyQuery, signal()), code('GAME_UNAVAILABLE'));
+    await assert.rejects(failed.call('operations.get', '37', historyQuery, signal()), code('GAME_UNAVAILABLE'));
     assert.equal(discoveries, 1);
   } finally { await failed.close(); }
 });
@@ -326,9 +326,9 @@ test('并发首次Native/live捕获CAS拒另一主体，不把同名profile升�
   reader.next = () => new Promise(resolve => { complete = resolve; });
   const { game } = setup(reader, { ...connection, profileInstanceId: 'c'.repeat(32) });
   try {
-    const history = game.call('operations.get', '36', historyQuery, signal());
+    const history = game.call('operations.get', '37', historyQuery, signal());
     const rejected = assert.rejects(history, code('SUBJECT_CHANGED'));
-    await game.call('operations.get', '36', { selector: historyQuery.selector }, signal());
+    await game.call('operations.get', '37', { selector: historyQuery.selector }, signal());
     complete(structuredClone(operationCapture)); await rejected;
     assert.equal(game.subject?.profileInstanceId, 'c'.repeat(32));
   } finally { await game.close(); }
@@ -341,8 +341,8 @@ test('Native先完成的并发CAS同样拒迟到live主体，并关闭未采用�
   const game = new DiscoveredGameClient(selection, { historyReader: reader, discover: async () => live.connection,
     connect: () => new Promise(resolve => { authenticate = resolve; }) });
   try {
-    const historical = game.call('operations.get', '36', historyQuery, signal());
-    const realtime = assert.rejects(game.call('operations.get', '36', { selector: historyQuery.selector }, signal()), code('SUBJECT_CHANGED'));
+    const historical = game.call('operations.get', '37', historyQuery, signal());
+    const realtime = assert.rejects(game.call('operations.get', '37', { selector: historyQuery.selector }, signal()), code('SUBJECT_CHANGED'));
     await immediate(); capture(structuredClone(operationCapture)); await historical;
     authenticate(live); await realtime;
     assert.equal(game.subject?.authorityEpoch, 2); assert.equal(live.usage.closed, true);
@@ -359,7 +359,7 @@ test('definite busy转live保同一个请求期限，连接尝试由Host寿命�
   const game = new DiscoveredGameClient(selection, { historyReader: reader, discover: async () => connection,
     connect: async (_connection, waiting) => { connectSignal = waiting; return live; } });
   try {
-    await game.call('operations.get', '36', historyQuery, signal());
+    await game.call('operations.get', '37', historyQuery, signal());
     assert.equal(nativeSignal, querySignal); assert.notEqual(nativeSignal, connectSignal);
     assert.equal(connectSignal?.aborted, false); assert.equal(reader.deadlines.length, 1);
   } finally { await game.close(); }
@@ -373,7 +373,7 @@ test('history期限到达不冒充共享认证结束，真实结束后报超时�
   let authenticate!: (game: LiveGameConnection) => void, connectingSignal: AbortSignal | undefined, settled = false;
   const game = new DiscoveredGameClient(selection, { historyReader: reader, discover: async () => connection,
     connect: (_connection, waiting) => { connectingSignal = waiting; return new Promise(resolve => { authenticate = resolve; }); } });
-  const pending = game.call('operations.get', '36', historyQuery, signal()).finally(() => { settled = true; });
+  const pending = game.call('operations.get', '37', historyQuery, signal()).finally(() => { settled = true; });
   const rejected = assert.rejects(pending, code('HISTORY_TIMEOUT'));
   try {
     await immediate(); t.mock.timers.tick(5001); await immediate();
@@ -392,7 +392,7 @@ for (const failedOwner of ['live', 'history']) {
     const failure = new Error(failedOwner + ' cleanup fixture');
     live.close = async () => { if (failedOwner === 'live') throw failure; await slow.promise; };
     reader.close = async () => { if (failedOwner === 'history') throw failure; await slow.promise; };
-    await game.call('operations.get', '36', { ...historyQuery, source: 'live' }, signal());
+    await game.call('operations.get', '37', { ...historyQuery, source: 'live' }, signal());
     const closing = game.close();
     assert.equal(game.close(), closing);
     let finished = false;
@@ -412,7 +412,7 @@ test('关闭碰到认证交回的连接时，交接清理失败仍计入本次�
   let cleanupCalls = 0;
   live.close = async () => { cleanupCalls++; throw failure; };
   const game = new DiscoveredGameClient(selection, { discover: async () => connection, connect: () => authenticate.promise });
-  const pending = assert.rejects(game.call('operations.get', '36', { ...historyQuery, source: 'live' }, signal()), code('CANCELLED'));
+  const pending = assert.rejects(game.call('operations.get', '37', { ...historyQuery, source: 'live' }, signal()), code('CANCELLED'));
   await immediate();
   const closing = game.close();
   const result = closing.then(() => undefined, error => error);
@@ -425,7 +425,7 @@ test('关闭碰到认证交回的连接时，交接清理失败仍计入本次�
 test('没有固定reader依赖的standalone组合不从PATH或discovery猜历史入口', async () => {
   let discoveries = 0;
   const game = new DiscoveredGameClient(selection, { discover: async () => { discoveries++; return connection; } });
-  try { await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('HISTORY_READER_UNAVAILABLE')); assert.equal(discoveries, 0); }
+  try { await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('HISTORY_READER_UNAVAILABLE')); assert.equal(discoveries, 0); }
   finally { await game.close(); }
   const args = ['--profile', 'reader', '--environment', 'fixture', '--core-manifest-sha256', 'a'.repeat(64), '--stdio-relay', 'a'.repeat(32)];
   assert.equal(parseHostOptions(args).historyReader, undefined);
@@ -653,7 +653,7 @@ for (const modern of [false, true]) test(`官方SDK ${modern ? '2026' : '2025'}�
   } finally { await client.close(); await host.close(); await game.close(); assert.equal(budget.active, 0); }
 });
 
-function retainedMissing(query: OperationQueryV3): OperationLookupV35 {
+function retainedMissing(query: OperationQueryV3): OperationLookupV36 {
   return { selector: query.selector, result: { kind: 'live', instanceId: connection.instanceId,
     lookup: { kind: 'unavailable', reason: 'RETENTION_NOT_COVERED' } } };
 }
@@ -665,10 +665,10 @@ test('查询直接读取未覆盖原因，保现行修订与原选择器', async
     for (const selector of [historyQuery.selector, { kind: 'submissionKey' as const,
       submissionKey: { writeContextId: 'ctx-retired', requestId: 'req-retired' } }]) {
       const query = { selector };
-      assert.deepEqual(await game.call('operations.get', '36', query, signal()), retainedMissing(query));
+      assert.deepEqual(await game.call('operations.get', '37', query, signal()), retainedMissing(query));
       requireOperationLookup(query, retainedMissing(query));
     }
-    assert.deepEqual(live.revisions, ['36', '36']);
+    assert.deepEqual(live.revisions, ['37', '37']);
     assert.equal(reader.requests.length, 0); assert.deepEqual(counts(), { discoveries: 1, connections: 1 });
     const invalid = retainedMissing({ selector: historyQuery.selector });
     assert.throws(() => requireOperationLookup({ selector: historyQuery.selector }, { ...invalid,
@@ -679,31 +679,31 @@ test('查询直接读取未覆盖原因，保现行修订与原选择器', async
 test('查询使用统一Native历史读取、固定主体和唯一definite-busy活来源，不因读取失败改源', async () => {
   const { game, reader, live, counts } = setup();
   try {
-    const historical = await game.call('operations.get', '36', historyQuery, signal());
-    requireContract(schemaIds.OperationLookupV35, historical);
+    const historical = await game.call('operations.get', '37', historyQuery, signal());
+    requireContract(schemaIds.OperationLookupV36, historical);
     assert.deepEqual(counts(), { discoveries: 0, connections: 0 });
     assert.equal(reader.requests[0]?.formatVersion, 3);
     assert.deepEqual(reader.requests[0]?.query.selector, historyQuery.selector);
     reader.next = async () => { throw new GameClientError('SUBJECT_CHANGED', 'fixture'); };
-    await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('SUBJECT_CHANGED'));
+    await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('SUBJECT_CHANGED'));
     reader.next = async () => { throw new GameClientError('HISTORY_AUTHORITY_BUSY', 'fixture'); };
-    requireContract(schemaIds.OperationLookupV35, await game.call('operations.get', '36', historyQuery, signal()));
-    assert.deepEqual(live.revisions, ['36']); assert.deepEqual(counts(), { discoveries: 1, connections: 1 });
+    requireContract(schemaIds.OperationLookupV36, await game.call('operations.get', '37', historyQuery, signal()));
+    assert.deepEqual(live.revisions, ['37']); assert.deepEqual(counts(), { discoveries: 1, connections: 1 });
     const nativeRequests = reader.requests.length;
     live.failure = new GameClientError('UNAUTHORIZED', 'fixture');
-    await assert.rejects(game.call('operations.get', '36', historyQuery, signal()), code('UNAUTHORIZED'));
+    await assert.rejects(game.call('operations.get', '37', historyQuery, signal()), code('UNAUTHORIZED'));
     assert.equal(reader.requests.length, nativeRequests);
-    assert.deepEqual(live.revisions, ['36', '36']);
+    assert.deepEqual(live.revisions, ['37', '37']);
   } finally { await game.close(); }
 });
 
 test('活动查询使用生成绑定，旧修订不静默映射', () => {
-  assert.equal(retainedCapability.schemaRevision, '36');
+  assert.equal(retainedCapability.schemaRevision, '37');
   assert.equal(retainedCapability.inputId, schemaIds.OperationQueryV3);
-  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV35);
+  assert.equal(retainedCapability.outputId, schemaIds.OperationLookupV36);
   assert.equal(validateContract(schemaIds.WireRequest, { kind: 'request', requestId: 'current-operation',
-    capabilityId: 'operations.get', schemaRevision: '36', arguments: historyQuery }).valid, true);
-  for (const schemaRevision of ['35', '34', '33', '32', '31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
+    capabilityId: 'operations.get', schemaRevision: '37', arguments: historyQuery }).valid, true);
+  for (const schemaRevision of ['36', '35', '34', '33', '32', '31', '30', '29', '28', '27', '26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3']) assert.equal(validateContract(schemaIds.WireRequest,
     { kind: 'request', requestId: 'inactive-operation-revision', capabilityId: 'operations.get', schemaRevision, arguments: historyQuery }).valid, false);
 });
 
@@ -761,6 +761,32 @@ test('设施改配原键在线与离线回读保留原地区、所见值和实�
     { ...record.receipt, submissionKnowledge: 'notSubmitted' },
   ]) assert.throws(() => requireOperationCapture({ ...capture, buildingServiceDistrictRecord: { ...record, receipt } }, request),
     code('INVALID_HISTORY_RESULT'));
+});
+
+test('税率历史回执关联原选择器并校验归一化后的实际分项', () => {
+  const submissionKey = { writeContextId: 'scope-a', requestId: 'food-tax' };
+  const selector = { kind: 'submissionKey', submissionKey } as const;
+  const request: OperationHistoryRequest = { ...taskRequest, query: { kind: 'operation', selector } };
+  const observed = {
+    selectedPercent: 14, cityPercent: 10, residentialPercent: 10, commercialPercent: 11,
+    industrialPercent: 10, officePercent: 10, residentialByEducation: [10, 10, 10, 10, 10],
+    resourceNames: ['Food', 'Software'], commercialByResource: [14, null],
+    industrialByResource: [10, null], officeByResource: [null, 10],
+  };
+  const record = {
+    terminalSequence: 5, operationId: 'food-tax-operation', submissionKey,
+    sourceContext: { instanceId: 'instance-a', generation: '7', gameState: 'ready', cityId: 'city-a' },
+    target: { area: 'commercial', educationLevel: null, resource: 'Food', expectedPercent: 10, desiredPercent: 14 },
+    receipt: { submissionKnowledge: 'submitted', reasonCode: 'TAX_RATE_APPLIED', observed },
+  } as const;
+  const capture = { ...operationCapture, selector, source: { kind: 'mixed', checkpoint: taskCapture.source },
+    lookup: { kind: 'economyTaxFound', record } } satisfies NativeOperationCapture;
+  assert.deepEqual(offlineLookup(requireOperationCapture(capture, request), 100).result.lookup, capture.lookup);
+  for (const commercialByResource of [[10, null], [14]]) {
+    const receipt = { ...record.receipt, observed: { ...observed, commercialByResource } };
+    assert.throws(() => requireOperationCapture({ ...capture,
+      lookup: { ...capture.lookup, record: { ...record, receipt } } }, request), code('INVALID_HISTORY_RESULT'));
+  }
 });
 
 test('清空车型栏回执验证原生自动选择，拒绝重写原键的选项证据', () => {
@@ -871,28 +897,28 @@ test('固定升级只在已发布并登记后成功，离线回读核对原建�
   reader.read = async () => next;
   const { game, live } = setup(reader);
   try {
-    const history = await game.call('operations.get', '36', { selector, source: 'history' }, signal()) as OperationLookupV35;
+    const history = await game.call('operations.get', '37', { selector, source: 'history' }, signal()) as OperationLookupV36;
     assert.deepEqual(history.result.lookup, { kind: 'fixedUpgradeFound', record: fixedUpgrade });
     next = { ...capture, lookup: { ...capture.lookup, record: { ...fixedUpgrade, receipt: { ...fixedUpgrade.receipt, building: { index: 99, version: 1 } } } } };
-    await assert.rejects(game.call('operations.get', '36', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector, source: 'history' }, signal()), code('INVALID_HISTORY_RESULT'));
 
     const refunded = { ...fixedUpgrade, target: { ...fixedUpgrade.target, quote: { ...fixedUpgrade.target.quote, cost: -100 } },
       receipt: { ...fixedUpgrade.receipt, charge: -40 } };
     const refundCapture = { ...capture, lookup: { ...capture.lookup, record: refunded } };
     reader.read = async () => refundCapture;
     const args = { selector, source: 'history' } as const;
-    const refund = requireOperationLookup(args, await game.call('operations.get', '36', args, signal()), { access: 'offlineLease' });
+    const refund = requireOperationLookup(args, await game.call('operations.get', '37', args, signal()), { access: 'offlineLease' });
     assert.deepEqual(refund.result.lookup, { kind: 'fixedUpgradeFound', record: refunded });
     for (const charge of [1, -101]) {
       reader.read = async () => ({ ...refundCapture, lookup: { ...refundCapture.lookup, record: { ...refunded, receipt: { ...refunded.receipt, charge } } } });
-      await assert.rejects(game.call('operations.get', '36', args, signal()), code('INVALID_HISTORY_RESULT'));
+      await assert.rejects(game.call('operations.get', '37', args, signal()), code('INVALID_HISTORY_RESULT'));
     }
 
     live.result = query => ({ selector: query.selector, result: { kind: 'live', instanceId: connection.instanceId,
       lookup: { kind: 'fixedUpgradeFound', operationId: fixedUpgrade.operationId, originInstanceId: connection.instanceId,
         state: 'succeeded', mayHaveApplied: true, durability: 'durable', sourceContext: fixedUpgrade.sourceContext,
         target: fixedUpgrade.target, receipt: { ...fixedUpgrade.receipt, registered: false } } } });
-    await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await game.close(); }
 });
 
@@ -969,35 +995,35 @@ test('道路分区服从原加载和提交键，格子及入口齐备才返回�
   const { game, live } = setup(reader);
   try {
     const args = { selector, source: 'history' } as const;
-    const history = await game.call('operations.get', '36', args, signal()) as OperationLookupV35;
+    const history = await game.call('operations.get', '37', args, signal()) as OperationLookupV36;
     assert.deepEqual(history.result.lookup, { kind: 'roadZoningFound', record });
     next = { ...capture, lookup: { ...capture.lookup, record: { ...record, receipt: { ...record.receipt, observedEnabledSides: 'right' } } } };
-    await assert.rejects(game.call('operations.get', '36', args, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', args, signal()), code('INVALID_HISTORY_RESULT'));
     next = { ...capture, lookup: { ...capture.lookup, record: { ...record, submissionKey: { ...record.submissionKey, requestId: 'wrong-request' } } } };
-    await assert.rejects(game.call('operations.get', '36', args, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', args, signal()), code('INVALID_HISTORY_RESULT'));
 
     const refunded = { ...record, target: { ...record.target, expectedNetAmount: -100 },
       receipt: { ...record.receipt, submissionKnowledge: 'unknown', observedEnabledSides: null,
         cellsVerified: false, entrancesVerified: false, settledNetAmount: -40 } } as const;
     const settled = { ...capture, lookup: { ...capture.lookup, record: refunded } };
     reader.read = async () => settled;
-    const lookup = requireOperationLookup(args, await game.call('operations.get', '36', args, signal()), { access: 'offlineLease' });
+    const lookup = requireOperationLookup(args, await game.call('operations.get', '37', args, signal()), { access: 'offlineLease' });
     assert.deepEqual(lookup.result.lookup, { kind: 'roadZoningFound', record: refunded });
     reader.read = async () => ({ ...settled, roadZoningRecord: { ...refunded,
       receipt: { ...refunded.receipt, settledNetAmount: -101 } } });
-    await assert.rejects(game.call('operations.get', '36', args, signal()), code('INVALID_HISTORY_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', args, signal()), code('INVALID_HISTORY_RESULT'));
 
     live.result = query => ({ selector: query.selector, result: { kind: 'live', instanceId: connection.instanceId,
       lookup: { kind: 'roadZoningFound', operationId: record.operationId, originInstanceId: connection.instanceId,
         state: 'succeeded', mayHaveApplied: true, durability: 'durable', sourceContext: record.sourceContext,
         target: record.target, receipt: { ...record.receipt, entrancesVerified: false } } } });
-    await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
 
     live.result = query => ({ selector: query.selector, result: { kind: 'live', instanceId: connection.instanceId,
       lookup: { kind: 'roadZoningFound', operationId: record.operationId, originInstanceId: connection.instanceId,
         state: 'succeeded', mayHaveApplied: true, durability: 'durable', sourceContext: record.sourceContext,
         target: refunded.target, receipt: { ...record.receipt, settledNetAmount: null } } } });
-    await assert.rejects(game.call('operations.get', '36', { selector }, signal()), code('INVALID_GAME_RESULT'));
+    await assert.rejects(game.call('operations.get', '37', { selector }, signal()), code('INVALID_GAME_RESULT'));
   } finally { await game.close(); }
 });
 

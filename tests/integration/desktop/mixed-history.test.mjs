@@ -152,7 +152,7 @@ function cleanup(directory) {
     { windowsHide: true, stdio: 'pipe', timeout: 5000 });
 }
 
-test('Launcher 读回同一检查点的线路时段、颜色、车型选择、零票价、设施政策和道路分区退款', { timeout: 40000 }, async () => {
+test('Launcher 读回同一检查点的税率、线路时段、颜色、车型选择、零票价、设施政策和道路分区退款', { timeout: 40000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const directory = join(homedir(), '.skylineslink/environments', environment);
   const token = randomBytes(32).toString('hex');
@@ -160,7 +160,7 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
     const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
       includeLineDelete: true, includeLineColor: true, includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
-      includeServicePolicy: true, includeRoadZoningSettlement: true,
+      includeServicePolicy: true, includeRoadZoningSettlement: true, includeEconomyTax: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
@@ -187,6 +187,14 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
       assert.equal(receipt.code, 0);
       assert.deepEqual(receipt.value.selector, selector);
       assert.deepEqual(receipt.value.lookup, { kind: 'transportLineDeleteFound', record: deleted });
+    }
+    const [tax] = checkpoint.economyTaxRecords;
+    const taxKey = { kind: 'submissionKey', submissionKey: tax.submissionKey };
+    assert.deepEqual(tax.target, { area: 'commercial', educationLevel: null, resource: 'Food', expectedPercent: 10, desiredPercent: 14 });
+    for (const selector of [taxKey, { kind: 'operationId', operationId: tax.operationId }]) {
+      const result = await read(selector);
+      assert.equal(result.code, 0);
+      assert.deepEqual(result.value.lookup, { kind: 'economyTaxFound', record: tax });
     }
     const [painted] = checkpoint.transportLineColorRecords;
     const colorKey = { kind: 'submissionKey', submissionKey: painted.submissionKey };
@@ -283,6 +291,11 @@ test('Launcher 读回同一检查点的线路时段、颜色、车型选择、�
     invalidDelete.transportLineDeleteRecords[0].receipt.observed.otherLinksMissing = 1;
     await writeFile(historyPath, frame(invalidDelete));
     assert.equal((await read(deletedKey)).code, 87);
+
+    const invalidTax = structuredClone(checkpoint);
+    invalidTax.economyTaxRecords[0].receipt.observed.commercialByResource[0] = 10;
+    await writeFile(historyPath, frame(invalidTax));
+    assert.equal((await read(deletedKey)).code, 87, 'an early matching record cannot hide invalid tax evidence');
 
     const invalidColor = structuredClone(checkpoint);
     invalidColor.transportLineColorRecords[0].receipt.observed.matchingVehicles = 1;

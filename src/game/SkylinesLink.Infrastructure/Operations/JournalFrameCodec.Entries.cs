@@ -4,6 +4,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Operations;
 using SkylinesLink.Application.Simulation;
+using EconomyTaxObservation = SkylinesLink.Contracts.EconomyTaxObservation;
 
 namespace SkylinesLink.Infrastructure.Operations
 {
@@ -20,6 +21,28 @@ namespace SkylinesLink.Infrastructure.Operations
             return EncodeDocument(EncodeRecord(record), Schema(record.SchemaRevision), (byte)record.SchemaRevision,
                 IsTaskMetadata(record.Entry) ? MaximumMetadataPayload : OperationLimits.MaximumRecordPayload, out length);
         }
+
+        private static JObject WriteTaxObservation(EconomyTaxObservation value) => new JObject {
+            ["selectedPercent"] = value.SelectedPercent, ["cityPercent"] = value.CityPercent,
+            ["residentialPercent"] = value.ResidentialPercent, ["commercialPercent"] = value.CommercialPercent,
+            ["industrialPercent"] = value.IndustrialPercent, ["officePercent"] = value.OfficePercent,
+            ["residentialByEducation"] = new JArray(value.ResidentialByEducation),
+            ["resourceNames"] = new JArray(value.ResourceNames),
+            ["commercialByResource"] = new JArray(value.CommercialByResource),
+            ["industrialByResource"] = new JArray(value.IndustrialByResource),
+            ["officeByResource"] = new JArray(value.OfficeByResource),
+        };
+
+        private static EconomyTaxObservation ReadTaxObservation(JObject value) => new() {
+            SelectedPercent = (long)value["selectedPercent"]!, CityPercent = (long)value["cityPercent"]!,
+            ResidentialPercent = (long)value["residentialPercent"]!, CommercialPercent = (long)value["commercialPercent"]!,
+            IndustrialPercent = (long)value["industrialPercent"]!, OfficePercent = (long)value["officePercent"]!,
+            ResidentialByEducation = value["residentialByEducation"]!.Values<long>().ToList(),
+            ResourceNames = value["resourceNames"]!.Values<string>().ToList()!,
+            CommercialByResource = value["commercialByResource"]!.Values<long?>().ToList(),
+            IndustrialByResource = value["industrialByResource"]!.Values<long?>().ToList(),
+            OfficeByResource = value["officeByResource"]!.Values<long?>().ToList(),
+        };
 
         private static JObject EncodeRecord(JournalRecord record)
         {
@@ -40,6 +63,11 @@ namespace SkylinesLink.Infrastructure.Operations
                     body = new JObject { ["kind"] = "transportLineVehicleCountTerminal", ["operationId"] = count.OperationId,
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
+                    break;
+                case EconomyTaxFinished tax:
+                    body = new JObject { ["kind"] = "economyTaxTerminal", ["operationId"] = tax.OperationId,
+                        ["submissionKnowledge"] = Word(tax.Submission), ["reasonCode"] = tax.ReasonCode,
+                        ["observed"] = tax.Observed is { } taxes ? WriteTaxObservation(taxes) : JValue.CreateNull() };
                     break;
                 case TransportLineColorFinished color:
                     body = new JObject { ["kind"] = "transportLineColorTerminal", ["operationId"] = color.OperationId,
@@ -211,6 +239,11 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "economyTaxTerminal":
+                    entry = new EconomyTaxFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["observed"] is JObject taxes ? ReadTaxObservation(taxes) : null);
                     break;
                 case "transportLineColorTerminal":
                     var color = body["observed"] as JObject;

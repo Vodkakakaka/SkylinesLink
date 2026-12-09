@@ -87,6 +87,12 @@ namespace SkylinesLink.Application.Operations
             lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
         }
 
+        public OperationLookupSnapshot BeginEconomyTax(SubmissionKey key, EconomyTaxTarget target, GrantSnapshot subject,
+            string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
         public OperationLookupSnapshot BeginTransportLineColor(SubmissionKey key, TransportLineColorTarget target, GrantSnapshot subject,
             string instanceId, long generation)
         {
@@ -169,6 +175,7 @@ namespace SkylinesLink.Application.Operations
                     BuildingServiceDistrictTarget when executors.ServiceDistrict == null => "SERVICE_DISTRICT_UNAVAILABLE",
                     TransportLineFareTarget when executors.LineFare == null => "TRANSPORT_FARE_UNAVAILABLE",
                     TransportLineVehicleCountTarget when executors.LineVehicleCount == null => "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE",
+                    EconomyTaxTarget when executors.EconomyTax == null => "TAX_CHANGE_UNAVAILABLE",
                     TransportLineColorTarget when executors.LineColor == null => TransportLineColorFinished.ReasonPrefix + "UNAVAILABLE",
                     TransportLineDeleteTarget when executors.LineDelete == null => "TRANSPORT_LINE_DELETE_UNAVAILABLE",
                     TransportLineServiceTarget when executors.LineService == null => "TRANSPORT_LINE_SERVICE_UNAVAILABLE",
@@ -202,6 +209,7 @@ namespace SkylinesLink.Application.Operations
             else if (pending.Intent.Target is BuildingServiceDistrictTarget) TryCommitBuildingServiceDistrictAtSafePoint(pending, executors.ServiceDistrict!);
             else if (pending.Intent.Target is TransportLineFareTarget) TryCommitTransportLineFareAtSafePoint(pending, executors.LineFare!);
             else if (pending.Intent.Target is TransportLineVehicleCountTarget) TryCommitTransportLineVehicleCountAtSafePoint(pending, executors.LineVehicleCount!);
+            else if (pending.Intent.Target is EconomyTaxTarget) TryCommitEconomyTaxAtSafePoint(pending, executors.EconomyTax!);
             else if (pending.Intent.Target is TransportLineColorTarget) TryCommitTransportLineColorAtSafePoint(pending, executors.LineColor!);
             else if (pending.Intent.Target is TransportLineDeleteTarget) TryCommitTransportLineDeleteAtSafePoint(pending, executors.LineDelete!);
             else if (pending.Intent.Target is TransportLineServiceTarget) TryCommitTransportLineServiceAtSafePoint(pending, executors.LineService!);

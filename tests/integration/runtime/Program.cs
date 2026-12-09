@@ -72,6 +72,8 @@ namespace SkylinesLink.RuntimeProbe
                 { Emit(new JObject { ["kind"] = "building-inspection-self-test", ["checks"] = await BuildingInspectionTests.RunAsync(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--building-write-tests")
                 { Emit(new JObject { ["kind"] = "building-write-self-test", ["checks"] = await TaskAuthorityTests.RunBuildingWriteAsync(), ["gameRuntimeValidated"] = false }); return 0; }
+                if (args.Length == 1 && args[0] == "--economy-tax-tests")
+                { Emit(new JObject { ["kind"] = "economy-tax-self-test", ["checks"] = await StopPipeTests.RunEconomyTaxAsync(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--road-pipe-tests")
                 {
                     Emit(new JObject { ["kind"] = "road-pipe-self-test", ["checks"] = await StopPipeTests.RunRoadAsync(),

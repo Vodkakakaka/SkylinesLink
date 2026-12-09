@@ -208,7 +208,55 @@ internal static partial class HistoryCheckpointV2
             if (payload.TryGetProperty("transportLineVehicleCountRecords", out var transportLineVehicleCountRecords)) CheckSettingRows(transportLineVehicleCountRecords, ("expectedCount", "desiredCount"));
             if (payload.TryGetProperty("transportLineDeleteRecords", out var transportLineDeleteRecords)) CheckLineDeletions(transportLineDeleteRecords);
             if (payload.TryGetProperty("transportLineColorRecords", out var transportLineColorRecords)) CheckLineColors(transportLineColorRecords);
+            if (payload.TryGetProperty("economyTaxRecords", out var economyTaxRecords)) CheckEconomyTaxes(economyTaxRecords);
             if (operationCount > 32) throw Corrupt();
+
+            void CheckEconomyTaxes(JsonElement rows)
+            {
+                operationCount += rows.GetArrayLength();
+                foreach (var record in rows.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var context = record.GetProperty("sourceContext");
+                    if (ReadSource(context).State != "ready" || Text(context, "generation") == "0") throw Corrupt();
+                    var target = record.GetProperty("target");
+                    string area = Text(target, "area");
+                    var education = target.GetProperty("educationLevel");
+                    var resource = target.GetProperty("resource");
+                    if (education.ValueKind != JsonValueKind.Null && area != "residential" ||
+                        resource.ValueKind != JsonValueKind.Null && area is "city" or "residential") throw Corrupt();
+
+                    var receipt = record.GetProperty("receipt");
+                    var observed = receipt.GetProperty("observed");
+                    string knowledge = Text(receipt, "submissionKnowledge");
+                    bool same = Number(target, "expectedPercent") == Number(target, "desiredPercent");
+                    if (knowledge == "submitted" && same) throw Corrupt();
+                    if (observed.ValueKind == JsonValueKind.Null) continue;
+                    if (knowledge != (same ? "notSubmitted" : "submitted") ||
+                        Number(target, "desiredPercent") != Number(observed, "selectedPercent")) throw Corrupt();
+
+                    var names = observed.GetProperty("resourceNames");
+                    int count = names.GetArrayLength();
+                    if (count != observed.GetProperty("commercialByResource").GetArrayLength() ||
+                        count != observed.GetProperty("industrialByResource").GetArrayLength() ||
+                        count != observed.GetProperty("officeByResource").GetArrayLength()) throw Corrupt();
+
+                    long? selected;
+                    if (education.ValueKind != JsonValueKind.Null)
+                        selected = observed.GetProperty("residentialByEducation")[education.GetInt32()].GetInt64();
+                    else if (resource.ValueKind != JsonValueKind.Null)
+                    {
+                        string? name = resource.GetString();
+                        int index = 0;
+                        while (index < count && !names[index].ValueEquals(name)) index++;
+                        if (index == count) throw Corrupt();
+                        var rate = observed.GetProperty(area + "ByResource")[index];
+                        selected = rate.ValueKind == JsonValueKind.Null ? null : rate.GetInt64();
+                    }
+                    else selected = Number(observed, area + "Percent");
+                    if (selected != Number(observed, "selectedPercent")) throw Corrupt();
+                }
+            }
 
             void CheckLineColors(JsonElement records)
             {

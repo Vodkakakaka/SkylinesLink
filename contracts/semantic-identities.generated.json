@@ -489,7 +489,12 @@
     "urn:skylineslink:contract:economy-loan-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:economy-loan-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:economy-services-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:economy-services-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:economy-services-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:economy-tax-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:5": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:31": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:37": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:36": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -534,7 +539,8 @@
       "33": "1ad2041b4b21b4518436cc4697e18465b3c50f6c6ee40de85cfa370e0d5247e9",
       "34": "9f4a6a2a4426726bc1e09d5ef54b2a4ae61f536ca3df6a1d8d6919ee47636dd3",
       "35": "f41f4f8a08124c6c596c27a3fc3f1a3e660c641892e0caf9cfe47826c92768a0",
-      "36": "5660b2e05d726f8ac0d6ebf1e5139e351ee852abd9fa0e7052dd0e929006cde7"
+      "36": "5660b2e05d726f8ac0d6ebf1e5139e351ee852abd9fa0e7052dd0e929006cde7",
+      "37": "5b77e12eb66efba8c484db8a0a223804e936c0424770b4087587f44b92630f2e"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -975,6 +981,9 @@
     },
     "economy.services.get": {
       "1": "10700aa601b59f9d5d4f7677d3ba98a20ee7179c4457fb8731928f42cfedf71e"
+    },
+    "economy.taxes.set": {
+      "1": "cdbff5a8e1968bc0975799a41527369eb4f6a6d1a515e9ec66b4da372c0c581d"
     }
   }
 }

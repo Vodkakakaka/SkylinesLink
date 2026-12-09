@@ -119,7 +119,8 @@ namespace SkylinesLink.Mod.Native
                 lineService: policyChanges.SetLineServiceAsync,
                 lineVehicleCount: policyChanges.SetVehicleCountAsync,
                 lineDelete: lineDeletion.RunAsync,
-                lineColor: lineColorChanges.SetAsync);
+                lineColor: lineColorChanges.SetAsync,
+                economyTax: (id, scope, target, apply) => NativeEconomyTaxChange.Apply(this.updateSystem, connection?.Context, id, scope, target, apply));
             sampleSimulation = scope => NativeSimulationSpeed.Observe(updateSystem, scope);
             // These four actual type anchors describe the loaded cohort, regardless
             // of its market/cache path. No AppDomain-first or path fallback.

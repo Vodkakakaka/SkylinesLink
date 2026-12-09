@@ -15,7 +15,10 @@ namespace SkylinesLink.Mod.Native
         private const int EducationLevelCount = 5;
         private const int MaximumResources = 64;
 
-        internal static EconomyTaxesResult Capture(World world, EntityReadQuery query, uint frame)
+        internal static EconomyTaxesResult Capture(World world, EntityReadQuery query, uint frame) =>
+            Capture(world, query.InstanceId, query.Generation, frame);
+
+        internal static EconomyTaxesResult Capture(World world, string instanceId, string generation, uint frame)
         {
             if (world.GetExistingSystemManaged<TaxSystem>() is not { } taxes || !taxes.GetTaxRates().IsCreated)
                 return Unavailable("SOURCE_UNAVAILABLE");
@@ -30,7 +33,7 @@ namespace SkylinesLink.Mod.Native
 
             return new EconomyTaxesResultTaxes {
                 Kind = "taxes",
-                Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
+                Scope = new() { InstanceId = instanceId, Generation = generation },
                 SimulationFrame = frame,
                 City = new() {
                     Percent = taxes.TaxRate,

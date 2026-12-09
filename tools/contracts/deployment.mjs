@@ -120,6 +120,7 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   publicMethods.push('public static TransportLineVehicleCountRecord DecodeTransportLineVehicleCountRecord(JsonElement value) { ValidateTransportLineVehicleCountRecord(value); return ReadTransportLineVehicleCountRecord(value); }');
   publicMethods.push('public static TransportLineDeleteRecord DecodeTransportLineDeleteRecord(JsonElement value) { ValidateTransportLineDeleteRecord(value); return ReadTransportLineDeleteRecord(value); }');
   publicMethods.push('public static TransportLineColorRecord DecodeTransportLineColorRecord(JsonElement value) { ValidateTransportLineColorRecord(value); return ReadTransportLineColorRecord(value); }');
+  publicMethods.push('public static EconomyTaxRecord DecodeEconomyTaxRecord(JsonElement value) { ValidateEconomyTaxRecord(value); return ReadEconomyTaxRecord(value); }');
   publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   publicMethods.push('public static HistoryRecord DecodeHistoryRecord(JsonElement value) { ValidateHistoryRecord(value); return ReadHistoryRecord(value); }');
