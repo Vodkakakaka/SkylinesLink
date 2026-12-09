@@ -510,5 +510,7 @@
   "urn:skylineslink:contract:operation-lookup:39": "37ca5464cbbaa8c35ed66f91e2c86056db98be5b683d684bd49107bc9bba3380",
   "urn:skylineslink:contract:economy-parking-query:1": "df20b890500895ae71233c5893095377c5e3eca382c7cc740d9755f74037b1bb",
   "urn:skylineslink:contract:economy-parking-result:1": "324568b200a1f57daf6a17ee5759453234221895b25942aa1ca8aa329eca31ee",
-  "urn:skylineslink:contract:system-resources-result:2": "42cfd35a2c29e6d7818514e018fbdb21d615b60fc2bba766f1909d438fdf44a9"
+  "urn:skylineslink:contract:system-resources-result:2": "42cfd35a2c29e6d7818514e018fbdb21d615b60fc2bba766f1909d438fdf44a9",
+  "urn:skylineslink:contract:city-policies-query:1": "586eaa886d81d37493258d83a4793bbc714a2d4f8a649ccbb034abf061efc336",
+  "urn:skylineslink:contract:city-policies-result:1": "c95121e7c8f4b9da1bcb47df25222b9607d6050e85600f1152e98f6e4cc84df5"
 }

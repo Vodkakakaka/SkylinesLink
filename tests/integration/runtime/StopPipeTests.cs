@@ -53,6 +53,7 @@ namespace SkylinesLink.RuntimeProbe
             await CheckTransportLineSettingsPort();
             await CheckTransportStopsPort();
             await CheckTaxiStandsPort();
+            await CheckCityPoliciesPort();
             await CheckParkingFeesPort();
             await CheckPlacementAssetResolvePort();
             await CheckBuildingSearchPort();
@@ -1776,6 +1777,40 @@ namespace SkylinesLink.RuntimeProbe
             broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportTaxiStandsResult(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(result, sample), "known zero and an unresolved native request survive the ordinary pipe");
+            await Program.MustComplete(broker.WhenIdle);
+        }
+
+        private static async Task CheckCityPoliciesPort()
+        {
+            Program.Stage = "city policy reads use the selected loaded scope and preserve native policy values";
+            using var fixture = new Fixture(withEntityReads: true);
+            using var observer = await fixture.Connect("observer", fixture.ObserverToken);
+            var scope = fixture.Context.Read();
+            const string tool = "city.policies.get";
+            string generation = scope.Generation.ToString();
+            var query = new JObject {
+                ["scope"] = new JObject { ["instanceId"] = scope.InstanceId, ["generation"] = generation },
+                ["offset"] = 16
+            };
+            await Send(observer, fixture.Limits, "city-policies", tool, query);
+            var broker = fixture.EntityReads!;
+            EntityReadBroker.CaptureWork? work = null;
+            await WaitUntil(() => broker.TryClaim(out work));
+            Check(work!.Query.Kind == EntityReadKind.CityPolicies && work.Query.PageOffset == 16 && work.Query.MatchesScope(scope),
+                "city policy directory capture is tied to the requested page and loaded game");
+            var sample = new CityPoliciesResultCityPolicies {
+                Kind = "cityPolicies", Scope = new() { InstanceId = scope.InstanceId, Generation = generation },
+                SimulationFrame = 253, Offset = 16, NextOffset = null,
+                Policies = new() { new() {
+                    Policy = new() { Index = 51, Version = 4 }, Name = "ExampleCityPolicy", DisplayName = null,
+                    Active = false, Locked = true, Required = false, ExclusiveGroup = null,
+                    Slider = new() { Adjustment = 0, DefaultAdjustment = 0, Minimum = 0, Maximum = 100, Step = 5, Unit = "percentage" }
+                } }
+            };
+            broker.Complete(work, new EntityReadCapture(scope, sample));
+            var result = (await Read(observer, fixture.Limits, tool))["result"]!;
+            Check(JToken.DeepEquals(result, ContractCodec.EncodeCityPoliciesResult(sample)),
+                "the named pipe preserves policy identity, unknown title, lock, and explicit zero adjustment");
             await Program.MustComplete(broker.WhenIdle);
         }
 

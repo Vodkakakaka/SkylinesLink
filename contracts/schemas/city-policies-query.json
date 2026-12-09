@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-policies-query:1",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "offset": {
+      "description": "从返回的 nextOffset 继续查看当前加载中的政策。初次读取使用 0。",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 512
+    }
+  },
+  "required": ["scope", "offset"],
+  "additionalProperties": false
+}

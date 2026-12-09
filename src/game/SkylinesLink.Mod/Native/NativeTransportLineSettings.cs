@@ -97,7 +97,7 @@ namespace SkylinesLink.Mod.Native
             writers.Complete();
             if (!NativeEntityRead.Published(entities, line) || !NativeTransportLines.IsTransportLine(entities, line) ||
                 !NativeEntityRead.Published(entities, first) || !entities.TryGetBuffer<Policy>(line, true, out var policies) ||
-                policies.Length > MaximumPolicies || ReadSetting(policies, first) is not { } firstPolicy)
+                policies.Length > MaximumPolicies || NativePolicyState.Read(policies, first) is not { } firstPolicy)
                 return null;
             var route = entities.GetComponentData<Route>(line);
             if (day == Entity.Null)
@@ -106,7 +106,7 @@ namespace SkylinesLink.Mod.Native
                 return inactive == firstPolicy.Active ? inactive ? "inactive" : "active" : null;
             }
 
-            if (!NativeEntityRead.Published(entities, day) || ReadSetting(policies, day) is not { } dayPolicy)
+            if (!NativeEntityRead.Published(entities, day) || NativePolicyState.Read(policies, day) is not { } dayPolicy)
                 return null;
             bool dayOnly = RouteUtils.CheckOption(route, RouteOption.Day);
             bool nightOnly = RouteUtils.CheckOption(route, RouteOption.Night);
@@ -181,7 +181,7 @@ namespace SkylinesLink.Mod.Native
             writers.Complete();
             if (!NativeTransportLines.IsTransportLine(entities, line) ||
                 !entities.TryGetBuffer<Policy>(line, true, out var policies) || policies.Length > MaximumPolicies ||
-                ReadSetting(policies, policy) is not { Active: true, Adjustment: double observed } || observed != adjustment ||
+                NativePolicyState.Read(policies, policy) is not { Active: true, Adjustment: double observed } || observed != adjustment ||
                 !entities.TryGetBuffer<RouteModifier>(line, true, out var modifiers) || !snapshot.MatchesRequestedModifier(modifiers, desired))
                 return null;
 
@@ -202,7 +202,7 @@ namespace SkylinesLink.Mod.Native
             if (!writers.IsCompleted) return null;
             writers.Complete();
             if (!entities.TryGetBuffer<Policy>(line, true, out var policies) || policies.Length > MaximumPolicies ||
-                ReadSetting(policies, policy) is not { } actual) return null;
+                NativePolicyState.Read(policies, policy) is not { } actual) return null;
             return ConfiguredAmount(actual.Active, actual.Adjustment);
         }
 
@@ -234,33 +234,13 @@ namespace SkylinesLink.Mod.Native
             PrefabSystem prefabs, PolicyPrefab? policy, DynamicBuffer<Policy> policies)
         {
             if (policy == null || !prefabs.TryGetEntity(policy, out var entity) || !NativeEntityRead.Published(entities, entity) ||
-                !entities.TryGetComponent<PolicySliderData>(entity, out var limits) ||
-                !math.all(math.isfinite(new float4(limits.m_Range.min, limits.m_Range.max, limits.m_Step, limits.m_Default))) ||
-                limits.m_Range.min > limits.m_Range.max || limits.m_Step < 0)
+                !entities.TryGetComponent<PolicySliderData>(entity, out var limits) || !NativePolicyState.ValidSlider(limits))
                 return null;
-            string? unit = (PolicySliderUnit)limits.m_Unit switch {
-                PolicySliderUnit.money => "money",
-                PolicySliderUnit.percentage => "percentage",
-                PolicySliderUnit.integer => "integer",
-                _ => null,
-            };
-            if (unit == null || ReadSetting(policies, entity) is not { } value) return null;
+            string? unit = NativePolicyState.Unit(limits);
+            if (unit == null || NativePolicyState.Read(policies, entity) is not { } value) return null;
             return (entity, value.Active, value.Adjustment, unit, limits);
         }
 
-        private static (bool Active, double? Adjustment)? ReadSetting(DynamicBuffer<Policy> policies, Entity entity)
-        {
-            bool active = false;
-            double? adjustment = null;
-            foreach (var value in policies)
-            {
-                if (value.m_Policy != entity) continue;
-                if (adjustment.HasValue || !math.isfinite(value.m_Adjustment)) return null;
-                adjustment = value.m_Adjustment;
-                active = (value.m_Flags & PolicyFlags.Active) != 0;
-            }
-            return (active, adjustment);
-        }
 
         internal static TransportLineSettingsResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }

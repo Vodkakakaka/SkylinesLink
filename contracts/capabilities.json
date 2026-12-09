@@ -694,6 +694,15 @@
       "output": "module-runtime-page"
     },
     {
+      "id": "city.policies.get",
+      "toolName": "skylines_city_policies_get",
+      "schemaRevision": "1",
+      "description": "List native city-wide policy state, locks, exclusivity and adjustment bounds in the selected loaded world. 读取当前加载的全城政策状态、锁定、互斥和滑块范围。",
+      "input": "city-policies-query",
+      "effect": "read",
+      "output": "city-policies-result"
+    },
+    {
       "id": "city.overview",
       "toolName": "skylines_city_overview",
       "schemaRevision": "2",

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-policies-result:1",
+  "description": "全城级政策的当前原生配置。实际经营和交通效果需要另行观察。",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "const": "cityPolicies", "type": "string" },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "simulationFrame": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 512 },
+        "nextOffset": { "type": ["integer", "null"], "minimum": 1, "maximum": 512 },
+        "policies": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Policy" } }
+      },
+      "required": ["kind", "scope", "simulationFrame", "offset", "nextOffset", "policies"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": { "const": "unavailable", "type": "string" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "Entity": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "policy": { "$ref": "#/$defs/Entity" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "displayName": { "type": ["string", "null"], "minLength": 1, "maxLength": 256 },
+        "active": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "required": { "type": "boolean" },
+        "exclusiveGroup": {
+          "description": "同组内启用一项时，原版可停用已启用的其他项。",
+          "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }]
+        },
+        "slider": {
+          "description": "原版政策界面的数值与单位。null 表示该政策无滑块。",
+          "anyOf": [{ "$ref": "#/$defs/Slider" }, { "type": "null" }]
+        }
+      },
+      "required": ["policy", "name", "displayName", "active", "locked", "required", "exclusiveGroup", "slider"],
+      "additionalProperties": false
+    },
+    "FiniteFloat": { "type": "number", "minimum": -3.403e38, "maximum": 3.403e38 },
+    "Slider": {
+      "type": "object",
+      "properties": {
+        "adjustment": { "$ref": "#/$defs/FiniteFloat" },
+        "defaultAdjustment": { "$ref": "#/$defs/FiniteFloat" },
+        "minimum": { "$ref": "#/$defs/FiniteFloat" },
+        "maximum": { "$ref": "#/$defs/FiniteFloat" },
+        "step": { "type": "number", "minimum": 0, "maximum": 3.403e38 },
+        "unit": { "type": ["string", "null"], "minLength": 1, "maxLength": 32 }
+      },
+      "required": ["adjustment", "defaultAdjustment", "minimum", "maximum", "step", "unit"],
+      "additionalProperties": false
+    }
+  }
+}
