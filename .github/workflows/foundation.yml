@@ -52,8 +52,6 @@ jobs:
           dotnet restore SkylinesLink.slnx --locked-mode
       - name: Test package boundaries
         run: pnpm test:core
-      - name: Build foundation
-        run: pnpm build
       - name: Test foundation
         run: pnpm test
       - name: Build NativeAOT desktop
