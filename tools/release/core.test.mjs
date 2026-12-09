@@ -30,7 +30,9 @@ test('Core 源码保留实际使用的工具和包管理配置', () => {
 const root = resolve(import.meta.dirname, '../..');
 
 test('两个发行入口共用同一清单，额外文件和内容漂移拒绝生成成功结果', { skip: process.platform !== 'win32' }, () => {
-  const temp = mkdtempSync(join(realpathSync(tmpdir()), 'sl-carrier 完整 '));
+  const artifacts = join(root, 'artifacts');
+  mkdirSync(artifacts, { recursive: true });
+  const temp = realpathSync.native(mkdtempSync(join(artifacts, 'sl-carrier 完整 ')));
   const core = join(temp, 'core');
   const host = join(core, 'host');
   const payload = join(host, 'host.cjs');

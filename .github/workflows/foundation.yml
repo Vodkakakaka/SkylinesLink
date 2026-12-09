@@ -50,12 +50,12 @@ jobs:
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet restore SkylinesLink.slnx --locked-mode
+      - name: Test package boundaries
+        run: pnpm test:core
       - name: Build foundation
         run: pnpm build
       - name: Test foundation
         run: pnpm test
-      - name: Test package boundaries
-        run: pnpm test:core
       - name: Build NativeAOT desktop
         run: pnpm build:aot
       # The report records elevation. Elevated CI does not establish
