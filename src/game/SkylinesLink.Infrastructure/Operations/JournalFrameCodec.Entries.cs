@@ -64,6 +64,11 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case EconomyServiceFeeFinished serviceFee:
+                    body = new JObject { ["kind"] = "economyServiceFeeTerminal", ["operationId"] = serviceFee.OperationId,
+                        ["submissionKnowledge"] = Word(serviceFee.Submission), ["reasonCode"] = serviceFee.ReasonCode,
+                        ["observed"] = serviceFee.Observed is double rate ? new JValue(rate) : JValue.CreateNull() };
+                    break;
                 case EconomyTaxFinished tax:
                     body = new JObject { ["kind"] = "economyTaxTerminal", ["operationId"] = tax.OperationId,
                         ["submissionKnowledge"] = Word(tax.Submission), ["reasonCode"] = tax.ReasonCode,
@@ -239,6 +244,10 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "economyServiceFeeTerminal":
+                    entry = new EconomyServiceFeeFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (double?)body["observed"]);
                     break;
                 case "economyTaxTerminal":
                     entry = new EconomyTaxFinished((string)body["operationId"]!,

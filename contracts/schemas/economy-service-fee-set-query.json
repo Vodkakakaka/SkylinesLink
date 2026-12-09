@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:economy-service-fee-set-query:1",
+  "description": "按当前加载的服务资格设置一项市级服务收费。费率单位和正常范围来自 economy.services.get。0 表示免费。原值与目标值按游戏的单精度费率处理。",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "target": { "$ref": "#/$defs/EconomyServiceFeeCommand" },
+    "submissionKey": { "$ref": "#/$defs/SubmissionKey" }
+  },
+  "required": ["scope", "target", "submissionKey"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    },
+    "EconomyServiceReference": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "EconomyServiceFeeRate": { "type": "number", "minimum": 0, "maximum": 3.4028234663852886e38 },
+    "EconomyServiceFeeCommand": {
+      "type": "object",
+      "properties": {
+        "servicePrefab": { "$ref": "#/$defs/EconomyServiceReference" },
+        "resource": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "expectedRate": { "$ref": "#/$defs/EconomyServiceFeeRate" },
+        "desiredRate": { "$ref": "#/$defs/EconomyServiceFeeRate" }
+      },
+      "required": ["servicePrefab", "resource", "expectedRate", "desiredRate"],
+      "additionalProperties": false
+    }
+  }
+}

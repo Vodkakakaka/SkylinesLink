@@ -209,7 +209,30 @@ internal static partial class HistoryCheckpointV2
             if (payload.TryGetProperty("transportLineDeleteRecords", out var transportLineDeleteRecords)) CheckLineDeletions(transportLineDeleteRecords);
             if (payload.TryGetProperty("transportLineColorRecords", out var transportLineColorRecords)) CheckLineColors(transportLineColorRecords);
             if (payload.TryGetProperty("economyTaxRecords", out var economyTaxRecords)) CheckEconomyTaxes(economyTaxRecords);
+            if (payload.TryGetProperty("economyServiceFeeRecords", out var serviceFeeRecords)) CheckServiceFees(serviceFeeRecords);
             if (operationCount > 32) throw Corrupt();
+
+            void CheckServiceFees(JsonElement rows)
+            {
+                operationCount += rows.GetArrayLength();
+                foreach (var record in rows.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var scope = record.GetProperty("sourceContext");
+                    var target = record.GetProperty("target");
+                    if (ReadSource(scope).State != "ready" || Text(scope, "generation") == "0" ||
+                        string.IsNullOrWhiteSpace(Text(target, "resource"))) throw Corrupt();
+                    double expected = (float)target.GetProperty("expectedRate").GetDouble();
+                    double desired = (float)target.GetProperty("desiredRate").GetDouble();
+                    var receipt = record.GetProperty("receipt");
+                    var observed = receipt.GetProperty("observed");
+                    string submission = Text(receipt, "submissionKnowledge");
+                    if (expected == desired && submission == "submitted" ||
+                        observed.ValueKind != JsonValueKind.Null &&
+                        (submission != (expected == desired ? "notSubmitted" : "submitted") || observed.GetDouble() != desired))
+                        throw Corrupt();
+                }
+            }
 
             void CheckEconomyTaxes(JsonElement rows)
             {

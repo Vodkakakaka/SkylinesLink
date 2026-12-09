@@ -24,7 +24,8 @@ namespace SkylinesLink.Application.Operations
             TransportLineServiceHistorySnapshot[]? transportLineServices = null,
             TransportLineVehicleCountHistorySnapshot[]? transportLineVehicleCounts = null,
             TransportLineDeleteHistorySnapshot[]? transportLineDeletions = null,
-            TransportLineColorHistorySnapshot[]? transportLineColors = null, EconomyTaxHistorySnapshot[]? economyTaxes = null)
+            TransportLineColorHistorySnapshot[]? transportLineColors = null, EconomyTaxHistorySnapshot[]? economyTaxes = null,
+            EconomyServiceFeeHistorySnapshot[]? economyServiceFees = null)
         {
             Source = source;
             Records = Array.AsReadOnly(records);
@@ -69,6 +70,8 @@ namespace SkylinesLink.Application.Operations
                 : (IReadOnlyList<TransportLineColorHistorySnapshot>)Array.Empty<TransportLineColorHistorySnapshot>();
             EconomyTaxes = economyTaxes != null ? Array.AsReadOnly(economyTaxes)
                 : (IReadOnlyList<EconomyTaxHistorySnapshot>)Array.Empty<EconomyTaxHistorySnapshot>();
+            EconomyServiceFees = economyServiceFees != null ? Array.AsReadOnly(economyServiceFees)
+                : (IReadOnlyList<EconomyServiceFeeHistorySnapshot>)Array.Empty<EconomyServiceFeeHistorySnapshot>();
         }
 
         /// <summary>原混合日志中的完整Task决定，保留原全局序号；不是当前现场或待执行计划。</summary>
@@ -96,6 +99,7 @@ namespace SkylinesLink.Application.Operations
         public IReadOnlyList<TransportLineDeleteHistorySnapshot> TransportLineDeletions { get; }
         public IReadOnlyList<TransportLineColorHistorySnapshot> TransportLineColors { get; }
         public IReadOnlyList<EconomyTaxHistorySnapshot> EconomyTaxes { get; }
+        public IReadOnlyList<EconomyServiceFeeHistorySnapshot> EconomyServiceFees { get; }
 
         public TaskHistorySelection SelectTaskStopDecision(string taskId, long expectedControlVersion)
         {
@@ -137,7 +141,7 @@ namespace SkylinesLink.Application.Operations
                 throw new OperationRejectedException("HISTORY_UNAVAILABLE");
         }
 
-        public OperationHistoryCheckpointV31 ToCurrentContract()
+        public OperationHistoryCheckpointV32 ToCurrentContract()
         {
             RequireTaskHistory();
             List<OperationHistoryCheckpointV11LoadReasonsItem>? loadReasons = null;
@@ -153,7 +157,7 @@ namespace SkylinesLink.Application.Operations
                 if (row.IsFixedUpgrade) (upgrades ??= new List<FixedUpgradeRecordV2>()).Add(row.ToFixedContractV2());
                 else (buildings ??= new List<BuildingBuildRecord>()).Add(row.ToContract());
             }
-            return new OperationHistoryCheckpointV31 {
+            return new OperationHistoryCheckpointV32 {
                 Base = ToBaseContract(),
                 SaveRecords = WriteRows(SaveRecords, row => row.ToContract()),
                 AutosaveRecords = WriteRows(AutosaveRecords, row => row.ToContract()),
@@ -180,6 +184,7 @@ namespace SkylinesLink.Application.Operations
                 TransportLineDeleteRecords = WriteRows(TransportLineDeletions, row => row.ToContract()),
                 TransportLineColorRecords = WriteRows(TransportLineColors, row => row.ToContract()),
                 EconomyTaxRecords = WriteRows(EconomyTaxes, row => row.ToContract()),
+                EconomyServiceFeeRecords = WriteRows(EconomyServiceFees, row => row.ToContract()),
             };
         }
 
@@ -246,6 +251,7 @@ namespace SkylinesLink.Application.Operations
             List<TransportLineDeleteHistorySnapshot>? lineDeletions = null;
             List<TransportLineColorHistorySnapshot>? lineColors = null;
             List<EconomyTaxHistorySnapshot>? taxes = null;
+            List<EconomyServiceFeeHistorySnapshot>? serviceFees = null;
             List<OperationHistoryCheckpointV11LoadReasonsItem>? loadReasons = null;
             foreach (var operation in folded.Operations.Where(operation => operation.FinalSequence.HasValue).OrderBy(operation => operation.FinalSequence))
             {
@@ -295,6 +301,9 @@ namespace SkylinesLink.Application.Operations
                     case TransportLineVehicleCountFinished:
                         (lineVehicleCounts ??= new List<TransportLineVehicleCountHistorySnapshot>()).Add(TransportLineVehicleCountHistorySnapshot.FromOperationFacts(operation));
                         break;
+                    case EconomyServiceFeeFinished:
+                        (serviceFees ??= new List<EconomyServiceFeeHistorySnapshot>()).Add(EconomyServiceFeeHistorySnapshot.FromOperationFacts(operation));
+                        break;
                     case EconomyTaxFinished:
                         (taxes ??= new List<EconomyTaxHistorySnapshot>()).Add(EconomyTaxHistorySnapshot.FromOperationFacts(operation));
                         break;
@@ -320,12 +329,12 @@ namespace SkylinesLink.Application.Operations
             return ReadMixedRows(value, saves, autosaves, simulations, advances, milestones, development, land, resumeProofs,
                 loadReasons, gameExits, names, paint, road?.ToArray(), buildings, upgrades, zoning?.ToArray(),
                 policies?.ToArray(), districts?.ToArray(), fares?.ToArray(), vehicleSelections?.ToArray(), lineServices?.ToArray(),
-                lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray(), taxes?.ToArray());
+                lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray(), taxes?.ToArray(), serviceFees?.ToArray());
         }
 
-        public static HistoryProjection FromContract(OperationHistoryCheckpointV31 value)
+        public static HistoryProjection FromContract(OperationHistoryCheckpointV32 value)
         {
-            ContractCodec.EncodeOperationHistoryCheckpointV31(value ?? throw new ArgumentNullException(nameof(value)));
+            ContractCodec.EncodeOperationHistoryCheckpointV32(value ?? throw new ArgumentNullException(nameof(value)));
             return ReadMixedRows(value.Base, ReadRows(value.SaveRecords), ReadRows(value.AutosaveRecords),
                 ReadRows(value.SimulationRecords), ReadRows(value.AdvanceRecords), ReadRows(value.MilestoneRecords),
                 ReadRows(value.DevelopmentRecords), ReadRows(value.LandPurchaseRecords), ReadRows(value.TaskResumeProofs),
@@ -341,7 +350,8 @@ namespace SkylinesLink.Application.Operations
                 MapRows(value.TransportLineVehicleCountRecords, row => new TransportLineVehicleCountHistorySnapshot(row)),
                 MapRows(value.TransportLineDeleteRecords, row => new TransportLineDeleteHistorySnapshot(row)),
                 MapRows(value.TransportLineColorRecords, row => new TransportLineColorHistorySnapshot(row)),
-                MapRows(value.EconomyTaxRecords, row => new EconomyTaxHistorySnapshot(row)));
+                MapRows(value.EconomyTaxRecords, row => new EconomyTaxHistorySnapshot(row)),
+                MapRows(value.EconomyServiceFeeRecords, row => new EconomyServiceFeeHistorySnapshot(row)));
         }
 
         private static IReadOnlyList<T> ReadRows<T>(Optional<List<T>> rows)
@@ -364,14 +374,14 @@ namespace SkylinesLink.Application.Operations
             TransportLineServiceHistorySnapshot[]? lineServices = null,
             TransportLineVehicleCountHistorySnapshot[]? lineVehicleCounts = null,
             TransportLineDeleteHistorySnapshot[]? lineDeletions = null, TransportLineColorHistorySnapshot[]? lineColors = null,
-            EconomyTaxHistorySnapshot[]? taxes = null)
+            EconomyTaxHistorySnapshot[]? taxes = null, EconomyServiceFeeHistorySnapshot[]? serviceFees = null)
         {
             if (value.Records.Count + saves.Count + autosaves.Count + (simulations?.Count ?? 0) + (advances?.Count ?? 0) +
                 (milestones?.Count ?? 0) + (development?.Count ?? 0) + (land?.Count ?? 0) + (gameExits?.Count ?? 0) +
                 (names?.Count ?? 0) + (paint?.Count ?? 0) + (road?.Length ?? 0) + (buildings?.Count ?? 0) +
                 (upgrades?.Count ?? 0) + (zoning?.Length ?? 0) + (policies?.Length ?? 0) + (districts?.Length ?? 0) + (fares?.Length ?? 0) +
                 (vehicleSelections?.Length ?? 0) + (lineServices?.Length ?? 0) + (lineVehicleCounts?.Length ?? 0) +
-                (lineDeletions?.Length ?? 0) + (lineColors?.Length ?? 0) + (taxes?.Length ?? 0) > OperationLimits.MaximumRetained ||
+                (lineDeletions?.Length ?? 0) + (lineColors?.Length ?? 0) + (taxes?.Length ?? 0) + (serviceFees?.Length ?? 0) > OperationLimits.MaximumRetained ||
                 value.TaskRecords.Count >= OperationLimits.MaximumFrames)
                 throw new ArgumentException("Mixed history row bound invalid.", nameof(value));
             var source = new HistorySourceSnapshot(value.Source);
@@ -466,6 +476,9 @@ namespace SkylinesLink.Application.Operations
             if (lineVehicleCounts != null)
                 foreach (var record in lineVehicleCounts)
                     RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
+            if (serviceFees != null)
+                foreach (var record in serviceFees)
+                    RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
             if (taxes != null)
                 foreach (var record in taxes)
                     RequireOperationIdentity(record.OperationId, record.Key, record.TerminalSequence);
@@ -506,7 +519,7 @@ namespace SkylinesLink.Application.Operations
             if (proofs?.Count > 0) throw new ArgumentException("Mixed history task save source has no decision.", nameof(value));
             return new HistoryProjection(source, records, taskRecords, reducer.Snapshot(), saveRecords, autosaveRecords, simulationRecords,
                 advanceRecords, milestoneRecords, developmentRecords, landPurchaseRecords, gameExitRecords, objectNameRecords, zonePaintRecords,
-                roadBuildRecords, buildingBuildRecords, zoning, policies, districts, fares, vehicleSelections, lineServices, lineVehicleCounts, lineDeletions, lineColors, taxes);
+                roadBuildRecords, buildingBuildRecords, zoning, policies, districts, fares, vehicleSelections, lineServices, lineVehicleCounts, lineDeletions, lineColors, taxes, serviceFees);
 
             void RequireOperationIdentity(string id, SubmissionKey key, long sequence)
             {

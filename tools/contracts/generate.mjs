@@ -101,7 +101,7 @@ for (const name of ['transport-line-vehicle-selection-set-query',
   'transport-line-service-set-query', 'operation-journal-record-v34',
   'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
   'transport-line-delete-query', 'operation-journal-record-v36', 'transport-line-color-set-query',
-  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-history-checkpoint-v31']) historyNames.add(name);
+  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-history-checkpoint-v32']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -583,6 +583,7 @@ const lineVehicleCountRecord=operationCheckpoint.properties.transportLineVehicle
 const lineDeleteRecord=operationCheckpoint.properties.transportLineDeleteRecords.items;
 const lineColorRecord=operationCheckpoint.properties.transportLineColorRecords.items;
 const economyTaxRecord=operationCheckpoint.properties.economyTaxRecords.items;
+const economyServiceFeeRecord=operationCheckpoint.properties.economyServiceFeeRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
@@ -610,6 +611,9 @@ const sharedTypes={HistoryRecord:checkpointModel.properties.records.items,
   EconomyTaxRecord:economyTaxRecord,
   EconomyTaxReceipt:economyTaxRecord.properties.receipt,
   EconomyTaxObservation:economyTaxRecord.properties.receipt.properties.observed,
+  EconomyServiceFeeCommand:economyServiceFeeRecord.properties.target,
+  EconomyServiceFeeRecord:economyServiceFeeRecord,
+  EconomyServiceFeeReceipt:economyServiceFeeRecord.properties.receipt,
   TransportLineVehicleCountReceipt:lineVehicleCountRecord.properties.receipt,
   TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
   TransportVehicleSelectionRecord:vehicleSelectionRecord,

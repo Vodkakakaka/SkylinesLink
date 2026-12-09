@@ -614,6 +614,19 @@ namespace SkylinesLink.Mod.Connection
                     query.Scope.InstanceId, generation);
                 return WriteAcceptance(key, receipt);
             }
+            if (capabilityId == "economy.services.fee.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_FEE_UNAVAILABLE");
+                var query = ContractCodec.DecodeEconomyServiceFeeSetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                EconomyServiceFeeTarget target;
+                try { target = new EconomyServiceFeeTarget((int)query.Target.ServicePrefab.Index, (int)query.Target.ServicePrefab.Version,
+                    query.Target.Resource, query.Target.ExpectedRate, query.Target.DesiredRate); }
+                catch (ArgumentException) { throw new OperationRejectedException("INVALID_SERVICE_FEE"); }
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginEconomyServiceFee(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
             if (capabilityId == "economy.taxes.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("TAX_CHANGE_UNAVAILABLE");

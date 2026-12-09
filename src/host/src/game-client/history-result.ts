@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV36,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV37,
   type TransportLineFareCommand, type TransportLineFareReceipt, type EconomyTaxCommand, type EconomyTaxReceipt,
+  type EconomyServiceFeeCommand, type EconomyServiceFeeReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
   type TransportLineServiceCommand, type TransportLineServiceReceipt,
   type TransportLineDeleteReceipt, type LineColor, type TransportLineColorCommand, type TransportLineColorReceipt,
@@ -310,6 +311,16 @@ function colorReceiptState(target: TransportLineColorCommand, receipt: Transport
   return complete ? 'succeeded' : 'unknown';
 }
 
+function validServiceFeeReceipt(target: EconomyServiceFeeCommand, receipt: EconomyServiceFeeReceipt | null): boolean {
+  if (target.resource.trim().length === 0) return false;
+  if (receipt === null) return true;
+  const expected = Math.fround(target.expectedRate), desired = Math.fround(target.desiredRate);
+  const same = expected === desired;
+  return !(same && receipt.submissionKnowledge === 'submitted') &&
+    (receipt.observed === null ||
+      receipt.submissionKnowledge === (same ? 'notSubmitted' : 'submitted') && receipt.observed === desired);
+}
+
 function validTaxReceipt(target: EconomyTaxCommand, receipt: EconomyTaxReceipt | null): boolean {
   const { area, educationLevel, resource, expectedPercent, desiredPercent } = target;
   if (educationLevel !== null && area !== 'residential' ||
@@ -394,6 +405,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = validRoadZoningFacts(record.target, scope, record.receipt); break;
     case 'transportLineDeleteFound':
       valid = playing && validDeletionReceipt(record.receipt); break;
+    case 'economyServiceFeeFound':
+      valid = playing && validServiceFeeReceipt(record.target, record.receipt); break;
     case 'economyTaxFound':
       valid = playing && validTaxReceipt(record.target, record.receipt); break;
     case 'transportLineColorFound':
@@ -437,11 +450,11 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV36 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV37 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV36, value); }
+  try { requireContract(schemaIds.OperationLookupV37, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV36;
+  const result = value as OperationLookupV37;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -452,10 +465,13 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
-    if (lookup.kind === 'economyTaxFound') {
-      const { sourceContext: scope, target, receipt } = lookup;
+    if (lookup.kind === 'economyTaxFound' || lookup.kind === 'economyServiceFeeFound') {
+      const { sourceContext: scope, receipt } = lookup;
+      const matches = lookup.kind === 'economyTaxFound'
+        ? validTaxReceipt(lookup.target, lookup.receipt)
+        : validServiceFeeReceipt(lookup.target, lookup.receipt);
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
-          scope.generation === '0' || !generation(scope.generation) || !validTaxReceipt(target, receipt)) throw invalidLookup();
+          scope.generation === '0' || !generation(scope.generation) || !matches) throw invalidLookup();
       if (receipt === null) {
         if (lookup.state === 'succeeded') throw invalidLookup();
       } else {

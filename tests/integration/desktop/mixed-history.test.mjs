@@ -196,6 +196,13 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
       assert.equal(result.code, 0);
       assert.deepEqual(result.value.lookup, { kind: 'economyTaxFound', record: tax });
     }
+    const [feeAdjustment] = checkpoint.economyServiceFeeRecords;
+    const feeAdjustmentKey = { kind: 'submissionKey', submissionKey: feeAdjustment.submissionKey };
+    assert.equal(feeAdjustment.receipt.observed, Math.fround(0.1));
+    const feeRead = await read(feeAdjustmentKey);
+    assert.equal(feeRead.code, 0);
+    assert.deepEqual(feeRead.value.lookup, { kind: 'economyServiceFeeFound', record: feeAdjustment });
+
     const [painted] = checkpoint.transportLineColorRecords;
     const colorKey = { kind: 'submissionKey', submissionKey: painted.submissionKey };
     assert.deepEqual(painted.target.desired, { red: 255, green: 128, blue: 0, alpha: 255 });
@@ -291,6 +298,11 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
     invalidDelete.transportLineDeleteRecords[0].receipt.observed.otherLinksMissing = 1;
     await writeFile(historyPath, frame(invalidDelete));
     assert.equal((await read(deletedKey)).code, 87);
+
+    const invalidFee = structuredClone(checkpoint);
+    invalidFee.economyServiceFeeRecords[0].receipt.observed = 0.1;
+    await writeFile(historyPath, frame(invalidFee));
+    assert.equal((await read(feeAdjustmentKey)).code, 87, 'a non-native exact value is not a verified fee receipt');
 
     const invalidTax = structuredClone(checkpoint);
     invalidTax.economyTaxRecords[0].receipt.observed.commercialByResource[0] = 10;

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Colossal.Entities;
+using Game;
 using Game.City;
 using Game.Prefabs;
 using Game.Simulation;
+using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Observation;
+using SkylinesLink.Application.Operations;
 using SkylinesLink.Contracts;
 using Unity.Collections;
 using Unity.Entities;
@@ -63,11 +66,72 @@ namespace SkylinesLink.Mod.Native
             };
         }
 
+        internal static EconomyServiceFeeFinished SetFee(UpdateSystem update, WorldContextTracker? context, string id,
+            WorldContextSnapshot scope, EconomyServiceFeeTarget target, Action<Action> applyIfCurrent)
+        {
+            if (NativeMenuBindings.ReadCityMutationContext(update, scope, out var world, out _) is { } blocked)
+                return Rejected(blocked);
+            if (world.GetExistingSystemManaged<CitySystem>() is not { } citySystem ||
+                context?.Read() is not { } currentScope || currentScope.State != "ready" ||
+                currentScope.InstanceId != scope.InstanceId || currentScope.Generation != scope.Generation)
+                return Rejected("SERVICE_FEE_SOURCE_UNAVAILABLE");
+
+            var entities = world.EntityManager;
+            var service = new Entity { Index = target.Index, Version = target.Version };
+            if (!TryServiceData(entities, service, out _) || entities.HasEnabledComponent<Locked>(service))
+                return Rejected("SERVICE_UNAVAILABLE_OR_LOCKED");
+            var city = citySystem.City;
+            if (!NativeEntityRead.Published(entities, city) ||
+                !Enum.TryParse(target.Resource, out PlayerResource resource) ||
+                resource.ToString() != target.Resource || !CityFee(resource) ||
+                !entities.TryGetBuffer<CollectedCityServiceFeeData>(service, true, out var resources) ||
+                !entities.TryGetBuffer<ServiceFee>(city, true, out var currentRates) ||
+                resources.Length > MaximumEntries || currentRates.Length > MaximumEntries)
+                return Rejected("SERVICE_FEE_UNAVAILABLE");
+
+            bool belongsToService = false;
+            foreach (var item in resources)
+                if (item.m_PlayerResource == (int)resource) { belongsToService = true; break; }
+            if (!belongsToService || !TryFeeParameters(entities, out var parameters))
+                return Rejected("SERVICE_FEE_UNAVAILABLE");
+
+            var limits = parameters.GetFeeParameters(resource);
+            if (!limits.m_Adjustable) return Rejected("SERVICE_FEE_FIXED");
+            if (Finite(limits.m_Max) is not double maximum || maximum < target.DesiredRate)
+                return Rejected("SERVICE_FEE_OUT_OF_RANGE");
+            if (!ServiceFeeSystem.TryGetFee(resource, currentRates, out float current) ||
+                Finite(current) == null || current < 0)
+                return Rejected("SERVICE_FEE_UNAVAILABLE");
+            if (current != target.ExpectedRate) return Rejected("SERVICE_FEE_CHANGED");
+            if (current == target.DesiredRate)
+                return new(id, SubmissionKnowledge.NotSubmitted, "SERVICE_FEE_UNCHANGED", current);
+
+            bool invoked = false;
+            applyIfCurrent(() =>
+            {
+                invoked = true;
+                ServiceFeeSystem.SetFee(resource, entities.GetBuffer<ServiceFee>(city), target.DesiredRate);
+            });
+            if (!invoked) return Rejected("SERVICE_FEE_COMMIT_REJECTED");
+            if (!ServiceFeeSystem.TryGetFee(resource, entities.GetBuffer<ServiceFee>(city, true), out float observed) ||
+                observed != target.DesiredRate)
+                return new(id, SubmissionKnowledge.Submitted, "SERVICE_FEE_UNCONFIRMED");
+            return new(id, SubmissionKnowledge.Submitted, "SERVICE_FEE_APPLIED", observed);
+
+            EconomyServiceFeeFinished Rejected(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
+        }
+
+        private static bool TryServiceData(EntityManager entities, Entity entry, out ServiceData data)
+        {
+            data = default;
+            return NativeEntityRead.Published(entities, entry) && entities.HasComponent<UIObjectData>(entry) &&
+                entities.HasComponent<PrefabData>(entry) && entities.IsComponentEnabled<PrefabData>(entry) &&
+                entities.TryGetComponent(entry, out data);
+        }
+
         private static Service? Read(EntityManager entities, CityServiceBudgetSystem budgets, PrefabSystem prefabs, Entity entry)
         {
-            if (!NativeEntityRead.Published(entities, entry) || !entities.HasComponent<UIObjectData>(entry) ||
-                !entities.HasComponent<PrefabData>(entry) || !entities.IsComponentEnabled<PrefabData>(entry) ||
-                !entities.TryGetComponent<ServiceData>(entry, out var data) ||
+            if (!TryServiceData(entities, entry, out var data) ||
                 !prefabs.TryGetPrefab<PrefabBase>(entry, out var prefab) || prefab.name.Length is 0 or > 256)
                 return null;
 
@@ -90,18 +154,12 @@ namespace SkylinesLink.Mod.Native
                 !entities.TryGetBuffer<ServiceFee>(city, true, out var rates) || rates.Length > MaximumEntries)
                 return null;
 
-            using var lookup = entities.CreateEntityQuery(new EntityQueryDesc {
-                All = new[] { ComponentType.ReadOnly<ServiceFeeParameterData>() },
-                Options = EntityQueryOptions.IncludeSystems
-            });
-            bool hasParameters = lookup.TryGetSingleton<ServiceFeeParameterData>(out var parameters);
+            bool hasParameters = TryFeeParameters(entities, out var parameters);
             var entries = new List<Fee>(resources.Length);
             foreach (var item in resources)
             {
-                int index = item.m_PlayerResource;
-                if ((uint)index >= (uint)PlayerResource.Count) continue;
-                var resource = (PlayerResource)index;
-                if (resource is PlayerResource.Parking or PlayerResource.PublicTransport) continue;
+                var resource = (PlayerResource)item.m_PlayerResource;
+                if (!CityFee(resource)) continue;
 
                 var limits = parameters.GetFeeParameters(resource);
                 double? maximum = hasParameters ? Finite(limits.m_Max) : null;
@@ -115,6 +173,18 @@ namespace SkylinesLink.Mod.Native
                 });
             }
             return entries;
+        }
+
+        private static bool CityFee(PlayerResource resource) => (uint)resource < (uint)PlayerResource.Count &&
+            resource is not (PlayerResource.Parking or PlayerResource.PublicTransport);
+
+        private static bool TryFeeParameters(EntityManager entities, out ServiceFeeParameterData parameters)
+        {
+            using var lookup = entities.CreateEntityQuery(new EntityQueryDesc {
+                All = new[] { ComponentType.ReadOnly<ServiceFeeParameterData>() },
+                Options = EntityQueryOptions.IncludeSystems
+            });
+            return lookup.TryGetSingleton(out parameters);
         }
 
         private static double? Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? null : (double?)value;
