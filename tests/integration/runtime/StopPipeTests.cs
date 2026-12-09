@@ -1514,6 +1514,8 @@ namespace SkylinesLink.RuntimeProbe
             var sample = new JObject {
                 ["kind"] = "transportStopLines", ["scope"] = query["scope"]!.DeepClone(), ["stop"] = query["stop"]!.DeepClone(),
                 ["simulationFrame"] = 211, ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
+                ["boarding"] = new JObject { ["kind"] = "active", ["service"] = "cargo",
+                    ["vehicle"] = new JObject { ["index"] = 104, ["version"] = 2 } },
                 ["entries"] = new JArray(
                     new JObject { ["slot"] = 0, ["line"] = new JObject { ["index"] = 44, ["version"] = 3 },
                         ["waypoint"] = new JObject { ["index"] = 54, ["version"] = 2 }, ["waypointSlot"] = 3, ["reason"] = null },
@@ -1527,9 +1529,9 @@ namespace SkylinesLink.RuntimeProbe
                 work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.MatchesScope(scope),
                 "stop work retains the stop version and selected reverse registration page");
             var broker = f.EntityReads!;
-            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportStopLinesResult(sample)));
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportStopLinesResultV2(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
-            Check(JToken.DeepEquals(result, sample), "an unresolved association is preserved beside a confirmed line and exact waypoint");
+            Check(JToken.DeepEquals(result, sample), "station boarding, exact waypoint and unresolved registration are preserved in one observation");
             await Program.MustComplete(broker.WhenIdle);
         }
 
