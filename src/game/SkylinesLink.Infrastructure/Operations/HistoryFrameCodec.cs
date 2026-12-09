@@ -39,7 +39,7 @@ namespace SkylinesLink.Infrastructure.Operations
             using (var text = new StreamWriter(memory, Utf8, 1024, true))
             using (var writer = new JsonTextWriter(text) { Formatting = Formatting.None, Culture = CultureInfo.InvariantCulture, StringEscapeHandling = StringEscapeHandling.Default })
             {
-                var document = ContractCodec.EncodeOperationHistoryCheckpointV34(projection.ToCurrentContract());
+                var document = ContractCodec.EncodeOperationHistoryCheckpointV35(projection.ToCurrentContract());
                 document.WriteTo(writer);
                 writer.Flush(); size = checked((int)memory.Position);
             }

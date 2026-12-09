@@ -57,6 +57,8 @@ namespace SkylinesLink.Application.Operations
         EconomyLoanTarget target, Action<Action> applyIfCurrent);
     public delegate EconomyServiceFeeFinished EconomyServiceFeeExecutor(string operationId, WorldContextSnapshot source,
         EconomyServiceFeeTarget target, Action<Action> applyIfCurrent);
+    public delegate Task<CityPolicyFinished> CityPolicyExecutor(string operationId, WorldContextSnapshot source,
+        CityPolicyTarget target, Action<Action> applyIfCurrent);
     public delegate EconomyServiceBudgetFinished EconomyServiceBudgetExecutor(string operationId, WorldContextSnapshot source,
         EconomyServiceBudgetTarget target, Action<Action> applyIfCurrent);
     public delegate Task<TransportLineColorFinished> TransportLineColorExecutor(string operationId, WorldContextSnapshot source,
@@ -189,6 +191,11 @@ namespace SkylinesLink.Application.Operations
             TryCommitMutationAtSafePoint<EconomyServiceFeeTarget, EconomyServiceFeeFinished>(expected.Intent.OperationId, expected,
                 (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
                     invoke => InvokeMutationIfCurrent(entry, invoke))));
+        private bool TryCommitCityPolicyAtSafePoint(Entry expected, CityPolicyExecutor execute) =>
+            TryCommitMutationAtSafePoint<CityPolicyTarget, CityPolicyFinished>(expected.Intent.OperationId, expected,
+                (entry, target) => execute(entry.Intent.OperationId, entry.Intent.Source, target,
+                    invoke => InvokeMutationIfCurrent(entry, invoke)));
+
         private bool TryCommitEconomyServiceBudgetAtSafePoint(Entry expected, EconomyServiceBudgetExecutor execute) =>
             TryCommitMutationAtSafePoint<EconomyServiceBudgetTarget, EconomyServiceBudgetFinished>(expected.Intent.OperationId, expected,
                 (entry, target) => Task.FromResult(execute(entry.Intent.OperationId, entry.Intent.Source, target,
@@ -336,6 +343,7 @@ namespace SkylinesLink.Application.Operations
                             TransportLineVehicleCountTarget => "TRANSPORT_LINE_VEHICLE_COUNT_UNCONFIRMED",
                             EconomyTaxTarget => "TAX_CHANGE_UNCONFIRMED",
                             EconomyServiceFeeTarget => "SERVICE_FEE_UNCONFIRMED",
+                            CityPolicyTarget => "CITY_POLICY_UNCONFIRMED",
                             EconomyServiceBudgetTarget => "SERVICE_BUDGET_UNCONFIRMED",
                             EconomyLoanTarget => "LOAN_CHANGE_UNCONFIRMED",
                             TransportLineColorTarget => TransportLineColorFinished.ReasonPrefix + "UNCONFIRMED",
@@ -369,6 +377,7 @@ namespace SkylinesLink.Application.Operations
                 TransportLineVehicleCountTarget => new TransportLineVehicleCountFinished(entry.Intent.OperationId, submission, reason),
                 EconomyTaxTarget => new EconomyTaxFinished(entry.Intent.OperationId, submission, reason),
                 EconomyServiceFeeTarget => new EconomyServiceFeeFinished(entry.Intent.OperationId, submission, reason),
+                CityPolicyTarget => new CityPolicyFinished(entry.Intent.OperationId, submission, reason),
                 EconomyServiceBudgetTarget => new EconomyServiceBudgetFinished(entry.Intent.OperationId, submission, reason),
                 EconomyLoanTarget => new EconomyLoanFinished(entry.Intent.OperationId, submission, reason),
                 TransportLineColorTarget => new TransportLineColorFinished(entry.Intent.OperationId, submission, reason),

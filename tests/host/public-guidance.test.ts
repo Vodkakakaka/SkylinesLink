@@ -294,6 +294,7 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     ['economy.budget.get', 'skylines_economy_budget_get', 'read'],
     ['economy.loan.get', 'skylines_economy_loan_get', 'read'],
     ['city.policies.get', 'skylines_city_policies_get', 'read'],
+    ['city.policies.set', 'skylines_city_policies_set', 'write'],
     ['economy.parking.get', 'skylines_economy_parking_get', 'read'],
     ['economy.services.get', 'skylines_economy_services_get', 'read'],
     ['economy.taxes.get', 'skylines_economy_taxes_get', 'read'],

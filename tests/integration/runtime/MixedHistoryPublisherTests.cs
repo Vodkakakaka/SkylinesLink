@@ -60,9 +60,9 @@ namespace SkylinesLink.RuntimeProbe
         private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromConfirmedPrefix(prefix,
             EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64), 123);
         private static JObject Json(HistoryProjection projection) =>
-            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV34(projection.ToCurrentContract());
+            (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV35(projection.ToCurrentContract());
         private static HistoryProjection Read(JObject value) => HistoryProjection.FromContract(
-            Contracts.ContractCodec.DecodeOperationHistoryCheckpointV34(value));
+            Contracts.ContractCodec.DecodeOperationHistoryCheckpointV35(value));
 
         private static async Task CompleteFactsAndSemanticRejections()
         {

@@ -512,5 +512,10 @@
   "urn:skylineslink:contract:economy-parking-result:1": "324568b200a1f57daf6a17ee5759453234221895b25942aa1ca8aa329eca31ee",
   "urn:skylineslink:contract:system-resources-result:2": "42cfd35a2c29e6d7818514e018fbdb21d615b60fc2bba766f1909d438fdf44a9",
   "urn:skylineslink:contract:city-policies-query:1": "586eaa886d81d37493258d83a4793bbc714a2d4f8a649ccbb034abf061efc336",
-  "urn:skylineslink:contract:city-policies-result:1": "c95121e7c8f4b9da1bcb47df25222b9607d6050e85600f1152e98f6e4cc84df5"
+  "urn:skylineslink:contract:city-policies-result:1": "c95121e7c8f4b9da1bcb47df25222b9607d6050e85600f1152e98f6e4cc84df5",
+  "urn:skylineslink:contract:city-policy-set-query:1": "be361bfe786e9668c37ce7222f829ce1012c593e8ef252cc6dd385218fbababe",
+  "urn:skylineslink:contract:native-operation-capture:9": "8d37783979fc41f50eea75542be1c2bb39c468d2f817832ce0b20b58d1cf77cb",
+  "urn:skylineslink:contract:operation-history-checkpoint:35": "0c72ff2d7788d2db0b9d72933b7f2e67a3d449840c90d792596dec0ce712228b",
+  "urn:skylineslink:contract:operation-journal-record:41": "5492ae57a1fa286682b8057cfcc28a0f740b4cd7f0c16f6b6cc630c0d5534e95",
+  "urn:skylineslink:contract:operation-lookup:40": "70252f053441f9c5838abff2765480cfbf8a5eaddc242f353651ef6233bd257b"
 }

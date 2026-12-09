@@ -98,6 +98,12 @@ namespace SkylinesLink.Application.Operations
         {
             lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
         }
+        public OperationLookupSnapshot BeginCityPolicy(SubmissionKey key, CityPolicyTarget target,
+            GrantSnapshot subject, string instanceId, long generation)
+        {
+            lock (sync) return Snapshot(BeginOperation(key, target, subject, scheduled: true, expectedScope: (instanceId, generation)));
+        }
+
         public OperationLookupSnapshot BeginEconomyServiceBudget(SubmissionKey key, EconomyServiceBudgetTarget target,
             GrantSnapshot subject, string instanceId, long generation)
         {
@@ -194,6 +200,7 @@ namespace SkylinesLink.Application.Operations
                     TransportLineVehicleCountTarget when executors.LineVehicleCount == null => "TRANSPORT_LINE_VEHICLE_COUNT_UNAVAILABLE",
                     EconomyTaxTarget when executors.EconomyTax == null => "TAX_CHANGE_UNAVAILABLE",
                     EconomyServiceFeeTarget when executors.EconomyServiceFee == null => "SERVICE_FEE_UNAVAILABLE",
+                    CityPolicyTarget when executors.CityPolicy == null => "CITY_POLICY_UNAVAILABLE",
                     EconomyServiceBudgetTarget when executors.EconomyServiceBudget == null => "SERVICE_BUDGET_UNAVAILABLE",
                     EconomyLoanTarget when executors.EconomyLoan == null => "LOAN_CHANGE_UNAVAILABLE",
                     TransportLineColorTarget when executors.LineColor == null => TransportLineColorFinished.ReasonPrefix + "UNAVAILABLE",
@@ -231,6 +238,7 @@ namespace SkylinesLink.Application.Operations
             else if (pending.Intent.Target is TransportLineVehicleCountTarget) TryCommitTransportLineVehicleCountAtSafePoint(pending, executors.LineVehicleCount!);
             else if (pending.Intent.Target is EconomyTaxTarget) TryCommitEconomyTaxAtSafePoint(pending, executors.EconomyTax!);
             else if (pending.Intent.Target is EconomyServiceFeeTarget) TryCommitEconomyServiceFeeAtSafePoint(pending, executors.EconomyServiceFee!);
+            else if (pending.Intent.Target is CityPolicyTarget) TryCommitCityPolicyAtSafePoint(pending, executors.CityPolicy!);
             else if (pending.Intent.Target is EconomyServiceBudgetTarget) TryCommitEconomyServiceBudgetAtSafePoint(pending, executors.EconomyServiceBudget!);
             else if (pending.Intent.Target is EconomyLoanTarget) TryCommitEconomyLoanAtSafePoint(pending, executors.EconomyLoan!);
             else if (pending.Intent.Target is TransportLineColorTarget) TryCommitTransportLineColorAtSafePoint(pending, executors.LineColor!);

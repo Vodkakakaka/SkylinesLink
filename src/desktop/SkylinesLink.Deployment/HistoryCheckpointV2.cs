@@ -215,7 +215,43 @@ internal static partial class HistoryCheckpointV2
                 CheckFiscalAmounts(loanRecords, "expectedPrincipal", "desiredPrincipal");
             if (payload.TryGetProperty("economyServiceBudgetRecords", out var serviceBudgetRecords))
                 CheckFiscalAmounts(serviceBudgetRecords, "expectedPercent", "desiredPercent");
+            if (payload.TryGetProperty("cityPolicyRecords", out var cityPolicies)) CheckCityPolicies(cityPolicies);
             if (operationCount > 32) throw Corrupt();
+
+            void CheckCityPolicies(JsonElement rows)
+            {
+                operationCount += rows.GetArrayLength();
+                foreach (var record in rows.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var scope = record.GetProperty("sourceContext");
+                    if (ReadSource(scope).State != "ready" || Text(scope, "generation") == "0") throw Corrupt();
+                    var target = record.GetProperty("target");
+                    var expected = CityPolicyState(target.GetProperty("expected"));
+                    var desired = CityPolicyState(target.GetProperty("desired"));
+                    var replacement = target.GetProperty("replaces");
+                    bool replaces = replacement.ValueKind != JsonValueKind.Null;
+                    if (replaces && (!desired.Active || SameReference(replacement, target.GetProperty("policy")))) throw Corrupt();
+                    bool changed = expected != desired || replaces;
+                    var receipt = record.GetProperty("receipt");
+                    var observed = receipt.GetProperty("observed");
+                    string submission = Text(receipt, "submissionKnowledge");
+                    if (!changed && submission == "submitted" || observed.ValueKind != JsonValueKind.Null &&
+                        (submission != (changed ? "submitted" : "notSubmitted") || CityPolicyState(observed) != desired))
+                        throw Corrupt();
+                }
+
+                static (bool Active, double? Adjustment) CityPolicyState(JsonElement row)
+                {
+                    var value = row.GetProperty("adjustment");
+                    double? amount = value.ValueKind == JsonValueKind.Null ? null : value.GetDouble();
+                    if (amount is double adjustment && (adjustment != (float)adjustment || !double.IsFinite(adjustment))) throw Corrupt();
+                    return (row.GetProperty("active").GetBoolean(), amount);
+                }
+
+                static bool SameReference(JsonElement first, JsonElement second) =>
+                    Number(first, "index") == Number(second, "index") && Number(first, "version") == Number(second, "version");
+            }
 
             void CheckFiscalAmounts(JsonElement rows, string expectedField, string desiredField, bool serviceFee = false)
             {

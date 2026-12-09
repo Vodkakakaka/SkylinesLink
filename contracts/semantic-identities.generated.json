@@ -514,7 +514,12 @@
     "urn:skylineslink:contract:economy-parking-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:system-resources-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:city-policies-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:city-policies-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:city-policies-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:city-policy-set-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:9": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:35": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:41": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:40": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -563,7 +568,8 @@
       "37": "5b77e12eb66efba8c484db8a0a223804e936c0424770b4087587f44b92630f2e",
       "38": "448d77107feb9b014563ca18170584e1cb384381405d129224fa3c2359da4628",
       "39": "2e423c70673287d971c3eb08b25ed1cffa905a30ec2f28f79c18710adffae985",
-      "40": "fda7dcd92cc12039851d2b1c28022909bd9d3709c12dfc5f9f9dbe3dee196654"
+      "40": "fda7dcd92cc12039851d2b1c28022909bd9d3709c12dfc5f9f9dbe3dee196654",
+      "41": "2d2bad0ba5cdfecd19897a644fa021c04ce0de57b054c2e3d9f9efa12d07a38a"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -1023,6 +1029,9 @@
     },
     "city.policies.get": {
       "1": "66cb9bce19a49f7facaeb07ef441a0f3bf4b05e7d47e4161474e9c98557ce12d"
+    },
+    "city.policies.set": {
+      "1": "5ea88449fdbf3d31ddc41866272f81512c94024d24370bfb29bd5910192c5139"
     }
   }
 }

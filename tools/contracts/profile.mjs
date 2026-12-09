@@ -134,9 +134,18 @@ export function compileSchema(document, { boundaries = [], decimalFields = [] } 
       return {...compile(other,path+'/anyOf/'+s.anyOf.indexOf(other),stack),nullable:true};
     }
     if (own(s,'oneOf')) {
-      only(['oneOf']);
+      const closedUnion = s.type === 'object' && s.unevaluatedProperties === false;
+      only(closedUnion ? ['type','oneOf','unevaluatedProperties'] : ['oneOf']);
       if (!Array.isArray(s.oneOf)||s.oneOf.length<2||s.oneOf.length>64) fail(path,'判别联合分支数量无效');
-      const branches=s.oneOf.map((v,i)=>compile(v,path+'/oneOf/'+i,stack));
+      const branches=s.oneOf.map((v,i)=>{
+        const branchPath=path+'/oneOf/'+i;
+        if (!closedUnion) return compile(v,branchPath,stack);
+        if (!v || typeof v !== 'object' || Array.isArray(v) ||
+            Object.keys(v).some(key => !['properties','required','allOf'].includes(key)))
+          fail(branchPath,'共用闭合约束的分支只能声明字段');
+        const closure = own(v,'allOf') ? { unevaluatedProperties:false } : { additionalProperties:false };
+        return compile({ type:'object', ...v, ...closure },branchPath,stack);
+      });
       const tags=new Set();
       for(const b of branches) {
         if(b.type!=='object'||b.nullable||b.boundary||!b.required.includes('kind')||b.properties.kind?.type!=='string'||b.properties.kind.nullable||typeof b.properties.kind.const!=='string') fail(path,'联合分支必须是闭对象并要求kind常量');

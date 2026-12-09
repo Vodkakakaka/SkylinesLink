@@ -631,6 +631,16 @@ namespace SkylinesLink.Mod.Connection
                 return WriteAcceptance(key, operations.BeginEconomyLoan(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
             }
+            if (capabilityId == "city.policies.set")
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("CITY_POLICY_UNAVAILABLE");
+                var query = ContractCodec.DecodeCityPolicySetQuery(arguments);
+                long generation = RequireLoadedGeneration(query.Scope.Generation);
+                var target = new CityPolicyTarget(query.Target);
+                var key = query.SubmissionKey;
+                return WriteAcceptance(key, operations.BeginCityPolicy(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, query.Scope.InstanceId, generation));
+            }
             if (capabilityId == "economy.services.budget.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("SERVICE_BUDGET_UNAVAILABLE");

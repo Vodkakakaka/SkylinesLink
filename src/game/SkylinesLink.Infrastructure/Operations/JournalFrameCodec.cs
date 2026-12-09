@@ -138,6 +138,7 @@ namespace SkylinesLink.Infrastructure.Operations
             38 => SchemaIds.OperationJournalRecordV38,
             39 => SchemaIds.OperationJournalRecordV39,
             40 => SchemaIds.OperationJournalRecordV40,
+            41 => SchemaIds.OperationJournalRecordV41,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -239,6 +240,13 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is CityPolicyTarget cityPolicy)
+                return new JObject {
+                    ["policy"] = new JObject { ["index"] = cityPolicy.Index, ["version"] = cityPolicy.Version },
+                    ["expected"] = WriteCityPolicyValue(cityPolicy.Expected), ["desired"] = WriteCityPolicyValue(cityPolicy.Desired),
+                    ["replaces"] = cityPolicy.Replaces is { } peer
+                        ? (JToken)new JObject { ["index"] = peer.Index, ["version"] = peer.Version } : JValue.CreateNull()
+                };
             if (value is EconomyServiceBudgetTarget budget)
                 return new JObject { ["servicePrefab"] = new JObject { ["index"] = budget.Index, ["version"] = budget.Version },
                     ["expectedPercent"] = budget.ExpectedPercent, ["desiredPercent"] = budget.DesiredPercent };
@@ -365,6 +373,9 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            41 => new CityPolicyTarget((int)value["policy"]!["index"]!, (int)value["policy"]!["version"]!,
+                ReadCityPolicyValue(value["expected"]!), ReadCityPolicyValue(value["desired"]!),
+                value["replaces"] is JObject peer ? ((int)peer["index"]!, (int)peer["version"]!) : ((int, int)?)null),
             40 => new EconomyServiceBudgetTarget((int)value["servicePrefab"]!["index"]!, (int)value["servicePrefab"]!["version"]!,
                 (int)value["expectedPercent"]!, (int)value["desiredPercent"]!),
             39 => new EconomyLoanTarget((int)value["expectedPrincipal"]!, (int)value["desiredPrincipal"]!),

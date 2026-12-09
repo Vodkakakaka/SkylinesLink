@@ -444,11 +444,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "40",
+      "schemaRevision": "41",
       "description": "按原键或操作 ID 查活动或已发布的回执。包含财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v39"
+      "output": "operation-lookup-v40"
     },
     {
       "id": "simulation.speed.set",
@@ -1015,6 +1015,15 @@
       "description": "需要 Control。先用 economy.loan.get 查询当前本金及目标报价。提交原值和目标总本金，原版在其作业阶段处理。目标 0 表示清偿。按原键回查实际本金。",
       "effect": "write",
       "input": "economy-loan-set-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "city.policies.set",
+      "toolName": "skylines_city_policies_set",
+      "schemaRevision": "1",
+      "description": "需要 Control。按 city.policies.get 的确切政策、当前状态和同组替换项，提交新的原版全城政策状态。用原键回查配置及互斥是否生效。",
+      "effect": "write",
+      "input": "city-policy-set-query",
       "output": "save-create-result"
     },
     {

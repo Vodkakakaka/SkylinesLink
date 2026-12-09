@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { capabilities, schemaById, schemaIds, validateContract, type OperationLookupV39, type OperationQueryV3, type OperationSelector, type OperationStatus } from '../../contracts/ts/index.ts';
+import { capabilities, schemaById, schemaIds, validateContract, type OperationLookupV40, type OperationQueryV3, type OperationSelector, type OperationStatus } from '../../contracts/ts/index.ts';
 import { GameClientError, type GameClient } from '../../src/host/src/game-client/game-client.ts';
 import type { Capability } from '../../src/host/src/catalog/catalog.ts';
 
@@ -8,12 +8,12 @@ export const syntheticContext = Object.freeze({ productVersion: '0.1.0-dev.0', c
 export const syntheticSubmissionKey = Object.freeze({ writeContextId: 'offline-write-context', requestId: 'offline-request' });
 
 /** 普通事实夹具：Host 只传输，真实 Task<bool> 与 Ready 的组合由 Runtime 测试证明。 */
-type LiveLookup = Pick<Extract<OperationLookupV39['result'], { kind: 'live' }>, 'lookup'>;
-export function liveLookup(selector: OperationSelector, value: LiveLookup): OperationLookupV39 {
+type LiveLookup = Pick<Extract<OperationLookupV40['result'], { kind: 'live' }>, 'lookup'>;
+export function liveLookup(selector: OperationSelector, value: LiveLookup): OperationLookupV40 {
   return { selector: structuredClone(selector), result: { kind: 'live', instanceId: syntheticContext.instanceId, ...value } };
 }
 
-export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV39>> = Object.fromEntries([
+export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV40>> = Object.fromEntries([
   ['offline-load-true', 'ranToCompletion', true],
   ['offline-load-false', 'ranToCompletion', false],
   ['offline-load-unknown', 'unknown', null],
@@ -25,7 +25,7 @@ export const syntheticLoadQueries: Readonly<Record<string, OperationLookupV39>> 
     physicalTaskState, loadReturnValue, targetMatch: 'exact', isObservationCurrent: false,
     correlatedTargetReady: true, historicalCompletionProven: loadReturnValue === true, observationEnd: 'ownerStopped',
   },
-} } as LiveLookup)])) as Record<string, OperationLookupV39>;
+} } as LiveLookup)])) as Record<string, OperationLookupV40>;
 
 /** 只存在于离线测试，不属于生产能力目录，也不代表真实游戏写入。 */
 export const fixtureCapabilities: readonly Capability[] = [...capabilities, {

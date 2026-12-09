@@ -64,6 +64,11 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case CityPolicyFinished policy:
+                    body = new JObject { ["kind"] = "cityPolicyTerminal", ["operationId"] = policy.OperationId,
+                        ["submissionKnowledge"] = Word(policy.Submission), ["reasonCode"] = policy.ReasonCode,
+                        ["observed"] = policy.Observed is { } setting ? (JToken)WriteCityPolicyValue(setting) : JValue.CreateNull() };
+                    break;
                 case EconomyServiceBudgetFinished budget:
                     body = new JObject { ["kind"] = "economyServiceBudgetTerminal", ["operationId"] = budget.OperationId,
                         ["submissionKnowledge"] = Word(budget.Submission), ["reasonCode"] = budget.ReasonCode,
@@ -255,6 +260,11 @@ namespace SkylinesLink.Infrastructure.Operations
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
                     break;
+                case "cityPolicyTerminal":
+                    entry = new CityPolicyFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        body["observed"] is JObject observed ? ReadCityPolicyValue(observed) : ((bool, double?)?)null);
+                    break;
                 case "economyServiceBudgetTerminal":
                     entry = new EconomyServiceBudgetFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
@@ -421,5 +431,12 @@ namespace SkylinesLink.Infrastructure.Operations
             ["requestText"] = value.RequestText, ["constraintsText"] = new JArray(value.ConstraintsText), ["acceptanceText"] = new JArray(value.AcceptanceText) };
         private static TaskStatedGoal Goal(JObject value) => new TaskStatedGoal((string)value["title"]!, (string)value["requestText"]!,
             ((JArray)value["constraintsText"]!).Select(item => (string)item!).ToArray(), ((JArray)value["acceptanceText"]!).Select(item => (string)item!).ToArray());
+        private static JObject WriteCityPolicyValue((bool Active, double? Adjustment) value) => new() {
+            ["active"] = value.Active,
+            ["adjustment"] = value.Adjustment is double amount ? new JValue(amount) : JValue.CreateNull()
+        };
+
+        private static (bool Active, double? Adjustment) ReadCityPolicyValue(JToken value) =>
+            ((bool)value["active"]!, (double?)value["adjustment"]);
     }
 }

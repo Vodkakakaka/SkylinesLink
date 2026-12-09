@@ -101,7 +101,7 @@ for (const name of ['transport-line-vehicle-selection-set-query',
   'transport-line-service-set-query', 'operation-journal-record-v34',
   'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
   'transport-line-delete-query', 'operation-journal-record-v36', 'transport-line-color-set-query',
-  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'operation-history-checkpoint-v34']) historyNames.add(name);
+  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'city-policy-set-query', 'operation-journal-record-v41', 'operation-history-checkpoint-v35']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -586,6 +586,7 @@ const economyTaxRecord=operationCheckpoint.properties.economyTaxRecords.items;
 const economyServiceFeeRecord=operationCheckpoint.properties.economyServiceFeeRecords.items;
 const economyLoanRecord=operationCheckpoint.properties.economyLoanRecords.items;
 const economyServiceBudgetRecord=operationCheckpoint.properties.economyServiceBudgetRecords.items;
+const cityPolicyRecord=operationCheckpoint.properties.cityPolicyRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
@@ -621,6 +622,10 @@ const sharedTypes={HistoryRecord:checkpointModel.properties.records.items,
   EconomyServiceBudgetCommand:economyServiceBudgetRecord.properties.target,
   EconomyServiceBudgetRecord:economyServiceBudgetRecord,
   EconomyServiceBudgetReceipt:economyServiceBudgetRecord.properties.receipt,
+  CityPolicyCommand:cityPolicyRecord.properties.target,
+  CityPolicyState:cityPolicyRecord.properties.target.properties.expected,
+  CityPolicyRecord:cityPolicyRecord,
+  CityPolicyReceipt:cityPolicyRecord.properties.receipt,
   TransportLineVehicleCountReceipt:lineVehicleCountRecord.properties.receipt,
   TransportVehicleSelectionCommand:vehicleSelectionRecord.properties.target,
   TransportVehicleSelectionRecord:vehicleSelectionRecord,

@@ -1,8 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
+using Colossal.Entities;
 using Game;
 using Game.Buildings;
+using Game.Prefabs;
+using Game.Simulation;
 using Game.Policies;
 using Game.SceneFlow;
 using Game.UI;
@@ -18,6 +21,7 @@ namespace SkylinesLink.Mod.Native
         private const int MaximumPolicies = 256;
         private const string BuildingReason = "SERVICE_POLICY_";
         private const string Fare = "TRANSPORT_FARE_";
+        private const string CityReason = "CITY_POLICY_";
         private const string LineService = "TRANSPORT_LINE_SERVICE_";
         private const string VehicleCount = "TRANSPORT_LINE_VEHICLE_COUNT_";
         private const string Applied = "APPLIED";
@@ -49,6 +53,83 @@ namespace SkylinesLink.Mod.Native
             return new(id, result.Submission, BuildingReason + result.Reason, result.Verified ? change.Desired : (bool?)null);
 
             BuildingServicePolicyFinished Reject(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
+        }
+
+        internal async Task<CityPolicyFinished> SetCityAsync(string id, WorldContextSnapshot scope,
+            CityPolicyTarget change, Action<Action> applyIfCurrent)
+        {
+            if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(unavailable);
+            if (world.GetExistingSystemManaged<CitySystem>() is not { } citySystem ||
+                world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs)
+                return Reject("SOURCE_UNAVAILABLE");
+
+            var entities = world.EntityManager;
+            var city = citySystem.City;
+            var policy = new Entity { Index = change.Index, Version = change.Version };
+            if (!NativeEntityRead.Published(entities, policy) || !entities.HasComponent<PolicyData>(policy) ||
+                !entities.HasComponent<CityOptionData>(policy) && !entities.HasBuffer<CityModifierData>(policy) ||
+                !prefabs.TryGetPrefab<PolicyPrefab>(policy, out var prefab) ||
+                prefab.m_Visibility == PolicyVisibility.HideFromPolicyList || entities.HasEnabledComponent<Locked>(policy))
+                return Reject("UNAVAILABLE_OR_LOCKED");
+            if (NativeCityPolicies.ReadBuffer(entities, city, out var policies) is { } blocked) return Reject(blocked);
+
+            PolicySliderData? slider = entities.TryGetComponent<PolicySliderData>(policy, out var limits) ? limits : (PolicySliderData?)null;
+            if (slider.HasValue && !NativePolicyState.ValidSlider(slider.Value) ||
+                ReadCityValue(policies, policy, slider) is not { } current)
+                return Reject("STATE_UNCONFIRMED");
+            if (current != change.Expected) return Reject("STATE_CHANGED");
+            if (!change.HasChange) return new(id, SubmissionKnowledge.NotSubmitted, CityReason + "UNCHANGED", current);
+
+            entities.TryGetComponent<ExclusivePolicyData>(policy, out var exclusive);
+            if (!change.Desired.Active && exclusive.m_Required) return Reject("REQUIRED");
+            if (change.Desired.Adjustment.HasValue != slider.HasValue ||
+                slider is { } range && (change.Desired.Adjustment!.Value < range.m_Range.min ||
+                    change.Desired.Adjustment.Value > range.m_Range.max))
+                return Reject("ADJUSTMENT_OUT_OF_RANGE");
+            if (!change.Desired.Active && change.Desired.Adjustment != current.Adjustment)
+                return Reject("ADJUSTMENT_REQUIRES_ACTIVE");
+
+            var expectedPeer = change.Replaces is { } peer ? new Entity { Index = peer.Index, Version = peer.Version } : Entity.Null;
+            if (change.Desired.Active && ActiveCityPeer(entities, policies, policy, exclusive.m_Group) != expectedPeer)
+                return Reject("EXCLUSIVE_STATE_CHANGED");
+
+            float amount = (float)(change.Desired.Adjustment ?? 0);
+            var result = await Submit(scope, world, manager, city, policy, change.Desired.Active, amount, applyIfCurrent,
+                Observe, cityPolicy: true).ConfigureAwait(false);
+            return new(id, result.Submission, CityReason + result.Reason,
+                result.Verified ? change.Desired : ((bool, double?)?)null);
+
+            CityPolicyFinished Reject(string reason) => new(id, SubmissionKnowledge.NotSubmitted, CityReason + reason);
+
+            string? Observe(EntityManager observed)
+            {
+                if (citySystem.City != city || NativeCityPolicies.ReadBuffer(observed, city, out var actual) != null ||
+                    ReadCityValue(actual, policy, slider) != change.Desired)
+                    return null;
+                return !change.Desired.Active || ActiveCityPeer(observed, actual, policy, exclusive.m_Group) == Entity.Null
+                    ? Applied : null;
+            }
+        }
+
+
+        private static (bool Active, double? Adjustment)? ReadCityValue(DynamicBuffer<Policy> policies, Entity policy,
+            PolicySliderData? slider) => NativePolicyState.Read(policies, policy) is { } value
+                ? (value.Active, slider.HasValue ? value.Adjustment ?? slider.Value.m_Default : (double?)null)
+                : ((bool, double?)?)null;
+
+        private static Entity? ActiveCityPeer(EntityManager entities, DynamicBuffer<Policy> policies, Entity policy, Entity group)
+        {
+            Entity peer = Entity.Null;
+            if (group == Entity.Null) return peer;
+            foreach (var item in policies)
+            {
+                if (item.m_Policy == policy || (item.m_Flags & PolicyFlags.Active) == 0 ||
+                    !entities.TryGetComponent<ExclusivePolicyData>(item.m_Policy, out var member) || member.m_Group != group)
+                    continue;
+                if (peer != Entity.Null || !NativeEntityRead.Published(entities, item.m_Policy)) return null;
+                peer = item.m_Policy;
+            }
+            return peer;
         }
 
         internal async Task<TransportLineFareFinished> SetFareAsync(string id, WorldContextSnapshot scope,
@@ -128,7 +209,7 @@ namespace SkylinesLink.Mod.Native
 
         private Task<PolicyResult> Submit(WorldContextSnapshot scope, World world, GameManager manager, Entity target, Entity policy,
             bool enabled, float? adjustment, Action<Action> applyIfCurrent, Func<EntityManager, string?> observe,
-            (Entity Policy, bool Enabled)? secondPolicy = null)
+            (Entity Policy, bool Enabled)? secondPolicy = null, bool cityPolicy = false)
         {
             if (world.GetExistingSystemManaged<PoliciesUISystem>() is not { Enabled: true } policies ||
                 world.GetExistingSystemManaged<ModifiedSystem>() is not { Enabled: true } ||
@@ -143,7 +224,8 @@ namespace SkylinesLink.Mod.Native
             {
                 applyIfCurrent(() => {
                     invoked = true;
-                    if (adjustment is float amount) policies.SetPolicy(target, policy, enabled, amount);
+                    if (cityPolicy) policies.SetCityPolicy(policy, enabled, adjustment ?? 0);
+                    else if (adjustment is float amount) policies.SetPolicy(target, policy, enabled, amount);
                     else policies.SetPolicy(target, policy, enabled);
                     if (secondPolicy is { } second) policies.SetPolicy(target, second.Policy, second.Enabled, 0);
                 });

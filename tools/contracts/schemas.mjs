@@ -34,6 +34,20 @@ function shareReceiptFields(schema, receipts, name, fields, template) {
   }
 }
 
+// Every branch already closes the same object. Apply that rule once to the selected branch.
+function shareClosedUnion(schema) {
+  if (Object.keys(schema).length !== 1 || !Array.isArray(schema.oneOf))
+    throw new Error('Expected an object union for the operation lookup.');
+  return { type: 'object', oneOf: schema.oneOf.map(branch => {
+    const { type, additionalProperties, unevaluatedProperties, ...fields } = branch;
+    const closed = Object.hasOwn(fields, 'allOf')
+      ? unevaluatedProperties === false && additionalProperties === undefined
+      : additionalProperties === false && unevaluatedProperties === undefined;
+    if (type !== 'object' || !closed) throw new Error('Expected a closed operation receipt.');
+    return fields;
+  }), unevaluatedProperties: false };
+}
+
 // The checkpoint and public lookup share the durable mutation definitions.
 function addMutationHistory(checkpoint, lookup, journal, stem, definitionsFromCommand = ['ServiceBuilding']) {
   const type = stem[0].toUpperCase() + stem.slice(1);
@@ -95,7 +109,7 @@ export function readContractSchemas(directory) {
   }
   register({ name: 'operation-journal-record-v30', schema: districtJournal });
   addMutationHistory(currentCheckpoint, operationLookup, districtJournal, 'buildingServiceDistrict');
-  function numericSettingJournal(input, revision, stem, command, entity, value, description) {
+  function settingJournal(input, revision, stem, command, entity, value, description) {
     const query = schemas.get(input);
     const journal = structuredClone(policyJournal);
     journal.$id = 'urn:skylineslink:contract:operation-journal-record:' + revision;
@@ -113,7 +127,7 @@ export function readContractSchemas(directory) {
     register({ name: 'operation-journal-record-v' + revision, schema: journal });
     return journal;
   }
-  const fareJournal = numericSettingJournal('transport-line-fare-set-query', 31, 'transportLineFare',
+  const fareJournal = settingJournal('transport-line-fare-set-query', 31, 'transportLineFare',
     'TransportLineFareCommand', 'FareLine', 'FareAmount', '记录同一客运线路票价配置的受理、提交意图与终态。');
   addMutationHistory(currentCheckpoint, operationLookup, fareJournal, 'transportLineFare', ['FareLine', 'FareAmount']);
   const selection = schemas.get('transport-line-vehicle-selection-set-query');
@@ -151,7 +165,7 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-journal-record-v33', schema: serviceJournal });
   addMutationHistory(currentCheckpoint, operationLookup, serviceJournal, 'transportLineService', serviceDefinitions);
 
-  const vehicleCountJournal = numericSettingJournal('transport-line-vehicle-count-set-query', 34, 'transportLineVehicleCount',
+  const vehicleCountJournal = settingJournal('transport-line-vehicle-count-set-query', 34, 'transportLineVehicleCount',
     'TransportLineVehicleCountCommand', 'VehicleCountLine', 'VehicleCount', '记录线路配置车辆数的受理、提交意图与终态。');
   addMutationHistory(currentCheckpoint, operationLookup, vehicleCountJournal, 'transportLineVehicleCount', ['VehicleCountLine', 'VehicleCount']);
 
@@ -257,22 +271,26 @@ export function readContractSchemas(directory) {
   register({ name: 'operation-journal-record-v37', schema: taxJournal });
   addMutationHistory(currentCheckpoint, operationLookup, taxJournal, 'economyTax', taxDefinitions);
 
-  const feeJournal = numericSettingJournal('economy-service-fee-set-query', 38, 'economyServiceFee',
+  const feeJournal = settingJournal('economy-service-fee-set-query', 38, 'economyServiceFee',
     'EconomyServiceFeeCommand', 'EconomyServiceReference', 'EconomyServiceFeeRate', '记录当前城市的一项服务费配置及实际回读。');
   addMutationHistory(currentCheckpoint, operationLookup, feeJournal, 'economyServiceFee',
     ['EconomyServiceReference', 'EconomyServiceFeeRate']);
 
-  const loanJournal = numericSettingJournal('economy-loan-set-query', 39, 'economyLoan',
+  const loanJournal = settingJournal('economy-loan-set-query', 39, 'economyLoan',
     'EconomyLoanCommand', null, 'EconomyLoanPrincipal', '记录当前城市的贷款本金目标、提交及原生回读。');
   addMutationHistory(currentCheckpoint, operationLookup, loanJournal, 'economyLoan', ['EconomyLoanPrincipal']);
 
-  const budgetJournal = numericSettingJournal('economy-service-budget-set-query', 40, 'economyServiceBudget',
+  const budgetJournal = settingJournal('economy-service-budget-set-query', 40, 'economyServiceBudget',
     'EconomyServiceBudgetCommand', 'EconomyServiceReference', 'EconomyServiceBudgetPercent',
     '记录一项公共服务预算百分比及实际回读。');
   addMutationHistory(currentCheckpoint, operationLookup, budgetJournal, 'economyServiceBudget',
     ['EconomyServiceReference', 'EconomyServiceBudgetPercent']);
 
-  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:34';
+  const cityPolicyJournal = settingJournal('city-policy-set-query', 41, 'cityPolicy',
+    'CityPolicyCommand', 'CityPolicyReference', 'CityPolicyState', '记录全城政策的原值、原生提交与实际回读。');
+  addMutationHistory(currentCheckpoint, operationLookup, cityPolicyJournal, 'cityPolicy', ['CityPolicyReference', 'CityPolicyState']);
+
+  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:35';
   currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
   currentCheckpoint.required = ['base'];
   for (const [name, field] of Object.entries(currentCheckpoint.properties)) {
@@ -280,7 +298,7 @@ export function readContractSchemas(directory) {
     if (field.type !== 'array') throw new Error('Unexpected checkpoint field: ' + name);
     field.minItems = 1;
   }
-  register({ name: 'operation-history-checkpoint-v34', schema: currentCheckpoint });
+  register({ name: 'operation-history-checkpoint-v35', schema: currentCheckpoint });
 
   const lookupDefinitions = structuredClone(operationLookup.$defs);
   operationLookup.$defs = lookupDefinitions;
@@ -303,7 +321,7 @@ export function readContractSchemas(directory) {
   lookupDefinitions.EntityReference = lookupDefinitions.BuiltBuilding;
   const entityShape = JSON.stringify(lookupDefinitions.EntityReference);
   const entityNames = ['BuiltBuilding', 'ServiceBuilding', 'FareLine', 'TransportVehicleEntityRef',
-    'LineServiceEntityRef', 'VehicleCountLine', 'LineToDelete', 'LineToColor', 'EconomyServiceReference'];
+    'LineServiceEntityRef', 'VehicleCountLine', 'LineToDelete', 'LineToColor', 'EconomyServiceReference', 'CityPolicyReference'];
   for (const name of entityNames) {
     if (JSON.stringify(lookupDefinitions[name]) !== entityShape)
       throw new Error('Mismatched operation lookup entity reference: ' + name);
@@ -316,13 +334,15 @@ export function readContractSchemas(directory) {
     for (const child of Object.values(node)) shareEntityReference(child);
   }
   shareEntityReference(lookupDefinitions);
-  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:39';
+  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:40';
   operationLookup.description = '按提交键或操作 ID 查询财政设置及既有操作。';
   operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
     .find(branch => branch.properties.kind.const === 'mixed');
   delete operationLookup.$defs.Legacy;
-  register({ name: 'operation-lookup-v39', schema: operationLookup });
+  operationLookup.$defs.LiveLookup = shareClosedUnion(operationLookup.$defs.LiveLookup);
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
+  historicalOperation.properties.lookup = shareClosedUnion(historicalOperation.properties.lookup);
+  register({ name: 'operation-lookup-v40', schema: operationLookup });
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
     'environmentId', 'profileId', 'authorizationRecordRevision', 'authorityEpoch', 'grantEpoch', 'profileInstanceId',
@@ -332,7 +352,7 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:8',
+    $id: 'urn:skylineslink:contract:native-operation-capture:9',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
       formatVersion: { type: 'integer', minimum: 3, maximum: 3 },

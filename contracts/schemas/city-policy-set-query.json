@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:city-policy-set-query:1",
+  "type": "object",
+  "properties": {
+    "scope": { "$ref": "#/$defs/Scope" },
+    "target": { "$ref": "#/$defs/CityPolicyCommand" },
+    "submissionKey": { "$ref": "#/$defs/SubmissionKey" }
+  },
+  "required": ["scope", "target", "submissionKey"],
+  "additionalProperties": false,
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generation": { "type": "string", "minLength": 1, "maxLength": 19 }
+      },
+      "required": ["instanceId", "generation"],
+      "additionalProperties": false
+    },
+    "SubmissionKey": {
+      "type": "object",
+      "properties": {
+        "writeContextId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["writeContextId", "requestId"],
+      "additionalProperties": false
+    },
+    "CityPolicyReference": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["index", "version"],
+      "additionalProperties": false
+    },
+    "CityPolicyState": {
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "adjustment": {
+          "description": "滑块用原版数值，开关型政策用 null。",
+          "type": ["number", "null"], "minimum": -3.403e38, "maximum": 3.403e38
+        }
+      },
+      "required": ["active", "adjustment"],
+      "additionalProperties": false
+    },
+    "CityPolicyCommand": {
+      "type": "object",
+      "properties": {
+        "policy": { "$ref": "#/$defs/CityPolicyReference" },
+        "expected": { "$ref": "#/$defs/CityPolicyState" },
+        "desired": { "$ref": "#/$defs/CityPolicyState" },
+        "replaces": {
+          "description": "启用时会被原版停用的同组政策。无同组替换时用 null。",
+          "anyOf": [{ "$ref": "#/$defs/CityPolicyReference" }, { "type": "null" }]
+        }
+      },
+      "required": ["policy", "expected", "desired", "replaces"],
+      "additionalProperties": false
+    }
+  }
+}

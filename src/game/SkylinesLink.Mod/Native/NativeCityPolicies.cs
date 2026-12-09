@@ -25,20 +25,14 @@ namespace SkylinesLink.Mod.Native
                 return Unavailable("SOURCE_UNAVAILABLE");
 
             var entities = world.EntityManager;
-            if (!NativeEntityRead.Published(entities, city.City) || !entities.HasBuffer<Policy>(city.City))
-                return Unavailable("SOURCE_UNAVAILABLE");
+            if (ReadBuffer(entities, city.City, out var policies) is { } unavailable)
+                return Unavailable(unavailable);
 
-            using var state = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>());
-            var writes = state.GetDependency();
-            if (!writes.IsCompleted) return Unavailable("SOURCE_BUSY");
-            writes.Complete();
-
-            var policies = entities.GetBuffer<Policy>(city.City, isReadOnly: true);
             using var directory = entities.CreateEntityQuery(new EntityQueryDesc {
                 All = new[] { ComponentType.ReadOnly<PolicyData>() },
                 Any = new[] { ComponentType.ReadOnly<CityOptionData>(), ComponentType.ReadOnly<CityModifierData>() }
             });
-            if (policies.Length > MaximumDefinitions || directory.CalculateEntityCount() > MaximumDefinitions)
+            if (directory.CalculateEntityCount() > MaximumDefinitions)
                 return Unavailable("WORK_LIMIT");
 
             int skip = query.PageOffset;
@@ -64,6 +58,19 @@ namespace SkylinesLink.Mod.Native
                 NextOffset = hasMore ? query.PageOffset + page.Count : (long?)null,
                 Policies = page
             };
+        }
+
+        internal static string? ReadBuffer(EntityManager entities, Entity city, out DynamicBuffer<Policy> policies)
+        {
+            policies = default;
+            if (!NativeEntityRead.Published(entities, city) || !entities.HasBuffer<Policy>(city)) return "SOURCE_UNAVAILABLE";
+
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<Policy>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return "SOURCE_BUSY";
+            writers.Complete();
+            policies = entities.GetBuffer<Policy>(city, isReadOnly: true);
+            return policies.Length <= MaximumDefinitions ? null : "WORK_LIMIT";
         }
 
         private static PolicyRow? ReadRow(EntityManager entities, DynamicBuffer<Policy> policies, Entity policy, PolicyPrefab prefab)
