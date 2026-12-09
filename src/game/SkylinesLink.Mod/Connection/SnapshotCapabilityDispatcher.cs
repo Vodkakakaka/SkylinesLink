@@ -232,7 +232,7 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportTaxiStandsQuery(arguments)));
                 case ("assets.placement.resolve", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodePlacementAssetResolveQuery(arguments)));
-                case ("workplaces.get", "2"):
+                case ("workplaces.get", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeWorkplaceQuery(arguments)));
                 case ("network.asset.get", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworkAssetQuery(arguments)));

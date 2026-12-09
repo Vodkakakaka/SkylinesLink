@@ -26,7 +26,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type EconomyParkingQuery, type EconomyParkingResultV2, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
   type UtilityEdgeQuery, type UtilityEdgeResult, type UtilityFacilityQuery, type UtilityFacilityResult,
   type UtilityOutsideQuery, type UtilityOutsideResult, type UtilityOverviewQuery, type UtilityOverviewResult,
-  type WorkplaceQuery, type WorkplaceResultV2 } from '@skylineslink/contracts';
+  type WorkplaceQuery, type WorkplaceResultV3 } from '@skylineslink/contracts';
 import { productCapabilities, type Capability } from '../catalog/catalog.ts';
 import { GameClientError } from './game-client.ts';
 import { validReadScope } from './read-scope.ts';
@@ -90,7 +90,7 @@ type EntityTargetQuery = NetworkAssetQuery | NetworkEdgeSearchQuery | BuildingSe
 export type EntityQuery = EntityTargetQuery | CityScopeQuery | CityPoliciesQueryV2 | EconomyQuery | EconomyLoanQuery | EconomyParkingQuery | EconomyServicesQuery | UtilityOverviewQuery;
 type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingSearchResultV2 | NetworkEdgeResultV4 | NetworkNodeResultV3 |
   NetworkLaneResult | BuildingInfrastructureResult | BuildingServiceStatusResultV3 | BuildingServiceDistrictsResult | DistrictListResult | BuildingGarbageTransfersResult |
-  BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResultV2 | RoadZoningPreflightResultV4 |
+  BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResultV3 | RoadZoningPreflightResultV4 |
   CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResultV2 | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
   TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV3 |
@@ -658,7 +658,7 @@ function intersectsSearchBounds(indexed: SearchBounds, requested: SearchBounds):
     indexed.min[axis] <= Math.fround(requested.max[axis]) && Math.fround(requested.min[axis]) <= indexed.max[axis]);
 }
 
-function requireWorkplace(query: WorkplaceQuery, result: EntityReadResult): WorkplaceResultV2 {
+function requireWorkplace(query: WorkplaceQuery, result: EntityReadResult): WorkplaceResultV3 {
   if (result.kind !== 'workplaces' && result.kind !== 'workplace') throw invalidResult();
   if (result.building.index !== query.building.index || result.building.version !== query.building.version)
     throw invalidResult();
@@ -670,6 +670,7 @@ function requireWorkplace(query: WorkplaceQuery, result: EntityReadResult): Work
         result.entries.some(row =>
           (row.citizen === null && (row.assignedToEmployer !== null || row.inEmployerBuilding !== null || row.workerEducationLevel !== null)) ||
           (row.assignedToEmployer !== true && (row.jobEducationLevel !== null || row.workActivity !== null)) ||
+          (row.workTravel !== null && row.workActivity !== 'travellingToEmployer') ||
           ((row.workActivity === 'arrivedAtEmployer' || row.workActivity === 'workingAtEmployer') && row.inEmployerBuilding !== true)))
       throw invalidResult();
   } else if (query.employer !== null) throw invalidResult();

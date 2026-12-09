@@ -8,15 +8,27 @@ using Game.Common;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Unity.Entities;
-using EmployeeRow = SkylinesLink.Contracts.WorkplaceResultV2WorkplaceEntriesItem;
+using EmployeeRow = SkylinesLink.Contracts.WorkplaceResultV3WorkplaceEntriesItem;
+using WorkTravel = SkylinesLink.Contracts.WorkplaceResultV3WorkplaceEntriesItemWorkTravel;
+using Walking = SkylinesLink.Contracts.WorkplaceResultV3WorkplaceEntriesItemWorkTravelPedestrianLane;
+using Riding = SkylinesLink.Contracts.WorkplaceResultV3WorkplaceEntriesItemWorkTravelVehicle;
+using CurrentVehicle = Game.Creatures.CurrentVehicle;
+using CreatureVehicleFlags = Game.Creatures.CreatureVehicleFlags;
+using HumanCurrentLane = Game.Creatures.HumanCurrentLane;
+using CreatureLaneFlags = Game.Creatures.CreatureLaneFlags;
+using ResidentFlags = Game.Creatures.ResidentFlags;
+using PedestrianLane = Game.Net.PedestrianLane;
+using Vehicle = Game.Vehicles.Vehicle;
+using Controller = Game.Vehicles.Controller;
+using CurrentRoute = Game.Routes.CurrentRoute;
 using TripResident = Game.Creatures.Resident;
-using EmployerRow = SkylinesLink.Contracts.WorkplaceResultV2WorkplacesEntriesItem;
+using EmployerRow = SkylinesLink.Contracts.WorkplaceResultV3WorkplacesEntriesItem;
 
 namespace SkylinesLink.Mod.Native
 {
     internal static class NativeWorkplaceRead
     {
-        internal static WorkplaceResultV2 Capture(EntityManager entities, Entity building, EntityReadQuery query, uint frame)
+        internal static WorkplaceResultV3 Capture(EntityManager entities, Entity building, EntityReadQuery query, uint frame)
         {
             if (!entities.HasComponent<Building>(building)) return Unavailable("NOT_BUILDING");
 
@@ -42,10 +54,10 @@ namespace SkylinesLink.Mod.Native
             return ReadEmployers(entities, query, building, frame);
         }
 
-        private static WorkplaceResultV2Workplaces ReadEmployers(EntityManager entities, EntityReadQuery query, Entity building, uint frame)
+        private static WorkplaceResultV3Workplaces ReadEmployers(EntityManager entities, EntityReadQuery query, Entity building, uint frame)
         {
             int offset = query.PageOffset;
-            var result = new WorkplaceResultV2Workplaces {
+            var result = new WorkplaceResultV3Workplaces {
                 Kind = "workplaces",
                 Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
                 Building = new() { Index = building.Index, Version = building.Version },
@@ -72,11 +84,11 @@ namespace SkylinesLink.Mod.Native
             return result;
         }
 
-        private static WorkplaceResultV2Workplace ReadEmployees(EntityManager entities, EntityReadQuery query, Entity building,
+        private static WorkplaceResultV3Workplace ReadEmployees(EntityManager entities, EntityReadQuery query, Entity building,
             Entity employer, WorkProvider provider, uint frame)
         {
             int offset = query.PageOffset;
-            var result = new WorkplaceResultV2Workplace {
+            var result = new WorkplaceResultV3Workplace {
                 Kind = "workplace",
                 Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
                 Building = new() { Index = building.Index, Version = building.Version },
@@ -93,6 +105,7 @@ namespace SkylinesLink.Mod.Native
             int end = WindowEnd(offset, employees.Length);
             if (end < employees.Length) result.NextOffset = end;
             bool observeWorkActivity = end > offset && WorkActivityReady(entities);
+            bool? travelReady = null;
             for (int slot = offset; slot < end; slot++)
             {
                 var citizen = employees[slot].m_Worker;
@@ -113,7 +126,11 @@ namespace SkylinesLink.Mod.Native
                         entities.HasComponent<Building>(presence.m_CurrentBuilding))
                         row.InEmployerBuilding = presence.m_CurrentBuilding == building;
                     if (observeWorkActivity && row.AssignedToEmployer == true)
-                        row.WorkActivity = ReadWorkActivity(entities, citizen, employer, building, row.InEmployerBuilding == true);
+                    {
+                        row.WorkActivity = ReadWorkActivity(entities, citizen, employer, building, row.InEmployerBuilding == true, out var journey);
+                        if (journey is { } current && (travelReady ??= WorkTravelReady(entities)) == true)
+                            row.WorkTravel = ReadWorkTravel(entities, current.Entity, current.Flags);
+                    }
                 }
                 result.Entries.Add(row);
             }
@@ -130,8 +147,46 @@ namespace SkylinesLink.Mod.Native
             return true;
         }
 
-        private static string? ReadWorkActivity(EntityManager entities, Entity citizen, Entity employer, Entity building, bool inBuilding)
+        private static bool WorkTravelReady(EntityManager entities)
         {
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<CurrentVehicle>(), ComponentType.ReadOnly<HumanCurrentLane>(),
+                ComponentType.ReadOnly<PedestrianLane>(), ComponentType.ReadOnly<Vehicle>(), ComponentType.ReadOnly<Controller>(),
+                ComponentType.ReadOnly<CurrentRoute>(), ComponentType.ReadOnly<Game.Routes.Route>(), ComponentType.ReadOnly<Game.Routes.TransportLine>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return false;
+            writers.Complete();
+            return true;
+        }
+
+        private static WorkTravel? ReadWorkTravel(EntityManager entities, Entity journey, ResidentFlags state)
+        {
+            bool inVehicle = (state & ResidentFlags.InVehicle) != 0;
+            if (entities.TryGetComponent<CurrentVehicle>(journey, out var ride) && ride.m_Vehicle != Entity.Null)
+            {
+                const CreatureVehicleFlags transitions = CreatureVehicleFlags.Ready | CreatureVehicleFlags.Entering | CreatureVehicleFlags.Exiting;
+                if (!inVehicle || (state & ResidentFlags.Disembarking) != 0 || (ride.m_Flags & transitions) != CreatureVehicleFlags.Ready ||
+                    !NativeEntityRead.Published(entities, ride.m_Vehicle) || !entities.HasComponent<Vehicle>(ride.m_Vehicle)) return null;
+
+                var carrier = entities.TryGetComponent<Controller>(ride.m_Vehicle, out var controller) && controller.m_Controller != Entity.Null
+                    ? controller.m_Controller : ride.m_Vehicle;
+                var result = new Riding { Kind = "vehicle", Vehicle = new() { Index = ride.m_Vehicle.Index, Version = ride.m_Vehicle.Version } };
+                if (NativeEntityRead.Published(entities, carrier) && entities.TryGetComponent<CurrentRoute>(carrier, out var route) &&
+                    NativeEntityRead.Published(entities, route.m_Route) && NativeTransportLines.IsTransportLine(entities, route.m_Route))
+                    result.Line = new() { Index = route.m_Route.Index, Version = route.m_Route.Version };
+                return result;
+            }
+
+            const CreatureLaneFlags otherMotion = CreatureLaneFlags.Obsolete | CreatureLaneFlags.Transport | CreatureLaneFlags.Taxi |
+                CreatureLaneFlags.Swimming | CreatureLaneFlags.Flying;
+            if (inVehicle || !entities.TryGetComponent<HumanCurrentLane>(journey, out var foot) || (foot.m_Flags & otherMotion) != 0 ||
+                !NativeEntityRead.Published(entities, foot.m_Lane) || !entities.HasComponent<PedestrianLane>(foot.m_Lane)) return null;
+            return new Walking { Kind = "pedestrianLane", Lane = new() { Index = foot.m_Lane.Index, Version = foot.m_Lane.Version } };
+        }
+
+        private static string? ReadWorkActivity(EntityManager entities, Entity citizen, Entity employer, Entity building, bool inBuilding,
+            out (Entity Entity, ResidentFlags Flags)? journey)
+        {
+            journey = null;
             if (!entities.TryGetComponent<TravelPurpose>(citizen, out var travel)) return null;
             if (travel.m_Purpose == Purpose.Working) return inBuilding ? "workingAtEmployer" : null;
             if (travel.m_Purpose != Purpose.GoingToWork) return null;
@@ -143,7 +198,10 @@ namespace SkylinesLink.Mod.Native
                 entities.TryGetComponent<TripResident>(transport.m_CurrentTransport, out var trip) && trip.m_Citizen == citizen &&
                 entities.TryGetComponent<Target>(transport.m_CurrentTransport, out var target) &&
                 (target.m_Target == building || target.m_Target == employer))
+            {
+                journey = (transport.m_CurrentTransport, trip.m_Flags);
                 return "travellingToEmployer";
+            }
             return "workTripPurpose";
         }
 
@@ -154,6 +212,6 @@ namespace SkylinesLink.Mod.Native
         private static int WindowEnd(int offset, int total) =>
             offset + Math.Min(EntityReadBroker.WindowSize, Math.Max(0, total - offset));
 
-        internal static WorkplaceResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static WorkplaceResultV3Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

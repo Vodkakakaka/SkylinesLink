@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:workplace-result:2",
+  "$id": "urn:skylineslink:contract:workplace-result:3",
   "description": "一次原生观察。不同响应的偏移窗可能来自变化后的缓冲。所在楼宇用于定位，实际通勤路线需另行观察。",
   "oneOf": [
     {
@@ -191,6 +191,7 @@
                   { "type": "string", "enum": ["workTripPurpose", "travellingToEmployer", "arrivedAtEmployer", "workingAtEmployer"] }
                 ]
               },
+              "workTravel": { "anyOf": [{ "$ref": "#/$defs/WorkTravel" }, { "type": "null" }] },
               "inEmployerBuilding": {
                 "anyOf": [
                   {
@@ -209,7 +210,8 @@
               "inEmployerBuilding",
               "workerEducationLevel",
               "jobEducationLevel",
-              "workActivity"
+              "workActivity",
+              "workTravel"
             ],
             "additionalProperties": false
           }
@@ -263,6 +265,30 @@
     }
   ],
   "$defs": {
+    "WorkTravel": {
+      "description": "仅对确切上班行程报告当前步行车道或已经乘坐的车辆。当前线路来自该车辆的原生登记。实际换乘或完成行程需跨采样取证。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "pedestrianLane" },
+            "lane": { "$ref": "#/$defs/Entity" }
+          },
+          "required": ["kind", "lane"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "vehicle" },
+            "vehicle": { "$ref": "#/$defs/Entity" },
+            "line": { "anyOf": [{ "$ref": "#/$defs/Entity" }, { "type": "null" }] }
+          },
+          "required": ["kind", "vehicle", "line"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "EducationLevel": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
     "Scope": {
       "type": "object",

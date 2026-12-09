@@ -2355,8 +2355,8 @@ namespace SkylinesLink.RuntimeProbe
             var otherEmployer = (JObject)workplaceArgs.DeepClone();
             otherEmployer["employer"]!["index"] = 174;
             await Send(reader, f.Limits, "workplace-other", workplaceCapability, otherEmployer);
-            Check(ContractCodec.DecodeWorkplaceResultV2((await Read(reader, f.Limits, workplaceCapability))["result"]!)
-                is WorkplaceResultV2Unavailable { Reason: "BUSY" }, "another employer in the same building cannot borrow the first sample");
+            Check(ContractCodec.DecodeWorkplaceResultV3((await Read(reader, f.Limits, workplaceCapability))["result"]!)
+                is WorkplaceResultV3Unavailable { Reason: "BUSY" }, "another employer in the same building cannot borrow the first sample");
             var workplace = (JObject)workplaceArgs.DeepClone();
             workplace["kind"] = "workplace";
             workplace["simulationFrame"] = 15;
@@ -2366,13 +2366,16 @@ namespace SkylinesLink.RuntimeProbe
             workplace["entries"] = new JArray(new JObject {
                 ["slot"] = 16, ["citizen"] = new JObject { ["index"] = 278, ["version"] = 2 },
                 ["assignedToEmployer"] = true, ["inEmployerBuilding"] = false,
-                ["workerEducationLevel"] = 3, ["jobEducationLevel"] = 2, ["workActivity"] = "travellingToEmployer"
+                ["workerEducationLevel"] = 3, ["jobEducationLevel"] = 2, ["workActivity"] = "travellingToEmployer",
+                ["workTravel"] = new JObject { ["kind"] = "vehicle",
+                    ["vehicle"] = new JObject { ["index"] = 34, ["version"] = 6 },
+                    ["line"] = new JObject { ["index"] = 58, ["version"] = 1 } }
             });
-            using var workplaceGuard = f.Dispatcher.BeginRead(workplaceCapability, "2", workplaceArgs, f.Observer);
-            broker.Complete(workplaceWork, new EntityReadCapture(workplaceWork.Scope, ContractCodec.DecodeWorkplaceResultV2(workplace)));
+            using var workplaceGuard = f.Dispatcher.BeginRead(workplaceCapability, "3", workplaceArgs, f.Observer);
+            broker.Complete(workplaceWork, new EntityReadCapture(workplaceWork.Scope, ContractCodec.DecodeWorkplaceResultV3(workplace)));
             var workplaceReply = (await Read(nodeReader, f.Limits, workplaceCapability))["result"]!;
             await broker.WhenIdle;
-            Check(JToken.DeepEquals(workplace, workplaceReply), "the actual Read pipe keeps employer membership and presence independent");
+            Check(JToken.DeepEquals(workplace, workplaceReply), "the actual Read pipe preserves boarded vehicle and line for the exact employer trip");
 
             const string upgradesCapability = "buildings.upgrades.list";
             var upgradeArgs = (JObject)infrastructureArgs.DeepClone();
@@ -2436,7 +2439,7 @@ namespace SkylinesLink.RuntimeProbe
                 "a lane sampled under the previous load is discarded before publication");
             Check(ContractCodec.DecodeBuildingInfrastructureResult(infrastructureGuard.GetCurrentResult()) is BuildingInfrastructureResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "building service observations also expire when the load changes");
-            Check(ContractCodec.DecodeWorkplaceResultV2(workplaceGuard.GetCurrentResult()) is WorkplaceResultV2Unavailable
+            Check(ContractCodec.DecodeWorkplaceResultV3(workplaceGuard.GetCurrentResult()) is WorkplaceResultV3Unavailable
                 { Reason: "SCOPE_CHANGED" }, "the same building reference cannot retain workplace results across loads");
             Check(ContractCodec.DecodeBuildingUpgradesResult(upgradeGuard.GetCurrentResult()) is BuildingUpgradesResultUnavailable
                 { Reason: "SCOPE_CHANGED" }, "the same building reference cannot retain upgrade options across loads");

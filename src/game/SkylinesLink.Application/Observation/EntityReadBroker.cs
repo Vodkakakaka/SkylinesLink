@@ -265,7 +265,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, BuildingGarbageTransfersResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingUpgradesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingUpgradePreflightResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, WorkplaceResultV2 result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, WorkplaceResultV3 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, NetworkAssetResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, NetworkEdgeSearchResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingSearchResultV2 result) : this(scope, (object)result) { }
@@ -397,7 +397,7 @@ namespace SkylinesLink.Application.Observation
                 BuildingGarbageTransfersResultUnavailable _ => query.Kind == EntityReadKind.BuildingGarbageTransfers,
                 BuildingUpgradesResultUnavailable _ => query.Kind == EntityReadKind.BuildingUpgrades,
                 BuildingUpgradePreflightResultUnavailable _ => query.Kind == EntityReadKind.BuildingUpgradePreflight,
-                WorkplaceResultV2Unavailable _ => query.Kind == EntityReadKind.Workplace,
+                WorkplaceResultV3Unavailable _ => query.Kind == EntityReadKind.Workplace,
                 NetworkAssetResultUnavailable _ => query.Kind == EntityReadKind.NetworkAsset,
                 NetworkEdgeSearchResultUnavailable _ => query.Kind == EntityReadKind.NetworkEdgeSearch,
                 BuildingSearchResultV2Unavailable _ => query.Kind == EntityReadKind.BuildingSearch,
@@ -496,10 +496,10 @@ namespace SkylinesLink.Application.Observation
                     query.PageOffset == preflight.Slot && query.NativeAssetId == preflight.Upgrade.NativeId &&
                     query.RelatedEntity is { } asset && asset.Index == preflight.Upgrade.Index && asset.Version == preflight.Upgrade.Version &&
                     query.MatchesReference(preflight.Scope.InstanceId, preflight.Scope.Generation, preflight.Building.Index, preflight.Building.Version),
-                WorkplaceResultV2Workplaces employers => query.Kind == EntityReadKind.Workplace && query.RelatedEntity == null &&
+                WorkplaceResultV3Workplaces employers => query.Kind == EntityReadKind.Workplace && query.RelatedEntity == null &&
                     query.PageOffset == employers.Offset && query.MatchesReference(employers.Scope.InstanceId,
                         employers.Scope.Generation, employers.Building.Index, employers.Building.Version),
-                WorkplaceResultV2Workplace workplace => query.Kind == EntityReadKind.Workplace && query.RelatedEntity is { } employer &&
+                WorkplaceResultV3Workplace workplace => query.Kind == EntityReadKind.Workplace && query.RelatedEntity is { } employer &&
                     employer.Index == workplace.Employer.Index && employer.Version == workplace.Employer.Version &&
                     query.PageOffset == workplace.Offset && query.MatchesReference(workplace.Scope.InstanceId,
                         workplace.Scope.Generation, workplace.Building.Index, workplace.Building.Version),
@@ -587,7 +587,7 @@ namespace SkylinesLink.Application.Observation
             BuildingGarbageTransfersResult transfers => ContractCodec.EncodeBuildingGarbageTransfersResult(transfers),
             BuildingUpgradesResult upgrades => ContractCodec.EncodeBuildingUpgradesResult(upgrades),
             BuildingUpgradePreflightResult preflight => ContractCodec.EncodeBuildingUpgradePreflightResult(preflight),
-            WorkplaceResultV2 workplace => ContractCodec.EncodeWorkplaceResultV2(workplace),
+            WorkplaceResultV3 workplace => ContractCodec.EncodeWorkplaceResultV3(workplace),
             NetworkAssetResult asset => ContractCodec.EncodeNetworkAssetResult(asset),
             NetworkEdgeSearchResult search => ContractCodec.EncodeNetworkEdgeSearchResult(search),
             BuildingSearchResultV2 search => ContractCodec.EncodeBuildingSearchResultV2(search),
