@@ -17,6 +17,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -376,6 +377,9 @@ namespace SkylinesLink.Mod.Native
             const string outlines = "Outlines Pass";
             var previousTarget = camera.targetTexture;
             var previousActive = RenderTexture.active;
+            var cameraData = camera.GetComponent<HDAdditionalCameraData>();
+            bool nativeChangesUpscaling = cameraData != null && cameraData.allowDynamicResolution && cameraData.allowDeepLearningSuperSampling;
+            var previousAntialiasing = nativeChangesUpscaling ? cameraData!.antialiasing : default;
             bool previousForce = camera.forceIntoRenderTexture, previousOverlay = renderer.hideOverlay;
             bool previousUi = ui.enabled, previousOutline = CustomPassCache.IsPassEnabled(outlines, false);
             // Same format and size as the stock thumbnail. Own the object before Create can fail.
@@ -394,6 +398,12 @@ namespace SkylinesLink.Mod.Native
                     renderer.hideOverlay = previousOverlay;
                     ui.enabled = previousUi;
                     CustomPassCache.SetPassEnabled(outlines, previousOutline);
+                    // The stock capture restores these only after all camera renders return.
+                    if (nativeChangesUpscaling && cameraData != null)
+                    {
+                        if (!cameraData.allowDynamicResolution) cameraData.allowDynamicResolution = true;
+                        if (cameraData.antialiasing != previousAntialiasing) cameraData.antialiasing = previousAntialiasing;
+                    }
                 }
 
                 var request = new ScreenCaptureHelper.AsyncRequest(target);
