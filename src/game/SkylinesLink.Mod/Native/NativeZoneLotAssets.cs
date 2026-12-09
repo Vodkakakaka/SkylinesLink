@@ -60,18 +60,7 @@ namespace SkylinesLink.Mod.Native
             });
             group.SetSharedComponentFilter(new BuildingSpawnGroupData(type));
             if (group.CalculateEntityCount() > MaximumGroup) return Failure("CATALOG_LIMIT");
-            using var candidates = group.ToEntityArray(Allocator.Temp);
-            var matches = new List<Entity>();
-            foreach (var entity in candidates)
-            {
-                if (entity.Index <= 0 || entity.Version <= 0) continue;
-                var spawn = entities.GetComponentData<SpawnableBuildingData>(entity);
-                if (spawn.m_Level != 1) continue;
-                var building = entities.GetComponentData<BuildingData>(entity);
-                float height = entities.GetComponentData<ObjectGeometryData>(entity).m_Size.y;
-                if (Fits(building.m_LotSize, height, size, allowance)) matches.Add(entity);
-            }
-            matches.Sort(new NativePlacementAssets.EntityOrder());
+            var matches = CollectCompatibleAssets(entities, group, size, allowance);
 
             string version = MembershipVersion(scope, blockEntity, zoneEntity, area, allowance, left, right, matches);
             if (query.Page != null && query.Page.Version != version) return Failure("CATALOG_CHANGED");
@@ -97,6 +86,35 @@ namespace SkylinesLink.Mod.Native
                 RoadInputsReady = road != Entity.Null && entities.HasBuffer<Game.Net.ResourceAvailability>(road) && entities.HasComponent<Game.Net.LandValue>(road),
                 Assets = assets
             };
+        }
+
+        internal static List<Entity> CollectCompatibleAssets(EntityManager entities, EntityQuery group, int2 size, float allowance)
+        {
+            var entityType = entities.GetEntityTypeHandle();
+            var prefabType = entities.GetComponentTypeHandle<PrefabData>(isReadOnly: true);
+            var spawnType = entities.GetComponentTypeHandle<SpawnableBuildingData>(isReadOnly: true);
+            var buildingType = entities.GetComponentTypeHandle<BuildingData>(isReadOnly: true);
+            var geometryType = entities.GetComponentTypeHandle<ObjectGeometryData>(isReadOnly: true);
+            var matches = new List<Entity>();
+            using var chunks = group.ToArchetypeChunkArray(Allocator.Temp);
+            foreach (var chunk in chunks)
+            {
+                var candidates = chunk.GetNativeArray(entityType);
+                // A chunk can contain both enabled and disabled PrefabData rows.
+                var enabled = chunk.GetEnabledMask(ref prefabType);
+                var spawns = chunk.GetNativeArray(ref spawnType);
+                var buildings = chunk.GetNativeArray(ref buildingType);
+                var geometry = chunk.GetNativeArray(ref geometryType);
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    var entity = candidates[i];
+                    if (enabled[i] && entity.Index > 0 && entity.Version > 0 && spawns[i].m_Level == 1 &&
+                        Fits(buildings[i].m_LotSize, geometry[i].m_Size.y, size, allowance))
+                        matches.Add(entity);
+                }
+            }
+            matches.Sort(new NativePlacementAssets.EntityOrder());
+            return matches;
         }
 
         internal static string? FindLot(DynamicBuffer<VacantLot> source, Block block, int4 area, ZoneType type, out VacantLot lot)

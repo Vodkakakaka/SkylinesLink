@@ -170,6 +170,27 @@ namespace SkylinesLink.Mod.Native
             Require(page != NativeZoneLotAssets.MembershipVersion(scope, block, zonePrefab, expected, 63, true, false, members));
             var reloaded = new WorldContextSnapshot(scope.InstanceId, 2, "ready", null);
             Require(page != NativeZoneLotAssets.MembershipVersion(reloaded, block, zonePrefab, expected, 64, true, false, members));
+
+            using var assets = entities.CreateEntityQuery(
+                ComponentType.ReadOnly<PrefabData>(), ComponentType.ReadOnly<SpawnableBuildingData>(),
+                ComponentType.ReadOnly<BuildingData>(), ComponentType.ReadOnly<ObjectGeometryData>());
+            var enabled = AddCandidate(30);
+            var disabled = AddCandidate(30);
+            _ = AddCandidate(65);
+            entities.SetComponentEnabled<PrefabData>(disabled, false);
+            var compatible = NativeZoneLotAssets.CollectCompatibleAssets(entities, assets, size, 64);
+            Require(compatible.Count == 1 && compatible[0] == enabled);
+
+            Entity AddCandidate(float height)
+            {
+                var entity = entities.CreateEntity(
+                    ComponentType.ReadWrite<PrefabData>(), ComponentType.ReadWrite<SpawnableBuildingData>(),
+                    ComponentType.ReadWrite<BuildingData>(), ComponentType.ReadWrite<ObjectGeometryData>());
+                entities.SetComponentData(entity, new SpawnableBuildingData { m_Level = 1 });
+                entities.SetComponentData(entity, new BuildingData { m_LotSize = size });
+                entities.SetComponentData(entity, new ObjectGeometryData { m_Size = new float3(4, height, 4) });
+                return entity;
+            }
         }
 
         private static void CheckBuildingsOnLot(EntityManager entities)
