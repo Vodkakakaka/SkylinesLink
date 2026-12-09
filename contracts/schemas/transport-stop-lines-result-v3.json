@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-stop-lines-result:2",
-  "description": "指定站点原生线路关联的一页和同帧确认的停站装卸状态。重复停靠各占一项。",
+  "$id": "urn:skylineslink:contract:transport-stop-lines-result:3",
+  "description": "指定站点的原生接入点、线路关联的一页和同帧确认的停站装卸状态。重复停靠各占一项。",
   "oneOf": [
     {
       "type": "object",
@@ -13,10 +13,11 @@
         "offset": { "$ref": "#/$defs/Slot" },
         "totalSlots": { "$ref": "#/$defs/Slot" },
         "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "access": { "$ref": "#/$defs/Access" },
         "boarding": { "$ref": "#/$defs/Boarding" },
         "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Registration" } }
       },
-      "required": ["kind", "scope", "stop", "simulationFrame", "offset", "totalSlots", "nextOffset", "boarding", "entries"],
+      "required": ["kind", "scope", "stop", "simulationFrame", "offset", "totalSlots", "nextOffset", "access", "boarding", "entries"],
       "additionalProperties": false
     },
     {
@@ -48,6 +49,37 @@
       },
       "required": ["index", "version"],
       "additionalProperties": false
+    },
+    "Access": {
+      "description": "原生为本站登记的接入锚点。步行车道、其他车道和原生出入点按实际类型区分。它只说明单站的锚点，两站之间的步行可达性和实际换乘须独立取证。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "none" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "anchored" },
+            "target": { "$ref": "#/$defs/Entity" },
+            "targetKind": { "type": "string", "enum": ["pedestrianLane", "lane", "spawnLocation"] },
+            "curvePosition": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["kind", "target", "targetKind", "curvePosition"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "reason": { "type": "string", "enum": ["SOURCE_BUSY", "ACCESS_NOT_TRACKED", "ACCESS_UPDATING", "ACCESS_TARGET_UNCONFIRMED"] }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
     },
     "Boarding": {
       "description": "当前原生停站作业，按车辆目标和登乘／装卸标记核实。单次采样不计已完成的登乘、装卸或往返次数。",

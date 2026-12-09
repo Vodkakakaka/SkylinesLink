@@ -1514,6 +1514,8 @@ namespace SkylinesLink.RuntimeProbe
             var sample = new JObject {
                 ["kind"] = "transportStopLines", ["scope"] = query["scope"]!.DeepClone(), ["stop"] = query["stop"]!.DeepClone(),
                 ["simulationFrame"] = 211, ["offset"] = 0, ["totalSlots"] = 2, ["nextOffset"] = null,
+                ["access"] = new JObject { ["kind"] = "anchored", ["targetKind"] = "pedestrianLane",
+                    ["target"] = new JObject { ["index"] = 77, ["version"] = 5 }, ["curvePosition"] = 0.375 },
                 ["boarding"] = new JObject { ["kind"] = "active", ["service"] = "cargo",
                     ["vehicle"] = new JObject { ["index"] = 104, ["version"] = 2 } },
                 ["entries"] = new JArray(
@@ -1529,9 +1531,9 @@ namespace SkylinesLink.RuntimeProbe
                 work.Query.Version == 4 && work.Query.PageOffset == 0 && work.Query.MatchesScope(scope),
                 "stop work retains the stop version and selected reverse registration page");
             var broker = f.EntityReads!;
-            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportStopLinesResultV2(sample)));
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodeTransportStopLinesResultV3(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
-            Check(JToken.DeepEquals(result, sample), "station boarding, exact waypoint and unresolved registration are preserved in one observation");
+            Check(JToken.DeepEquals(result, sample), "station access, boarding, exact waypoint and unresolved registration are preserved in one observation");
             await Program.MustComplete(broker.WhenIdle);
         }
 
@@ -1735,17 +1737,20 @@ namespace SkylinesLink.RuntimeProbe
             await WaitUntil(() => broker.TryClaim(out work));
             Check(work!.Query.Kind == EntityReadKind.TransportStops && work.Query.PageOffset == 16 && work.Query.MatchesScope(scope),
                 "authentication keeps the stop offset and loading scope");
-            var sample = new TransportStopsResultTransportStops {
+            var sample = new TransportStopsResultV2TransportStops {
                 Kind = "transportStops", Scope = new() { InstanceId = scope.InstanceId, Generation = scope.Generation.ToString() },
                 SimulationFrame = 215, Offset = 16, TotalSlots = 17, NextOffset = null,
                 Entries = new() { new() { Slot = 16, Stop = new() { Index = 51, Version = 4 }, Mode = "Train",
                     Passenger = true, Cargo = false, WaitingPassengers = 0, RegisteredWaypointSlots = 0,
+                    Station = new TransportStopsResultV2TransportStopsEntriesItemStationFacility {
+                        Kind = "facility", Facility = new() { Index = 81, Version = 9 }
+                    },
                     Position = new() { 10, 2, -4 } } }
             };
             broker.Complete(work, new EntityReadCapture(scope, sample));
             var payload = (await Read(observer, fixture.Limits, capability))["result"]!;
-            Check(JToken.DeepEquals(payload, ContractCodec.EncodeTransportStopsResult(sample)),
-                "the exact stop identity and known zero survive the ordinary pipe");
+            Check(JToken.DeepEquals(payload, ContractCodec.EncodeTransportStopsResultV2(sample)),
+                "the exact stop identity, native facility and known zero survive the ordinary pipe");
             await Program.MustComplete(broker.WhenIdle);
         }
 

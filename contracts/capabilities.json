@@ -930,11 +930,11 @@
     {
       "id": "transport.stop.lines.get",
       "toolName": "skylines_transport_stop_lines_get",
-      "schemaRevision": "2",
-      "description": "按确切站点读取当前登乘或装卸的车辆，以及登记的线路停靠。保留同线多次停靠、未确认槽和证据缺失原因。每页最多 16 条，沿 nextOffset 续读。",
+      "schemaRevision": "3",
+      "description": "按确切站点读取当前登乘或装卸的车辆，以及登记的线路停靠。保留同线多次停靠、未确认槽和证据缺失原因。每页最多 16 条，沿 nextOffset 续读。同时返回原生站点接入锚点。",
       "effect": "read",
       "input": "transport-stop-lines-query",
-      "output": "transport-stop-lines-result-v2"
+      "output": "transport-stop-lines-result-v3"
     },
     {
       "id": "transport.route.preflight",
@@ -1083,11 +1083,11 @@
     {
       "id": "transport.stops.list",
       "toolName": "skylines_transport_stops_list",
-      "schemaRevision": "1",
-      "description": "读取当前城市的线路型交通站点、确切引用、所属对象、原生运输方式、位置及候客人数。用 nextOffset 续读，回查对应线路用 transport.stop.lines.get。",
+      "schemaRevision": "2",
+      "description": "读取当前城市的线路型交通站点、确切引用、直接所属对象、负责运营的原生设施、运输方式、位置及候客人数。用 nextOffset 续读，回查对应线路用 transport.stop.lines.get。",
       "effect": "read",
       "input": "transport-stops-query",
-      "output": "transport-stops-result"
+      "output": "transport-stops-result-v2"
     },
     {
       "id": "transport.taxi.stands.list",

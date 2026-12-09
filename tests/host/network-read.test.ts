@@ -15,7 +15,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineListQuery, TransportLineListResultV2, TransportLineWaypointsQuery, TransportLineWaypointsResultV2,
   TransportLineSegmentsQuery, TransportLineSegmentsResult,
   TransportSegmentPathQuery, TransportSegmentPathResult,
-  TransportStopLinesQuery, TransportStopLinesResultV2, TransportRoutePreflightQuery, TransportRoutePreflightResultV3,
+  TransportStopLinesQuery, TransportStopLinesResultV3, TransportRoutePreflightQuery, TransportRoutePreflightResultV3,
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
@@ -199,27 +199,32 @@ test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
   }
 });
 
-test('站点关联保留重复停靠、未确认的反向登记与当前装卸', () => {
+test('站点关联保留接入锚点、重复停靠、未确认的反向登记与当前装卸', () => {
   const binding = entityReadBinding('transport.stop.lines.get')!;
   const request: TransportStopLinesQuery = { scope: query.scope, stop: { index: 76, version: 5 }, routeOffset: 0 };
   const accepted = readEntityQuery(binding, request);
   const line = { index: 52, version: 3 };
   const page = {
     kind: 'transportStopLines', scope: request.scope, stop: request.stop, simulationFrame: 123,
+    access: { kind: 'anchored', target: { index: 24, version: 6 }, targetKind: 'pedestrianLane', curvePosition: 0.375 },
     boarding: { kind: 'active', vehicle: { index: 11, version: 4 }, service: 'cargo' },
     offset: 0, totalSlots: 3, nextOffset: null, entries: [
       { slot: 0, line, waypoint: { index: 83, version: 3 }, waypointSlot: 2, reason: null },
       { slot: 1, line: null, waypoint: null, waypointSlot: null, reason: 'STOP_ASSOCIATION_CHANGED' },
       { slot: 2, line, waypoint: { index: 95, version: 8 }, waypointSlot: 6, reason: null },
     ],
-  } satisfies TransportStopLinesResultV2;
+  } satisfies TransportStopLinesResultV3;
   assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
+  const withoutAccess = { ...page, access: { kind: "unavailable", reason: "SOURCE_BUSY" } };
+  assert.deepEqual(requireEntityReadResult(binding, accepted, withoutAccess, request.scope.instanceId), withoutAccess);
   for (const boarding of [{ kind: 'none' }, { kind: 'unavailable', reason: 'BOARDING_TARGET_UNCONFIRMED' }]) {
     const sampled = { ...page, boarding };
     assert.deepEqual(requireEntityReadResult(binding, accepted, sampled, request.scope.instanceId), sampled);
   }
   for (const invalid of [
     { ...page, stop: { ...page.stop, version: 6 } },
+    { ...page, access: { ...page.access, curvePosition: 1.5 } },
+    { ...page, access: { ...page.access, targetKind: 'verifiedTransfer' } },
     { ...page, boarding: { ...page.boarding, service: 'testing' } },
     { ...page, boarding: { kind: 'none', vehicle: page.boarding.vehicle } },
     { ...page, entries: [page.entries[0], { ...page.entries[1], line }, page.entries[2]] },
@@ -396,16 +401,20 @@ test('线路设置保留当前免票、待生效的政策与独立配车调节',
 });
 
 
-test('线路站点目录保存城市范围、原生用途和零候客数', () => {
+test('线路站点目录保留确切设施、原生用途和零候客数', () => {
   const binding = entityReadBinding('transport.stops.list')!;
   const request = readEntityQuery(binding, { scope: query.scope, stopOffset: 16 });
   const row = { slot: 16, stop: { index: 55, version: 4 }, owner: { index: 66, version: 2 },
+    station: { kind: 'facility', facility: { index: 71, version: 3 } },
     position: [12, 2, -14], mode: 'Train', passenger: true, cargo: false, waitingPassengers: 0, registeredWaypointSlots: 0 };
   const result = { kind: 'transportStops', scope: query.scope, simulationFrame: 12, offset: 16, totalSlots: 17,
     nextOffset: null, entries: [row] };
   assert.deepEqual(requireEntityReadResult(binding, request, result), result);
   assert.throws(() => requireEntityReadResult(binding, request, { ...result, scope: { ...query.scope, generation: '8' } }), GameClientError);
   assert.throws(() => requireEntityReadResult(binding, request, { ...result, entries: [{ ...row, passenger: null }] }), GameClientError);
+  const unconfirmed = { ...result, entries: [{ ...row, station: { kind: 'unconfirmed' } }] };
+  assert.deepEqual(requireEntityReadResult(binding, request, unconfirmed), unconfirmed);
+  assert.throws(() => requireEntityReadResult(binding, request, { ...result, entries: [{ ...row, station: { ...row.station, kind: 'none' } }] }), GameClientError);
 });
 
 test('线路预检回读原站序、重复停靠和闭环相邻距离', () => {

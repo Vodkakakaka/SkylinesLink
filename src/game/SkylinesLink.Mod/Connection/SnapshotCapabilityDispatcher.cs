@@ -212,7 +212,7 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSegmentsQuery(arguments)));
                 case ("transport.segment.path.get", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportSegmentPathQuery(arguments)));
-                case ("transport.stop.lines.get", "2"):
+                case ("transport.stop.lines.get", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopLinesQuery(arguments)));
                 case ("transport.line.modes.list", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineModesQueryV2(arguments)));
@@ -224,7 +224,7 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportLineSettingsQueryV2(arguments)));
                 case ("transport.route.preflight", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportRoutePreflightQuery(arguments)));
-                case ("transport.stops.list", "1"):
+                case ("transport.stops.list", "2"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopsQuery(arguments)));
                 case ("transport.taxi.stands.list", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportTaxiStandsQuery(arguments)));

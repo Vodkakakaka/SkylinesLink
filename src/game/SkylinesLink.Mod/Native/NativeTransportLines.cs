@@ -24,7 +24,7 @@ using UnlockSystem = Game.Prefabs.UnlockSystem;
 using WaypointEntry = SkylinesLink.Contracts.TransportLineWaypointsResultV2TransportLineWaypointsEntriesItem;
 using SegmentEntry = SkylinesLink.Contracts.TransportLineSegmentsResultTransportLineSegmentsEntriesItem;
 using PathEntry = SkylinesLink.Contracts.TransportSegmentPathResultTransportSegmentPathEntriesItem;
-using StopEntry = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesEntriesItem;
+using StopEntry = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesEntriesItem;
 using ModeEntry = SkylinesLink.Contracts.TransportLineModesResultV2TransportLineModesEntriesItem;
 using ModeAsset = SkylinesLink.Contracts.TransportLineModesResultV2TransportLineModesEntriesItemLineAssetsItem;
 
@@ -321,7 +321,7 @@ namespace SkylinesLink.Mod.Native
             return startDistance < 1f && endDistance < 1f;
         }
 
-        internal static TransportStopLinesResultV2 CaptureStopLines(EntityManager entities, Entity stop, EntityReadQuery request, uint frame)
+        internal static TransportStopLinesResultV3 CaptureStopLines(EntityManager entities, Entity stop, EntityReadQuery request, uint frame)
         {
             if (!entities.HasComponent<TransportStop>(stop) && !entities.HasComponent<WorkStop>(stop) &&
                 !entities.HasComponent<TaxiStand>(stop))
@@ -340,10 +340,11 @@ namespace SkylinesLink.Mod.Native
             var entries = new List<StopEntry>(end - offset);
             for (int slot = offset; slot < end; slot++)
                 entries.Add(ReadStopLine(entities, stop, routes[slot].m_Waypoint, slot));
-            return new TransportStopLinesResultV2TransportStopLines {
+            return new TransportStopLinesResultV3TransportStopLines {
                 Kind = "transportStopLines", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 Stop = new() { Index = stop.Index, Version = stop.Version }, SimulationFrame = frame,
                 Offset = offset, TotalSlots = routes.Length, NextOffset = end < routes.Length ? end : (long?)null,
+                Access = NativeTransportStops.ReadAccess(entities, stop),
                 Boarding = NativeTransportStops.ReadBoarding(entities, stop), Entries = entries
             };
         }
@@ -484,7 +485,7 @@ namespace SkylinesLink.Mod.Native
         internal static TransportLineWaypointsResultV2Unavailable WaypointsUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
         internal static TransportLineSegmentsResultUnavailable SegmentsUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
         internal static TransportSegmentPathResultUnavailable PathUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
-        internal static TransportStopLinesResultV2Unavailable StopLinesUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static TransportStopLinesResultV3Unavailable StopLinesUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
         internal static TransportLineModesResultV2Unavailable ModesUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

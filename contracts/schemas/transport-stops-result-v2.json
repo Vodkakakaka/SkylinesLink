@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-stops-result:1",
-  "description": "当前原生线路型站点、原生用途、站点位置和候客登记。",
+  "$id": "urn:skylineslink:contract:transport-stops-result:2",
+  "description": "当前原生线路型站点、原生用途、站点位置、所属运输设施和候客登记。",
   "oneOf": [
     {
       "type": "object",
@@ -116,6 +116,32 @@
       ],
       "additionalProperties": false
     },
+    "Station": {
+      "description": "原版运输系统采用的设施归属。可按设施引用汇总站点，实际步行换乘和货物往返需独立观察。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "facility" },
+            "facility": { "$ref": "#/$defs/Entity" }
+          },
+          "required": ["kind", "facility"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "none" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "unconfirmed" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "Stop": {
       "type": "object",
       "properties": {
@@ -135,6 +161,7 @@
             }
           ]
         },
+        "station": { "$ref": "#/$defs/Station" },
         "position": {
           "type": [
             "array",
@@ -190,6 +217,7 @@
         "slot",
         "stop",
         "owner",
+        "station",
         "position",
         "mode",
         "passenger",

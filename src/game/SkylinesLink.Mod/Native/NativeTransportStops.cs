@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Colossal.Entities;
 using Game.Common;
+using Game.Net;
 using Game.Routes;
 using Game.Tools;
 using Game.Vehicles;
@@ -12,24 +13,36 @@ using Unity.Mathematics;
 using PrefabRef = Game.Prefabs.PrefabRef;
 using StopData = Game.Prefabs.TransportStopData;
 using Transform = Game.Objects.Transform;
-using StopEntry = SkylinesLink.Contracts.TransportStopsResultTransportStopsEntriesItem;
-using Boarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoarding;
-using ActiveBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingActive;
-using EmptyBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingNone;
-using UnavailableBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingUnavailable;
+using StopEntry = SkylinesLink.Contracts.TransportStopsResultV2TransportStopsEntriesItem;
+using Station = SkylinesLink.Contracts.TransportStopsResultV2TransportStopsEntriesItemStation;
+using FacilityStation = SkylinesLink.Contracts.TransportStopsResultV2TransportStopsEntriesItemStationFacility;
+using NoStation = SkylinesLink.Contracts.TransportStopsResultV2TransportStopsEntriesItemStationNone;
+using UnconfirmedStation = SkylinesLink.Contracts.TransportStopsResultV2TransportStopsEntriesItemStationUnconfirmed;
+using TransportStation = Game.Buildings.TransportStation;
+using Access = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesAccess;
+using AnchoredAccess = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesAccessAnchored;
+using EmptyAccess = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesAccessNone;
+using UnavailableAccess = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesAccessUnavailable;
+using Boarding = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesBoarding;
+using ActiveBoarding = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesBoardingActive;
+using EmptyBoarding = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesBoardingNone;
+using UnavailableBoarding = SkylinesLink.Contracts.TransportStopLinesResultV3TransportStopLinesBoardingUnavailable;
 
 namespace SkylinesLink.Mod.Native
 {
     internal static class NativeTransportStops
     {
-        internal static TransportStopsResult Capture(EntityManager entities, EntityReadQuery request, uint frame)
+        private const int MaximumOwnerDepth = 8;
+
+        internal static TransportStopsResultV2 Capture(EntityManager entities, EntityReadQuery request, uint frame)
         {
             // Match the published TransportStopSystem membership and leave standalone taxi stands to their directory.
             using var directory = entities.CreateEntityQuery(ComponentType.ReadOnly<TransportStop>(),
                 ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<TaxiStand>());
             using var facts = entities.CreateEntityQuery(ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<StopData>(),
                 ComponentType.ReadOnly<ConnectedRoute>(), ComponentType.ReadOnly<WaitingPassengers>(),
-                ComponentType.ReadOnly<Position>(), ComponentType.ReadOnly<Transform>(), ComponentType.ReadOnly<Owner>());
+                ComponentType.ReadOnly<Position>(), ComponentType.ReadOnly<Transform>(), ComponentType.ReadOnly<Owner>(),
+                ComponentType.ReadOnly<TransportStation>());
             var directoryWriters = directory.GetDependency();
             var factWriters = facts.GetDependency();
             if (!directoryWriters.IsCompleted || !factWriters.IsCompleted) return Unavailable("SOURCE_BUSY");
@@ -40,7 +53,7 @@ namespace SkylinesLink.Mod.Native
             int total = directory.CalculateEntityCount();
             if (offset > total) return Unavailable("TRANSPORT_STOP_WINDOW_CHANGED");
             int length = Math.Min(EntityReadBroker.WindowSize, total - offset);
-            return new TransportStopsResultTransportStops {
+            return new TransportStopsResultV2TransportStops {
                 Kind = "transportStops", Scope = new() { InstanceId = request.InstanceId, Generation = request.Generation },
                 SimulationFrame = frame, Offset = offset, TotalSlots = total,
                 NextOffset = offset + length < total ? offset + length : (long?)null,
@@ -62,11 +75,60 @@ namespace SkylinesLink.Mod.Native
                 entry.Passenger = data.m_PassengerTransport;
                 entry.Cargo = data.m_CargoTransport;
             }
-            if (entities.TryGetComponent<Owner>(stop, out var owner) && NativeEntityRead.Published(entities, owner.m_Owner))
-                entry.Owner = new() { Index = owner.m_Owner.Index, Version = owner.m_Owner.Version };
+            var owner = entities.TryGetComponent<Owner>(stop, out var direct) ? direct.m_Owner : Entity.Null;
+            if (NativeEntityRead.Published(entities, owner))
+                entry.Owner = new() { Index = owner.Index, Version = owner.Version };
+            entry.Station = ReadStation(entities, owner);
             if (ReadPosition(entities, stop) is float3 point)
                 entry.Position = new List<double> { point.x, point.y, point.z };
             return entry;
+        }
+
+        private static Station ReadStation(EntityManager entities, Entity owner)
+        {
+            for (int depth = 0; owner != Entity.Null && depth < MaximumOwnerDepth; depth++)
+            {
+                if (!NativeEntityRead.Published(entities, owner)) return new UnconfirmedStation { Kind = "unconfirmed" };
+                var parent = entities.TryGetComponent<Owner>(owner, out var relation) ? relation.m_Owner : Entity.Null;
+                if (entities.HasComponent<TransportStation>(owner))
+                {
+                    // The native stop system prefers the parent if both are transport stations.
+                    if (parent != Entity.Null && entities.HasComponent<TransportStation>(parent)) owner = parent;
+                    return NativeEntityRead.Published(entities, owner) ? new FacilityStation {
+                        Kind = "facility", Facility = new() { Index = owner.Index, Version = owner.Version }
+                    } : new UnconfirmedStation { Kind = "unconfirmed" };
+                }
+                owner = parent;
+            }
+            return owner == Entity.Null ? new NoStation { Kind = "none" } : new UnconfirmedStation { Kind = "unconfirmed" };
+        }
+
+        internal static Access ReadAccess(EntityManager entities, Entity stop)
+        {
+            if (!entities.HasComponent<AccessLane>(stop)) return Unavailable("ACCESS_NOT_TRACKED");
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<AccessLane>(), ComponentType.ReadOnly<PedestrianLane>(),
+                ComponentType.ReadOnly<Lane>(), ComponentType.ReadOnly<Game.Objects.SpawnLocation>(), ComponentType.ReadOnly<Updated>(),
+                ComponentType.ReadOnly<PathfindUpdated>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return Unavailable("SOURCE_BUSY");
+            writers.Complete();
+
+            var anchor = entities.GetComponentData<AccessLane>(stop);
+            if (entities.HasComponent<Updated>(stop) || entities.HasComponent<PathfindUpdated>(stop)) return Unavailable("ACCESS_UPDATING");
+            if (anchor.m_Lane == Entity.Null) return new EmptyAccess { Kind = "none" };
+            if (!NativeEntityRead.Published(entities, anchor.m_Lane) || !math.isfinite(anchor.m_CurvePos) || anchor.m_CurvePos is < 0f or > 1f)
+                return Unavailable("ACCESS_TARGET_UNCONFIRMED");
+            if (entities.HasComponent<Updated>(anchor.m_Lane) || entities.HasComponent<PathfindUpdated>(anchor.m_Lane)) return Unavailable("ACCESS_UPDATING");
+
+            string? kind = entities.HasComponent<PedestrianLane>(anchor.m_Lane) ? "pedestrianLane" :
+                entities.HasComponent<Game.Objects.SpawnLocation>(anchor.m_Lane) ? "spawnLocation" :
+                entities.HasComponent<Lane>(anchor.m_Lane) ? "lane" : null;
+            return kind == null ? Unavailable("ACCESS_TARGET_UNCONFIRMED") : new AnchoredAccess {
+                Kind = "anchored", TargetKind = kind, CurvePosition = anchor.m_CurvePos,
+                Target = new() { Index = anchor.m_Lane.Index, Version = anchor.m_Lane.Version }
+            };
+
+            static UnavailableAccess Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
         }
 
         internal static Boarding ReadBoarding(EntityManager entities, Entity stop)
@@ -111,6 +173,6 @@ namespace SkylinesLink.Mod.Native
                 ? point : (float3?)null;
         }
 
-        internal static TransportStopsResultUnavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static TransportStopsResultV2Unavailable Unavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
     }
 }

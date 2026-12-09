@@ -15,12 +15,12 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineWaypointsQuery, type TransportLineWaypointsResultV2,
   type TransportLineSegmentsQuery, type TransportLineSegmentsResult,
   type TransportSegmentPathQuery, type TransportSegmentPathResult,
-  type TransportStopLinesQuery, type TransportStopLinesResultV2,
+  type TransportStopLinesQuery, type TransportStopLinesResultV3,
   type TransportLineModesQueryV2, type TransportLineModesResultV2,
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
   type TransportLineSettingsQueryV2, type TransportLineSettingsResultV2,
-  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResult, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
+  type TransportRoutePreflightQuery, type TransportRoutePreflightResultV3, type TransportStopsQuery, type TransportStopsResultV2, type TransportTaxiStandsQuery, type TransportTaxiStandsResult,
   type PlacementAssetResolveQuery, type PlacementAssetResolveResult,
   type CityDemographicsResult, type CityScopeQuery, type CityPoliciesQueryV2, type CityPoliciesResultV2, type EconomyQuery, type EconomyBudgetResult, type EconomyLoanQuery, type EconomyLoanResult,
   type EconomyParkingQuery, type EconomyParkingResultV2, type EconomyServicesQuery, type EconomyServicesResult, type EconomyTaxesResult,
@@ -92,8 +92,8 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResultV2 | RoadZoningPreflightResultV4 |
   CityDemographicsResult | CityPoliciesResultV2 | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResultV2 | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
-  TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV2 |
-  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
+  TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV3 |
+  TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResultV2 | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadBinding(id: string, revision?: string): Capability | undefined {
   const binding = entityReadBindings.get(id);
