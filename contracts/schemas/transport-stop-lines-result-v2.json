@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:skylineslink:contract:transport-stop-lines-result:1",
-  "description": "指定站点原生线路关联的一页。已确认项对应线路中的确切途经点槽，重复停靠各占一项。",
+  "$id": "urn:skylineslink:contract:transport-stop-lines-result:2",
+  "description": "指定站点原生线路关联的一页和同帧确认的停站装卸状态。重复停靠各占一项。",
   "oneOf": [
     {
       "type": "object",
@@ -13,9 +13,10 @@
         "offset": { "$ref": "#/$defs/Slot" },
         "totalSlots": { "$ref": "#/$defs/Slot" },
         "nextOffset": { "anyOf": [{ "$ref": "#/$defs/Slot" }, { "type": "null" }] },
+        "boarding": { "$ref": "#/$defs/Boarding" },
         "entries": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/Registration" } }
       },
-      "required": ["kind", "scope", "stop", "simulationFrame", "offset", "totalSlots", "nextOffset", "entries"],
+      "required": ["kind", "scope", "stop", "simulationFrame", "offset", "totalSlots", "nextOffset", "boarding", "entries"],
       "additionalProperties": false
     },
     {
@@ -47,6 +48,39 @@
       },
       "required": ["index", "version"],
       "additionalProperties": false
+    },
+    "Boarding": {
+      "description": "当前原生停站作业，按车辆目标和登乘／装卸标记核实。单次采样不计已完成的登乘、装卸或往返次数。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "kind": { "type": "string", "const": "none" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "active" },
+            "vehicle": { "$ref": "#/$defs/Entity" },
+            "service": { "type": "string", "enum": ["passenger", "cargo", "both"] }
+          },
+          "required": ["kind", "vehicle", "service"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "unavailable" },
+            "reason": {
+              "type": "string",
+              "enum": ["SOURCE_BUSY", "BOARDING_NOT_TRACKED", "BOARDING_TARGET_UNCONFIRMED", "BOARDING_STATE_UNCONFIRMED"]
+            }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
     },
     "Registration": {
       "type": "object",

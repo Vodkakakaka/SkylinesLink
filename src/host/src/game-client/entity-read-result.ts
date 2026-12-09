@@ -15,7 +15,7 @@ import { requireContract, type BuildingInfrastructureQuery, type BuildingInfrast
   type TransportLineWaypointsQuery, type TransportLineWaypointsResultV2,
   type TransportLineSegmentsQuery, type TransportLineSegmentsResult,
   type TransportSegmentPathQuery, type TransportSegmentPathResult,
-  type TransportStopLinesQuery, type TransportStopLinesResult,
+  type TransportStopLinesQuery, type TransportStopLinesResultV2,
   type TransportLineModesQueryV2, type TransportLineModesResultV2,
   type TransportLineVehiclesQuery, type TransportLineVehiclesResult,
   type TransportLineVehicleOptionsQuery, type TransportLineVehicleOptionsResultV3,
@@ -91,7 +91,7 @@ type EntityReadResult = NetworkAssetResult | NetworkEdgeSearchResult | BuildingS
   BuildingUpgradesResult | BuildingUpgradePreflightResult | WorkplaceResult | RoadZoningPreflightResultV4 |
   CityPoliciesResult | EconomyBudgetResult | EconomyLoanResult | EconomyParkingResult | EconomyServicesResult | EconomyTaxesResult | UtilityOverviewResult | UtilityEdgeResult | UtilityFacilityResult | UtilityOutsideResult | TransportLineListResultV2 |
   IndustryResourceResult | IndustryCompanyResult | IndustrySupplyResult |
-  TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResult |
+  TransportLineWaypointsResultV2 | TransportLineSegmentsResult | TransportSegmentPathResult | TransportStopLinesResultV2 |
   TransportLineModesResultV2 | TransportLineVehiclesResult | TransportLineVehicleOptionsResultV3 | TransportLineSettingsResultV2 | TransportRoutePreflightResultV3 | TransportStopsResult | TransportTaxiStandsResult | PlacementAssetResolveResult;
 
 export function entityReadBinding(id: string, revision?: string): Capability | undefined {

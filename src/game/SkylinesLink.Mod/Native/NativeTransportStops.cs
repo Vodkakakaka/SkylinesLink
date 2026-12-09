@@ -4,6 +4,7 @@ using Colossal.Entities;
 using Game.Common;
 using Game.Routes;
 using Game.Tools;
+using Game.Vehicles;
 using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Unity.Entities;
@@ -12,6 +13,10 @@ using PrefabRef = Game.Prefabs.PrefabRef;
 using StopData = Game.Prefabs.TransportStopData;
 using Transform = Game.Objects.Transform;
 using StopEntry = SkylinesLink.Contracts.TransportStopsResultTransportStopsEntriesItem;
+using Boarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoarding;
+using ActiveBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingActive;
+using EmptyBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingNone;
+using UnavailableBoarding = SkylinesLink.Contracts.TransportStopLinesResultV2TransportStopLinesBoardingUnavailable;
 
 namespace SkylinesLink.Mod.Native
 {
@@ -62,6 +67,33 @@ namespace SkylinesLink.Mod.Native
             if (ReadPosition(entities, stop) is float3 point)
                 entry.Position = new List<double> { point.x, point.y, point.z };
             return entry;
+        }
+
+        internal static Boarding ReadBoarding(EntityManager entities, Entity stop)
+        {
+            using var source = entities.CreateEntityQuery(ComponentType.ReadOnly<BoardingVehicle>(), ComponentType.ReadOnly<Target>(),
+                ComponentType.ReadOnly<Connected>(), ComponentType.ReadOnly<PublicTransport>(), ComponentType.ReadOnly<CargoTransport>());
+            var writers = source.GetDependency();
+            if (!writers.IsCompleted) return new UnavailableBoarding { Kind = "unavailable", Reason = "SOURCE_BUSY" };
+            writers.Complete();
+
+            if (!entities.TryGetComponent<BoardingVehicle>(stop, out var boarding))
+                return new UnavailableBoarding { Kind = "unavailable", Reason = "BOARDING_NOT_TRACKED" };
+            var vehicle = boarding.m_Vehicle;
+            if (vehicle == Entity.Null) return new EmptyBoarding { Kind = "none" };
+            if (!NativeEntityRead.Published(entities, vehicle) || !entities.TryGetComponent<Target>(vehicle, out var target) ||
+                (target.m_Target != stop && (!NativeEntityRead.Published(entities, target.m_Target) ||
+                !entities.TryGetComponent<Connected>(target.m_Target, out var connection) || connection.m_Connected != stop)))
+                return new UnavailableBoarding { Kind = "unavailable", Reason = "BOARDING_TARGET_UNCONFIRMED" };
+
+            bool passenger = entities.TryGetComponent<PublicTransport>(vehicle, out var transit) &&
+                (transit.m_State & PublicTransportFlags.Boarding) != 0;
+            bool cargo = entities.TryGetComponent<CargoTransport>(vehicle, out var freight) &&
+                (freight.m_State & CargoTransportFlags.Boarding) != 0;
+            if (!passenger && !cargo)
+                return new UnavailableBoarding { Kind = "unavailable", Reason = "BOARDING_STATE_UNCONFIRMED" };
+            return new ActiveBoarding { Kind = "active", Vehicle = new() { Index = vehicle.Index, Version = vehicle.Version },
+                Service = passenger && cargo ? "both" : passenger ? "passenger" : "cargo" };
         }
 
         internal static bool TryReadData(EntityManager entities, Entity stop, out StopData data)

@@ -921,11 +921,11 @@
     {
       "id": "transport.stop.lines.get",
       "toolName": "skylines_transport_stop_lines_get",
-      "schemaRevision": "1",
-      "description": "按确切站点读取实际登记的线路停靠。核对线路的正向途经点，保留同线多次停靠及未确认槽位。最多 16 条，沿 nextOffset 续读。",
+      "schemaRevision": "2",
+      "description": "按确切站点读取当前登乘或装卸的车辆，以及登记的线路停靠。保留同线多次停靠、未确认槽和证据缺失原因。每页最多 16 条，沿 nextOffset 续读。",
       "effect": "read",
       "input": "transport-stop-lines-query",
-      "output": "transport-stop-lines-result"
+      "output": "transport-stop-lines-result-v2"
     },
     {
       "id": "transport.route.preflight",

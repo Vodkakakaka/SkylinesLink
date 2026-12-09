@@ -15,7 +15,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineListQuery, TransportLineListResultV2, TransportLineWaypointsQuery, TransportLineWaypointsResultV2,
   TransportLineSegmentsQuery, TransportLineSegmentsResult,
   TransportSegmentPathQuery, TransportSegmentPathResult,
-  TransportStopLinesQuery, TransportStopLinesResult, TransportRoutePreflightQuery, TransportRoutePreflightResultV3,
+  TransportStopLinesQuery, TransportStopLinesResultV2, TransportRoutePreflightQuery, TransportRoutePreflightResultV3,
   TransportLineModesQueryV2, TransportLineModesResultV2,
   TransportLineVehiclesQuery, TransportLineVehiclesResult,
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
@@ -199,22 +199,29 @@ test('路段路径查询保留反向坐标、重复目标和缺失槽', () => {
   }
 });
 
-test('站点关联保留同线多次停靠和未确认的反向登记', () => {
+test('站点关联保留重复停靠、未确认的反向登记与当前装卸', () => {
   const binding = entityReadBinding('transport.stop.lines.get')!;
   const request: TransportStopLinesQuery = { scope: query.scope, stop: { index: 76, version: 5 }, routeOffset: 0 };
   const accepted = readEntityQuery(binding, request);
   const line = { index: 52, version: 3 };
   const page = {
     kind: 'transportStopLines', scope: request.scope, stop: request.stop, simulationFrame: 123,
+    boarding: { kind: 'active', vehicle: { index: 11, version: 4 }, service: 'cargo' },
     offset: 0, totalSlots: 3, nextOffset: null, entries: [
       { slot: 0, line, waypoint: { index: 83, version: 3 }, waypointSlot: 2, reason: null },
       { slot: 1, line: null, waypoint: null, waypointSlot: null, reason: 'STOP_ASSOCIATION_CHANGED' },
       { slot: 2, line, waypoint: { index: 95, version: 8 }, waypointSlot: 6, reason: null },
     ],
-  } satisfies TransportStopLinesResult;
+  } satisfies TransportStopLinesResultV2;
   assert.deepEqual(requireEntityReadResult(binding, accepted, page, request.scope.instanceId), page);
+  for (const boarding of [{ kind: 'none' }, { kind: 'unavailable', reason: 'BOARDING_TARGET_UNCONFIRMED' }]) {
+    const sampled = { ...page, boarding };
+    assert.deepEqual(requireEntityReadResult(binding, accepted, sampled, request.scope.instanceId), sampled);
+  }
   for (const invalid of [
     { ...page, stop: { ...page.stop, version: 6 } },
+    { ...page, boarding: { ...page.boarding, service: 'testing' } },
+    { ...page, boarding: { kind: 'none', vehicle: page.boarding.vehicle } },
     { ...page, entries: [page.entries[0], { ...page.entries[1], line }, page.entries[2]] },
     { ...page, entries: [{ ...page.entries[0], waypointSlot: null }, ...page.entries.slice(1)] },
   ]) {

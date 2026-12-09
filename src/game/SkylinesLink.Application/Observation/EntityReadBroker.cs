@@ -245,7 +245,7 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineWaypointsResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineSegmentsResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportSegmentPathResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, TransportStopLinesResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, TransportStopLinesResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineModesResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehiclesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportLineVehicleOptionsResultV3 result) : this(scope, (object)result) { }
@@ -373,7 +373,7 @@ namespace SkylinesLink.Application.Observation
                 TransportLineWaypointsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineWaypoints,
                 TransportLineSegmentsResultUnavailable _ => query.Kind == EntityReadKind.TransportLineSegments,
                 TransportSegmentPathResultUnavailable _ => query.Kind == EntityReadKind.TransportSegmentPath,
-                TransportStopLinesResultUnavailable _ => query.Kind == EntityReadKind.TransportStopLines,
+                TransportStopLinesResultV2Unavailable _ => query.Kind == EntityReadKind.TransportStopLines,
                 TransportLineModesResultV2Unavailable _ => query.Kind == EntityReadKind.TransportLineModes,
                 TransportLineVehiclesResultUnavailable _ => query.Kind == EntityReadKind.TransportLineVehicles,
                 TransportLineVehicleOptionsResultV3Unavailable _ => query.Kind == EntityReadKind.TransportLineVehicleOptions,
@@ -442,7 +442,7 @@ namespace SkylinesLink.Application.Observation
                     path.Offset == query.PageOffset && (query.PageRevision == null || path.PathRevision == query.PageRevision) &&
                     query.MatchesReference(path.Scope.InstanceId, path.Scope.Generation,
                         path.Segment.Index, path.Segment.Version),
-                TransportStopLinesResultTransportStopLines stop => query.Kind == EntityReadKind.TransportStopLines &&
+                TransportStopLinesResultV2TransportStopLines stop => query.Kind == EntityReadKind.TransportStopLines &&
                     stop.Offset == query.PageOffset && query.MatchesReference(stop.Scope.InstanceId, stop.Scope.Generation,
                         stop.Stop.Index, stop.Stop.Version),
                 TransportLineModesResultV2TransportLineModes modes => query.Kind == EntityReadKind.TransportLineModes &&
@@ -556,7 +556,7 @@ namespace SkylinesLink.Application.Observation
             TransportLineWaypointsResultV2 waypoints => ContractCodec.EncodeTransportLineWaypointsResultV2(waypoints),
             TransportLineSegmentsResult segments => ContractCodec.EncodeTransportLineSegmentsResult(segments),
             TransportSegmentPathResult path => ContractCodec.EncodeTransportSegmentPathResult(path),
-            TransportStopLinesResult stop => ContractCodec.EncodeTransportStopLinesResult(stop),
+            TransportStopLinesResultV2 stop => ContractCodec.EncodeTransportStopLinesResultV2(stop),
             TransportLineModesResultV2 modes => ContractCodec.EncodeTransportLineModesResultV2(modes),
             TransportLineVehiclesResult vehicles => ContractCodec.EncodeTransportLineVehiclesResult(vehicles),
             TransportLineVehicleOptionsResultV3 options => ContractCodec.EncodeTransportLineVehicleOptionsResultV3(options),
