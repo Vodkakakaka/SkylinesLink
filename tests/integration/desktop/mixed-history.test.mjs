@@ -216,6 +216,7 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
     assert.deepEqual(budgetRead.value.lookup, { kind: 'economyServiceBudgetFound', record: budgetAdjustment });
     const [policyAdjustment] = checkpoint.cityPolicyRecords;
     assert.deepEqual(policyAdjustment.target.replaces, { index: 66, version: 3 });
+    assert.deepEqual(policyAdjustment.target.district, { index: 61, version: 3 });
     assert.deepEqual(policyAdjustment.receipt.observed, { active: true, adjustment: Math.fround(0.2) });
     for (const selector of [{ kind: 'submissionKey', submissionKey: policyAdjustment.submissionKey },
       { kind: 'operationId', operationId: policyAdjustment.operationId }]) {

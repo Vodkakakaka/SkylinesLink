@@ -10,11 +10,11 @@ namespace SkylinesLink.Application.Operations
             string instanceId, long nowUnixMs)
         {
             var query = ContractCodec.DecodeOperationQueryV3(arguments);
-            OperationLookupV40Result result;
+            OperationLookupV41Result result;
             if (query.Source.HasValue && query.Source.Value == "history")
             {
                 var selected = ReadHistory(authority, query.Selector, subject);
-                result = new OperationLookupV40ResultHistory {
+                result = new OperationLookupV41ResultHistory {
                     Kind = "history", Access = "activeAuthority",
                     Source = new OperationHistorySource { Kind = "mixed", Checkpoint = selected.Source.ToContractV2() },
                     AgeMs = selected.Source.AgeAt(nowUnixMs), Integrity = "sha256Verified", Lookup = HistoryLookup(selected),
@@ -30,9 +30,9 @@ namespace SkylinesLink.Application.Operations
                             authority.Lookup(new SubmissionKey(key.SubmissionKey.WriteContextId, key.SubmissionKey.RequestId), subject),
                         _ => throw new InvalidOperationException("Unsupported operation selector."),
                     };
-                result = new OperationLookupV40ResultLive { Kind = "live", InstanceId = instanceId, Lookup = LiveLookup(selected) };
+                result = new OperationLookupV41ResultLive { Kind = "live", InstanceId = instanceId, Lookup = LiveLookup(selected) };
             }
-            return ContractCodec.EncodeOperationLookupV40(new OperationLookupV40 { Selector = query.Selector, Result = result });
+            return ContractCodec.EncodeOperationLookupV41(new OperationLookupV41 { Selector = query.Selector, Result = result });
         }
 
         private static OperationHistoryLookup HistoryLookup(HistorySelection selected) => selected switch
@@ -97,175 +97,175 @@ namespace SkylinesLink.Application.Operations
             _ => new OperationHistoryLookupUnavailable { Kind = "unavailable", Reason = "HISTORY_NOT_COVERED" },
         };
 
-        private static OperationLookupV40ResultLiveLookup LiveLookup(OperationLookupSnapshot result)
+        private static OperationLookupV41ResultLiveLookup LiveLookup(OperationLookupSnapshot result)
         {
             string operationId = result.OperationId!, origin = result.OriginInstanceId!;
             string state = result.State!, durability = result.Durability!;
             return result switch
             {
-                { CityPolicy: { } policy } => new OperationLookupV40ResultLiveLookupCityPolicyFound {
+                { CityPolicy: { } policy } => new OperationLookupV41ResultLiveLookupCityPolicyFound {
                     Kind = "cityPolicyFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(policy.Source),
                     Target = policy.Target.ToContract(), Receipt = policy.Receipt?.ToContract() },
-                { EconomyServiceBudget: { } budget } => new OperationLookupV40ResultLiveLookupEconomyServiceBudgetFound {
+                { EconomyServiceBudget: { } budget } => new OperationLookupV41ResultLiveLookupEconomyServiceBudgetFound {
                     Kind = "economyServiceBudgetFound", OperationId = operationId, OriginInstanceId = origin,
                     State = result.State!, MayHaveApplied = result.MayHaveApplied, Durability = result.Durability!,
                     Target = budget.Target.ToContract(), SourceContext = HistoryRecordSnapshot.WriteContext(budget.Source),
                     Receipt = budget.Receipt?.ToContract() },
-                { EconomyLoan: { } loan } => new OperationLookupV40ResultLiveLookupEconomyLoanFound {
+                { EconomyLoan: { } loan } => new OperationLookupV41ResultLiveLookupEconomyLoanFound {
                     Kind = "economyLoanFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(loan.Source),
                     Target = loan.Target.ToContract(), Receipt = loan.Receipt?.ToContract() },
-                { EconomyServiceFee: { } fee } => new OperationLookupV40ResultLiveLookupEconomyServiceFeeFound {
+                { EconomyServiceFee: { } fee } => new OperationLookupV41ResultLiveLookupEconomyServiceFeeFound {
                     Kind = "economyServiceFeeFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(fee.Source),
                     Target = fee.Target.ToContract(), Receipt = fee.Receipt?.ToContract() },
-                { EconomyTax: { } tax } => new OperationLookupV40ResultLiveLookupEconomyTaxFound {
+                { EconomyTax: { } tax } => new OperationLookupV41ResultLiveLookupEconomyTaxFound {
                     Kind = "economyTaxFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(tax.Source),
                     Target = tax.Target.ToContract(), Receipt = tax.Receipt?.ToContract() },
-                { LineColor: { } color } => new OperationLookupV40ResultLiveLookupTransportLineColorFound {
+                { LineColor: { } color } => new OperationLookupV41ResultLiveLookupTransportLineColorFound {
                     Kind = "transportLineColorFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(color.Source),
                     Target = color.Target.ToContract(), Receipt = color.Receipt?.ToContract() },
-                { LineDelete: { } deletion } => new OperationLookupV40ResultLiveLookupTransportLineDeleteFound {
+                { LineDelete: { } deletion } => new OperationLookupV41ResultLiveLookupTransportLineDeleteFound {
                     Kind = "transportLineDeleteFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(deletion.Source),
                     Target = deletion.Target.ToContract(), Receipt = deletion.Receipt?.ToContract() },
-                { LineVehicleCount: { } count } => new OperationLookupV40ResultLiveLookupTransportLineVehicleCountFound {
+                { LineVehicleCount: { } count } => new OperationLookupV41ResultLiveLookupTransportLineVehicleCountFound {
                     Kind = "transportLineVehicleCountFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(count.Source),
                     Target = count.Target.ToContract(),
                     Receipt = count.Receipt?.ToContract() },
-                { LineService: { } service } => new OperationLookupV40ResultLiveLookupTransportLineServiceFound {
+                { LineService: { } service } => new OperationLookupV41ResultLiveLookupTransportLineServiceFound {
                     Kind = "transportLineServiceFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(service.Source),
                     Target = service.Target.ToContract(),
                     Receipt = service.Receipt?.ToContract() },
-                { VehicleSelection: { } selection } => new OperationLookupV40ResultLiveLookupTransportVehicleSelectionFound {
+                { VehicleSelection: { } selection } => new OperationLookupV41ResultLiveLookupTransportVehicleSelectionFound {
                     Kind = "transportVehicleSelectionFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(selection.Source),
                     Target = selection.Target.ToContract(),
                     Receipt = selection.Receipt?.ToContract() },
-                { LineFare: { } fare } => new OperationLookupV40ResultLiveLookupTransportLineFareFound {
+                { LineFare: { } fare } => new OperationLookupV41ResultLiveLookupTransportLineFareFound {
                     Kind = "transportLineFareFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(fare.Source),
                     Target = fare.Target.ToContract(),
                     Receipt = fare.Receipt?.ToContract() },
-                { ServiceDistrict: { } district } => new OperationLookupV40ResultLiveLookupBuildingServiceDistrictFound {
+                { ServiceDistrict: { } district } => new OperationLookupV41ResultLiveLookupBuildingServiceDistrictFound {
                     Kind = "buildingServiceDistrictFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(district.Source),
                     Target = district.Target.ToContract(),
                     Receipt = district.Receipt?.ToContract() },
-                { ServicePolicy: { } policy } => new OperationLookupV40ResultLiveLookupBuildingServicePolicyFound {
+                { ServicePolicy: { } policy } => new OperationLookupV41ResultLiveLookupBuildingServicePolicyFound {
                     Kind = "buildingServicePolicyFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(policy.Source),
                     Target = policy.Target.ToContract(),
                     Receipt = policy.Receipt?.ToContract() },
-                { RoadZoning: { } zoning } => new OperationLookupV40ResultLiveLookupRoadZoningFound {
+                { RoadZoning: { } zoning } => new OperationLookupV41ResultLiveLookupRoadZoningFound {
                     Kind = "roadZoningFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(zoning.Source),
                     Target = RoadZoningHistorySnapshot.WriteTargetV2(zoning.Target),
                     Receipt = zoning.Receipt is { } settled ? RoadZoningHistorySnapshot.WriteReceiptV2(settled) : null },
-                { BuildingBuildTarget: { IsFixedUpgrade: true } fixedUpgrade } => new OperationLookupV40ResultLiveLookupFixedUpgradeFound {
+                { BuildingBuildTarget: { IsFixedUpgrade: true } fixedUpgrade } => new OperationLookupV41ResultLiveLookupFixedUpgradeFound {
                     Kind = "fixedUpgradeFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
                     Target = fixedUpgrade.ToFixedUpgradeV2(),
                     Receipt = result.BuildingBuild is { } fixedResult ? BuildingBuildHistorySnapshot.WriteFixedReceiptV2(fixedResult) : null },
-                { BuildingBuildTarget: { } building } => new OperationLookupV40ResultLiveLookupBuildingBuildFound {
+                { BuildingBuildTarget: { } building } => new OperationLookupV41ResultLiveLookupBuildingBuildFound {
                     Kind = "buildingBuildFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(result.BuildingBuildSource!),
                     Target = building.ToCommand(),
                     Receipt = result.BuildingBuild is { } built ? BuildingBuildHistorySnapshot.WriteReceipt(built) : null },
-                { RoadBuildTarget: { } road } => new OperationLookupV40ResultLiveLookupRoadBuildFound {
+                { RoadBuildTarget: { } road } => new OperationLookupV41ResultLiveLookupRoadBuildFound {
                     Kind = "roadBuildFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(result.RoadBuildSource!),
                     Target = RoadBuildHistorySnapshot.WriteTarget(road),
                     Receipt = result.RoadBuild is { } builtRoad ? RoadBuildHistorySnapshot.WriteReceiptV2(builtRoad) : null },
-                { ZonePaintTarget: { } paint } => new OperationLookupV40ResultLiveLookupZonePaintFound {
+                { ZonePaintTarget: { } paint } => new OperationLookupV41ResultLiveLookupZonePaintFound {
                     Kind = "zonePaintFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(result.ZonePaintSource!),
                     Target = ZonePaintHistorySnapshot.WriteTarget(paint),
                     Receipt = result.ZonePaint is { } painted ? ZonePaintHistorySnapshot.WriteReceipt(painted) : null },
-                { ObjectNameTarget: { } naming } => new OperationLookupV40ResultLiveLookupObjectNameFound {
+                { ObjectNameTarget: { } naming } => new OperationLookupV41ResultLiveLookupObjectNameFound {
                     Kind = "objectNameFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     SourceContext = HistoryRecordSnapshot.WriteContext(result.ObjectNameSource!),
                     Target = ObjectNameHistorySnapshot.WriteTarget(naming),
                     Receipt = result.ObjectName is { } renamed ? ObjectNameHistorySnapshot.WriteReceipt(renamed) : null },
-                { GameExitTarget: { } exit } => new OperationLookupV40ResultLiveLookupGameExitFound {
+                { GameExitTarget: { } exit } => new OperationLookupV41ResultLiveLookupGameExitFound {
                     Kind = "gameExitFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = new GameExitRecordTarget { SaveOperationId = exit.SaveOperationId },
                     Receipt = result.GameExit is { } exited ? new GameExitRecordReceipt {
                         SubmissionKnowledge = HistoryRecordSnapshot.Lower(exited.Submission), ReasonCode = exited.ReasonCode } : null },
-                { LandPurchaseTarget: { } land } => new OperationLookupV40ResultLiveLookupLandPurchaseFound {
+                { LandPurchaseTarget: { } land } => new OperationLookupV41ResultLiveLookupLandPurchaseFound {
                     Kind = "landPurchaseFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = LandPurchaseHistorySnapshot.WriteTarget(land),
                     Receipt = result.LandPurchase is { } purchased ? LandPurchaseHistorySnapshot.WriteReceipt(purchased) : null },
-                { DevelopmentTarget: { } development } => new OperationLookupV40ResultLiveLookupDevelopmentUnlockFound {
+                { DevelopmentTarget: { } development } => new OperationLookupV41ResultLiveLookupDevelopmentUnlockFound {
                     Kind = "developmentUnlockFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = DevelopmentUnlockHistorySnapshot.WriteTarget(development),
                     Receipt = result.Development is { } unlocked ? DevelopmentUnlockHistorySnapshot.WriteReceipt(unlocked) : null },
-                { MilestoneTarget: { } milestone } => new OperationLookupV40ResultLiveLookupMilestoneCloseFound {
+                { MilestoneTarget: { } milestone } => new OperationLookupV41ResultLiveLookupMilestoneCloseFound {
                     Kind = "milestoneCloseFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = MilestoneCloseHistorySnapshot.WriteTarget(milestone),
                     Receipt = result.Milestone is { } closed ? MilestoneCloseHistorySnapshot.WriteReceipt(closed) : null },
-                { AdvanceTarget: { } advance } => new OperationLookupV40ResultLiveLookupSimulationAdvanceFound {
+                { AdvanceTarget: { } advance } => new OperationLookupV41ResultLiveLookupSimulationAdvanceFound {
                     Kind = "simulationAdvanceFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = SimulationAdvanceHistorySnapshot.WriteTarget(advance),
                     Receipt = result.Advance is { } advanced ? SimulationAdvanceHistorySnapshot.WriteReceipt(advanced) : null },
-                { SimulationTarget: { } speed } => new OperationLookupV40ResultLiveLookupSimulationFound {
+                { SimulationTarget: { } speed } => new OperationLookupV41ResultLiveLookupSimulationFound {
                     Kind = "simulationFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = new SimulationSpeedRecordTarget { Speed = speed.Speed },
                     Receipt = result.Simulation is { } changed ? SimulationSpeedHistorySnapshot.WriteReceipt(changed) : null },
-                { AutosaveTarget: { } autosave } => new OperationLookupV40ResultLiveLookupAutosaveFound {
+                { AutosaveTarget: { } autosave } => new OperationLookupV41ResultLiveLookupAutosaveFound {
                     Kind = "autosaveFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = AutosaveHistoryRecordSnapshot.WriteTarget(autosave),
                     Receipt = result.Autosave is { } settings ? AutosaveHistoryRecordSnapshot.WriteReceipt(settings) : null },
-                { SaveTarget: { } save } => new OperationLookupV40ResultLiveLookupSaveFound {
+                { SaveTarget: { } save } => new OperationLookupV41ResultLiveLookupSaveFound {
                     Kind = "saveFound", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     Target = SaveHistoryRecordSnapshot.WriteTarget(save),
                     Receipt = result.Save is { } saved ? SaveHistoryRecordSnapshot.WriteReceipt(saved) : null },
-                { Kind: "found" } => new OperationLookupV40ResultLiveLookupFound {
+                { Kind: "found" } => new OperationLookupV41ResultLiveLookupFound {
                     Kind = "found", OperationId = operationId, OriginInstanceId = origin,
                     State = state, MayHaveApplied = result.MayHaveApplied, Durability = durability,
                     ReasonCode = result.Reason is { } reason ? new Optional<string>(reason) : default,
-                    Load = result.Load is { } load ? new Optional<OperationLookupV40ResultLiveLookupFoundLoad>(new() {
+                    Load = result.Load is { } load ? new Optional<OperationLookupV41ResultLiveLookupFoundLoad>(new() {
                         PhysicalTaskState = HistoryRecordSnapshot.Lower(load.PhysicalTaskState),
                         TargetMatch = HistoryRecordSnapshot.Lower(load.TargetMatch), LoadReturnValue = load.LoadReturnValue,
                         IsObservationCurrent = result.IsObservationCurrent, CorrelatedTargetReady = load.CorrelatedTargetReady,
                         HistoricalCompletionProven = load.HistoricalCompletionProven, ObservationEnd = HistoryRecordSnapshot.Lower(load.ObservationEnd),
                     }) : default },
-                { Kind: "pending" } => new OperationLookupV40ResultLiveLookupPending {
+                { Kind: "pending" } => new OperationLookupV41ResultLiveLookupPending {
                     Kind = "pending", OperationId = operationId, OriginInstanceId = origin, Durability = durability },
-                { Kind: "absent" } => new OperationLookupV40ResultLiveLookupAbsent { Kind = "absent" },
-                { Kind: "expired" } => new OperationLookupV40ResultLiveLookupExpired { Kind = "expired" },
-                { Kind: "unavailable" } => new OperationLookupV40ResultLiveLookupUnavailable { Kind = "unavailable", Reason = result.Reason! },
+                { Kind: "absent" } => new OperationLookupV41ResultLiveLookupAbsent { Kind = "absent" },
+                { Kind: "expired" } => new OperationLookupV41ResultLiveLookupExpired { Kind = "expired" },
+                { Kind: "unavailable" } => new OperationLookupV41ResultLiveLookupUnavailable { Kind = "unavailable", Reason = result.Reason! },
                 _ => throw new InvalidOperationException("Unsupported operation state."),
             };
         }

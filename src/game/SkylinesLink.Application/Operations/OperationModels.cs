@@ -174,7 +174,7 @@ namespace SkylinesLink.Application.Operations
             if (target is TransportLineVehicleCountTarget || entry is TransportLineVehicleCountFinished) return 34;
             if (target is EconomyTaxTarget || entry is EconomyTaxFinished) return 37;
             if (target is EconomyServiceFeeTarget || entry is EconomyServiceFeeFinished) return 38;
-            if (target is CityPolicyTarget || entry is CityPolicyFinished) return 41;
+            if (target is CityPolicyTarget || entry is CityPolicyFinished) return 42;
             if (target is EconomyServiceBudgetTarget || entry is EconomyServiceBudgetFinished) return 40;
             if (target is EconomyLoanTarget || entry is EconomyLoanFinished) return 39;
             if (target is TransportLineColorTarget || entry is TransportLineColorFinished) return 36;

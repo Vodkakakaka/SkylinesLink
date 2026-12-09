@@ -25,21 +25,10 @@ namespace SkylinesLink.Mod.Native
                 return Unavailable("SOURCE_UNAVAILABLE");
 
             var entities = world.EntityManager;
-            bool districtRead = query.Index != 0;
-            bool overlay = false;
-            Entity target;
-            if (districtRead)
-            {
-                target = new Entity { Index = query.Index, Version = query.Version };
-                if (!NativeEntityRead.Published(entities, target)) return Unavailable("DISTRICT_UNAVAILABLE");
-                overlay = entities.HasComponent<OverlayDistrict>(target);
-                if (!overlay && !entities.HasComponent<District>(target)) return Unavailable("NOT_DISTRICT");
-            }
-            else
-            {
-                if (world.GetExistingSystemManaged<CitySystem>() is not { } city) return Unavailable("SOURCE_UNAVAILABLE");
-                target = city.City;
-            }
+            (int, int)? district = query.Index != 0 ? (query.Index, query.Version) : ((int, int)?)null;
+            bool districtRead = district.HasValue;
+            if (FindTarget(world, district, out var target, out bool overlay) is { } invalidTarget)
+                return Unavailable(invalidTarget);
             if (ReadBuffer(entities, target, out var policies) is { } unavailable)
                 return Unavailable(unavailable);
 
@@ -53,8 +42,7 @@ namespace SkylinesLink.Mod.Native
             if (directory.CalculateEntityCount() > MaximumDefinitions)
                 return Unavailable("WORK_LIMIT");
 
-            // PoliciesUISystem uses bit 0 for the leisure overlay district.
-            uint overlayMask = overlay && entities.HasComponent<LeisureDistrict>(target) ? 1u : 0u;
+            uint overlayMask = OverlayMask(entities, target, overlay);
             int skip = query.PageOffset;
             bool hasMore = false;
             var page = new List<PolicyRow>(PageSize);
@@ -64,12 +52,7 @@ namespace SkylinesLink.Mod.Native
                 if (!prefabs.TryGetPrefab<PolicyPrefab>(policy, out var prefab))
                     return Unavailable("POLICY_DEFINITION_UNAVAILABLE");
                 if (prefab.m_Visibility == PolicyVisibility.HideFromPolicyList) continue;
-                if (districtRead)
-                {
-                    bool overlayPolicy = entities.TryGetComponent<OverlayDistrictPolicyData>(policy, out var definition);
-                    if (overlayPolicy != overlay || overlay && definition.m_TypeMask != 0 && (definition.m_TypeMask & overlayMask) == 0)
-                        continue;
-                }
+                if (districtRead && !FitsDistrictKind(entities, policy, overlay, overlayMask)) continue;
                 if (skip > 0) { skip--; continue; }
                 if (page.Count == PageSize) { hasMore = true; break; }
                 if (ReadRow(entities, policies, policy, prefab) is not { } row)
@@ -85,6 +68,31 @@ namespace SkylinesLink.Mod.Native
                 NextOffset = hasMore ? query.PageOffset + page.Count : (long?)null,
                 Policies = page
             };
+        }
+
+        internal static string? FindTarget(World world, (int Index, int Version)? district, out Entity target, out bool overlay)
+        {
+            overlay = false;
+            if (district is { } area)
+            {
+                target = new Entity { Index = area.Index, Version = area.Version };
+                var entities = world.EntityManager;
+                if (!NativeEntityRead.Published(entities, target)) return "DISTRICT_UNAVAILABLE";
+                overlay = entities.HasComponent<OverlayDistrict>(target);
+                return overlay || entities.HasComponent<District>(target) ? null : "NOT_DISTRICT";
+            }
+            target = world.GetExistingSystemManaged<CitySystem>()?.City ?? Entity.Null;
+            return target == Entity.Null ? "SOURCE_UNAVAILABLE" : null;
+        }
+
+        // PoliciesUISystem uses bit 0 for the leisure overlay district.
+        internal static uint OverlayMask(EntityManager entities, Entity district, bool overlay) =>
+            overlay && entities.HasComponent<LeisureDistrict>(district) ? 1u : 0u;
+
+        internal static bool FitsDistrictKind(EntityManager entities, Entity policy, bool overlay, uint mask)
+        {
+            bool overlayPolicy = entities.TryGetComponent<OverlayDistrictPolicyData>(policy, out var definition);
+            return overlayPolicy == overlay && (!overlay || definition.m_TypeMask == 0 || (definition.m_TypeMask & mask) != 0);
         }
 
         internal static string? ReadBuffer(EntityManager entities, Entity target, out DynamicBuffer<Policy> policies)

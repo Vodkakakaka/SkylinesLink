@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -20,6 +21,7 @@ namespace SkylinesLink.RuntimeProbe
     {
         internal const string ProductVersion = RuntimeProductVersion.Value;
         internal const string ContractVersion = "2";
+        internal static string OperationLookupRevision => ContractCatalog.Capabilities.Single(capability => capability.Id == "operations.get").SchemaRevision;
         internal static string Stage = "entry";
         private static int Main(string[] args)
         {

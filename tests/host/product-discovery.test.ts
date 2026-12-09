@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startRelayChild, relayClientTransport } from './relay-fixture.ts';
 import { startRuntimeFixture } from './runtime-fixture.ts';
-import { capabilities, requireContract, schemaIds, type OperationLookupV40, type SystemResourcesResultV2, type TaskCreateDecisionLookup, type TaskCreateResult,
+import { capabilities, requireContract, schemaIds, type OperationLookupV41, type SystemResourcesResultV2, type TaskCreateDecisionLookup, type TaskCreateResult,
   type TaskWriteContext, type TaskListV2, type TaskGoalReviseQuery, type TaskGoalRevisionDecision } from '../../contracts/ts/index.ts';
 import { startHttpHost, type HttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
@@ -62,8 +62,8 @@ test('真实SDK→产品Host→net48：双Host按原键查持久受理、发行�
     for (const client of [legacy, modern]) {
       const result = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'submissionKey', submissionKey: key } } });
       assert.notEqual(result.isError, true);
-      requireContract(schemaIds.OperationLookupV40, result.structuredContent);
-      const envelope = result.structuredContent as OperationLookupV40;
+      requireContract(schemaIds.OperationLookupV41, result.structuredContent);
+      const envelope = result.structuredContent as OperationLookupV41;
       assert.deepEqual(envelope.selector, { kind: 'submissionKey', submissionKey: key });
       assert.equal(envelope.result.kind, 'live');
       if (envelope.result.kind !== 'live') throw new Error('Expected current authority result.');
@@ -277,7 +277,7 @@ test('真实HTTP两跳：两代SDK经发现与net48查回同一持久受理，�
     for (const client of [legacy, modern]) {
       const result = await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'submissionKey', submissionKey: key } } });
       assert.notEqual(result.isError, true); noSecrets(result);
-      requireContract(schemaIds.OperationLookupV40, result.structuredContent);
+      requireContract(schemaIds.OperationLookupV41, result.structuredContent);
       const resources = await client.callTool({ name: 'skylines_system_resources_get', arguments: {} });
       assert.notEqual(resources.isError, true);
       noSecrets(resources);
@@ -286,7 +286,7 @@ test('真实HTTP两跳：两代SDK经发现与net48查回同一持久受理，�
       assert.equal(sample.instanceId, fixture.ready.instanceId);
       assert.ok(sample.systemLogicalProcessors !== null && sample.systemLogicalProcessors > 0);
       assert.ok(sample.processWorkingSetBytes !== null && sample.processWorkingSetBytes > 0);
-      const envelope = result.structuredContent as OperationLookupV40;
+      const envelope = result.structuredContent as OperationLookupV41;
       assert.deepEqual(envelope.selector, { kind: 'submissionKey', submissionKey: key });
       assert.equal(envelope.result.kind, 'live');
       if (envelope.result.kind !== 'live') throw new Error('Expected current authority result.');
@@ -423,8 +423,8 @@ for (const reason of ['quitting', 'stop'] as const) {
         const read = async () => {
           const history = await query('history');
           assert.notEqual(history.isError, true, JSON.stringify(history.structuredContent));
-          requireContract(schemaIds.OperationLookupV40, history.structuredContent);
-          const lookup = history.structuredContent as OperationLookupV40;
+          requireContract(schemaIds.OperationLookupV41, history.structuredContent);
+          const lookup = history.structuredContent as OperationLookupV41;
           assert.deepEqual(lookup.selector, selector);
           assert.equal(lookup.result.kind, 'history');
           if (lookup.result.kind !== 'history') throw new Error('Expected published history.');

@@ -453,11 +453,11 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "41",
+      "schemaRevision": "42",
       "description": "按原键或操作 ID 查活动或已发布的回执。包含财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v40"
+      "output": "operation-lookup-v41"
     },
     {
       "id": "simulation.speed.set",
@@ -1029,10 +1029,10 @@
     {
       "id": "city.policies.set",
       "toolName": "skylines_city_policies_set",
-      "schemaRevision": "1",
-      "description": "需要 Control。按 city.policies.get 的确切政策、当前状态和同组替换项，提交新的原版全城政策状态。用原键回查配置及互斥是否生效。",
+      "schemaRevision": "2",
+      "description": "需要 Control。按 city.policies.get 返回的政策、原值和同组替换项设置一项政策。地区政策附上确切 district。用原键确认对应范围的配置和互斥结果。",
       "effect": "write",
-      "input": "city-policy-set-query",
+      "input": "city-policy-set-query-v2",
       "output": "save-create-result"
     },
     {

@@ -55,27 +55,31 @@ namespace SkylinesLink.Mod.Native
             BuildingServicePolicyFinished Reject(string reason) => new(id, SubmissionKnowledge.NotSubmitted, reason);
         }
 
-        internal async Task<CityPolicyFinished> SetCityAsync(string id, WorldContextSnapshot scope,
+        internal async Task<CityPolicyFinished> SetCityOrDistrictAsync(string id, WorldContextSnapshot scope,
             CityPolicyTarget change, Action<Action> applyIfCurrent)
         {
             if (OpenContext(scope, out var world, out var manager) is { } unavailable) return Reject(unavailable);
-            if (world.GetExistingSystemManaged<CitySystem>() is not { } citySystem ||
-                world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs)
-                return Reject("SOURCE_UNAVAILABLE");
+            if (world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs) return Reject("SOURCE_UNAVAILABLE");
+            if (NativeCityPolicies.FindTarget(world, change.District, out var target, out bool overlay) is { } invalidTarget)
+                return Reject(invalidTarget);
 
             var entities = world.EntityManager;
-            var city = citySystem.City;
             var policy = new Entity { Index = change.Index, Version = change.Version };
+            bool district = change.District.HasValue;
             if (!NativeEntityRead.Published(entities, policy) || !entities.HasComponent<PolicyData>(policy) ||
-                !entities.HasComponent<CityOptionData>(policy) && !entities.HasBuffer<CityModifierData>(policy) ||
                 !prefabs.TryGetPrefab<PolicyPrefab>(policy, out var prefab) ||
                 prefab.m_Visibility == PolicyVisibility.HideFromPolicyList || entities.HasEnabledComponent<Locked>(policy))
                 return Reject("UNAVAILABLE_OR_LOCKED");
-            if (NativeCityPolicies.ReadBuffer(entities, city, out var policies) is { } blocked) return Reject(blocked);
+            bool applies = district
+                ? (overlay || entities.HasComponent<DistrictOptionData>(policy) || entities.HasBuffer<DistrictModifierData>(policy)) &&
+                    NativeCityPolicies.FitsDistrictKind(entities, policy, overlay, NativeCityPolicies.OverlayMask(entities, target, overlay))
+                : entities.HasComponent<CityOptionData>(policy) || entities.HasBuffer<CityModifierData>(policy);
+            if (!applies) return Reject("POLICY_SCOPE_MISMATCH");
+            if (NativeCityPolicies.ReadBuffer(entities, target, out var policies) is { } blocked) return Reject(blocked);
 
             PolicySliderData? slider = entities.TryGetComponent<PolicySliderData>(policy, out var limits) ? limits : (PolicySliderData?)null;
             if (slider.HasValue && !NativePolicyState.ValidSlider(slider.Value) ||
-                ReadCityValue(policies, policy, slider) is not { } current)
+                ReadPolicyValue(policies, policy, slider) is not { } current)
                 return Reject("STATE_UNCONFIRMED");
             if (current != change.Expected) return Reject("STATE_CHANGED");
             if (!change.HasChange) return new(id, SubmissionKnowledge.NotSubmitted, CityReason + "UNCHANGED", current);
@@ -90,12 +94,12 @@ namespace SkylinesLink.Mod.Native
                 return Reject("ADJUSTMENT_REQUIRES_ACTIVE");
 
             var expectedPeer = change.Replaces is { } peer ? new Entity { Index = peer.Index, Version = peer.Version } : Entity.Null;
-            if (change.Desired.Active && ActiveCityPeer(entities, policies, policy, exclusive.m_Group) != expectedPeer)
+            if (change.Desired.Active && ActivePolicyPeer(entities, policies, policy, exclusive.m_Group) != expectedPeer)
                 return Reject("EXCLUSIVE_STATE_CHANGED");
 
             float amount = (float)(change.Desired.Adjustment ?? 0);
-            var result = await Submit(scope, world, manager, city, policy, change.Desired.Active, amount, applyIfCurrent,
-                Observe, cityPolicy: true).ConfigureAwait(false);
+            var result = await Submit(scope, world, manager, target, policy, change.Desired.Active, amount, applyIfCurrent,
+                Observe, cityPolicy: !district).ConfigureAwait(false);
             return new(id, result.Submission, CityReason + result.Reason,
                 result.Verified ? change.Desired : ((bool, double?)?)null);
 
@@ -103,21 +107,23 @@ namespace SkylinesLink.Mod.Native
 
             string? Observe(EntityManager observed)
             {
-                if (citySystem.City != city || NativeCityPolicies.ReadBuffer(observed, city, out var actual) != null ||
-                    ReadCityValue(actual, policy, slider) != change.Desired)
+                if (NativeCityPolicies.FindTarget(world, change.District, out var currentTarget, out bool currentOverlay) != null ||
+                    currentTarget != target || currentOverlay != overlay ||
+                    NativeCityPolicies.ReadBuffer(observed, target, out var actual) != null ||
+                    ReadPolicyValue(actual, policy, slider) != change.Desired)
                     return null;
-                return !change.Desired.Active || ActiveCityPeer(observed, actual, policy, exclusive.m_Group) == Entity.Null
+                return !change.Desired.Active || ActivePolicyPeer(observed, actual, policy, exclusive.m_Group) == Entity.Null
                     ? Applied : null;
             }
         }
 
 
-        private static (bool Active, double? Adjustment)? ReadCityValue(DynamicBuffer<Policy> policies, Entity policy,
+        private static (bool Active, double? Adjustment)? ReadPolicyValue(DynamicBuffer<Policy> policies, Entity policy,
             PolicySliderData? slider) => NativePolicyState.Read(policies, policy) is { } value
                 ? (value.Active, slider.HasValue ? value.Adjustment ?? slider.Value.m_Default : (double?)null)
                 : ((bool, double?)?)null;
 
-        private static Entity? ActiveCityPeer(EntityManager entities, DynamicBuffer<Policy> policies, Entity policy, Entity group)
+        private static Entity? ActivePolicyPeer(EntityManager entities, DynamicBuffer<Policy> policies, Entity policy, Entity group)
         {
             Entity peer = Entity.Null;
             if (group == Entity.Null) return peer;

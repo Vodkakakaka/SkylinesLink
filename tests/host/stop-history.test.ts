@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { operationLookupRevision } from '../../src/host/src/game-client/history-result.ts';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import type { NativeTaskCapture, NativeHistoryRequestV3, TaskStopDecisionLookup, TaskStopDecisionQuery } from '../../contracts/ts/index.ts';
@@ -89,7 +90,7 @@ test('操作历史绑定完整身份，停止历史同样用该身份执行lease
   }, close: async () => {} };
   const game = new DiscoveredGameClient(selection, { historyReader: reader });
   try {
-    await game.call('operations.get', '41', historyQuery, waiting());
+    await game.call('operations.get', operationLookupRevision, historyQuery, waiting());
     const bound = game.subject!;
     const pending = game.call('tasks.stop.get', '1', query, waiting());
     assert.equal(requests[0]?.expectedAuthorityEpoch, bound.authorityEpoch);

@@ -101,7 +101,7 @@ for (const name of ['transport-line-vehicle-selection-set-query',
   'transport-line-service-set-query', 'operation-journal-record-v34',
   'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
   'transport-line-delete-query', 'operation-journal-record-v36', 'transport-line-color-set-query',
-  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'city-policy-set-query', 'operation-journal-record-v41', 'operation-history-checkpoint-v35']) historyNames.add(name);
+  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'operation-journal-record-v41', 'city-policy-set-query-v2', 'operation-journal-record-v42', 'operation-history-checkpoint-v36']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');

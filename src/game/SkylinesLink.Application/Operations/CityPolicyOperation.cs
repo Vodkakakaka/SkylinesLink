@@ -7,35 +7,43 @@ namespace SkylinesLink.Application.Operations
     public sealed class CityPolicyTarget : OperationTarget
     {
         public CityPolicyTarget(int index, int version, (bool Active, double? Adjustment) expected,
-            (bool Active, double? Adjustment) desired, (int Index, int Version)? replaces)
+            (bool Active, double? Adjustment) desired, (int Index, int Version)? replaces,
+            (int Index, int Version)? district = null)
         {
             if (index <= 0 || version <= 0 || replaces is { } peer &&
-                (peer.Index <= 0 || peer.Version <= 0 || peer == (index, version) || !desired.Active))
+                (peer.Index <= 0 || peer.Version <= 0 || peer == (index, version) || !desired.Active) ||
+                district is { } area && (area.Index <= 0 || area.Version <= 0))
                 throw new ArgumentException("Invalid city policy reference.");
             Index = index;
             Version = version;
             Expected = Normalize(expected);
             Desired = Normalize(desired);
             Replaces = replaces;
+            District = district;
         }
 
         public CityPolicyTarget(CityPolicyCommand command)
             : this(checked((int)command.Policy.Index), checked((int)command.Policy.Version),
                 (command.Expected.Active, command.Expected.Adjustment), (command.Desired.Active, command.Desired.Adjustment),
-                command.Replaces is { } peer ? (checked((int)peer.Index), checked((int)peer.Version)) : ((int, int)?)null) { }
+                command.Replaces is { } peer ? (checked((int)peer.Index), checked((int)peer.Version)) : ((int, int)?)null,
+                command.District.HasValue
+                    ? (checked((int)command.District.Value.Index), checked((int)command.District.Value.Version))
+                    : ((int, int)?)null) { }
 
         public int Index { get; }
         public int Version { get; }
         public (bool Active, double? Adjustment) Expected { get; }
         public (bool Active, double? Adjustment) Desired { get; }
         public (int Index, int Version)? Replaces { get; }
+        public (int Index, int Version)? District { get; }
         public bool HasChange => Expected != Desired || Replaces.HasValue;
 
         internal bool SameIntent(CityPolicyTarget other) => Index == other.Index && Version == other.Version &&
-            Expected == other.Expected && Desired == other.Desired && Replaces == other.Replaces;
+            Expected == other.Expected && Desired == other.Desired && Replaces == other.Replaces && District == other.District;
 
         internal CityPolicyCommand ToContract() => new() {
             Policy = new() { Index = Index, Version = Version },
+            District = District is { } district ? new(new CityPolicyCommandDistrict { Index = district.Index, Version = district.Version }) : default,
             Expected = ToState(Expected),
             Desired = ToState(Desired),
             Replaces = Replaces is { } peer ? new() { Index = peer.Index, Version = peer.Version } : null

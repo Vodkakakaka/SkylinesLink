@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV40,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV41,
   type TransportLineFareCommand, type TransportLineFareReceipt, type EconomyTaxCommand, type EconomyTaxReceipt,
   type EconomyServiceFeeCommand, type EconomyServiceFeeReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
@@ -460,7 +460,7 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-type CityPolicyLookup = Extract<OperationLookupV40['result'], { kind: 'live' }>['lookup'];
+type CityPolicyLookup = Extract<OperationLookupV41['result'], { kind: 'live' }>['lookup'];
 type CityPolicyReceiptRow = Extract<CityPolicyLookup, { kind: 'cityPolicyFound' }>;
 
 function validCityPolicyReceipt(target: CityPolicyReceiptRow['target'], receipt: CityPolicyReceiptRow['receipt']): boolean {
@@ -476,11 +476,11 @@ function validCityPolicyReceipt(target: CityPolicyReceiptRow['target'], receipt:
     receipt.submissionKnowledge === (changed ? 'submitted' : 'notSubmitted') && sameState(receipt.observed, desired);
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV40 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV41 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV40, value); }
+  try { requireContract(schemaIds.OperationLookupV41, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV40;
+  const result = value as OperationLookupV41;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();

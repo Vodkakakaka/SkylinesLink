@@ -74,7 +74,9 @@ namespace SkylinesLink.Application.Operations
                     source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
                     fare.Index.ToString(CultureInfo.InvariantCulture), fare.Version.ToString(CultureInfo.InvariantCulture),
                     fare.ExpectedAmount.ToString(CultureInfo.InvariantCulture), fare.DesiredAmount.ToString(CultureInfo.InvariantCulture) },
-                CityPolicyTarget policy => new[] { "SkylinesLink/city-policy-set/1", source.InstanceId,
+                CityPolicyTarget policy => new[] { policy.District is { } districtPolicy
+                        ? FormattableString.Invariant($"SkylinesLink/district-policy-set/1/{districtPolicy.Index}/{districtPolicy.Version}")
+                        : "SkylinesLink/city-policy-set/1", source.InstanceId,
                     source.Generation.ToString(CultureInfo.InvariantCulture), source.State, source.CityId,
                     policy.Index.ToString(CultureInfo.InvariantCulture), policy.Version.ToString(CultureInfo.InvariantCulture),
                     policy.Expected.Active ? "true" : "false", policy.Expected.Adjustment?.ToString("R", CultureInfo.InvariantCulture),

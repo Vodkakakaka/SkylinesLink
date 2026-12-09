@@ -151,7 +151,7 @@ namespace SkylinesLink.Application.Operations
                 throw new OperationRejectedException("HISTORY_UNAVAILABLE");
         }
 
-        public OperationHistoryCheckpointV35 ToCurrentContract()
+        public OperationHistoryCheckpointV36 ToCurrentContract()
         {
             RequireTaskHistory();
             List<OperationHistoryCheckpointV11LoadReasonsItem>? loadReasons = null;
@@ -167,7 +167,7 @@ namespace SkylinesLink.Application.Operations
                 if (row.IsFixedUpgrade) (upgrades ??= new List<FixedUpgradeRecordV2>()).Add(row.ToFixedContractV2());
                 else (buildings ??= new List<BuildingBuildRecord>()).Add(row.ToContract());
             }
-            return new OperationHistoryCheckpointV35 {
+            return new OperationHistoryCheckpointV36 {
                 Base = ToBaseContract(),
                 SaveRecords = WriteRows(SaveRecords, row => row.ToContract()),
                 AutosaveRecords = WriteRows(AutosaveRecords, row => row.ToContract()),
@@ -357,9 +357,9 @@ namespace SkylinesLink.Application.Operations
                 lineVehicleCounts?.ToArray(), lineDeletions?.ToArray(), lineColors?.ToArray(), taxes?.ToArray(), serviceFees?.ToArray(), loans?.ToArray(), serviceBudgets?.ToArray(), cityPolicies?.ToArray());
         }
 
-        public static HistoryProjection FromContract(OperationHistoryCheckpointV35 value)
+        public static HistoryProjection FromContract(OperationHistoryCheckpointV36 value)
         {
-            ContractCodec.EncodeOperationHistoryCheckpointV35(value ?? throw new ArgumentNullException(nameof(value)));
+            ContractCodec.EncodeOperationHistoryCheckpointV36(value ?? throw new ArgumentNullException(nameof(value)));
             return ReadMixedRows(value.Base, ReadRows(value.SaveRecords), ReadRows(value.AutosaveRecords),
                 ReadRows(value.SimulationRecords), ReadRows(value.AdvanceRecords), ReadRows(value.MilestoneRecords),
                 ReadRows(value.DevelopmentRecords), ReadRows(value.LandPurchaseRecords), ReadRows(value.TaskResumeProofs),

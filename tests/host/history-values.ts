@@ -1,4 +1,4 @@
-import type { HistorySourceV2, HistoryRecord, NativeTaskCapture, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV40 } from '../../contracts/ts/index.ts';
+import type { HistorySourceV2, HistoryRecord, NativeTaskCapture, NativeHistoryRequestV3, NativeOperationCapture, OperationQueryV3, OperationLookupV41 } from '../../contracts/ts/index.ts';
 
 export const historyCapture: Pick<NativeOperationCapture, "environmentId" | "profileId" | "authorizationRecordRevision" | "authorityEpoch" | "grantEpoch"> & { source: HistorySourceV2; record: HistoryRecord } = {
   environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
@@ -30,7 +30,7 @@ export const operationCapture = {
   lookup: { kind: 'found', record: historyCapture.record! },
 } satisfies NativeOperationCapture;
 
-export function activeLookup(query: OperationQueryV3): OperationLookupV40 {
+export function activeLookup(query: OperationQueryV3): OperationLookupV41 {
   return query.source === 'history' ? { selector: query.selector, result: { kind: 'history', access: 'activeAuthority', source: operationCapture.source,
     ageMs: 100, integrity: 'sha256Verified', lookup: { kind: 'found', record: historyCapture.record! } } }
     : { selector: query.selector, result: { kind: 'live', instanceId: 'live-instance', lookup: { kind: 'absent' } } };

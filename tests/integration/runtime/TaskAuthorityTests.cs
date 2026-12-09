@@ -605,8 +605,8 @@ namespace SkylinesLink.RuntimeProbe
                 projection.ToCurrentContract().ObjectNameRecords.Value.Single().Receipt.Readback?.NativeLabel == name,
                 "checkpoint publication preserves the actual name by original key");
             var query = new JObject { ["selector"] = new JObject { ["kind"] = "operationId", ["operationId"] = id } };
-            var live = Contracts.ContractCodec.DecodeOperationLookupV40(dispatcher.Execute("operations.get", "41", query, f.Subject)).Result;
-            Check(live is Contracts.OperationLookupV40ResultLive { Lookup: Contracts.OperationLookupV40ResultLiveLookupObjectNameFound
+            var live = Contracts.ContractCodec.DecodeOperationLookupV41(dispatcher.Execute("operations.get", Program.OperationLookupRevision, query, f.Subject)).Result;
+            Check(live is Contracts.OperationLookupV41ResultLive { Lookup: Contracts.OperationLookupV41ResultLiveLookupObjectNameFound
                 { SourceContext: { InstanceId: var origin }, State: "succeeded", Receipt: { Readback: { NativeLabel: var label } } } } &&
                 origin == scope.InstanceId && label == name, "live query exposes the original scope and verified label");
             var inconsistent = new JournalRecord(prefix.ThroughSequence, EnvironmentId, new ObjectNameChangeFinished(id,
@@ -889,14 +889,14 @@ namespace SkylinesLink.RuntimeProbe
                 ["writeContextId"] = uncertainKey.WriteContextId, ["requestId"] = uncertainKey.RequestId } };
             var dispatcher = new SnapshotCapabilityDispatcher(f.Context, Program.ProductVersion, f.Ops);
             var historical = new JObject { ["selector"] = selector, ["source"] = "history" };
-            Check(Contracts.ContractCodec.DecodeOperationLookupV40(dispatcher.Execute("operations.get", "41", historical, f.Subject)).Result
-                is Contracts.OperationLookupV40ResultHistory { Access: "activeAuthority",
+            Check(Contracts.ContractCodec.DecodeOperationLookupV41(dispatcher.Execute("operations.get", Program.OperationLookupRevision, historical, f.Subject)).Result
+                is Contracts.OperationLookupV41ResultHistory { Access: "activeAuthority",
                     Lookup: Contracts.OperationHistoryLookupRoadZoningFound { Record: { Receipt: {
                         ObservedEnabledSides: null, SubmissionKnowledge: "unknown" } } } },
                 "active authority serves the checkpoint with its uncertain original receipt");
-            Check(Contracts.ContractCodec.DecodeOperationLookupV40(dispatcher.Execute("operations.get", "41",
-                new JObject { ["selector"] = selector }, f.Subject)).Result is Contracts.OperationLookupV40ResultLive {
-                    Lookup: Contracts.OperationLookupV40ResultLiveLookupRoadZoningFound { State: "unknown", MayHaveApplied: true,
+            Check(Contracts.ContractCodec.DecodeOperationLookupV41(dispatcher.Execute("operations.get", Program.OperationLookupRevision,
+                new JObject { ["selector"] = selector }, f.Subject)).Result is Contracts.OperationLookupV41ResultLive {
+                    Lookup: Contracts.OperationLookupV41ResultLiveLookupRoadZoningFound { State: "unknown", MayHaveApplied: true,
                         Target: { Query: { EnabledSides: "left" } } } },
                 "live query retains the submitted sides and uncertainty across the same selector");
             await f.Reopen();
@@ -979,13 +979,13 @@ namespace SkylinesLink.RuntimeProbe
                 var reader = new SnapshotCapabilityDispatcher(f.Context, Program.ProductVersion, f.Ops);
                 var selectedRefund = new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey",
                     ["submissionKey"] = new JObject { ["writeContextId"] = refundKey.WriteContextId, ["requestId"] = refundKey.RequestId } } };
-                var live = Contracts.ContractCodec.DecodeOperationLookupV40(reader.Execute("operations.get", "41", selectedRefund, f.Subject));
+                var live = Contracts.ContractCodec.DecodeOperationLookupV41(reader.Execute("operations.get", Program.OperationLookupRevision, selectedRefund, f.Subject));
                 selectedRefund["source"] = "history";
-                var historyResult = Contracts.ContractCodec.DecodeOperationLookupV40(reader.Execute("operations.get", "41", selectedRefund, f.Subject));
-                Check(live.Result is Contracts.OperationLookupV40ResultLive {
-                    Lookup: Contracts.OperationLookupV40ResultLiveLookupRoadZoningFound {
+                var historyResult = Contracts.ContractCodec.DecodeOperationLookupV41(reader.Execute("operations.get", Program.OperationLookupRevision, selectedRefund, f.Subject));
+                Check(live.Result is Contracts.OperationLookupV41ResultLive {
+                    Lookup: Contracts.OperationLookupV41ResultLiveLookupRoadZoningFound {
                         State: "unknown", Target: { ExpectedNetAmount: -100 }, Receipt: { SettledNetAmount: -40 } } } &&
-                    historyResult.Result is Contracts.OperationLookupV40ResultHistory {
+                    historyResult.Result is Contracts.OperationLookupV41ResultHistory {
                         Lookup: Contracts.OperationHistoryLookupRoadZoningFound { Record: {
                             Target: { ExpectedNetAmount: -100 }, Receipt: { SettledNetAmount: -40 } } } },
                     "the same public revision returns the known settlement in both live and history views");
@@ -1073,10 +1073,10 @@ namespace SkylinesLink.RuntimeProbe
             };
             await Finish(id, partial);
             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = keyJson };
-            var live = Contracts.ContractCodec.DecodeOperationLookupV40(dispatcher.Execute("operations.get", "41",
+            var live = Contracts.ContractCodec.DecodeOperationLookupV41(dispatcher.Execute("operations.get", Program.OperationLookupRevision,
                 new JObject { ["selector"] = selector }, f.Subject)).Result;
-            Check(live is Contracts.OperationLookupV40ResultLive {
-                Lookup: Contracts.OperationLookupV40ResultLiveLookupBuildingBuildFound {
+            Check(live is Contracts.OperationLookupV41ResultLive {
+                Lookup: Contracts.OperationLookupV41ResultLiveLookupBuildingBuildFound {
                     State: "unknown", MayHaveApplied: true, Receipt: { Charge: 740, Building: null, NotificationQueued: false } }
                 }, "verified debit remains available when publication is unresolved");
 
@@ -1154,10 +1154,10 @@ namespace SkylinesLink.RuntimeProbe
             await FinishUpgrade(unregisteredId, 4, false);
 
             var installQuery = new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = installKeyJson } };
-            var installLive = Contracts.ContractCodec.DecodeOperationLookupV40(
-                currentDispatcher.Execute("operations.get", "41", installQuery, f.Subject)).Result;
-            Check(installLive is Contracts.OperationLookupV40ResultLive {
-                Lookup: Contracts.OperationLookupV40ResultLiveLookupFixedUpgradeFound {
+            var installLive = Contracts.ContractCodec.DecodeOperationLookupV41(
+                currentDispatcher.Execute("operations.get", Program.OperationLookupRevision, installQuery, f.Subject)).Result;
+            Check(installLive is Contracts.OperationLookupV41ResultLive {
+                Lookup: Contracts.OperationLookupV41ResultLiveLookupFixedUpgradeFound {
                     State: "succeeded", Receipt: { Building: { Index: 28, Version: 6 }, Upgrade: { Index: 36 }, Registered: true, Charge: 230 } }
                 }, "current lookup distinguishes the original building and its registered child");
             Check(f.Ops.Lookup(unregisteredId, f.Subject) is { State: "unknown", MayHaveApplied: true, BuildingBuild: {
@@ -1173,9 +1173,9 @@ namespace SkylinesLink.RuntimeProbe
                 mixedHistory.ToCurrentContract().FixedUpgradeRecords.Value.Single(row => row.OperationId == installId).Receipt.Registered,
                 "the new checkpoint retains ordinary construction alongside confirmed upgrade records");
             installQuery["source"] = "history";
-            var installHistory = Contracts.ContractCodec.DecodeOperationLookupV40(
-                currentDispatcher.Execute("operations.get", "41", installQuery, f.Subject)).Result;
-            Check(installHistory is Contracts.OperationLookupV40ResultHistory {
+            var installHistory = Contracts.ContractCodec.DecodeOperationLookupV41(
+                currentDispatcher.Execute("operations.get", Program.OperationLookupRevision, installQuery, f.Subject)).Result;
+            Check(installHistory is Contracts.OperationLookupV41ResultHistory {
                 Lookup: Contracts.OperationHistoryLookupFixedUpgradeFound {
                     Record: { Target: { Slot: 3 }, Receipt: { Registered: true, Upgrade: { Index: 36 } } } }
                 }, "published authority history returns the same write by its original submission key");
@@ -1198,10 +1198,10 @@ namespace SkylinesLink.RuntimeProbe
                     (28, 6), (38, 1), -40, notificationQueued: true, registered: true));
             });
             var refundQuery = new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = refundKeyJson } };
-            var refundLive = Contracts.ContractCodec.DecodeOperationLookupV40(
-                currentDispatcher.Execute("operations.get", "41", refundQuery, f.Subject)).Result;
-            Check(refundLive is Contracts.OperationLookupV40ResultLive {
-                Lookup: Contracts.OperationLookupV40ResultLiveLookupFixedUpgradeFound {
+            var refundLive = Contracts.ContractCodec.DecodeOperationLookupV41(
+                currentDispatcher.Execute("operations.get", Program.OperationLookupRevision, refundQuery, f.Subject)).Result;
+            Check(refundLive is Contracts.OperationLookupV41ResultLive {
+                Lookup: Contracts.OperationLookupV41ResultLiveLookupFixedUpgradeFound {
                     State: "succeeded", Target: { Quote: { Cost: -100 } }, Receipt: { Charge: -40, Registered: true } } },
                 "the current live lookup preserves the approved amount and actual refund");
 
@@ -1213,9 +1213,9 @@ namespace SkylinesLink.RuntimeProbe
             Check(refundHistory.ToCurrentContract().FixedUpgradeRecords.Value.Count == 3,
                 "the signed checkpoint includes previous fixed upgrades");
             refundQuery["source"] = "history";
-            var publishedRefund = Contracts.ContractCodec.DecodeOperationLookupV40(
-                currentDispatcher.Execute("operations.get", "41", refundQuery, f.Subject)).Result;
-            Check(publishedRefund is Contracts.OperationLookupV40ResultHistory {
+            var publishedRefund = Contracts.ContractCodec.DecodeOperationLookupV41(
+                currentDispatcher.Execute("operations.get", Program.OperationLookupRevision, refundQuery, f.Subject)).Result;
+            Check(publishedRefund is Contracts.OperationLookupV41ResultHistory {
                 Lookup: Contracts.OperationHistoryLookupFixedUpgradeFound { Record: {
                     Target: { Quote: { Cost: -100 } }, Receipt: { Charge: -40 } } } }, "the published lookup retains the native refund by original key");
             var forgedRefund = refundHistory.ToCurrentContract();
@@ -2594,7 +2594,7 @@ namespace SkylinesLink.RuntimeProbe
                     ["kind"] = "submissionKey", ["submissionKey"] = new Newtonsoft.Json.Linq.JObject {
                         ["writeContextId"] = key.WriteContextId, ["requestId"] = key.RequestId } } };
                 bool kindRejected = false;
-                try { dispatcher.Execute("operations.get", "41", arguments, f.Subject); }
+                try { dispatcher.Execute("operations.get", Program.OperationLookupRevision, arguments, f.Subject); }
                 catch (CapabilityFailure error) { kindRejected = error.Code == "COMMAND_KIND_MISMATCH"; }
                 Check(kindRejected && dispatcher.Execute("system.context", "6", new Newtonsoft.Json.Linq.JObject(), f.Subject) != null,
                     "known Task keys use the existing typed capability-error route rather than a fabricated absent operation");

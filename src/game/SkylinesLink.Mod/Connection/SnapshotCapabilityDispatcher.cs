@@ -636,7 +636,7 @@ namespace SkylinesLink.Mod.Connection
             if (capabilityId == "city.policies.set")
             {
                 if (operations == null || !enableSaves) throw new OperationRejectedException("CITY_POLICY_UNAVAILABLE");
-                var query = ContractCodec.DecodeCityPolicySetQuery(arguments);
+                var query = ContractCodec.DecodeCityPolicySetQueryV2(arguments);
                 long generation = RequireLoadedGeneration(query.Scope.Generation);
                 var target = new CityPolicyTarget(query.Target);
                 var key = query.SubmissionKey;
