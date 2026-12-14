@@ -14,7 +14,9 @@ Launcher 两个固定 worker 各持 16 KiB 缓冲。外侧只接受 pipe，覆�
 
 ## 玩家首装
 
-玩家委托 AI 安装时，先用包内 Setup 的 `locate-game` 核对目标。游戏已退出且目标唯一时，由 AI 执行 `install-game`。已获玩家首次本机 Control 授权时，用已安装的固定 Launcher 执行 `--cli authorize-local-control`，再用同一连接启动并回查游戏。自主安装的玩家可双击完整包内 `desktop/setup/SkylinesLink.Setup.exe`，选择识别的目录并安装。
+以下操作供有本机执行权限的 Agent 使用已构建的完整包。公开的 0.0.1 源码预览不含可安装的玩家包。先用包内 Setup 的 `locate-game` 核对目标。游戏已退出且目标唯一时，由 AI 执行 `install-game`。安装和连接授权分开处理。
+
+仅当玩家明确授权首次本机读取、修改及控制，且游戏已退出、环境尚未配置时，才可通过同源固定 Launcher 执行 `--cli authorize-local-control`。只查城市时不能用此命令建立只读连接。`GAME_ALREADY_RUNNING` 或 `CONNECTION_EXISTS` 表示首次授权没有执行，保留当前游戏和连接资料。启动游戏另按授权执行并回查。[接入限制与只读示例](../../docs/architecture.md#简体中文)
 
 图形入口和 `install-game` 使用同一个安装实现。有参数的 Setup 继续提供只读目标识别与 Core 操作。
 

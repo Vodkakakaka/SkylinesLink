@@ -6,7 +6,7 @@ Connect your AI assistant to the city you’re playing in **Cities: Skylines II*
 
 > “This bus line is packed every morning. Check how many buses are actually running and how full they are. Would adding buses help? Leave the line as it is for now.”
 
-SkylinesLink gives your assistant access to lines, stops, vehicles and passenger counts in the running game. You can stop at a recommendation or authorize a change to the fleet and check how many buses make it onto the road.
+You decide what your assistant may change. It can check the route, stops and passenger loads and explain what the evidence shows. Only if you approve a change can it adjust the fleet and check how many buses actually enter service.
 
 ## Releases
 
@@ -14,7 +14,7 @@ SkylinesLink gives your assistant access to lines, stops, vehicles and passenger
 
 [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) · [Gitee Releases](https://gitee.com/mercurialmemory/skylineslink/releases) · [Changelog](CHANGELOG.md)
 
-Both sites offer the same files and SHA-256 checksums. The source archive is for building and testing. If you just want to play, wait for the Windows installer on either release page.
+Both sites offer the same downloads and SHA-256 checksums. The source package is for building and testing. We’re working toward a version where you can ask your assistant to install the mod, connect to the game, play and recover from interruptions without manual setup.
 
 ![SkylinesLink city concept illustration, not a game screenshot](assets/branding/city-link-concept.png)
 
@@ -27,14 +27,13 @@ Both sites offer the same files and SHA-256 checksums. The source archive is for
 | Can I connect this road? | Preview ground-level connections and costs. After authorized construction, check the road segments, charges and roadside zoning cells. |
 | Did my last action finish? | Look up the original request after a disconnect. After loading a save, identify the city and its objects again before resuming work. |
 
-Early Windows builds have connected roads, zoned commercial land, built a water tower and reloaded a save in test cities. Creating and rerouting lines, complex interchanges, simultaneous construction by a player and an assistant, quiet startup and shutdown still have limitations. Use a test save you can restore.
+Early Windows builds have connected roads, zoned commercial land, built a water tower and reloaded a save in test cities. Creating and rerouting lines, complex interchanges, simultaneous construction by a player and an assistant, quiet startup and shutdown still have limitations.
 
-## Integration and development
+## For AI assistants and developers
 
 A C# mod runs inside the game. A local TypeScript service connects it to your AI client through the Model Context Protocol (MCP). The command-line interface (CLI) uses the same tools and permissions. Your assistant handles the conversation and analysis. The game runs the simulation, enforces building rules and manages saves.
 
-To find tools for the bus example, call `skylines_capability_search` with `{"match":"transport.line","effect":"read"}` or run `--cli tools --match transport.line --effect read` through the launcher.
-
+- [Investigate a crowded bus line](docs/architecture.md#investigate-a-crowded-bus-line) · [Setup from a built package](docs/architecture.md#local-cli)
 - [Connection and usage examples](docs/architecture.md#english) · [Tool catalog and schemas](contracts/capabilities.json)
 - [Build and test on Windows](docs/development/toolchain.md#english) · [Source code](src/)
 

@@ -2,9 +2,9 @@
 
 测试夹具位于 `tests/host`，只在隔离的本机 stdio、回环 HTTP 和随机命名管道运行。`probe.submit`、合成城市与合成操作只在测试目录，不能据此声称实际游戏施工、Codex 或 DeepSeek Harness 已通过。
 
-当前工具以生成目录为准。三项本地指南和契约工具可离线使用。游戏内请求经同一认证连接，显式历史读取保留原来源。玩家明确要求启动时，持 Control 权限可经 stdio 或已配置的本机 HTTP 调用 `skylines_game_launch`，提交本次请求 ID 和隐藏、低功耗选项。用 `skylines_game_launch_get` 按原 ID 回查进程创建、当前进程状态和启动时的挂接观测。两项工具在游戏尚未连接时也可调用。已挂接仅确认当时窗口状态，当前呈现和低功耗效果由游戏内的呈现读取提供。
+当前工具以生成目录为准。Host 就绪后，无需连接游戏即可用 `guidance.search`、`guidance.get`、`capabilities.search` 和 `capabilities.describe` 查阅同版指南与能力契约。游戏内请求经同一认证连接，显式历史读取保留原来源。玩家明确要求启动时，持 Control 权限可经 stdio 或已配置的本机 HTTP 调用 `skylines_game_launch`，提交本次请求 ID 和隐藏、低功耗选项。用 `skylines_game_launch_get` 按原 ID 回查进程创建、当前进程状态和启动时的挂接观测。两项工具在游戏尚未连接时也可调用。已挂接仅确认当时窗口状态，当前呈现和低功耗效果由游戏内的呈现读取提供。
 
-游戏接入后，用 `skylines_game_launch_presentation_get` 按原启动 ID 查当前阶段和原生采样。两者允许区分请求选项、已读到的设置和未知项。玩家明确要求接管时，调用 `skylines_game_launch_release` 并提交原启动 ID。`pending` 表示待游戏线程处理，使用同一 ID 回查。`released` 表示运行覆盖已归还，需要恢复的原窗口已显示。以下测量保留当时的验证范围。[骨架验证记录](../../docs/development/foundation-validation.md)
+游戏接入后，用 `skylines_game_launch_presentation_get` 按原启动 ID 查当前阶段和原生采样。两者允许区分请求选项、已读到的设置和未知项。玩家明确要求接管时，调用 `skylines_game_launch_release` 并提交原启动 ID。`pending` 表示待游戏线程处理，使用同一 ID 回查。`released` 表示运行覆盖已归还，需要恢复的原窗口已显示。下方测量只覆盖各自列出的环境和场景。接入示例见[只读排查公交拥挤](../../docs/architecture.md#只读排查公交拥挤)。
 
 ## 运行
 
