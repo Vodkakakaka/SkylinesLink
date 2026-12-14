@@ -100,7 +100,7 @@ test('发行源码历史拒绝合并分支曾提交且已删除的私有文件',
   const head = () => git('rev-parse', 'HEAD');
   const commit = message => git('commit', '-m', message);
   try {
-    git('init', '-b', 'main');
+    git('init', '-b', 'master');
     git('config', 'user.name', 'Source fixture');
     git('config', 'user.email', 'fixture@example.invalid');
     git('config', 'commit.gpgsign', 'false');
@@ -116,7 +116,7 @@ test('发行源码历史拒绝合并分支曾提交且已删除的私有文件',
     commit('Temporary private file');
     git('rm', '.local/notes.md');
     commit('Remove temporary file from the tree');
-    git('switch', 'main');
+    git('switch', 'master');
     writeFileSync(readme, 'updated public source\n');
     git('add', 'README.md');
     commit('Update public file');
@@ -176,23 +176,23 @@ test('NativeAOT真实MSBuild解析的编译器、链接器、框架与运行库�
   assert.equal(ordinary.Properties.RuntimeFrameworkVersion, '', 'ordinary development does not acquire a self-contained runtime pin');
   assert.equal(selected(ordinary.Items.TargetingPack, 'Microsoft.NETCore.App').NuGetPackageVersion, expected);
 });
-const informationalVersion = '0.1.0-dev.0+' + 'a'.repeat(40);
-const records = () => managedNames.map((name, index) => ({ name, file: `${name}.dll`, managed: true, version: '0.1.0.0', probeTypePresent: false,
+const informationalVersion = '0.0.1+' + 'a'.repeat(40);
+const records = () => managedNames.map((name, index) => ({ name, file: `${name}.dll`, managed: true, version: '0.0.1.0', probeTypePresent: false,
   informationalVersion, buildMode: null, moduleId: 'a'.repeat(30) + String(index + 1).padStart(2, '0'),
   size: 4096 + index, sha256: 'b'.repeat(62) + String(index + 1).padStart(2, '0'),
   references: name === 'SkylinesLink.Mod' ? ['mscorlib', 'Game', 'Colossal.IO.AssetDatabase', 'Colossal.Mathematics', 'SkylinesLink.Application'] : ['netstandard', 'Newtonsoft.Json'] }));
 
 test('实际闭包策略拒绝probe、反向引用、未知依赖和错版身份', () => {
-  validateManagedClosure(records(), '0.1.0.0', informationalVersion);
+  validateManagedClosure(records(), '0.0.1.0', informationalVersion);
   for (const reference of [
     'Colossal.Collections', 'Colossal.UI', 'Colossal.UI.Binding', 'ICSharpCode.SharpZipLib',
     'UnityEngine.AudioModule', 'Unity.RenderPipelines.Core.Runtime', 'Unity.RenderPipelines.HighDefinition.Runtime',
   ]) {
     const value = records();
     value[3].references.push(reference);
-    validateManagedClosure(value, '0.1.0.0', informationalVersion);
+    validateManagedClosure(value, '0.0.1.0', informationalVersion);
     value[1].references.push(reference);
-    assert.throws(() => validateManagedClosure(value, '0.1.0.0', informationalVersion), /CORE_ASSEMBLY_REFERENCE/);
+    assert.throws(() => validateManagedClosure(value, '0.0.1.0', informationalVersion), /CORE_ASSEMBLY_REFERENCE/);
   }
   for (const mutate of [
     value => { value[3].probeTypePresent = true; },
@@ -204,13 +204,13 @@ test('实际闭包策略拒绝probe、反向引用、未知依赖和错版身份
     value => { value[3].references.push('Unity.RenderPipelines.Universal.Runtime'); },
     value => { value[1].version = '0.2.0.0'; },
     value => { value[0].file = 'other.dll'; },
-    value => { value[0].informationalVersion = '0.1.0-other+' + 'a'.repeat(40); },
+    value => { value[0].informationalVersion = '0.0.1+' + 'b'.repeat(40); },
     value => { value[3].buildMode = 'integration-probe'; },
     value => { value[0].moduleId = ''; },
     value => { value[0].moduleId = 'A'.repeat(32); },
     value => { value[0].moduleId = '0'.repeat(32); },
     value => { value[1] = value[0]; },
-  ]) { const value = records(); mutate(value); assert.throws(() => validateManagedClosure(value, '0.1.0.0', informationalVersion)); }
+  ]) { const value = records(); mutate(value); assert.throws(() => validateManagedClosure(value, '0.0.1.0', informationalVersion)); }
   const inspected = { size: 4096, sha256: 'a'.repeat(64) };
   requireInspectedBytes(inspected, { ...inspected });
   assert.throws(() => requireInspectedBytes(inspected, { size: 4096, sha256: 'b'.repeat(64) }), /CORE_INSPECTED_BYTES_CHANGED/);

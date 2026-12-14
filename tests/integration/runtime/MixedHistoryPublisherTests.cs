@@ -58,7 +58,7 @@ namespace SkylinesLink.RuntimeProbe
         private static TaskStopped Stop(string id) => new TaskStopped(id, 1, 2,
             Decision(id + "-stop", new WorldContextSnapshot("different-menu-audit", 19, "menu", null), TaskCommandHash.Stop(id, 1)));
         private static HistoryProjection Project(ConfirmedJournalPrefix prefix) => HistoryProjection.FromConfirmedPrefix(prefix,
-            EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64), 123);
+            EnvironmentId, "0.0.1", "different-publisher", new string('c', 64), 123);
         private static JObject Json(HistoryProjection projection) =>
             (JObject)Contracts.ContractCodec.EncodeOperationHistoryCheckpointV36(projection.ToCurrentContract());
         private static HistoryProjection Read(JObject value) => HistoryProjection.FromContract(
@@ -350,7 +350,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 if (History != null) throw new InvalidOperationException("Duplicate publisher.");
                 Store = new ControlledStore(new AtomicHistoryStore(boundary, lease, EnvironmentId), paused);
-                History = new HistoryPublisher(Journal, Store, EnvironmentId, "0.1.0-dev.0", "different-publisher", new string('c', 64));
+                History = new HistoryPublisher(Journal, Store, EnvironmentId, "0.0.1", "different-publisher", new string('c', 64));
             }
             internal async Task Reopen()
             {

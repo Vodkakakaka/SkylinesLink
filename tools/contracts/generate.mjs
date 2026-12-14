@@ -769,7 +769,7 @@ const runtimeEntries = entries.filter(({ name, schema }) =>
   (!name.startsWith('operation-history-checkpoint') || name === currentCheckpointName));
 // Public guides and schema descriptions are served by Host directly. The game
 // pipe cannot invoke them and its validator does not need any original schemas.
-const hostOnlyCatalog = new Set(['guidance.search', 'guidance.get', 'capabilities.describe']);
+const hostOnlyCatalog = new Set(['guidance.search', 'guidance.get', 'capabilities.search', 'capabilities.describe']);
 const pipeDeclarations = declarations.filter(capability => !hostOnlyCatalog.has(capability.id));
 const pipeSchemaIds = new Set(pipeDeclarations.flatMap(capability => [capability.inputId, capability.outputId]));
 const hostOnlySchemaIds = new Set(declarations.filter(capability => hostOnlyCatalog.has(capability.id))

@@ -8,7 +8,7 @@
       "skylineslink.setup": {
         "type": "Project",
         "dependencies": {
-          "SkylinesLink.Deployment": "[0.1.0-dev.2, )"
+          "SkylinesLink.Deployment": "[0.0.1, )"
         }
       }
     }

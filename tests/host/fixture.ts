@@ -3,7 +3,7 @@ import { capabilities, schemaById, schemaIds, validateContract, type OperationLo
 import { GameClientError, type GameClient } from '../../src/host/src/game-client/game-client.ts';
 import type { Capability } from '../../src/host/src/catalog/catalog.ts';
 
-export const syntheticContext = Object.freeze({ productVersion: '0.1.0-dev.0', contractVersion: '6',
+export const syntheticContext = Object.freeze({ productVersion: '0.0.1', contractVersion: '6',
   instanceId: 'offline-fixture', world: null, gameState: 'menu', menuGeneration: '0', catalogRevision: '1' });
 export const syntheticSubmissionKey = Object.freeze({ writeContextId: 'offline-write-context', requestId: 'offline-request' });
 

@@ -1,9 +1,10 @@
 import {
   schemaIds,
-  type CapabilityQuery, type GuidanceDocument, type GuidanceQuery,
+  type CapabilityQuery, type CapabilitySearchQuery, type GuidanceDocument, type GuidanceQuery,
   type GuidanceSearchQuery, type GuidanceSearchResult, type GuidanceSummary,
 } from '@skylineslink/contracts';
 import type { Capability } from '../catalog/catalog.ts';
+import { searchTools } from '../catalog/search.ts';
 import { GameClientError } from '../game-client/game-client.ts';
 import { guideTranslations } from './content.ts';
 
@@ -14,6 +15,7 @@ type LocalRead = (args: Record<string, unknown>) => unknown;
 const localBindings = [
   { id: 'guidance.search', schemaRevision: '1', toolName: 'skylines_guidance_search', inputId: schemaIds.GuidanceSearchQuery, outputId: schemaIds.GuidanceSearchResult },
   { id: 'guidance.get', schemaRevision: '1', toolName: 'skylines_guidance_get', inputId: schemaIds.GuidanceQuery, outputId: schemaIds.GuidanceDocument },
+  { id: 'capabilities.search', schemaRevision: '1', toolName: 'skylines_capability_search', inputId: schemaIds.CapabilitySearchQuery, outputId: schemaIds.CapabilitySearchResult },
   { id: 'capabilities.describe', schemaRevision: '1', toolName: 'skylines_capability_describe', inputId: schemaIds.CapabilityQuery, outputId: schemaIds.CapabilityDescription },
 ] as const;
 
@@ -49,6 +51,7 @@ export class LocalReads {
     switch (binding.id) {
       case 'guidance.search': return args => this.#search(args as GuidanceSearchQuery);
       case 'guidance.get': return args => this.#get(args as GuidanceQuery);
+      case 'capabilities.search': return args => searchTools(this.#catalog.values(), args as CapabilitySearchQuery);
       case 'capabilities.describe': return args => this.#describe(args as CapabilityQuery);
     }
   }

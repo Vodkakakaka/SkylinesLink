@@ -21,7 +21,7 @@ import { requireProgression } from '../../src/host/src/game-client/progression-r
 import { requireLandState } from '../../src/host/src/game-client/land-result.ts';
 import { requireDevelopmentNodePage } from '../../src/host/src/game-client/development-node-result.ts';
 
-const localNames = ['skylines_capability_describe', 'skylines_guidance_get', 'skylines_guidance_search'];
+const localNames = ['skylines_capability_describe', 'skylines_capability_search', 'skylines_guidance_get', 'skylines_guidance_search'];
 
 test('建造目录的资产来源页在两份 MCP 投影内保留完整字段', () => {
   const ref = { index: 2147483647, version: -2147483648 };
@@ -216,6 +216,8 @@ async function verifyDescriptions(client: Client, descriptions: typeof capabilit
 async function exercise(client: Client, descriptions: typeof capabilities = []) {
   let page = await client.request({ method: 'tools/list', params: {} });
   assert.ok(page.nextCursor, 'a catalogue above one setup reply advertises the next page');
+  for (const name of [...localNames, 'skylines_context', 'skylines_city_overview'])
+    assert.ok(page.tools.some(tool => tool.name === name), name + ' missing on the first tools/list page');
   const paged: typeof page.tools = [];
   while (true) {
     measureJson({ jsonrpc: '2.0', id: 1, result: page },
@@ -251,6 +253,7 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     ['saves.autosave.set', 'skylines_autosave_set', 'write'],
     ['saves.reopen', 'skylines_save_reopen', 'write'],
     ['guidance.search', 'skylines_guidance_search', 'read'], ['guidance.get', 'skylines_guidance_get', 'read'],
+    ['capabilities.search', 'skylines_capability_search', 'read'],
     ['capabilities.describe', 'skylines_capability_describe', 'read'],
     ['tasks.context.issue', 'skylines_task_context_issue', 'write'],
     ['tasks.create', 'skylines_task_create', 'write'], ['tasks.create.get', 'skylines_task_create_get', 'read'],
@@ -359,6 +362,12 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     assert.deepEqual(tool.inputSchema, listedSchema(capability.inputSchema));
     assert.deepEqual(tool.outputSchema, listedSchema(capability.outputSchema));
   }
+  const found = await call(client, 'skylines_capability_search', { match: '  SAVES.  ', effect: 'read' });
+  requireContract(schemaIds.CapabilitySearchResult, found.structuredContent);
+  const { tools, nextOffset } = found.structuredContent as { tools: { id: string; effect: string }[]; nextOffset: number | null };
+  assert.ok(tools.some(tool => tool.id === 'saves.list'));
+  assert.ok(tools.every(tool => tool.effect === 'read'));
+  assert.equal(nextOffset, null);
   const browse = await call(client, 'skylines_guidance_search', { limit: 8 });
   assert.notEqual(browse.isError, true);
   requireContract(schemaIds.GuidanceSearchResult, browse.structuredContent);
@@ -392,6 +401,8 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
     ['skylines_guidance_search', { limit: 9 }],
     ['skylines_guidance_search', { query: 'x'.repeat(129) }],
     ['skylines_guidance_search', { query: 'x', execute: true }],
+    ['skylines_capability_search', { offset: -1 }],
+    ['skylines_capability_search', { effect: 'execute' }],
     ['skylines_capability_describe', { capabilityId: 'system.context', arguments: {} }],
   ] as const) assert.equal((await client.callTool({ name, arguments: args })).isError, true);
   const offline = await call(client, 'skylines_context', {});
@@ -882,8 +893,10 @@ for (const [capability, expectedRevision, tool, input] of [
 test('覆盖恢复只接收原操作的回执，断点保留原查询身份', async () => {
   const query = { operationId: 'original-overwrite', writeContextId: 'fixture' };
   let operationId = query.operationId;
+  let mutateRequest = false;
   const server = createMcpServer({ game: { call: async (id, revision, args) => {
     assert.equal(id, 'saves.overwrite.recover'); assert.equal(revision, '1'); assert.deepEqual(args, query);
+    if (mutateRequest) Object.assign(args, { operationId });
     return { operationId, status: 'pending' };
   }, close: async () => {} } });
   const [input, output] = InMemoryTransport.createLinkedPair();
@@ -897,6 +910,10 @@ test('覆盖恢复只接收原操作的回执，断点保留原查询身份', as
     const { error } = rejected.structuredContent as { error: { selector: unknown; operationId?: string } };
     assert.deepEqual(error.selector, { kind: 'operationId', operationId: query.operationId });
     assert.equal(error.operationId, query.operationId);
+    mutateRequest = true;
+    const changed = await call(client, 'skylines_save_overwrite_recover', query);
+    assert.equal(errorCode(changed), 'INVALID_GAME_RESULT');
+    assert.deepEqual(changed.structuredContent, rejected.structuredContent);
   } finally { try { await client.close(); } finally { await server.close(); } }
 });
 
@@ -922,16 +939,33 @@ test('云档与参考档经公开 MCP 保留所选来源、候选版本和原提
   } finally { try { await client.close(); } finally { await server.close(); } }
 });
 
+test('检索按当前连接过滤再分页，保留工具次序，不泄露隐藏能力', () => {
+  const search = capabilities.find(entry => entry.id === 'capabilities.search')!;
+  const subset = capabilities.filter(entry => entry.id !== 'saves.overwrite');
+  const read = new LocalReads(subset, '0.0.1').resolve(search)!;
+  const ids: string[] = [];
+  let offset: number | null = 0;
+  do {
+    const page = read({ effect: 'write', offset }) as { tools: { id: string }[]; nextOffset: number | null };
+    requireContract(schemaIds.CapabilitySearchResult, page);
+    ids.push(...page.tools.map(tool => tool.id));
+    offset = page.nextOffset;
+    if (offset !== null) assert.ok(page.tools.length === 12 && offset === ids.length && ids.length < subset.length);
+  } while (offset !== null);
+  assert.deepEqual(ids, subset.filter(entry => entry.effect === 'write').map(entry => entry.id));
+  assert.deepEqual(read({ match: 'skylines_save_overwrite', effect: 'read' }), { tools: [], nextOffset: null });
+});
+
 test('本地处理器精确绑定；共享工作预算及本地结果错误不回退到游戏', async () => {
   const local = capabilities.find(capability => capability.id === 'guidance.search')!;
   for (const change of [{ schemaRevision: '2' }, { effect: 'write' as const }, { inputId: schemaIds.Empty }, { outputId: schemaIds.ContextV6 }, { toolName: 'other' }]) {
     assert.throws(() => createMcpServer({ game: { call: async () => { throw new Error('not reachable'); }, close: async () => {} }, capabilities: [{ ...local, ...change }] }));
   }
-  const subset = new LocalReads([local], '0.1.0-dev.0');
+  const subset = new LocalReads([local], '0.0.1');
   assert.equal(subset.resolve(capabilities[0]!), undefined, 'game capability has no implicit local implementation');
-  assert.throws(() => new LocalReads([local, local], '0.1.0-dev.0'));
+  assert.throws(() => new LocalReads([local, local], '0.0.1'));
   const describe = capabilities.find(capability => capability.id === 'capabilities.describe')!;
-  const describeSubset = new LocalReads([describe], '0.1.0-dev.0').resolve(describe)!;
+  const describeSubset = new LocalReads([describe], '0.0.1').resolve(describe)!;
   assert.throws(() => describeSubset({ capabilityId: 'system.context' }),
     error => error instanceof GameClientError && error.code === 'CAPABILITY_NOT_FOUND',
     'a declared product capability hidden on this connection is not exposed by describe');

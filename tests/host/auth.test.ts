@@ -25,7 +25,7 @@ interface FrameVectors {
 async function heldRpcFixture(receiveDeadlineMs = 1000, maximum = 2) {
   const connection: PipeConnection = { pipeName: `skylineslink-rpc-${randomUUID()}`, profileId: 'Codex', profileInstanceId: 'a'.repeat(32),
     environmentId: 'fixture', token: randomBytes(32).toString('hex'), instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3,
-    coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   const requests: WireRequest[] = [], sockets = new Set<Socket>();
   const limits = { ...probeLimits, activeRequests: maximum, receiveDeadlineMs, sendDeadlineMs: 200 };
   let peer: Socket | undefined;
@@ -251,7 +251,7 @@ test('实际接收拒绝共享非法 UTF8、非 Wire 小载荷及仅超长头，
   ];
   for (const vector of cases) {
     const connection: PipeConnection = { pipeName: `skylineslink-frame-${randomUUID()}`, profileId: 'Codex', profileInstanceId: 'a'.repeat(32), environmentId: 'fixture', token: randomBytes(32).toString('hex'),
-      instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+      instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
     const sockets = new Set<Socket>(); let received = 0;
     const server = createServer(socket => {
       sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('error', () => {});
@@ -302,7 +302,7 @@ function binding(auth: WireAuthenticateV2) {
 test('真实OS proof已送达且合法ACK已消费，connect仍等待proof实际callback；完成后立即8普通不借握手槽', { timeout: 5000 }, async t => {
   const connection: PipeConnection = { pipeName: `skylineslink-handoff-${randomUUID()}`, profileId: 'Codex', profileInstanceId: 'a'.repeat(32),
     environmentId: 'fixture', token: randomBytes(32).toString('hex'), instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3,
-    coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let heldWrite!: () => void, actualWrite!: () => void, observedAck!: () => void;
   const proofWritten = new Promise<void>(r => { actualWrite = r; });
   const ackDelivered = new Promise<void>(r => { observedAck = r; });
@@ -375,7 +375,7 @@ test('缺失或非法本地profile incarnation在打开任何socket之前拒绝'
   let accepted = 0;
   const connection: PipeConnection = { pipeName: `skylineslink-pid-${randomUUID()}`, profileId: 'Codex', profileInstanceId: 'a'.repeat(32),
     environmentId: 'fixture', token: randomBytes(32).toString('hex'), instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3,
-    coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   const server = createServer(socket => { accepted++; socket.destroy(); });
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(`\\\\.\\pipe\\${connection.pipeName}`, resolve); });
   try {
@@ -391,7 +391,7 @@ test('缺失或非法本地profile incarnation在打开任何socket之前拒绝'
 for (const scenario of ['bad-proof', 'reflection', 'replay', 'non-ascii-magic', 'early-ack', 'coalesced-ack', 'duplicate-challenge', 'wrong-final-epoch', 'absolute-timeout', 'valid'] as const) {
   test(`独立假端点：${scenario}，长期token不进入任何帧`, { timeout: 3000 }, async () => {
     const connection: PipeConnection = { pipeName: `skylineslink-auth-${randomUUID()}`, profileId: 'Codex', profileInstanceId: 'a'.repeat(32), environmentId: 'fixture', token: randomBytes(32).toString('hex'),
-      instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+      instanceId: 'fixture-instance', authorityEpoch: 2, grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
     const frames: Array<Record<string, unknown>> = []; const sockets = new Set<Socket>(); const timers: NodeJS.Timeout[] = [];
     const server = createServer(socket => {
       sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('error', () => {});

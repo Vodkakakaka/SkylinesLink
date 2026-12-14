@@ -12,7 +12,7 @@ import { operationCapture, taskCapture, historyQuery } from './history-values.ts
 const selection = { environment: 'fixture', profile: 'reader', coreManifestSha256: 'a'.repeat(64), userProfile: resolve('.') };
 const connection: PipeConnection = { environmentId: 'fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
   authorityEpoch: 2, grantEpoch: 3, instanceId: 'live-instance', coreManifestSha256: selection.coreManifestSha256,
-  productVersion: '0.1.0-dev.0', contractVersion: '2', pipeName: 'skylineslink-fixture', token: 'f'.repeat(64) };
+  productVersion: '0.0.1', contractVersion: '2', pipeName: 'skylineslink-fixture', token: 'f'.repeat(64) };
 const query: TaskStopDecisionQuery = { taskId: 'task-1', expectedControlVersion: 1, source: 'history' };
 const waiting = () => new AbortController().signal;
 const code = (name: string) => (error: unknown) => error instanceof GameClientError && error.code === name;

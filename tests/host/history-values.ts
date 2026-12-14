@@ -3,7 +3,7 @@ import type { HistorySourceV2, HistoryRecord, NativeTaskCapture, NativeHistoryRe
 export const historyCapture: Pick<NativeOperationCapture, "environmentId" | "profileId" | "authorizationRecordRevision" | "authorityEpoch" | "grantEpoch"> & { source: HistorySourceV2; record: HistoryRecord } = {
   environmentId: 'fixture', profileId: 'reader', authorizationRecordRevision: 3, authorityEpoch: 2, grantEpoch: 3,
   source: { formatVersion: 2, productId: 'skylineslink', environmentId: 'fixture', storeId: 'd'.repeat(32), throughSequence: 5,
-    producerVersion: '0.1.0-dev.0', producerInstanceId: 'previous-producer', producerCoreManifestSha256: 'b'.repeat(64),
+    producerVersion: '0.0.1', producerInstanceId: 'previous-producer', producerCoreManifestSha256: 'b'.repeat(64),
     journalSchemaRevision: 3, publishedAtUnixMs: 100, selection: 'confirmedTaskMetadataAndOperationTerminals', throughBytes: 2048 },
   record: { terminalSequence: 5, submissionKey: { writeContextId: 'ctx-1', requestId: 'request-1' }, operationId: 'operation-1',
     originInstanceId: 'origin-1', sourceContext: { instanceId: 'origin-1', generation: '1', gameState: 'menu', cityId: null },

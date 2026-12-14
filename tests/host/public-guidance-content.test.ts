@@ -54,7 +54,7 @@ test('随包公共内容字段与标量长度有限，所有引用绑定当前�
     'milestones.get', 'milestones.close',
     'progression.get', 'progression.land.get', 'progression.land.purchase',
     'progression.development.list', 'progression.development.unlock',
-    'guidance.get', 'capabilities.describe', 'tasks.list', 'tasks.stop', 'tasks.stop.get',
+    'guidance.get', 'capabilities.search', 'capabilities.describe', 'tasks.list', 'tasks.stop', 'tasks.stop.get',
     'tasks.context.issue', 'tasks.create', 'tasks.create.get', 'tasks.goal.get',
     'tasks.goal.revise', 'tasks.goal.revise.get',
     'tasks.resume.get',

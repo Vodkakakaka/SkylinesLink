@@ -256,7 +256,7 @@ namespace SkylinesLink.RuntimeProbe
                         await reservation.AppendAsync(new OperationAccepted(pending), JournalSlot.Normal);
                     }
                     var store = new ControlledStore(new AtomicHistoryStore(boundary, lease, "probe"), false);
-                    var publisher = new HistoryPublisher(journal, store, "probe", "0.1.0-dev.0", "publisher", new string('c', 64));
+                    var publisher = new HistoryPublisher(journal, store, "probe", "0.0.1", "publisher", new string('c', 64));
                     Check(await publisher.InitialAttempt && publisher.Current!.Source.ThroughSequence == 4 && journal.CaptureConfirmedPrefix()!.ThroughSequence == 4,
                         "the current producer publishes the exact confirmed watermark without a prior checkpoint");
                     Check(publisher.Current!.Records.Count == 1 && publisher.Current.Select("complete").Record != null && publisher.Current.Select("pending").Record == null,

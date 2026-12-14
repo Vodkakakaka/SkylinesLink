@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import type { Capability } from '../catalog/catalog.ts';
+import { matchTools } from '../catalog/search.ts';
 import type { GameClient } from '../game-client/game-client.ts';
 import { productVersion } from '../shared/identity.ts';
 import { measureJson, parseRawContractJson } from '../shared/json-budget.ts';
@@ -48,21 +49,14 @@ function listTools(catalogue: readonly Capability[], options: readonly string[])
     const option = options[i];
     const value = options[i + 1];
     if (option === '--match' && match === undefined && value?.trim() && !value.startsWith('--')) {
-      match = value.trim().toLowerCase();
+      match = value;
     } else if (option === '--effect' && effect === undefined && (value === 'read' || value === 'write')) {
       effect = value;
     } else {
       return error('CLI_USAGE', 'Use --cli ' + toolsUsage + '.');
     }
   }
-  const tools = catalogue.filter(capability =>
-    (effect === undefined || capability.effect === effect) &&
-    (match === undefined || capability.id.toLowerCase().includes(match) ||
-      capability.toolName.toLowerCase().includes(match) || capability.description.toLowerCase().includes(match)),
-  ).map(capability => ({
-    name: capability.toolName, id: capability.id, revision: capability.schemaRevision, effect: capability.effect,
-    description: capability.description,
-  }));
+  const tools = [...matchTools(catalogue, match, effect)];
   return { exitCode: 0, body: { ok: true, version: productVersion, tools } };
 }
 

@@ -24,7 +24,7 @@
       "skylineslink.application": {
         "type": "Project",
         "dependencies": {
-          "SkylinesLink.Contracts": "[0.1.0-dev.0, )"
+          "SkylinesLink.Contracts": "[0.0.1, )"
         }
       },
       "skylineslink.contracts": {

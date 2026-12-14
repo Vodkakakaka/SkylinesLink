@@ -26,7 +26,7 @@
         "requestId": "fixture-request-1",
         "environmentId": "fixture",
         "instanceId": "fixture-instance-1",
-        "productVersion": "0.1.0-dev.0",
+        "productVersion": "0.0.1",
         "contractVersion": "2",
         "coreManifestSha256": "abababababababababababababababababababababababababababababababab",
         "authorityEpoch": 3,
@@ -35,10 +35,10 @@
         "clientNonce": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
         "serverNonce": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
       },
-      "serverProof": "f9817ba33377f6de996a4170985b275b347eed8ba38c396f1d1ed35057bced0b",
-      "serverTranscriptBytes": 336,
-      "clientProof": "0ea5bb20041cc72ac17c7a5e56f2a1c9de60f52962396efd039da30a1537dcdc",
-      "clientTranscriptBytes": 336
+      "serverProof": "6eea65bb47ca057f8c53521b90e9d85ba5587030f3932751df0d2559dc878162",
+      "serverTranscriptBytes": 330,
+      "clientProof": "7f1d7eef8e02df22f6fb2da4dd11d88abb9d5a5cd994928a9a921735711445bf",
+      "clientTranscriptBytes": 330
     },
     {
       "name": "utf8-request-id",
@@ -47,7 +47,7 @@
         "requestId": "请求-🚦",
         "environmentId": "fixture",
         "instanceId": "fixture-instance-1",
-        "productVersion": "0.1.0-dev.0",
+        "productVersion": "0.0.1",
         "contractVersion": "2",
         "coreManifestSha256": "abababababababababababababababababababababababababababababababab",
         "authorityEpoch": 3,
@@ -56,10 +56,10 @@
         "clientNonce": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
         "serverNonce": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
       },
-      "serverProof": "e6bd7c9d8fccb5425a2c301a693e5f650d1ba387fc2167c2417d937cdf0880aa",
-      "serverTranscriptBytes": 333,
-      "clientProof": "b8751a5292f41b3961d61508538af474b2b464e9ff3f4a21db34849137334e17",
-      "clientTranscriptBytes": 333
+      "serverProof": "181cf98132ef9ea83955a4e1310925b1c07153b0fa30b4ef59689a7bbdecfc21",
+      "serverTranscriptBytes": 327,
+      "clientProof": "77b13387ab7f46d286ad55f14ac14791c07fa0c9136cf8a91163e30bdeece463",
+      "clientTranscriptBytes": 327
     },
     {
       "name": "safe-integer-boundary",
@@ -68,7 +68,7 @@
         "requestId": "boundary:request|3",
         "environmentId": "fixture",
         "instanceId": "fixture-instance-1",
-        "productVersion": "0.1.0-dev.0",
+        "productVersion": "0.0.1",
         "contractVersion": "2",
         "coreManifestSha256": "abababababababababababababababababababababababababababababababab",
         "authorityEpoch": 9007199254740991,
@@ -77,10 +77,10 @@
         "clientNonce": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
         "serverNonce": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
       },
-      "serverProof": "06240ae0a13a7cdc607419919cb61dd88e74c13e97698ebbf2f2d011ece2ed2d",
-      "serverTranscriptBytes": 367,
-      "clientProof": "317e472cfee8c8eb91f764e64506e3186f645eeeef65812b16e60d9cf9e792c3",
-      "clientTranscriptBytes": 367
+      "serverProof": "39c525d8719ef3b0b430bcac0f7752e632e4fe37193873cfb18af9685b632c08",
+      "serverTranscriptBytes": 361,
+      "clientProof": "be97d228250dfbf769373bef6ca0b12b3ed70db29cee0b447ad24cc4074add5c",
+      "clientTranscriptBytes": 361
     }
   ]
 }

@@ -140,7 +140,7 @@ test('模拟设置与原生时钟分组独立，不从正速度或同帧推断�
 test('城市概览单次转发绑定发现所得实例，无前置context、缓存或撤权后重试', async () => {
   const connection: PipeConnection = { pipeName: 'skylineslink-city-overview-fixture', profileId: 'reader',
     profileInstanceId: 'a'.repeat(32), token: 'f'.repeat(64), instanceId, environmentId: 'fixture', authorityEpoch: 2,
-    grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let current: unknown = overview(), discovered = 0, connected = 0, closed = 0;
   const calls: { id: string; revision: string; args: unknown }[] = [];
   const game = new DiscoveredGameClient({ environment: 'fixture', profile: 'reader',

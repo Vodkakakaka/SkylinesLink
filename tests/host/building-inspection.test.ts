@@ -464,7 +464,7 @@ test('请求冻结保留四项身份、版本和limit，拒绝不规范加载代
 test('发现连接保留原selector，原生返回不能借参数别名更换对象或换城', async () => {
   const connection: PipeConnection = { pipeName: 'fixture', profileId: 'reader', profileInstanceId: '1'.repeat(32), token: 't'.repeat(64),
     instanceId: 'building-fixture', environmentId: 'test', authorityEpoch: 1, grantEpoch: 1,
-    coreManifestSha256: 'c'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    coreManifestSha256: 'c'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let returned: unknown = facts(); let discoveries = 0;
   const game = new DiscoveredGameClient({ environment: 'test', profile: 'reader', userProfile: 'fixture-profile', coreManifestSha256: connection.coreManifestSha256 }, {
     discover: async () => { discoveries++; return connection; }, connect: async () => ({ connection, usage: { closed: false },

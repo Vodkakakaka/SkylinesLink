@@ -39,7 +39,7 @@ const { ReadBuffer, serializeMessage } = sdk('@modelcontextprotocol/server');
 
 async function fixture(productionHost = false, environment = `probe-${randomBytes(12).toString('hex')}`) {
   const directory = join(process.env.USERPROFILE, '.skylineslink', 'environments', environment);
-  const core = join(directory, 'releases', '0.1.0-dev.0');
+  const core = join(directory, 'releases', '0.0.1');
   await mkdir(join(core, 'runtime'), { recursive: true });
   await mkdir(join(core, 'host'), { recursive: true });
   await writeFile(join(directory, '.owned-probe'), environment);
@@ -68,9 +68,9 @@ async function fixture(productionHost = false, environment = `probe-${randomByte
     const bytes = await readFile(join(core, path));
     files.push({ path, size: bytes.length, sha256: hash(bytes) });
   }
-  const manifest = Buffer.from(JSON.stringify({ productId: 'skylineslink', version: '0.1.0-dev.0', sourceCommit: 'synthetic-probe', contractVersion: '2', files }));
+  const manifest = Buffer.from(JSON.stringify({ productId: 'skylineslink', version: '0.0.1', sourceCommit: 'synthetic-probe', contractVersion: '2', files }));
   await writeFile(join(core, 'core-manifest.json'), manifest);
-  await writeFile(join(directory, 'activation.json'), JSON.stringify({ productId: 'skylineslink', version: '0.1.0-dev.0', coreManifestSha256: hash(manifest) }));
+  await writeFile(join(directory, 'activation.json'), JSON.stringify({ productId: 'skylineslink', version: '0.0.1', coreManifestSha256: hash(manifest) }));
   return { environment, directory, core, files, hostPath, manifestSha256: hash(manifest) };
 }
 
@@ -99,7 +99,7 @@ test('CLI 安装诊断直接核活动 Core，恢复提示不泄露私有内容',
     await writeFile(join(connection, 'authorization.json'), sentinel);
     const verified = inspect(0);
     assert.deepEqual(verified, { ok: true, result: {
-      status: 'hostRuntimeVerified', version: '0.1.0-dev.0', coreManifestSha256: f.manifestSha256,
+      status: 'hostRuntimeVerified', version: '0.0.1', coreManifestSha256: f.manifestSha256,
     } });
     assert.equal(inspect(2, 'unexpected').error.code, 'INVALID_ARGUMENTS');
     const marker = join(f.directory, 'local-update.txt');
@@ -420,7 +420,7 @@ test('静默启动授权：核对现有 Control 授权，持久消耗请求并�
   await mkdir(join(process.env.USERPROFILE, '.skylineslink', 'environments'), { recursive: true });
   const f = JSON.parse(execFileSync(processProbe, ['history-fixture', environment], options));
   try {
-    const version = '0.1.0-dev.0';
+    const version = '0.0.1';
     const productId = 'skylineslink';
     const core = join(f.directory, 'releases', version);
     const payload = Buffer.from('fixture');
@@ -2118,11 +2118,11 @@ test('完整MCP保留：真实退休→官方SDK两种selector新reason，原fal
 test('启动器在创建Node前拒绝不支持的内部Core契约', { timeout: 20000 }, async () => {
   const f = await fixture();
   try {
-    const manifest = Buffer.from(JSON.stringify({ productId: 'skylineslink', version: '0.1.0-dev.0',
+    const manifest = Buffer.from(JSON.stringify({ productId: 'skylineslink', version: '0.0.1',
       sourceCommit: 'synthetic-probe', contractVersion: 'unsupported', files: f.files }));
     await writeFile(join(f.core, 'core-manifest.json'), manifest);
     await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ productId: 'skylineslink',
-      version: '0.1.0-dev.0', coreManifestSha256: hash(manifest) }));
+      version: '0.0.1', coreManifestSha256: hash(manifest) }));
     assert.throws(() => execFileSync(launcher, ['--profile', 'probe', '--environment', f.environment],
       { windowsHide: true, stdio: 'pipe', timeout: 5000 }), error => error.status === 1 && error.signal === null);
     await assert.rejects(readFile(join(f.directory, 'fixture-ready.json')), { code: 'ENOENT' });
@@ -2134,12 +2134,12 @@ test('已核核心通过；损坏与路径穿越拒绝', { timeout: 20000 }, asy
   try {
     const result = execFileSync(setup, ['verify-core', f.core], { windowsHide: true, encoding: 'utf8' });
     assert.ok(result.includes(`${f.files.length} 个文件校验一致`));
-    await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ productId: 'skylineslink', version: '0.1.0-dev.0', coreManifestSha256: '0'.repeat(64) }));
+    await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ productId: 'skylineslink', version: '0.0.1', coreManifestSha256: '0'.repeat(64) }));
     assert.throws(() => execFileSync(launcher, ['--profile', 'probe', '--environment', f.environment], { windowsHide: true, stdio: 'pipe' }));
     await writeFile(join(f.core, f.hostPath), 'corrupted');
     assert.throws(() => execFileSync(setup, ['verify-core', f.core], { windowsHide: true, stdio: 'pipe' }));
     f.files[0].path = '../outside.exe';
-    await writeFile(join(f.core, 'core-manifest.json'), JSON.stringify({ productId: 'skylineslink', version: '0.1.0-dev.0', sourceCommit: 'synthetic-probe', contractVersion: '1', files: f.files }));
+    await writeFile(join(f.core, 'core-manifest.json'), JSON.stringify({ productId: 'skylineslink', version: '0.0.1', sourceCommit: 'synthetic-probe', contractVersion: '1', files: f.files }));
     assert.throws(() => execFileSync(setup, ['verify-core', f.core], { windowsHide: true, stdio: 'pipe' }));
   } finally { cleanup(f); }
 });
@@ -2486,7 +2486,7 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
     assert.equal(await readFile(connection, 'utf8'), 'keep current connection');
 
     const nextBytes = Buffer.from('next stable launcher');
-    const next = await launcherCandidate(f, '0.1.0-dev.1', nextBytes);
+    const next = await launcherCandidate(f, '0.0.2', nextBytes);
     const launchGuard = () => spawnSync(processProbe, ['local-mod-launch-guard', game, userData, f.environment],
       { windowsHide: true, encoding: 'utf8' }).status;
     await rename(mods, join(f.directory, 'old-empty-mods'));
@@ -2545,7 +2545,7 @@ test('本地更新：占用只暂存，按同一包续接并清理已替换组�
     await writeFile(config, 'keep original settings');
 
     const newEntry = Buffer.from('different stable launcher');
-    const next = await launcherCandidate(source, '0.1.0-dev.1', newEntry);
+    const next = await launcherCandidate(source, '0.0.2', newEntry);
     const manifest = JSON.parse(next.manifest.toString());
     const image = manifest.files.find(file => file.path === 'mod/' + dll);
     const newMod = Buffer.from('different complete mod');
@@ -2605,9 +2605,9 @@ test('本地更新：占用只暂存，按同一包续接并清理已替换组�
     assert.equal(await readFile(config, 'utf8'), 'keep original settings');
     assert.equal(install(next.source).Status, 'already-installed');
 
-    const final = await launcherCandidate({ ...next, manifest: nextManifest }, '0.1.0-dev.2', Buffer.from('third stable launcher'));
+    const final = await launcherCandidate({ ...next, manifest: nextManifest }, '0.0.3', Buffer.from('third stable launcher'));
     assert.equal(install(final.source).Status, 'updated');
-    assert.equal(activeCore(old).version, '0.1.0-dev.2');
+    assert.equal(activeCore(old).version, '0.0.3');
     assert.equal(await readFile(join(destination, '.core-sha256'), 'utf8'), hash(final.manifest));
     await assert.rejects(readdir(backup), { code: 'ENOENT' });
     await assert.rejects(readFile(record), { code: 'ENOENT' });
@@ -2694,9 +2694,9 @@ test('本地卸载：按活动清单移除、保护占用与其他内容、续�
     launchGuard();
 
     assert.equal(uninstall().Status, 'uninstalled');
-    const next = await launcherCandidate(f, '0.1.0-dev.1', Buffer.from('reinstall with newer core'));
+    const next = await launcherCandidate(f, '0.0.2', Buffer.from('reinstall with newer core'));
     assert.equal(install().Status, 'updated');
-    assert.equal(activeCore(f).version, '0.1.0-dev.1');
+    assert.equal(activeCore(f).version, '0.0.2');
     assert.equal(await readFile(join(destination, '.core-sha256'), 'utf8'), hash(next.manifest));
     await assert.rejects(readdir(detached), { code: 'ENOENT' });
     assert.equal(await readFile(config, 'utf8'), 'retain settings and history');

@@ -1,68 +1,43 @@
-[English](README.md) | [简体中文](README.zh-CN.md) | [GitHub](https://github.com/Vodkakakaka/SkylinesLink) | [Gitee](https://gitee.com/mercurialmemory/skylineslink)
+**English** · [简体中文](README.zh-CN.md)　|　[GitHub](https://github.com/Vodkakakaka/SkylinesLink) · [Gitee](https://gitee.com/mercurialmemory/skylineslink)
 
 # SkylinesLink · 天际互联
 
-Plan, build and run your city with help from AI.
+Connect your AI assistant to the city you’re playing in **Cities: Skylines II**. Plan a neighborhood, tune a transit line, or find out why a factory is waiting for supplies.
 
-SkylinesLink connects players, their AI assistants and **Cities: Skylines II**. Ask how your city is doing, compare plans, or delegate in-game work through your AI client. You can play normally and take over as needed.
+> “This bus line is packed every morning. Check how many buses are actually running and how full they are. Would adding buses help? Leave the line as it is for now.”
 
-SkylinesLink gives AI clients structured game facts, authorized actions, mod integrations, and verifiable receipts. It reuses existing game actions and adds capabilities where play requires them. Clients can plan around the current save and use retained task and operation IDs to pick up work after a load.
+SkylinesLink gives your assistant access to lines, stops, vehicles and passenger counts in the running game. You can stop at a recommendation or authorize a change to the fleet and check how many buses make it onto the road.
 
-![SkylinesLink original city-connection concept illustration; not a game screenshot](assets/branding/city-link-concept.png)
+## Releases
 
-*Original concept illustration. [Identity assets and provenance](assets/branding/README.md); this image does not depict game runtime or implemented UI.*
+**Version 0.0.1 is a source preview. A ready-to-install mod for players is not available yet.**
 
-## Current status
+[GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) · [Gitee Releases](https://gitee.com/mercurialmemory/skylineslink/releases) · [Changelog](CHANGELOG.md)
 
-SkylinesLink is in development. Earlier Windows candidates loaded the save selected by the game's Continue menu, saved and reloaded a test city, and recovered receipts by their original keys after the process exited. In temporary cities, the installed CLI connected roads at existing endpoints and along existing road segments, zoned vacant frontage, and built a water tower with its attached network node. Actual costs and game results were checked.
+Both sites offer the same files and SHA-256 checksums. The source archive is for building and testing. If you just want to play, wait for the Windows installer on either release page.
 
-AI clients can discover the same tools through CLI or MCP, read their schemas, and check original operation receipts. The current source offers scoped city and building facts, public service and utility observations, and transport reads for lines, stops and registered vehicles. Local task records track the work explicitly delegated to the game. [Architecture and CLI examples](docs/architecture.md) · [Capability declarations](contracts/capabilities.json)
+![SkylinesLink city concept illustration, not a game screenshot](assets/branding/city-link-concept.png)
 
-Earlier quiet startup runs reached a temporary city and exited normally. A later run failed to attach the hidden window and exited with an engine error. The first player release still needs clean-machine installation and verification of quiet startup through city load, normal exit, player handoff in the same process, and performance across city sizes. [Installer and recovery commands](src/desktop/README.md#玩家首装)
+## What can you ask your assistant?
 
-## Architecture and product goals
+| Question | What the development build provides |
+| --- | --- |
+| What should I build first in a new district? | Compare plans using population, housing demand, budget, power and water data. |
+| Why is a factory waiting for supplies? | Trace its production inputs, inventory, pickup queue and truck destinations. |
+| Can I connect this road? | Preview ground-level connections and costs. After authorized construction, check the road segments, charges and roadside zoning cells. |
+| Did my last action finish? | Look up the original request after a disconnect. After loading a save, identify the city and its objects again before resuming work. |
 
-The architecture is **a C# game mod + a TypeScript/Node.js MCP Host**, in separate processes. The Host uses the official TypeScript MCP SDK and communicates with the C# runtime over authenticated Windows named pipes. The same stable Launcher serves stdio and, with an explicitly enabled profile and port, local Streamable HTTP. The HTTP launcher and shutdown have been tested with isolated Windows processes. [Connection details](docs/architecture.md#local-stdio)
+Early Windows builds have connected roads, zoned commercial land, built a water tower and reloaded a save in test cities. Creating and rerouting lines, complex interchanges, simultaneous construction by a player and an assistant, quiet startup and shutdown still have limitations. Use a test save you can restore.
 
-The local CLI in the current source build lets AI assistants discover the same tools, read their schemas, call them and recover receipts using the existing profile. [CLI commands and examples](docs/architecture.md#local-cli)
+## Integration and development
 
-The intended player experience is:
+A C# mod runs inside the game. A local TypeScript service connects it to your AI client through the Model Context Protocol (MCP). The command-line interface (CLI) uses the same tools and permissions. Your assistant handles the conversation and analysis. The game runs the simulation, enforces building rules and manages saves.
 
-- Standard MCP support without dependence on one model provider, with Codex and DeepSeek Harness as priority compatibility and acceptance targets. Each supported client, protocol version, and optional capability needs its own evidence.
-- A complete package containing the required runtime and Host. Subscribing and enabling the mod should not require a separate Node.js, Python, .NET, service, or bridge installation. Initial MCP registration in an AI client will still need a short setup flow.
-- The same Core, configuration/data, and stable connection entry point whether installed from GitHub, Gitee or Paradox Mods, with coordinated updates and channel switching that avoids duplicate loading. These distribution and installation flows are not yet player-validated.
-- Normal game funds, unlocks, native validation, and operation lifecycles.
-- Players and AI working concurrently without the AI taking over the player's mouse, keyboard, window focus, active tool, or selection. Conflicting world changes must be detected and revalidated. This is a design requirement; actual in-game isolation has not been demonstrated.
-- Clear module responsibilities, one-way dependencies, and reproducible idle/load measurements for performance and memory use.
+To find tools for the bus example, call `skylines_capability_search` with `{"match":"transport.line","effect":"read"}` or run `--cli tools --match transport.line --effect read` through the launcher.
 
-## Development
+- [Connection and usage examples](docs/architecture.md#english) · [Tool catalog and schemas](contracts/capabilities.json)
+- [Build and test on Windows](docs/development/toolchain.md#english) · [Source code](src/)
 
-Use Windows with stable Node.js 26, pnpm 12, and .NET SDK 10 versions meeting the minimums in the [toolchain guide](docs/development/toolchain.md). Development tools can follow stable updates within those major versions; dependencies remain locked. TypeScript is a project dependency and does not need a global installation. Project installation and scripts use pnpm.
+---
 
-```powershell
-pnpm install --frozen-lockfile
-pnpm build
-pnpm test
-```
-
-These commands build and check the game-independent parts. Internal installation and public release share one Core build and verification flow. Daily development uses Git commits, and packages follow the [a.b.c version scheme](tools/release/README.md#版本与制品). The Windows development workflow uses PowerShell 7 (`pwsh`) for scripts and test cleanup, under its effective execution policy. `pnpm build:mod` additionally requires the official game toolchain. NativeAOT desktop publishing has separate native build prerequisites. Ordinary builds do not deploy a mod or publish a release. These are contributor commands, not player installation instructions.
-
-The reviewed Node executable distributed to players is a separate input with an exact version, checksum, and original license. When its patch differs from the development Node, set `SKYLINESLINK_NODE_RUNTIME` to that reviewed executable for packaging and desktop integration tests. CI prepares this input separately and keeps the development tools on their supported major versions.
-
-## Documentation
-
-- [Architecture and component responsibilities](docs/architecture.md)
-- [Development toolchain and minimum versions](docs/development/toolchain.md)
-- [Licensing and brand boundaries](docs/governance/licensing.md)
-- [Publication privacy](docs/governance/publication-privacy.md)
-- [Original identity assets and concept artwork](assets/branding/README.md)
-
-## Releases and licensing
-
-GitHub and Gitee mirror the complete project source. After player acceptance, both release pages will offer the same installer with the runtime, required licenses and links to the matching source commit. Paradox Mods subscriptions use the same Core and version. [GitHub Releases](https://github.com/Vodkakakaka/SkylinesLink/releases) · [Gitee Releases](https://gitee.com/mercurialmemory/skylineslink/releases) · [Architecture](docs/architecture.md)
-
-The project's own content is licensed under the [Mozilla Public License 2.0](LICENSE). Third-party materials retain their respective licenses.
-
-Copyright © 2026 Vodka. See the [brand guidelines](BRANDING.md).
-
-SkylinesLink is an independent community project and is not affiliated with or endorsed by Paradox Interactive, Colossal Order, OpenAI, or DeepSeek. Product names and trademarks belong to their respective owners.
+An independent community project by Vodka. Project source is licensed under [MPL-2.0](LICENSE). Third-party materials retain their own licenses. SkylinesLink is unaffiliated with the game and AI vendors and has no official endorsement.

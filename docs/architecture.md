@@ -35,6 +35,8 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 @{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
 ```
 
+For MCP, call `skylines_capability_search` with `{"match":"saves","effect":"read"}`. Each page lists up to 12 tools exposed on this connection. Repeat with the same filters and `offset` set to the returned `nextOffset` until it is null. Use `skylines_capability_describe` with `{"capabilityId":"saves.list"}` for the full contract. These lookups work offline. An entry in the catalog describes a tool, while access and game conditions are checked when you call it.
+
 Use `tools` to discover names, effects and revisions, and `describe` to get the exact input and output schemas. For example, `--cli tools --match saves --effect read` lists tools that match both filters. Text searches the ID, tool name and description. These commands work with the game closed. `call` accepts a tool name or capability ID and one UTF-8 JSON object up to 64 KiB. Use `--json` for a short argument, `--json-file` for a saved file, or `--json-stdin` to pass data directly from another command. Close stdin after sending the object. Input defaults to `{}` when omitted. Each delivered result is one JSON object on stdout. Read `.result.error` for a tool failure or `.error` for a CLI or startup failure. Exit code 0 accompanies `ok: true`. Code 1 reports a tool or launcher error, and code 74 indicates result delivery failed. For a game action, use its receipt to distinguish acceptance from completion. If an attempted action has an uncertain outcome, keep its original key and query the corresponding operation or launch receipt. CLI uses the same local profile, game permissions and native behavior as stdio.
 
 On exit code 2, read `.error.code`. `INVALID_ARGUMENT_FILE` means the file could not be read within the file requirements. `INVALID_ARGUMENT_STDIN` means stdin was empty, exceeded the limit or could not be read. `INVALID_JSON` points to the UTF-8 encoding or JSON content. `INVALID_ARGUMENTS` includes schema issues in `.error.details`. These errors occur before invoking the tool.
@@ -207,6 +209,8 @@ $launcher = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.skylinesli
 & $launcher --cli call skylines_guidance_search --json-file .\args.json
 @{ language = 'zh-CN'; query = '继续存档' } | ConvertTo-Json -Compress | & $launcher --cli call skylines_guidance_search --json-stdin
 ```
+
+通过 MCP 调用 `skylines_capability_search`，例如传入 `{"match":"存档","effect":"read"}`。每页最多列出当前连接的 12 个工具。保留筛选条件，将返回的 `nextOffset` 作为下一页的 `offset`，直到返回 null。再向 `skylines_capability_describe` 传入 `{"capabilityId":"saves.list"}` 查看完整参数。这两步在游戏关闭时也可用。目录说明工具的用途，实际操作还需核对权限和游戏条件。
 
 用 `tools` 发现工具名、读写类型及修订，用 `describe` 取得完整输入输出 schema。游戏关闭时仍可查询。用 `--cli tools --match 存档 --effect read` 可按能力 ID、工具名和说明筛选读取工具。`call` 接受工具名或能力 ID，参数为一个至多 64 KiB 的 UTF-8 JSON 对象。短参数用 `--json`，已有文件用 `--json-file`，从前一步程序结果取参数时用 `--json-stdin`。写入完整对象后关闭标准输入。省略输入选项时使用 `{}`。完整结果在标准输出返回一个 JSON 对象。工具失败时读 `.result.error`，CLI 或启动失败时读 `.error`。退出码 0 对应 `ok: true`。退出码 1 表示工具或启动器出错，退出码 74 表示结果传输失败。游戏动作是否完成以原回执为准。写入结果不确定时，保留原键并先查对应的操作或启动回执。CLI 与 stdio 使用同一个本机连接、游戏授权及原生操作路径。
 

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:skylineslink:contract:capability-search-query:1",
+  "type": "object",
+  "properties": {
+    "match": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Case-insensitive substring. Omit to browse all tools."
+    },
+    "effect": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 5,
+      "enum": [
+        "read",
+        "write"
+      ]
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "Start at zero. Continue with nextOffset and the same filters."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

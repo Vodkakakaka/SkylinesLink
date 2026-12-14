@@ -2409,7 +2409,7 @@ namespace SkylinesLink.RuntimeProbe
                 JToken Published(long now = 1000) => TaskStopQueryService.Execute(f.Ops, Query(true), f.Subject, f.Context.Read().InstanceId, now);
                 RejectRead(() => Published(), "HISTORY_UNAVAILABLE");
                 history.Value = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
-                    EnvironmentId, "0.1.0-dev.0", "published-instance", new string('c', 64), 900);
+                    EnvironmentId, "0.0.1", "published-instance", new string('c', 64), 900);
                 var uncovered = Published();
                 Check((string?)uncovered["result"]!["kind"] == "history" &&
                     (string?)uncovered["result"]!["lookup"]!["reason"] == "HISTORY_NOT_COVERED" &&
@@ -2450,7 +2450,7 @@ namespace SkylinesLink.RuntimeProbe
                     (long?)confirmed["lookup"]!["receipt"]!["journal"]!["sequence"] == Receipt(refreshed).Journal!.Sequence,
                     "sender refresh projects actual confirmed journal evidence without re-admitting the decision");
                 history.Value = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!,
-                    EnvironmentId, "0.1.0-dev.0", "published-instance", new string('c', 64), 900);
+                    EnvironmentId, "0.0.1", "published-instance", new string('c', 64), 900);
                 f.Ready("a-new-current-city");
                 var full = Published(); var value = full["result"]!;
                 Check((string?)value["kind"] == "history" && (string?)value["access"] == "activeAuthority" &&

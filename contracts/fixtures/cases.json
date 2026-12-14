@@ -297,7 +297,7 @@
   {
     "name": "\u7ed3\u679c\u6355\u83b7\u7ed1\u5b9a",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
-    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"6\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"menuGeneration\":\"1\",\"catalogRevision\":\"1\"}}",
+    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.0.1\",\"contractVersion\":\"6\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"menuGeneration\":\"1\",\"catalogRevision\":\"1\"}}",
     "valid": true,
     "binding": {
       "capabilityId": "system.context",
@@ -307,7 +307,7 @@
   {
     "name": "\u7ed3\u679c\u7f3a\u5c11\u7ed1\u5b9a",
     "schemaId": "urn:skylineslink:contract:wire-result:1",
-    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"1\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"catalogRevision\":\"1\"}}",
+    "json": "{\"kind\":\"result\",\"requestId\":\"req-1\",\"result\":{\"productVersion\":\"0.0.1\",\"contractVersion\":\"1\",\"instanceId\":\"test-instance\",\"world\":null,\"gameState\":\"menu\",\"catalogRevision\":\"1\"}}",
     "valid": false,
     "code": "BINDING_REQUIRED"
   },
@@ -390,73 +390,73 @@
   {
     "name": "\u63a5\u51652\uff1a\u53d7\u63a7\u53d1\u73b0\u8bb0\u5f55",
     "schemaId": "urn:skylineslink:contract:environment-discovery:1",
-    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
+    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
     "valid": true
   },
   {
     "name": "\u63a5\u51652\uff1a\u53d1\u73b0\u4e0d\u80fd\u516c\u5e03\u672a\u6fc0\u6d3b\u4ee3\u6b21",
     "schemaId": "urn:skylineslink:contract:environment-discovery:1",
-    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":0,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
+    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":0,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u53d1\u73b0\u4e0d\u80fd\u643a\u5e26token",
     "schemaId": "urn:skylineslink:contract:environment-discovery:1",
-    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42,\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
+    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42,\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1aPID\u8d85\u8fc7uint32\u62d2\u7edd",
     "schemaId": "urn:skylineslink:contract:environment-discovery:1",
-    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":4294967296}",
+    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-fixture-001\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":4294967296}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u7ba1\u9053\u540d\u8d85\u8fc7\u4e24\u7aef\u4e00\u81f4\u4e0a\u9650\u62d2\u7edd",
     "schemaId": "urn:skylineslink:contract:environment-discovery:1",
-    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
+    "json": "{\"productId\":\"skylineslink\",\"environmentId\":\"fixture\",\"instanceId\":\"fixture-instance-1\",\"authorityEpoch\":3,\"pipeName\":\"skylineslink-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"processId\":42}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u65b0\u7248\u516c\u5f00\u8eab\u4efdhello",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
     "valid": true
   },
   {
     "name": "\u63a5\u51652\uff1a\u65b0\u7248hello\u4e0d\u518d\u63a5\u53d7token",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1ahello\u5fc5\u987b\u671f\u5f85\u6d3b\u8dc3\u4ee3\u6b21",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":0,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":0,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1ahello\u62d2\u7edd\u5185\u90e8\u65e7\u7248\u672c",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"1\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"expectedInstanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"1\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1ahello\u5fc5\u987b\u7ed1\u5b9a\u5b9e\u4f8b",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"expectedAuthorityEpoch\":3,\"expectedGrantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u65b0\u7248server\u6311\u6218",
     "schemaId": "urn:skylineslink:contract:wire-challenge:2",
-    "json": "{\"kind\":\"challenge\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"serverNonce\":\"404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f\",\"serverProof\":\"f9817ba33377f6de996a4170985b275b347eed8ba38c396f1d1ed35057bced0b\"}",
+    "json": "{\"kind\":\"challenge\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"serverNonce\":\"404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f\",\"serverProof\":\"f9817ba33377f6de996a4170985b275b347eed8ba38c396f1d1ed35057bced0b\"}",
     "valid": true
   },
   {
     "name": "\u63a5\u51652\uff1aserver\u6311\u6218\u4e0d\u5f97\u56de\u663etoken",
     "schemaId": "urn:skylineslink:contract:wire-challenge:2",
-    "json": "{\"kind\":\"challenge\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"serverNonce\":\"404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f\",\"serverProof\":\"f9817ba33377f6de996a4170985b275b347eed8ba38c396f1d1ed35057bced0b\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
+    "json": "{\"kind\":\"challenge\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7,\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\",\"serverNonce\":\"404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f\",\"serverProof\":\"f9817ba33377f6de996a4170985b275b347eed8ba38c396f1d1ed35057bced0b\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
     "valid": false
   },
   {
@@ -474,37 +474,37 @@
   {
     "name": "\u63a5\u51652\uff1a\u65b0\u7248\u6210\u529f\u8eab\u4efd",
     "schemaId": "urn:skylineslink:contract:wire-authenticated:2",
-    "json": "{\"kind\":\"authenticated\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7}",
+    "json": "{\"kind\":\"authenticated\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3,\"grantEpoch\":7}",
     "valid": true
   },
   {
     "name": "\u63a5\u51652\uff1a\u6210\u529f\u56de\u590d\u5fc5\u987b\u8fd4\u56de\u5b9e\u9645\u6388\u6743\u4ee3\u6b21",
     "schemaId": "urn:skylineslink:contract:wire-authenticated:2",
-    "json": "{\"kind\":\"authenticated\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3}",
+    "json": "{\"kind\":\"authenticated\",\"requestId\":\"fixture-request-1\",\"environmentId\":\"fixture\",\"profileId\":\"Codex\",\"instanceId\":\"fixture-instance-1\",\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"coreManifestSha256\":\"abababababababababababababababababababababababababababababababab\",\"authorityEpoch\":3}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u65e7schema\u4fdd\u7559\u65e7\u6d88\u606f\u5f62\u72b6",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:1",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.1.0-dev.0\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.0.1\"}",
     "valid": true
   },
   {
     "name": "\u63a5\u51652\uff1a\u65e7schema\u4e0d\u88ab\u6269\u5c55\u65b0\u5b57\u6bb5",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:1",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.1.0-dev.0\",\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.0.1\",\"clientNonce\":\"202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f\"}",
     "valid": false
   },
   {
     "name": "\u63a5\u51652\uff1a\u65b0\u7248\u5165\u53e3\u62d2\u7edd\u65e7token\u63e1\u624b",
     "schemaId": "urn:skylineslink:contract:wire-authenticate:2",
-    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.1.0-dev.0\"}",
+    "json": "{\"kind\":\"authenticate\",\"requestId\":\"v1-fixture\",\"profileId\":\"Codex\",\"token\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"contractVersion\":\"1\",\"productVersion\":\"0.0.1\"}",
     "valid": false
   },
   {
     "name": "\u4e0a\u4e0b\u65872\uff1a\u5df2\u6838\u52a0\u8f7d\u800c\u6301\u4e45\u57ce\u5e02\u8eab\u4efd\u672a\u77e5",
     "schemaId": "urn:skylineslink:contract:context:6",
-    "json": "{\"productVersion\":\"0.1.0-dev.0\",\"contractVersion\":\"2\",\"instanceId\":\"test-instance\",\"world\":{\"generation\":\"1\",\"cityId\":null,\"sourceSaveAssetId\":null,\"sourceSaveProviderId\":null,\"sourceSaveFingerprint\":null},\"gameState\":\"ready\",\"catalogRevision\":\"1\",\"menuGeneration\":null}",
+    "json": "{\"productVersion\":\"0.0.1\",\"contractVersion\":\"2\",\"instanceId\":\"test-instance\",\"world\":{\"generation\":\"1\",\"cityId\":null,\"sourceSaveAssetId\":null,\"sourceSaveProviderId\":null,\"sourceSaveFingerprint\":null},\"gameState\":\"ready\",\"catalogRevision\":\"1\",\"menuGeneration\":null}",
     "valid": true
   },
   {

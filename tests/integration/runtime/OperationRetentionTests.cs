@@ -507,7 +507,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 if (History != null) throw new InvalidOperationException("Duplicate retention history publisher.");
                 HistoryStore = new ControlledHistory(new AtomicHistoryStore(boundary, lease, "probe"), paused);
-                History = new HistoryPublisher(Journal, HistoryStore, "probe", "0.1.0-dev.0", Context.Read().InstanceId, new string('c', 64));
+                History = new HistoryPublisher(Journal, HistoryStore, "probe", "0.0.1", Context.Read().InstanceId, new string('c', 64));
             }
             public void Dispose()
             {

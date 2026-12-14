@@ -72,7 +72,7 @@ test('模块行保raw状态/false/零；父缺失级联唯一，字段问题与n
 test('模块查询在异步发现前固定原值，活连接校实例且失败不读离线历史', async () => {
   const connection: PipeConnection = { pipeName: 'skylineslink-module-fixture', profileId: 'reader', profileInstanceId: 'a'.repeat(32),
     token: 'f'.repeat(64), instanceId: moduleInstanceId, environmentId: 'fixture', authorityEpoch: 2, grantEpoch: 3,
-    coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' };
+    coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let discover!: (connection: PipeConnection) => void, calls = 0, closed = 0;
   const discovered = new Promise<PipeConnection>(resolve => { discover = resolve; });
   const game = new DiscoveredGameClient({ environment: 'fixture', profile: 'reader', coreManifestSha256: connection.coreManifestSha256, userProfile: process.cwd() },

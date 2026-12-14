@@ -112,7 +112,7 @@ export function createToolHandlers<Result>(options: Omit<HostOptions, 'game'> & 
         args = { ...args, submissionKey: { ...operationKey } };
       }
       const recoverSave = capability.id === 'saves.overwrite.recover' && capability.schemaRevision === '1'
-        ? args as SaveOverwriteRecoveryQuery : undefined;
+        ? { operationId: (args as SaveOverwriteRecoveryQuery).operationId } : undefined;
       const cancelAdvance = capability.id === 'simulation.advance.cancel' && capability.schemaRevision === '1'
         ? { operationId: (args as SimulationAdvanceCancelQuery).operationId } : undefined;
       const selectedWrite = recoverSave ?? cancelAdvance;

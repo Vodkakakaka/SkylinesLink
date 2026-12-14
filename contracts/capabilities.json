@@ -1,6 +1,69 @@
 {
   "capabilities": [
     {
+      "id": "system.context",
+      "toolName": "skylines_context",
+      "schemaRevision": "6",
+      "description": "读取当前实例、状态、加载代次和已确认的存档资产及提供方。就绪城市可返回本次加载的本地存档指纹。",
+      "effect": "read",
+      "input": "empty",
+      "output": "context-v6"
+    },
+    {
+      "id": "guidance.search",
+      "toolName": "skylines_guidance_search",
+      "schemaRevision": "1",
+      "description": "Search static, bundled public product guidance. This describes declared capabilities only, without a guarantee of current game availability or qualification. Never starts the game.",
+      "effect": "read",
+      "input": "guidance-search-query",
+      "output": "guidance-search-result"
+    },
+    {
+      "id": "guidance.get",
+      "toolName": "skylines_guidance_get",
+      "schemaRevision": "1",
+      "description": "Read a static, bundled public product guide. Capability references describe declared schemas only, without a guarantee of current game availability or qualification. Never starts the game.",
+      "effect": "read",
+      "input": "guidance-query",
+      "output": "guidance-document"
+    },
+    {
+      "id": "capabilities.search",
+      "toolName": "skylines_capability_search",
+      "schemaRevision": "1",
+      "description": "Search this connection’s tool names, IDs and descriptions by substring and effect. 按名称、能力 ID、说明和读写类型查找本连接的工具。用 nextOffset 续查，用 capabilities.describe 查看参数。",
+      "effect": "read",
+      "input": "capability-search-query",
+      "output": "capability-search-result"
+    },
+    {
+      "id": "capabilities.describe",
+      "toolName": "skylines_capability_describe",
+      "schemaRevision": "1",
+      "description": "Read exact declared input and output schemas from static, bundled product metadata. This does not guarantee current game availability or qualification. Never starts the game.",
+      "effect": "read",
+      "input": "capability-query",
+      "output": "capability-description"
+    },
+    {
+      "id": "city.overview",
+      "toolName": "skylines_city_overview",
+      "schemaRevision": "2",
+      "description": "Read native city population, player money, selected simulation speed and game clock in one bounded observation of the current loaded city. Includes loading scope, capture frames, units and missing reasons. Source update times, pause causes and actual advancement remain unknown; never loads a city or changes simulation.",
+      "effect": "read",
+      "input": "empty",
+      "output": "city-overview-v2"
+    },
+    {
+      "id": "operations.get",
+      "toolName": "skylines_operation_get",
+      "schemaRevision": "42",
+      "description": "按原键或操作 ID 查活动或已发布的回执。包含财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
+      "effect": "read",
+      "input": "operation-query-v3",
+      "output": "operation-lookup-v41"
+    },
+    {
       "id": "assets.placement.list",
       "toolName": "skylines_placement_assets_list",
       "schemaRevision": "2",
@@ -370,15 +433,6 @@
       "output": "save-create-result"
     },
     {
-      "id": "system.context",
-      "toolName": "skylines_context",
-      "schemaRevision": "6",
-      "description": "读取当前实例、状态、加载代次和已确认的存档资产及提供方。就绪城市可返回本次加载的本地存档指纹。",
-      "effect": "read",
-      "input": "empty",
-      "output": "context-v6"
-    },
-    {
       "id": "system.resources.get",
       "toolName": "skylines_system_resources_get",
       "schemaRevision": "2",
@@ -449,15 +503,6 @@
       "effect": "write",
       "input": "game-exit-query",
       "output": "save-create-result"
-    },
-    {
-      "id": "operations.get",
-      "toolName": "skylines_operation_get",
-      "schemaRevision": "42",
-      "description": "按原键或操作 ID 查活动或已发布的回执。包含财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
-      "effect": "read",
-      "input": "operation-query-v3",
-      "output": "operation-lookup-v41"
     },
     {
       "id": "simulation.speed.set",
@@ -577,33 +622,6 @@
       "output": "save-create-result"
     },
     {
-      "id": "guidance.search",
-      "toolName": "skylines_guidance_search",
-      "schemaRevision": "1",
-      "description": "Search static, bundled public product guidance. This describes declared capabilities only, without a guarantee of current game availability or qualification. Never starts the game.",
-      "effect": "read",
-      "input": "guidance-search-query",
-      "output": "guidance-search-result"
-    },
-    {
-      "id": "guidance.get",
-      "toolName": "skylines_guidance_get",
-      "schemaRevision": "1",
-      "description": "Read a static, bundled public product guide. Capability references describe declared schemas only, without a guarantee of current game availability or qualification. Never starts the game.",
-      "effect": "read",
-      "input": "guidance-query",
-      "output": "guidance-document"
-    },
-    {
-      "id": "capabilities.describe",
-      "toolName": "skylines_capability_describe",
-      "schemaRevision": "1",
-      "description": "Read exact declared input and output schemas from static, bundled product metadata. This does not guarantee current game availability or qualification. Never starts the game.",
-      "effect": "read",
-      "input": "capability-query",
-      "output": "capability-description"
-    },
-    {
       "id": "tasks.context.issue",
       "toolName": "skylines_task_context_issue",
       "schemaRevision": "1",
@@ -710,15 +728,6 @@
       "input": "city-policies-query-v2",
       "effect": "read",
       "output": "city-policies-result-v2"
-    },
-    {
-      "id": "city.overview",
-      "toolName": "skylines_city_overview",
-      "schemaRevision": "2",
-      "description": "Read native city population, player money, selected simulation speed and game clock in one bounded observation of the current loaded city. Includes loading scope, capture frames, units and missing reasons. Source update times, pause causes and actual advancement remain unknown; never loads a city or changes simulation.",
-      "effect": "read",
-      "input": "empty",
-      "output": "city-overview-v2"
     },
     {
       "id": "economy.budget.get",

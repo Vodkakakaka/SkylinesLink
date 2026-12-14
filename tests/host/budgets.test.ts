@@ -471,5 +471,5 @@ test('启动参数对齐部署标识边界；非法预算在创建连接/SDK前�
   assert.throws(() => parseHostOptions(['--profile', 'a', '--profile', 'b', '--environment', 'default']));
   for (const maximum of [0, -1, NaN, Infinity, 1.5]) assert.throws(() => new WorkBudget(maximum));
   assert.throws(() => createMcpServer({ game: new MemoryGame(), limits: { ...probeLimits, activeRequests: Infinity } }));
-  await assert.rejects(NamedPipeGameClient.connect({ pipeName: 'skylineslink-invalid-budget', profileId: 'probe', profileInstanceId: 'a'.repeat(32), token: 'unused', instanceId: 'unused', environmentId: 'probe', authorityEpoch: 1, grantEpoch: 1, coreManifestSha256: 'a'.repeat(64), productVersion: '0.1.0-dev.0', contractVersion: '2' }, { ...probeLimits, messageBytes: Infinity }));
+  await assert.rejects(NamedPipeGameClient.connect({ pipeName: 'skylineslink-invalid-budget', profileId: 'probe', profileInstanceId: 'a'.repeat(32), token: 'unused', instanceId: 'unused', environmentId: 'probe', authorityEpoch: 1, grantEpoch: 1, coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' }, { ...probeLimits, messageBytes: Infinity }));
 });

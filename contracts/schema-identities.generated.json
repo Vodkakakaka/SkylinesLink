@@ -535,5 +535,7 @@
   "urn:skylineslink:contract:transport-stops-result:2": "c6608e926880d7a02b2a6b9bd0542f16538caf1cd2060574a3a7f13a95fb9abd",
   "urn:skylineslink:contract:transport-outside-query:1": "b63b5fbe0bb62a867f2291236bed65f94a34112a59ea9cefb88c0c79d0d51aef",
   "urn:skylineslink:contract:transport-outside-result:1": "40c5731315c3a750798463b703fdce682bb8f3b83bf46447af76403dc586ccb5",
-  "urn:skylineslink:contract:workplace-result:3": "890069ea2e178498df9e72a15c47bf0d6ed1c59f241458c4bdb2a3a4e2a3a03e"
+  "urn:skylineslink:contract:workplace-result:3": "890069ea2e178498df9e72a15c47bf0d6ed1c59f241458c4bdb2a3a4e2a3a03e",
+  "urn:skylineslink:contract:capability-search-query:1": "5b4f60c93586ca4a7130b16f2b3c26e36fb94cdaf7b8b50c775dd05c74e956db",
+  "urn:skylineslink:contract:capability-search-result:1": "b5f97e8509978ff9907d4ef6a33e605ba08942f44779b57f9bb34a1a2f3c7251"
 }

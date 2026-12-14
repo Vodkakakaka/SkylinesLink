@@ -21,7 +21,7 @@ function references(...ids: string[]): PublicGuideTranslation['capabilityRefs'] 
 
 const gettingStartedRefs = references(
   'system.context', 'operations.get', 'guidance.search', 'guidance.get', 'capabilities.describe',
-  'tasks.list', 'system.modules.get', 'city.overview', 'milestones.get', 'milestones.close',
+  'tasks.list', 'capabilities.search', 'city.overview', 'milestones.get', 'milestones.close',
   'progression.get', 'progression.land.get', 'progression.land.purchase', 'progression.development.list',
   'progression.development.unlock', 'simulation.progress.get',
 );
@@ -52,7 +52,7 @@ const transportRefs = references(
 /** Public packaged text. Capability schemas and runtime evidence remain separate authorities. */
 export const guideTranslations = deepFreeze([
   {
-    guideId: 'getting-started', revision: '37', language: 'en',
+    guideId: 'getting-started', revision: '38', language: 'en',
     title: 'Getting started with the current build',
     summary: 'Discover the packaged guidance and declared capabilities, check the current connection, and distinguish the development foundation from a playable game integration.',
     capabilityRefs: gettingStartedRefs,
@@ -62,7 +62,7 @@ SkylinesLink is in development. Use the current tool list to discover supported 
 
 ## Discover before making a claim
 
-1. Use the ordinary MCP tool list to find the available tools. Use \`guidance.search\` (\`skylines_guidance_search\`) to locate a relevant public guide, then \`guidance.get\` (\`skylines_guidance_get\`) to read it. Check the returned guide ID, revision and language. These guides are bundled product content; reading them requires no private AI skill or global prompt installation.
+1. Use the first page of the MCP tool list or search with \`capabilities.search\` (\`skylines_capability_search\`). For example, \`{"match":"saves","effect":"read"}\` finds save-related reads. Pass the same filters with \`offset\` set to \`nextOffset\` until it is null. Use \`guidance.search\` (\`skylines_guidance_search\`) to locate a relevant public guide, then \`guidance.get\` (\`skylines_guidance_get\`) to read it. Check the returned guide ID, revision and language. These guides are bundled product content; reading them requires no private AI skill or global prompt installation.
 2. Use \`capabilities.describe\` (\`skylines_capability_describe\`) to inspect a declared capability's current input/output schemas and revision. A description is not a live city observation, permission grant or proof that a proposed action meets current game requirements.
 3. Use \`system.context\` (\`skylines_context\`) for the connected instance and loading generation. Bind current object references to both. When available, \`cityId\` links saves from the same playthrough. Identify the loaded save with \`sourceSaveAssetId\` and \`sourceSaveProviderId\`. The provider is \`local\`, \`cloud:<provider>\`, or null when unresolved. Compare \`sourceSaveFingerprint\` with the original save receipt to check the exact local version.
 
@@ -97,7 +97,7 @@ If the game is unavailable, say that current city information cannot be obtained
 The current tool list and capability descriptions are the source for this connection's declared capabilities. A normal setup still uses the AI client's own MCP connection flow. These guides do not change that client's settings or guarantee that it will automatically read or follow them.`,
   },
   {
-    guideId: 'getting-started', revision: '37', language: 'zh-CN',
+    guideId: 'getting-started', revision: '38', language: 'zh-CN',
     title: '从当前构建开始使用',
     summary: '查找随包指引与已声明能力，核对当前连接，区分开发基座与能够实际游玩的游戏集成。',
     capabilityRefs: gettingStartedRefs,
@@ -107,7 +107,7 @@ SkylinesLink 仍在开发。当前可用动作以工具清单为准。读取城�
 
 ## 先发现能力，再作判断
 
-1. 通过普通 MCP 工具列表确认可用工具。用 \`guidance.search\` (\`skylines_guidance_search\`) 查找相关公共指引，再用 \`guidance.get\` (\`skylines_guidance_get\`) 阅读，核对返回的指引 ID、修订版与语言。这些内容随产品提供，读取它们不要求安装私人 AI 技能或修改全局提示词。
+1. 从 MCP 工具列表首页进入，或用 \`capabilities.search\`（\`skylines_capability_search\`）检索。例如 \`{"match":"存档","effect":"read"}\` 用于查找与存档相关的读取工具。保留筛选条件，将 \`nextOffset\` 传给 \`offset\` 继续，直到返回 null。用 \`guidance.search\` (\`skylines_guidance_search\`) 查找相关公共指引，再用 \`guidance.get\` (\`skylines_guidance_get\`) 阅读，核对返回的指引 ID、修订版与语言。这些内容随产品提供，读取它们不要求安装私人 AI 技能或修改全局提示词。
 2. 用 \`capabilities.describe\` (\`skylines_capability_describe\`) 查看已声明能力当前的输入、输出 schema 与修订版。能力说明不是当前城市观测，不授予权限，也不证明某项操作满足当前游戏条件。
 3. 用 \`system.context\`（\`skylines_context\`）获取连接实例与加载代次，当前对象引用须同时绑定这两个值。原版同一玩局的存档可通过 \`cityId\` 关联。用 \`sourceSaveAssetId\` 和 \`sourceSaveProviderId\` 识别本次加载，提供方为 \`local\`、\`cloud:<提供方>\` 或未知的 null。取得 \`sourceSaveFingerprint\` 时可与原保存回执核对确切本地版本。
 
