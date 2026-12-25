@@ -311,10 +311,14 @@ namespace SkylinesLink.RuntimeProbe
             {
                 await SeedBaselineAsync(fixture, "missing");
                 string history = Path.Combine(fixture.Connection, "operations.history");
-                File.WriteAllText(history, "prior checkpoint");
+                // An elevated runner's default owner can differ from the connection owner.
+                var storage = new PrivateConnectionStorage(fixture.Connection);
+                byte[] checkpoint = System.Text.Encoding.UTF8.GetBytes("prior checkpoint");
+                using (var file = storage.CreatePrivateFile(history))
+                    file.Write(checkpoint, 0, checkpoint.Length);
                 await RejectAsync<InvalidDataException>(() => CreateStorageOwner(fixture, true),
                     "a preexisting checkpoint contradicts an unactivated baseline even when the journal is missing");
-                Check(File.ReadAllText(history) == "prior checkpoint" && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
+                Check(checkpoint.SequenceEqual(File.ReadAllBytes(history)) && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
                     "a conflicting checkpoint is preserved without initializing a journal");
             }
             foreach (string journalState in new[] { "business", "retained", "corrupt", "unknown-format" })
