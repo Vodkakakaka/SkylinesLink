@@ -13,18 +13,17 @@ export interface SchemaNode {
   readonly decimal?: { readonly signed: boolean; readonly scale: number; readonly maxDigits: number };
 }
 export interface CapabilityDeclaration { readonly id: string; readonly toolName: string; readonly schemaRevision: string; readonly description: string; readonly effect: 'read' | 'write'; readonly inputId: string; readonly outputId: string }
-const own = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
-const pointer = (path: string, key: string | number): string => path + '/' + String(key).replaceAll('~', '~0').replaceAll('/', '~1');
+const own = Object.hasOwn;
+const pointer = (path: string, key: string | number): string =>
+  path + '/' + (typeof key === 'string' && /[~/]/.test(key) ? key.replaceAll('~', '~0').replaceAll('/', '~1') : key);
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
-export function validUnicode(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff) { const next = s.charCodeAt(++i); if (!(next >= 0xdc00 && next <= 0xdfff)) return false; }
-    else if (c >= 0xdc00 && c <= 0xdfff) return false;
-  }
-  return true;
+export function validUnicode(s: string): boolean { return s.isWellFormed(); }
+function scalarLength(s: string): number {
+  if (!/[\uD800-\uDBFF]/.test(s)) return s.length;
+  let n = 0;
+  for (const _ of s) n++;
+  return n;
 }
-function scalarLength(s: string): number { let n = 0; for (const _ of s) n++; return n; }
 function validStringRule(text: string, rule: NonNullable<SchemaNode['stringRule']>): boolean {
   if (rule === 'hex32Lower') return text.length === 32 && [...text].every(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
   if (rule !== 'assemblyVersion' || text.length < 1 || text.length > 32) return false;
@@ -69,7 +68,7 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
       if (++nodes > 16384 || depth > 32) return error(path, 'BUDGET');
       if (v === null || typeof v === 'boolean') return true;
       if (typeof v === 'number') return Number.isFinite(v) || error(path, 'NUMBER');
-      if (typeof v === 'string') return validUnicode(v) ? (scalarLength(v) <= 65536 || error(path, 'BUDGET')) : error(path, 'UNICODE');
+      if (typeof v === 'string') return validUnicode(v) ? (v.length <= 65536 || scalarLength(v) <= 65536 || error(path, 'BUDGET')) : error(path, 'UNICODE');
       if (Array.isArray(v)) {
         if (v.length > 4096) return error(path, 'BUDGET');
         if (Object.getPrototypeOf(v) !== Array.prototype) return error(path, 'TYPE');
@@ -89,7 +88,7 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
       for (const k of keys) {
         if (typeof k !== 'string') return error(path, 'TYPE');
         if (!validUnicode(k)) return error(pointer(path, k), 'UNICODE');
-        if (scalarLength(k) > 65536) return error(pointer(path, k), 'BUDGET');
+        if (k.length > 65536 && scalarLength(k) > 65536) return error(pointer(path, k), 'BUDGET');
         const property = Object.getOwnPropertyDescriptor(v, k);
         if (!property || !property.enumerable || !own(property, 'value')) return error(pointer(path, k), 'TYPE');
         if (!inspect(property.value, pointer(path, k), depth + 1)) return false;
@@ -101,7 +100,8 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
       switch (s.type) {
         case 'object': {
           if (!object(v)) return error(path, 'TYPE');
-          if (Object.keys(v).length > (s.maxProperties ?? 0)) return error(path, 'PROPERTIES');
+          const keys = Object.keys(v);
+          if (keys.length > (s.maxProperties ?? 0)) return error(path, 'PROPERTIES');
           if (s.boundary === 'schemaDocument') {
             const id = v['$id'];
             return typeof id === 'string' && own(schemas, id) && sameJson(schemas[id], v) || error(path, 'SCHEMA_DOCUMENT');
@@ -116,8 +116,9 @@ export function createValidator(models: Readonly<Record<string, SchemaNode>>, sc
             return check(models[innerId]!, v, path, v);
           }
           for (const key of s.required ?? []) if (!own(v, key)) return error(pointer(path, key), 'REQUIRED');
-          for (const key of Object.keys(v)) if (!own(s.properties!, key)) return error(pointer(path, key), 'EXTRA_PROPERTY');
-          for (const [key, child] of Object.entries(s.properties!)) if (own(v, key) && !check(child, v[key], pointer(path, key), root)) return false;
+          for (const key of keys) if (!own(s.properties!, key)) return error(pointer(path, key), 'EXTRA_PROPERTY');
+          for (const key of Object.keys(s.properties!))
+            if (own(v, key) && !check(s.properties![key]!, v[key], pointer(path, key), root)) return false;
           return true;
         }
         case 'array':

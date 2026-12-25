@@ -51,10 +51,20 @@ namespace SkylinesLink.Mod.Native
             Func<Entity, int, T> readEntry)
         {
             var entries = new List<T>(length);
-            if (length == 0) return entries;
+            ScanPage(entities, directory, offset, length, (entity, slot) => {
+                entries.Add(readEntry(entity, slot));
+                return true;
+            });
+            return entries;
+        }
+
+        internal static int ScanPage(EntityManager entities, EntityQuery directory, int offset, int length,
+            Func<Entity, int, bool> visit)
+        {
+            if (length == 0) return 0;
             using var chunks = directory.ToArchetypeChunkArray(Allocator.Temp);
             var entityType = entities.GetEntityTypeHandle();
-            int skip = offset;
+            int skip = offset, scanned = 0;
             foreach (var chunk in chunks)
             {
                 if (skip >= chunk.Count)
@@ -63,16 +73,20 @@ namespace SkylinesLink.Mod.Native
                     continue;
                 }
                 var chunkEntities = chunk.GetNativeArray(entityType);
-                for (int i = skip; i < chunkEntities.Length && entries.Count < length; i++)
-                    entries.Add(readEntry(chunkEntities[i], offset + entries.Count));
-                if (entries.Count == length) break;
+                for (int i = skip; i < chunkEntities.Length && scanned < length; i++)
+                {
+                    bool more = visit(chunkEntities[i], offset + scanned);
+                    ++scanned;
+                    if (!more) return scanned;
+                }
+                if (scanned == length) break;
                 skip = 0;
             }
-            return entries;
+            return scanned;
         }
 
         internal static EntityReadCapture Capture(UpdateSystem update, WorldContextSnapshot scope, EntityReadQuery query,
-            NativeRoadDefinition roadDefinitions)
+            NativeRoadDefinition roadDefinitions, NativeModActions modActions)
         {
             var manager = NativeMenuBindings.ReadyManager(scope);
             var world = update.World;
@@ -84,6 +98,12 @@ namespace SkylinesLink.Mod.Native
             var entity = new Entity { Index = query.Index, Version = query.Version };
             if (query.Kind == EntityReadKind.NetworkAsset)
                 return new EntityReadCapture(scope, NativeNetworkAsset.Read(world, entity, query));
+            if (query.Kind == EntityReadKind.ModInspection)
+                return modActions.Read(world, scope, query.Inspection!);
+            if (query.Kind == EntityReadKind.ActiveMods)
+                return new EntityReadCapture(scope, NativeActiveMods.Capture(query));
+            if (query.Kind == EntityReadKind.AssetSearch)
+                return new EntityReadCapture(scope, NativeAssetSearch.Capture(world, query));
             if (query.Kind == EntityReadKind.PlacementAssetResolve)
                 return new EntityReadCapture(scope, NativePlacementAssets.Resolve(world, query));
             if (world.GetExistingSystemManaged<SimulationSystem>() is not { } simulation)
@@ -179,6 +199,9 @@ namespace SkylinesLink.Mod.Native
                 EntityReadKind.TransportLineVehicleOptions => new EntityReadCapture(scope, NativeTransportVehicleOptions.Unavailable(reason)),
                 EntityReadKind.TransportLineSettings => new EntityReadCapture(scope, NativeTransportLineSettings.Unavailable(reason)),
                 EntityReadKind.TransportRoutePreflight => new EntityReadCapture(scope, NativeTransportRoutePreflight.Unavailable(reason)),
+                EntityReadKind.ModInspection => NativeModActions.Unavailable(scope, query.Inspection!, reason),
+                EntityReadKind.ActiveMods => new EntityReadCapture(scope, NativeActiveMods.Unavailable(reason)),
+                EntityReadKind.AssetSearch => new EntityReadCapture(scope, NativeAssetSearch.Unavailable(reason)),
                 EntityReadKind.TransportOutside => new EntityReadCapture(scope, NativeTransportOutside.Unavailable(reason)),
                 EntityReadKind.TransportStops => new EntityReadCapture(scope, NativeTransportStops.Unavailable(reason)),
                 EntityReadKind.TransportTaxiStands => new EntityReadCapture(scope, NativeTaxiStands.Unavailable(reason)),
@@ -298,6 +321,10 @@ namespace SkylinesLink.Mod.Native
             return span.x > span.y ? "right" : "left";
         }
 
+        internal static CompositionFlags.General? ReadNodeFlags(EntityManager entities, Entity composition) =>
+            Published(entities, composition) && entities.TryGetComponent<NetCompositionData>(composition, out var data)
+                ? data.m_Flags.m_General : null;
+
         private static List<NetworkEdgeResultV4EdgeRoadControlsItem> ReadRoadControls(
             World world, EntityManager entities, Entity road, CompositionFlags upgrade, bool startPublished, bool endPublished)
         {
@@ -321,9 +348,8 @@ namespace SkylinesLink.Mod.Native
                     if ((side & CompositionFlags.Side.ForbidRightTurn) != 0) turns.Add("right");
                     entry.TurnRestrictions = turns;
                 }
-                if (Published(entities, nativeComposition) && entities.HasComponent<NetCompositionData>(nativeComposition))
+                if (ReadNodeFlags(entities, nativeComposition) is { } flags)
                 {
-                    var flags = entities.GetComponentData<NetCompositionData>(nativeComposition).m_Flags.m_General;
                     entry.Composition = new NetworkEdgeResultV4EdgeRoadControlsItemComposition
                     {
                         Crosswalk = (flags & CompositionFlags.General.Crosswalk) != 0,
@@ -577,6 +603,15 @@ namespace SkylinesLink.Mod.Native
 
         internal static bool Published(EntityManager entities, Entity entity) => entity.Index > 0 && entity.Version > 0 &&
             entities.Exists(entity) && !entities.HasComponent<Deleted>(entity) && !entities.HasComponent<Temp>(entity);
+
+        internal static bool Linked(EntityManager entities, Entity node, Entity edge)
+        {
+            if (!Published(entities, node) ||
+                !entities.TryGetBuffer<ConnectedEdge>(node, true, out var connections)) return false;
+            foreach (var connection in connections)
+                if (connection.m_Edge == edge) return true;
+            return false;
+        }
 
         internal static (float Length, List<List<double>> Points)? ReadCurve(EntityManager entities, Entity entity)
         {

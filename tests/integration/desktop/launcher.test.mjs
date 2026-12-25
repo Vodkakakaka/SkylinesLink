@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash } from 'node:crypto';
-import { mkdir, mkdtemp, copyFile, cp, chmod, writeFile, readFile, realpath, link, readdir, rename, symlink, unlink, rmdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, copyFile, cp, chmod, writeFile, readFile, readlink, realpath, link, readdir, rename, symlink, unlink, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -141,6 +141,11 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
     await rename(`${nodeNotice}.held`, nodeNotice);
     assert.deepEqual(help.defaults, { profile: 'local', environment: 'default' });
     assert.ok(help.commands.doctor);
+    assert.ok(help.commands['connection-status']);
+    assert.ok(help.commands['authorize-local-read']);
+    assert.ok(help.commands['authorize-local-control']);
+    assert.ok(help.commands['set-local-access read|control|revoke']);
+    assert.ok(help.commands.reconnect);
     assert.ok(help.commands['call TOOL [--json OBJECT | --json-file PATH | --json-stdin]']);
     const tools = invoke(0, 'tools').tools;
     assert.deepEqual(tools.map(tool => tool.name).sort(), productToolNames);
@@ -148,6 +153,9 @@ test('CLI 通过固定启动器发现同一工具、读取契约并调用真实 
     assert.deepEqual(invoke(0, 'tools', '--effect', 'write', '--match', 'TRANSPORT.LINE').tools,
       tools.filter(tool => tool.effect === 'write' && tool.id.includes('transport.line')));
     assert.ok(invoke(0, 'tools', '--match', '删线').tools.some(tool => tool.id === 'operations.get'));
+    const buses = invoke(0, 'tools', '--effect', 'read', '--match', '公交').tools;
+    assert.ok(buses.some(tool => tool.id === 'transport.line.vehicles.get'));
+    assert.ok(buses.every(tool => tool.effect === 'read'));
     assert.deepEqual(invoke(0, 'tools', '--match', 'no-such-tool-376a').tools, []);
     assert.equal(invoke(2, 'tools', '--effect', 'write', '--effect', 'read').error.code, 'CLI_USAGE');
     assert.equal(invoke(2, 'tools', '--match').error.code, 'CLI_USAGE');
@@ -822,7 +830,7 @@ test('正式 MCP 静默启动与回查：stdio 与 HTTP 共用原回执、Contro
         if (response) { assert.equal(response.status, 401); await response.arrayBuffer(); ready = true; }
         else await sleep(35);
       }
-      assert.ok(ready, 'the installed HTTP Launcher must listen with existing authorization before game discovery');
+      assert.ok(ready, `HTTP Launcher did not listen before game discovery on port ${port} (${child.exitCode === null ? child.signalCode ?? 'timeout' : 'exit ' + child.exitCode})`);
       const client = new Client({ name: 'cold-launch-http', version: '1' },
         { capabilities: {}, versionNegotiation: { mode: { pin: '2026-07-28' } } });
       clients.push(client);
@@ -933,11 +941,11 @@ test('进程创建时已有Job归属，且不继承额外可继承句柄', () =>
   assert.deepEqual(observed, { inJob: true, inheritedUnrelatedHandle: false });
 });
 
-test('首次本机 Control 只发布一个私有档案并保留现有授权', { timeout: 8000 }, () => {
-  const evidence = execFileSync(processProbe, ['initial-local-control', join(root, 'artifacts')], {
+for (const scope of ['read', 'control']) test(`首次本机 ${scope} 只发布一个私有档案并保留现有授权`, { timeout: 8000 }, () => {
+  const evidence = execFileSync(processProbe, ['initial-local-access', join(root, 'artifacts'), scope], {
     windowsHide: true, encoding: 'utf8', timeout: 5000,
   });
-  assert.deepEqual(JSON.parse(evidence), { firstControlVerified: true });
+  assert.deepEqual(JSON.parse(evidence), { firstAccessVerified: true });
 });
 
 test('Managed Deployment实际运行同源Task固定向量且不引入Application或Newtonsoft', { timeout: 8000 }, async () => {
@@ -2299,6 +2307,136 @@ async function launcherCandidate(f, version, payload) {
   return { ...f, manifest, destination, stage: destination };
 }
 
+test('固定 CLI 仅初始化授权的范围，状态不回显凭据，重复请求不能升级或覆盖', { timeout: 45000 }, async t => {
+  const f = await activationFixture();
+  const profile = 'Reader.Test';
+  const invoke = (exitCode, name, ...args) => {
+    const result = spawnSync(launcher, ['--cli', '--profile', name, '--environment', f.environment, ...args],
+      { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, exitCode, result.stdout);
+    assert.equal(result.stderr, '');
+    assert.ok(!result.stdout.includes(profile) && !result.stdout.includes(f.environment));
+    return JSON.parse(result.stdout);
+  };
+  try {
+    const candidate = await launcherCandidate(f, '0.0.1', await readFile(launcher));
+    prepare(candidate);
+    activate(candidate);
+    const none = { read: false, write: false, control: false, httpConfigured: false };
+    assert.deepEqual(invoke(0, profile, 'connection-status').result, { status: 'unconfigured', ...none });
+    const modPath = join(candidate.destination, 'mod', 'SkylinesLink.Mod.dll');
+    const modBytes = await readFile(modPath);
+    const changed = Buffer.from(modBytes);
+    changed[0] ^= 1;
+    await writeFile(modPath, changed);
+    assert.equal(invoke(1, profile, 'authorize-local-read').error.code, 'INVALID_CORE');
+    await writeFile(modPath, modBytes);
+    assert.equal(invoke(2, profile, 'authorize-local-read', 'extra').error.code, 'INVALID_ARGUMENTS');
+    assert.equal(invoke(2, profile, 'set-local-access', 'unknown').error.code, 'INVALID_ARGUMENTS');
+    assert.equal(invoke(2, profile, 'reconnect', 'control').error.code, 'INVALID_ARGUMENTS');
+    const path = join(f.directory, 'connection', 'authorization.json');
+    await assert.rejects(readFile(path), { code: 'ENOENT' });
+    const first = spawnSync(launcher, ['--cli', '--profile', profile, '--environment', f.environment, 'authorize-local-read'],
+      { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    assert.ifError(first.error);
+    const reply = JSON.parse(first.stdout);
+    if (first.status === 1 && ['CONNECTION_UNAVAILABLE', 'GAME_AMBIGUOUS'].includes(reply.error.code))
+      return t.skip('The game is already running. Leave its connection untouched.');
+    assert.equal(first.status, 0, first.stdout);
+    assert.deepEqual(reply, { ok: true, result: { status: 'applied', scope: 'read' } });
+    const bytes = await readFile(path);
+    assert.deepEqual(invoke(0, profile, 'connection-status'), { ok: true, result: { status: 'configured', ...none, read: true } });
+    const lost = spawnSync(processProbe, ['lost-access-reply', f.environment, profile],
+      { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    assert.ifError(lost.error);
+    assert.equal(lost.status, 1);
+    const unconfirmed = JSON.parse(lost.stdout);
+    assert.equal(unconfirmed.ok, false);
+    assert.equal(unconfirmed.error.code, 'ACCESS_UNCONFIRMED');
+    assert.deepEqual(unconfirmed.error.observed, { status: 'configured', ...none, read: true });
+    assert.ok(!lost.stdout.includes(profile) && !lost.stdout.includes(JSON.parse(bytes).profiles[0].internalToken));
+    assert.deepEqual(invoke(0, 'other', 'connection-status').result, { status: 'profile_missing', ...none });
+    for (const cmd of ['authorize-local-read', 'authorize-local-control'])
+      assert.equal(invoke(1, profile, cmd).error.code, 'CONNECTION_EXISTS');
+    for (const args of [['hold-launch'], ['hold-file', join(dirname(path), 'authority.lock')]]) {
+      const holder = await boundaryProbe(...args);
+      try { assert.equal(invoke(1, profile, 'set-local-access', 'control').error.code, 'CONNECTION_BUSY'); }
+      finally { await holder.stop(); }
+    }
+    const update = join(f.directory, 'local-update.txt');
+    await writeFile(update, 'pending', { flag: 'wx' });
+    assert.equal(invoke(1, profile, 'set-local-access', 'control').error.code, 'UPDATE_INCOMPLETE');
+    assert.equal(await readFile(update, 'utf8'), 'pending');
+    await unlink(update);
+    const historyPath = join(dirname(path), 'operations.history');
+    await writeFile(historyPath, 'other-store', { flag: 'wx' });
+    assert.equal(invoke(1, profile, 'set-local-access', 'control').error.code, 'JOURNAL_CHECK_REQUIRED');
+    assert.equal(await readFile(historyPath, 'utf8'), 'other-store');
+    await unlink(historyPath);
+    assert.ok(bytes.equals(await readFile(path)));
+    const baseline = JSON.stringify({ ...JSON.parse(bytes), authorityEpoch: 0, profiles: [] });
+    await writeFile(path, baseline);
+    assert.deepEqual(invoke(0, profile, 'connection-status').result, { status: 'setup_pending', ...none });
+    const journalPath = join(dirname(path), 'operations.journal');
+    await writeFile(journalPath, 'unverified', { flag: 'wx' });
+    assert.equal(invoke(1, profile, 'authorize-local-read').error.code, 'JOURNAL_CHECK_REQUIRED');
+    assert.equal(await readFile(path, 'utf8'), baseline);
+    assert.equal(await readFile(journalPath, 'utf8'), 'unverified');
+    await unlink(journalPath);
+    assert.equal(invoke(0, profile, 'authorize-local-read').result.scope, 'read');
+    const saved = JSON.parse(await readFile(path));
+    assert.equal(saved.recordRevision, 2);
+    assert.equal(invoke(1, profile, 'reconnect').error.code, 'GAME_NOT_RUNNING');
+    assert.equal(invoke(1, 'other', 'set-local-access', 'control').error.code, 'FIRST_USE_PENDING');
+    assert.equal(invoke(0, profile, 'set-local-access', 'control').result.scope, 'control');
+    const pending = await readFile(path);
+    assert.equal(invoke(0, profile, 'set-local-access', 'control').result.scope, 'control');
+    assert.ok(pending.equals(await readFile(path)));
+    const config = { privateDirectory: dirname(path), environmentId: f.environment, profileId: profile,
+      internalToken: saved.profiles[0].internalToken, coreManifestSha256: hash(candidate.manifest) };
+    const activateAndClose = () => {
+      const run = spawnSync(runtimeProbe, ['--serve'], { encoding: 'utf8', windowsHide: true, timeout: 10000,
+        input: JSON.stringify(config) + '\nstop\n' });
+      assert.ifError(run.error);
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.stdout.trim().split(/\r?\n/u).map(line => JSON.parse(line).kind), ['ready', 'stopped']);
+    };
+    activateAndClose();
+    const active = JSON.parse(await readFile(path));
+    assert.equal(active.profiles[0].profileInstanceId, saved.profiles[0].profileInstanceId);
+    assert.equal(active.profiles[0].scopeMask, 7);
+    assert.equal(active.profiles[0].grantEpoch, JSON.parse(pending).profiles[0].grantEpoch);
+    const journal = await readFile(join(dirname(path), 'operations.journal'));
+    assert.equal(invoke(0, profile, 'set-local-access', 'revoke').result.scope, 'revoked');
+    assert.deepEqual(invoke(0, profile, 'connection-status').result, { status: 'revoked', ...none });
+    assert.equal(invoke(1, profile, 'authorize-local-control').error.code, 'CONNECTION_EXISTS');
+    assert.equal(invoke(0, profile, 'set-local-access', 'read').result.scope, 'read');
+    const restored = JSON.parse(await readFile(path));
+    assert.equal(restored.authorityEpoch, active.authorityEpoch);
+    assert.ok(restored.profiles[0].grantEpoch > active.profiles[0].grantEpoch);
+    assert.ok(restored.profiles[0].internalToken !== saved.profiles[0].internalToken);
+    assert.ok(journal.equals(await readFile(join(dirname(path), 'operations.journal'))));
+    activateAndClose();
+    assert.deepEqual(invoke(0, profile, 'connection-status').result, { status: 'configured', ...none, read: true });
+    const full = JSON.parse(await readFile(path));
+    while (full.profiles.length < 64) full.profiles.push({
+      ...full.profiles[0], profileId: 'account' + full.profiles.length,
+      profileInstanceId: randomBytes(16).toString('hex'), internalToken: randomBytes(32).toString('hex'),
+    });
+    await writeFile(path, JSON.stringify(full));
+    assert.equal(invoke(1, 'extra', 'set-local-access', 'read').error.code, 'PROFILE_LIMIT');
+    assert.ok((await readFile(path, 'utf8')) === JSON.stringify(full));
+    assert.equal(invoke(0, profile, 'set-local-access', 'control').result.scope, 'control');
+    for (const damaged of ['', '{']) {
+      await writeFile(path, damaged);
+      assert.equal(invoke(1, profile, 'connection-status').error.code, 'CONNECTION_UNAVAILABLE');
+      assert.equal(invoke(1, profile, 'set-local-access', 'control').error.code, 'CONNECTION_UNAVAILABLE');
+      assert.equal(await readFile(path, 'utf8'), damaged);
+    }
+  } finally { cleanup(f); }
+});
+
 test('旧 Core 回收：保护活动与固定入口、整包占用和目录归属，精确续清', { timeout: 30000 }, async () => {
   const old = await activationFixture();
   const nextSource = join(old.directory, 'next-core');
@@ -2512,6 +2650,22 @@ test('本地首装：完整 Core 留在产品目录，同一组游戏组件无�
   } finally { cleanup(f); }
 });
 
+const legacyBurst = 'SkylinesLink.Mod_win_x86_64.dll';
+async function declareLegacyBurst(f, destination) {
+  const active = activeCore(f);
+  const release = join(f.directory, 'releases', active.version);
+  const path = join(release, 'core-manifest.json');
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  const bytes = Buffer.from('previous Windows Burst library');
+  manifest.files.push({ path: 'mod/' + legacyBurst, size: bytes.length, sha256: hash(bytes) });
+  const content = JSON.stringify(manifest);
+  await writeFile(join(release, 'mod', legacyBurst), bytes);
+  await writeFile(path, content);
+  await writeFile(join(f.directory, 'activation.json'), JSON.stringify({ ...active, coreManifestSha256: hash(content) }));
+  await writeFile(join(destination, '.core-sha256'), hash(content));
+  return bytes;
+}
+
 test('本地更新：占用只暂存，按同一包续接并清理已替换组件', { timeout: 40000 }, async () => {
   const old = await activationFixture();
   const source = await activationFixture();
@@ -2606,7 +2760,16 @@ test('本地更新：占用只暂存，按同一包续接并清理已替换组�
     assert.equal(install(next.source).Status, 'already-installed');
 
     const final = await launcherCandidate({ ...next, manifest: nextManifest }, '0.0.3', Buffer.from('third stable launcher'));
+    const native = join(destination, legacyBurst);
+    await writeFile(native, 'unowned file');
+    assert.throws(() => install(final.source), refusesAt('inspect-local-update'));
+    const bytes = await declareLegacyBurst(old, destination);
+    assert.throws(() => install(nextRelease), refusesAt('verify-source'));
+    assert.throws(() => install(final.source), refusesAt('inspect-local-update'));
+    assert.equal(await readFile(native, 'utf8'), 'unowned file');
+    await writeFile(native, bytes);
     assert.equal(install(final.source).Status, 'updated');
+    await assert.rejects(readFile(native), { code: 'ENOENT' });
     assert.equal(activeCore(old).version, '0.0.3');
     assert.equal(await readFile(join(destination, '.core-sha256'), 'utf8'), hash(final.manifest));
     await assert.rejects(readdir(backup), { code: 'ENOENT' });
@@ -2701,6 +2864,11 @@ test('本地卸载：按活动清单移除、保护占用与其他内容、续�
     await assert.rejects(readdir(detached), { code: 'ENOENT' });
     assert.equal(await readFile(config, 'utf8'), 'retain settings and history');
     launchGuard();
+
+    await writeFile(join(destination, legacyBurst), await declareLegacyBurst(f, destination));
+    assert.equal(uninstall().Status, 'uninstalled');
+    assert.deepEqual(await readdir(detached), ['.core-sha256']);
+    assert.equal(await readFile(config, 'utf8'), 'retain settings and history');
   } finally {
     await holder?.stop();
     cleanup(f);
@@ -2832,9 +3000,9 @@ test('离线准备：硬链接半写目标拒绝截断，未知暂存文件拒�
   } finally { cleanup(extra); }
 });
 
-async function boundaryProbe(mode, directory) {
+async function boundaryProbe(...args) {
   const probe = join(root, 'artifacts/dotnet/bin/SkylinesLink.ProcessProbe/debug/SkylinesLink.ProcessProbe.exe');
-  const child = spawn(probe, [mode, directory], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(probe, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const exit = once(child, 'exit');
   const lines = createInterface({ input: child.stdout });
   const iterator = lines[Symbol.asyncIterator]();
@@ -3039,6 +3207,11 @@ test('稳定入口：已准备Core首装与幂等，不激活核心或创建授�
     const before = (await readdir(f.directory)).sort();
     assert.equal(launcherStatus(f), 'not-installed');
     assert.deepEqual((await readdir(f.directory)).sort(), before, 'read-only inspection does not create the stable directory');
+    await writeFile(dirname(target), 'unrelated file', { flag: 'wx' });
+    assert.throws(() => launcherStatus(f), error => error.status === 1 && /launcher-status/.test(error.stderr),
+      'a blocked parent is not a missing launcher');
+    assert.equal(await readFile(dirname(target), 'utf8'), 'unrelated file');
+    await unlink(dirname(target));
     assert.match(installLauncher(f), /^installed\r?\n/);
     const bytes = await readFile(join(f.source, 'desktop/launcher/SkylinesLink.Launcher.exe'));
     assert.deepEqual(await readFile(target), bytes);
@@ -3094,7 +3267,8 @@ test('稳定入口：只读pin阻止发布，唯一工作槽仅经显式重试�
     const next = await launcherCandidate(f, '0.2.0-probe', payload);
     prepare(next);
     assert.equal(launcherStatus(next), 'different');
-    assert.throws(() => installLauncher(next), error => error.status === 1 && /publish-launcher/.test(error.stderr));
+    assert.throws(() => installLauncher(next), error => error.status === 1 && /publish-launcher/.test(error.stderr) &&
+      /启动器和使用它的客户端/.test(error.stderr));
     assert.deepEqual(await readFile(target), old);
     assert.deepEqual(await readFile(slot), payload, 'a real failed publication leaves the one flushed candidate slot');
     await holder.stop(); holder = undefined;
@@ -3227,18 +3401,24 @@ test('首次初始化：首装、幂等、同活动值修复入口与已准备�
   } finally { cleanup(f); }
 });
 
-test('首次初始化：不同、损坏、目录或硬链接活动记录先拒，保留所有业务文件', { timeout: 30000 }, async () => {
-  for (const kind of ['different', 'same-version-other-hash', 'bad-json', 'directory', 'hardlink']) {
+test('首次初始化：不同、损坏、目录或链接活动记录先拒，保留所有业务文件', { timeout: 30000 }, async () => {
+  for (const kind of ['different', 'same-version-other-hash', 'bad-json', 'directory', 'hardlink', 'dangling-junction']) {
     const f = await activationFixture();
     const record = join(f.directory, 'activation.json');
     const target = join(f.directory, 'launcher/SkylinesLink.Launcher.exe');
     const slot = join(f.directory, 'launcher/launcher.next');
+    let junction;
     try {
       let content = f.activation;
       let sentinel;
       if (kind === 'same-version-other-hash') content = JSON.stringify({ ...activationRecord(f), coreManifestSha256: '0'.repeat(64) });
       else if (kind === 'bad-json') content = '{unfinished';
       if (kind === 'directory') { await unlink(record); await mkdir(record); }
+      else if (kind === 'dangling-junction') {
+        await unlink(record);
+        await symlink(join(f.directory, 'missing-target'), record, 'junction');
+        junction = await readlink(record);
+      }
       else if (kind === 'hardlink') {
         sentinel = join(f.directory, 'activation-sentinel.json');
         content = JSON.stringify(activationRecord(f));
@@ -3248,13 +3428,17 @@ test('首次初始化：不同、损坏、目录或硬链接活动记录先拒�
       assert.throws(() => initializeCore(f), error => error.status === 1 && /inspect-existing-activation/.test(error.stderr) &&
         /本次未尝试发布固定入口/.test(error.stderr) && /本次未尝试发布核心激活记录/.test(error.stderr), kind);
       if (kind === 'directory') assert.deepEqual(await readdir(record), []);
+      else if (junction) assert.equal(await readlink(record), junction);
       else assert.equal(await readFile(record, 'utf8'), content);
       if (sentinel) assert.equal(await readFile(sentinel, 'utf8'), content);
       assert.equal(await readFile(target, 'utf8'), 'preserve stable entry');
       assert.equal(await readFile(slot, 'utf8'), 'preserve inert slot');
       assert.equal((await readdir(f.directory)).includes('releases'), false, 'early refusal creates no requested release tree');
       assert.equal((await readdir(f.directory)).includes('connection'), false);
-    } finally { cleanup(f); }
+    } finally {
+      if (junction) await rmdir(record);
+      cleanup(f);
+    }
   }
 });
 

@@ -591,7 +591,7 @@ namespace SkylinesLink.Mod.Native
                 entities.HasComponent<Game.Objects.Attachment>(entity) || entities.HasComponent<Destroyed>(entity) ||
                 entities.HasComponent<Game.Buildings.ServiceUpgrade>(entity) || entities.HasComponent<Game.Routes.TransportStop>(entity) ||
                 entities.HasComponent<PlaceholderBuildingData>(prefab.m_Prefab) ||
-                entities.HasComponent<SpawnableBuildingData>(prefab.m_Prefab) && !entities.HasComponent<SignatureBuildingData>(prefab.m_Prefab) ||
+                NativePlacementAssets.Growable(entities, prefab.m_Prefab) ||
                 HasEntries<Game.Objects.SubObject>() || HasEntries<Game.Net.SubNet>() || HasEntries<Game.Areas.SubArea>() ||
                 HasEntries<InstalledUpgrade>() || !math.all(math.isfinite(transform.m_Position)) ||
                 math.any(math.abs(transform.m_Position) > 1000000f) || !math.all(math.isfinite(transform.m_Rotation.value)) ||

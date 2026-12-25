@@ -78,26 +78,35 @@ internal sealed class GameWindowStartup : IDisposable
                 ? GameLaunchAttachment.Attached : GameLaunchAttachment.WindowStateChanged;
         }
         if (!ReadStartupVisibility(out var startupFailure)) return GameLaunchAttachment.Unconfirmed;
-        if (startupFailure.HasValue) return FinishAttachment(startupFailure.Value);
+        if (startupFailure == GameLaunchAttachment.VisibilityUnverified) return FinishAttachment(startupFailure.Value);
+        // An auxiliary window can disqualify quiet startup before the Mod loads.
+        // Still offer the verified hidden Unity window so its render loop can run.
+        var outcome = OfferReadyWindow();
+        if (startupShown) outcome = GameLaunchAttachment.VisibleStartupWindow;
+        return outcome == GameLaunchAttachment.Unconfirmed ? outcome : FinishAttachment(outcome);
+    }
+
+    private GameLaunchAttachment OfferReadyWindow()
+    {
         if (CreationTime <= 0 || child?.HasExited != false) return GameLaunchAttachment.Unconfirmed;
 
         InspectTopLevelWindows(findUnity: true, out var candidate, out bool visibleStartupWindow);
-        if (visibleStartupWindow) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
+        startupShown |= visibleStartupWindow;
         if (candidate == IntPtr.Zero) return GameLaunchAttachment.Unconfirmed;
         uint candidateThread = GetWindowThreadProcessId(candidate, out uint owner);
         if (candidateThread == 0 || owner != ProcessId) return GameLaunchAttachment.Unconfirmed;
-        if (IsWindowVisible(candidate)) return FinishAttachment(GameLaunchAttachment.VisibleStartupWindow);
+        if (IsWindowVisible(candidate)) return GameLaunchAttachment.VisibleStartupWindow;
         if ((GetWindowLongPtrW(candidate, UnityUserData).ToInt64() & 1) == 0) return GameLaunchAttachment.Unconfirmed;
         if ((GetWindowLongPtrW(candidate, ExtendedWindowStyle).ToInt64() & NoActivate) == 0 ||
             GetParent(candidate) != IntPtr.Zero || GetAncestor(candidate, RootAncestor) != candidate)
-            return FinishAttachment(GameLaunchAttachment.WindowStateChanged);
+            return GameLaunchAttachment.WindowStateChanged;
         if (!ReadStartupVisibility(out var beforeHold)) return GameLaunchAttachment.Unconfirmed;
-        if (beforeHold.HasValue) return FinishAttachment(beforeHold.Value);
+        if (beforeHold == GameLaunchAttachment.VisibilityUnverified) return beforeHold.Value;
+        if (!SetPropW(window, GameLaunchReceipt.CloakedGameWindowProperty, candidate))
+            return GameLaunchAttachment.WindowOfferFailed;
         attachedThread = candidateThread;
         attachedWindow = candidate;
         offeredAt = Stopwatch.GetTimestamp();
-        if (!SetPropW(window, GameLaunchReceipt.CloakedGameWindowProperty, candidate))
-            return FinishAttachment(GameLaunchAttachment.WindowOfferFailed);
         return GameLaunchAttachment.Unconfirmed;
     }
 
@@ -180,7 +189,10 @@ internal sealed class GameWindowStartup : IDisposable
             // Any owned top-level window can expose this launch before Unity's
             // graphics-ready bit. A later hidden main window cannot erase it.
             if (IsWindowVisible(candidate) && (candidate != attachedWindow || !IsHeld(candidate)))
-            { exposed = true; return false; }
+            {
+                exposed = true;
+                if (!findUnity) return false;
+            }
             if (name == null) return true;
             name.Clear();
             if (GetClassNameW(candidate, name, name.Capacity) == 0) { ambiguous = true; return true; }

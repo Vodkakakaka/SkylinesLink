@@ -16,12 +16,18 @@ Launcher 两个固定 worker 各持 16 KiB 缓冲。外侧只接受 pipe，覆�
 
 以下操作供有本机执行权限的 Agent 使用已构建的完整包。公开的 0.0.1 源码预览不含可安装的玩家包。先用包内 Setup 的 `locate-game` 核对目标。游戏已退出且目标唯一时，由 AI 执行 `install-game`。安装和连接授权分开处理。
 
-仅当玩家明确授权首次本机读取、修改及控制，且游戏已退出、环境尚未配置时，才可通过同源固定 Launcher 执行 `--cli authorize-local-control`。只查城市时不能用此命令建立只读连接。`GAME_ALREADY_RUNNING` 或 `CONNECTION_EXISTS` 表示首次授权没有执行，保留当前游戏和连接资料。启动游戏另按授权执行并回查。[接入限制与只读示例](../../docs/architecture.md#简体中文)
+用固定 Launcher 的 `--cli connection-status` 查所选档案的已存权限。首次只读委托用 `--cli authorize-local-read`，明确允许修改城市和控制游戏时用 `--cli authorize-local-control`。首次配置保留已有档案和撤权状态。调整权限用 `--cli set-local-access read|control|revoke`。启动游戏须另有授权并回查原请求。[接入和只读示例](../../docs/architecture.md#简体中文)
+
+游戏关闭时，启动器在游戏创建锁下发布初始档案。后续修改还须取得该连接的独占授权锁。游戏运行时，固定启动器与加载的模组通过同一登录会话下的专用管道核实对端进程，模组核实当前安装后交给设置页共用的配置队列。普通 Host 会话无权调用管理入口。变更完成后启动器回读所选档案。
+
+设置页的游戏权限和 HTTP 选项分别保留现状，新连接默认只读且不开启 HTTP。切换连接名称会清除上一份权限草稿。设置页的“重新连接”和启动器的 `--cli reconnect` 只使用已保存的权限。“应用连接配置”才提交当前选择。
 
 图形入口和 `install-game` 使用同一个安装实现。有参数的 Setup 继续提供只读目标识别与 Core 操作。
 
 ```text
 SkylinesLink.Setup.exe verify-core <核心目录>
+SkylinesLink.Setup.exe active-core <环境标识>
+SkylinesLink.Setup.exe launcher-status <核心目录> <环境标识>
 SkylinesLink.Setup.exe locate-game
 SkylinesLink.Setup.exe locate-game <游戏程序目录> <游戏用户数据目录>
 SkylinesLink.Setup.exe install-game <核心目录> [<游戏程序目录> <游戏用户数据目录>]
@@ -29,7 +35,11 @@ SkylinesLink.Setup.exe uninstall-local-mod [<游戏程序目录> <游戏用户�
 SkylinesLink.Setup.exe prepare-core <核心目录> <环境标识>
 SkylinesLink.Setup.exe remove-prepared-core <版本仓之外的完整原包目录> <环境标识>
 SkylinesLink.Setup.exe initialize-core <核心目录> <环境标识>
+SkylinesLink.Setup.exe activate-core <核心目录> <环境标识>
+SkylinesLink.Setup.exe install-launcher <核心目录> <环境标识>
 ```
+
+`verify-core` 核对清单声明的文件与哈希。`active-core` 还核对激活记录、契约和当前发行所需的完整文件集合。`launcher-status` 对照指定包核对固定入口。这三个检查只读。旧包可能通过清单校验但不满足当前发行要求，升级时直接使用新包的 `install-game`，无需手动替换入口或激活记录。
 
 `locate-game` 返回 `found`、`choice-required` 或 `not-found`，每项给出 `gameDirectory`、`userDataDirectory` 和 `modsDirectory`。自动识别核实 Windows 下的 Steam 注册位置、原生文件和游戏记录。指定非默认数据目录时，Setup 在该目录的原生 `Logs/FileSystem.log` 核对实际游戏与数据位置。该命令只读。
 
@@ -37,7 +47,7 @@ SkylinesLink.Setup.exe initialize-core <核心目录> <环境标识>
 
 从 Paradox Mods 切回本地安装时，先在游戏中停用订阅副本并正常退出，再打开与活动 Core 清单一致的安装包。正常安装入口会将游戏组件补装到本地目录，沿用现有活动 Core、连接和固定 Launcher。
 
-`uninstall-local-mod` 在游戏退出后，按当前活动 Core 的清单移除本地天际互联模组。固定入口、Core 和连接记录保留，MCP 游戏启动暂停至本地模组恢复。卸载中断时用同一目录续做。重新从旧包或新版包安装会沿用现有连接配置。
+`uninstall-local-mod` 在游戏退出后，按当前活动 Core 的清单移除本地天际互联模组。固定入口、Core 和连接记录保留，MCP 游戏启动暂停至本地模组恢复。卸载中断时用同一目录续做。重新安装会沿用现有连接配置。更新和卸载只回收原清单声明且内容一致的游戏组件，包括旧版的 Windows Burst 库。遇到未知条目或内容不符时保留目录并报告冲突。
 
 这三个命令把 JSON 写入 stdout，人用诊断写入 stderr。安装或卸载未能确定唯一目标时以退出码 1 返回 `not-found` 或 `choice-required` 和 `targets`，与 `locate-game` 使用同样的字段。其他执行失败返回 `failed`、`code`、`step` 和十六进制 `systemCode`。三个 `PublicationAttempted` 字段指本次尝试发布固定入口、激活 Core 或发布模组目录（卸载时指移出目录）。字段为真时先核实际结果，再按原安装或卸载流程续做。遇到 `GAME_RUNNING` 时，如已获准退出当前会话，沿现有正常退出流程处理后再安装。遇到 `ACCESS_DENIED` 时按失败阶段检查访问条件。
 

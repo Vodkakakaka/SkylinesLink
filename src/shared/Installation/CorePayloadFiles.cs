@@ -7,32 +7,26 @@ namespace SkylinesLink.Shared.Installation
     internal static class CorePayloadFiles
     {
         internal const string HostEntry = "host/host.cjs";
-        private static readonly string[] NativeModules = {
+        internal const string LauncherEntry = "desktop/launcher/SkylinesLink.Launcher.exe";
+        internal static readonly IReadOnlyList<string> ManagedModules = Array.AsReadOnly(new[] {
             "mod/SkylinesLink.Contracts.dll", "mod/SkylinesLink.Application.dll",
             "mod/SkylinesLink.Infrastructure.dll", "mod/SkylinesLink.Mod.dll"
-        };
+        });
         private static readonly string[] Required = {
             "LICENSE", "SOURCE.txt",
             "runtime/node.exe", "runtime/Node.LICENSE.txt",
             HostEntry, HostEntry + ".LEGAL.txt", "host/host.THIRD_PARTY_NOTICES.txt",
             "mod/managed-components.json",
             "desktop/DOTNET.LICENSE.txt", "desktop/DOTNET.THIRD-PARTY-NOTICES.txt",
-            "desktop/launcher/SkylinesLink.Launcher.exe", "desktop/setup/SkylinesLink.Setup.exe"
+            LauncherEntry, "desktop/setup/SkylinesLink.Setup.exe"
         };
 
         internal static IEnumerable<string> RequiredPaths()
         {
             foreach (string path in Required) yield return path;
-            foreach (string path in NativeModules) yield return path;
+            foreach (string path in ManagedModules) yield return path;
         }
 
-        internal static int FileCount => Required.Length + NativeModules.Length;
-
-        internal static bool IsWindowsGameAsset(string path)
-        {
-            foreach (var entry in NativeModules)
-                if (entry.Equals(path, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
+        internal static int FileCount => Required.Length + ManagedModules.Count;
     }
 }

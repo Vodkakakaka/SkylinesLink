@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { capabilities, requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
-  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV41,
+import { productCapability } from '../catalog/catalog.ts';
+import { requireContract, schemaIds, type HistoryRecord, type HistorySourceV2,
+  type NativeHistoryRequestV3, type NativeOperationCapture, type OperationHistorySource, type OperationLookupV43,
   type TransportLineFareCommand, type TransportLineFareReceipt, type EconomyTaxCommand, type EconomyTaxReceipt,
   type EconomyServiceFeeCommand, type EconomyServiceFeeReceipt,
   type TransportLineVehicleCountCommand, type TransportLineVehicleCountReceipt,
@@ -24,6 +25,7 @@ import { capabilities, requireContract, schemaIds, type HistoryRecord, type Hist
   type SaveHistoryRecordTarget, type SaveHistoryRecordReceipt } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { isLowerHex256 } from './auth-proof.ts';
+import { validGeneration } from './read-scope.ts';
 
 export interface ConnectionSubject {
   readonly environmentId: string;
@@ -51,7 +53,6 @@ export function sameSelector(a: OperationSelector, b: OperationSelector): boolea
 }
 
 const invalid = () => new GameClientError('INVALID_HISTORY_RESULT', '历史来源或查询关联未满足契约。');
-const generation = (value: string): boolean => /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
 
 /** Validate retained facts and associations; never derive a new operation outcome. */
 export function requireHistorySelection(source: Pick<HistorySourceV2, 'environmentId' | 'producerCoreManifestSha256' | 'throughSequence'>,
@@ -59,12 +60,12 @@ export function requireHistorySelection(source: Pick<HistorySourceV2, 'environme
   if (environment !== undefined && source.environmentId !== environment || !isLowerHex256(source.producerCoreManifestSha256)) throw invalid();
   if (!record) return;
   if (record.terminalSequence > source.throughSequence || record.load.isObservationCurrent
-    || record.sourceContext.instanceId !== record.originInstanceId || !generation(record.sourceContext.generation)
+    || record.sourceContext.instanceId !== record.originInstanceId || !validGeneration(record.sourceContext.generation, true)
     || !(record.sourceContext.gameState === 'ready'
       || record.sourceContext.gameState === 'menu' && record.sourceContext.cityId === null)) throw invalid();
   const observed = record.load.observationContext;
   if (observed !== null && (observed.instanceId !== record.originInstanceId || observed.gameState !== 'ready'
-    || !generation(observed.generation))) throw invalid();
+    || !validGeneration(observed.generation, true))) throw invalid();
   if (!matchesOperation(record, selector)) throw invalid();
 }
 
@@ -161,7 +162,7 @@ function validNamingFacts(target: ObjectNameChangeRecordTarget, receipt: ObjectN
 
 function validZonePaintFacts(target: ZonePaintRecordTarget, scope: HistoryContext, receipt: ZonePaintRecordReceipt | null): boolean {
   const selection = target.selection;
-  return scope.gameState === 'ready' && scope.generation !== '0' && generation(scope.generation) &&
+  return scope.gameState === 'ready' && validGeneration(scope.generation) &&
     selection.scope.instanceId === scope.instanceId && selection.scope.generation === scope.generation &&
     isLowerHex256(target.candidateVersion) && (selection.target !== null || !selection.overwrite) &&
     (receipt === null || (receipt.submissionKnowledge !== 'notSubmitted' || receipt.plannedCells === null) &&
@@ -171,7 +172,7 @@ function validZonePaintFacts(target: ZonePaintRecordTarget, scope: HistoryContex
 
 function validRoadBuildFacts(target: RoadBuildRecordTarget, scope: HistoryContext, receipt: RoadBuildReceiptV2 | null): boolean {
   const { query } = target;
-  if (scope.gameState !== 'ready' || scope.generation === '0' || !generation(scope.generation) ||
+  if (scope.gameState !== 'ready' || !validGeneration(scope.generation) ||
       query.scope.instanceId !== scope.instanceId || query.scope.generation !== scope.generation ||
       !isLowerHex256(target.candidateVersion) || query.asset.index === 0 && query.asset.version === 0) return false;
   if (receipt === null) return true;
@@ -199,7 +200,7 @@ function validRoadBuildFacts(target: RoadBuildRecordTarget, scope: HistoryContex
 }
 
 function validBuildingBuildFacts(target: BuildingBuildCommand, source: HistoryContext, receipt: BuildingBuildRecordReceipt | null): boolean {
-  if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation) ||
+  if (source.gameState !== 'ready' || !validGeneration(source.generation) ||
       target.scope.generation !== source.generation || target.scope.instanceId !== source.instanceId ||
       target.asset.index === 0 && target.asset.version === 0) return false;
   if (receipt === null) return true;
@@ -213,7 +214,7 @@ function validBuildingBuildFacts(target: BuildingBuildCommand, source: HistoryCo
 }
 
 function validFixedUpgradeFacts(target: FixedUpgradeInstallCommandV2, source: HistoryContext, receipt: FixedUpgradeRecordReceiptV2 | null): boolean {
-  if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation) ||
+  if (source.gameState !== 'ready' || !validGeneration(source.generation) ||
       target.scope.generation !== source.generation || target.scope.instanceId !== source.instanceId ||
       target.upgrade.index < 1 || target.upgrade.version < 1) return false;
   if (receipt === null) return true;
@@ -234,7 +235,7 @@ function roadZoningVerified(receipt: RoadZoningRecordReceiptV2): boolean {
 
 function validRoadZoningFacts(target: RoadZoningCommandV2, source: HistoryContext,
   receipt: RoadZoningRecordReceiptV2 | null): boolean {
-  if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation) ||
+  if (source.gameState !== 'ready' || !validGeneration(source.generation) ||
       target.query.scope.generation !== source.generation || target.query.scope.instanceId !== source.instanceId ||
       !/^[0-9a-f]{64}$/.test(target.candidateVersion)) return false;
   if (receipt === null) return true;
@@ -254,7 +255,7 @@ type SettingReceipt = BuildingServicePolicyReceipt | TransportLineFareReceipt | 
   TransportLineServiceReceipt | TransportLineVehicleCountReceipt;
 
 function validSetting(target: SettingTarget, source: HistoryContext, receipt: SettingReceipt | null): boolean {
-  if (source.gameState !== 'ready' || source.generation === '0' || !generation(source.generation)) return false;
+  if (source.gameState !== 'ready' || !validGeneration(source.generation)) return false;
   if ('expectedVersion' in target) {
     if (!/^[0-9a-f]{64}$/.test(target.expectedVersion)) return false;
     const sorted = [...target.models].sort((left, right) => left.index - right.index || left.version - right.version);
@@ -365,14 +366,14 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
   if (source.kind !== 'mixed' || record.terminalSequence <= 1 || record.terminalSequence > source.checkpoint.throughSequence ||
       !matchesOperation(record, selector)) throw invalid();
   const scope = record.sourceContext;
-  const ready = scope.gameState === 'ready' && generation(scope.generation);
+  const ready = scope.gameState === 'ready' && validGeneration(scope.generation, true);
   const playing = ready && scope.generation !== '0';
   let valid: boolean;
   switch (kind) {
     case 'saveFound':
       valid = ready && validSaveFacts(record.target, record.receipt); break;
     case 'autosaveFound':
-      valid = (ready || scope.gameState === 'menu' && scope.cityId === null && generation(scope.generation)) &&
+      valid = (ready || scope.gameState === 'menu' && scope.cityId === null && validGeneration(scope.generation, true)) &&
         validAutosaveFacts(record.target, record.receipt); break;
     case 'simulationFound':
       valid = ready && validSimulationFacts(record.target, record.receipt); break;
@@ -389,7 +390,7 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       const observation = lookup.processObservation;
       const submitted = record.receipt.submissionKnowledge !== 'notSubmitted';
       valid = (ready || scope.gameState === 'menu' && scope.cityId === null && record.target.saveOperationId === null &&
-        generation(scope.generation)) &&
+        validGeneration(scope.generation, true)) &&
         (host ? /^[1-9][0-9]{0,18}$/.test(host.creationTime) && BigInt(host.creationTime) <= 9223372036854775807n : !submitted) &&
         (offline && submitted) === (observation !== undefined) &&
         (observation === undefined || observation.state === 'exited' || observation.exitCode === null);
@@ -411,6 +412,8 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
       valid = playing && validDeletionReceipt(record.receipt); break;
     case 'economyServiceFeeFound':
       valid = playing && validServiceFeeReceipt(record.target, record.receipt); break;
+    case 'modActionFound':
+      valid = playing && validModActionReceipt(record.target, record.receipt); break;
     case 'cityPolicyFound':
       valid = playing && validCityPolicyReceipt(record.target, record.receipt); break;
     case 'economyServiceBudgetFound':
@@ -432,7 +435,7 @@ function requireHistoricalLookup(source: OperationHistorySource, lookup: Operati
   if (!valid) throw invalid();
 }
 
-export const operationLookupRevision = capabilities.find(capability => capability.id === 'operations.get')!.schemaRevision;
+export const operationLookupRevision = productCapability('operations.get')!.schemaRevision;
 export type OperationCapture = NativeOperationCapture;
 
 export function requireOperationCapture(value: unknown, request: OperationHistoryRequest): OperationCapture {
@@ -460,8 +463,18 @@ interface LookupExpectation {
   access?: 'activeAuthority' | 'offlineLease';
 }
 
-type CityPolicyLookup = Extract<OperationLookupV41['result'], { kind: 'live' }>['lookup'];
-type CityPolicyReceiptRow = Extract<CityPolicyLookup, { kind: 'cityPolicyFound' }>;
+type LiveLookup = Extract<OperationLookupV43['result'], { kind: 'live' }>['lookup'];
+type CityPolicyReceiptRow = Extract<LiveLookup, { kind: 'cityPolicyFound' }>;
+type ModActionRow = Extract<LiveLookup, { kind: 'modActionFound' }>;
+
+function validModActionReceipt(target: ModActionRow['target'], receipt: ModActionRow['receipt']): boolean {
+  if (!isLowerHex256(target.parametersSha256)) return false;
+  if (!receipt?.observed) return true;
+  const { result, affected } = receipt.observed;
+  return result === 'unchanged'
+    ? receipt.submissionKnowledge === 'notSubmitted' && !affected
+    : receipt.submissionKnowledge === 'submitted';
+}
 
 function validCityPolicyReceipt(target: CityPolicyReceiptRow['target'], receipt: CityPolicyReceiptRow['receipt']): boolean {
   const { expected, desired, policy, replaces } = target;
@@ -476,11 +489,11 @@ function validCityPolicyReceipt(target: CityPolicyReceiptRow['target'], receipt:
     receipt.submissionKnowledge === (changed ? 'submitted' : 'notSubmitted') && sameState(receipt.observed, desired);
 }
 
-export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV41 {
+export function requireOperationLookup(query: OperationQueryV3, value: unknown, expected: LookupExpectation = {}): OperationLookupV43 {
   const invalidLookup = () => new GameClientError('INVALID_GAME_RESULT', '操作查询响应或关联未满足当前契约。');
-  try { requireContract(schemaIds.OperationLookupV41, value); }
+  try { requireContract(schemaIds.OperationLookupV43, value); }
   catch { throw invalidLookup(); }
-  const result = value as OperationLookupV41;
+  const result = value as OperationLookupV43;
   if (!sameSelector(query.selector, result.selector) || result.result.kind !== (query.source ?? 'live')) throw invalidLookup();
   if (result.result.kind === 'history') {
     if (expected.access !== undefined && result.result.access !== expected.access) throw invalid();
@@ -491,6 +504,20 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     const lookup = result.result.lookup;
     if (query.selector.kind === 'operationId' && (lookup.kind === 'expired' || lookup.kind === 'unavailable' && lookup.reason === 'CONTEXT_UNKNOWN'
       || ('operationId' in lookup && lookup.operationId !== query.selector.operationId))) throw invalidLookup();
+    if (lookup.kind === 'modActionFound') {
+      const { sourceContext: scope, receipt } = lookup;
+      if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
+          !validGeneration(scope.generation) || !validModActionReceipt(lookup.target, receipt)) throw invalidLookup();
+      if (receipt === null) {
+        if (lookup.state === 'succeeded') throw invalidLookup();
+      } else {
+        const mayHaveApplied = receipt.submissionKnowledge !== 'notSubmitted';
+        const observed = receipt.observed?.result;
+        const state = observed && observed !== 'partial' && observed !== 'requested'
+          ? 'succeeded' : mayHaveApplied ? 'unknown' : 'failed';
+        if (lookup.state !== state || lookup.mayHaveApplied !== mayHaveApplied) throw invalidLookup();
+      }
+    }
     if (lookup.kind === 'economyTaxFound' || lookup.kind === 'economyServiceFeeFound' ||
         lookup.kind === 'economyLoanFound' || lookup.kind === 'economyServiceBudgetFound' || lookup.kind === 'cityPolicyFound') {
       const { sourceContext: scope, receipt } = lookup;
@@ -504,7 +531,7 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
               ? validNumericReceipt(lookup.target.expectedPercent, lookup.target.desiredPercent, lookup.receipt)
               : validCityPolicyReceipt(lookup.target, lookup.receipt);
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
-          scope.generation === '0' || !generation(scope.generation) || !matches) throw invalidLookup();
+          !validGeneration(scope.generation) || !matches) throw invalidLookup();
       if (receipt === null) {
         if (lookup.state === 'succeeded') throw invalidLookup();
       } else {
@@ -516,7 +543,7 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
     if (lookup.kind === 'transportLineDeleteFound' || lookup.kind === 'transportLineColorFound') {
       const { sourceContext: scope } = lookup;
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
-          scope.generation === '0' || !generation(scope.generation)) throw invalidLookup();
+          !validGeneration(scope.generation)) throw invalidLookup();
       if (lookup.receipt === null) {
         if (lookup.state === 'succeeded') throw invalidLookup();
       } else {
@@ -608,7 +635,7 @@ export function requireOperationLookup(query: OperationQueryV3, value: unknown, 
       const scope = lookup.sourceContext;
       const receipt = lookup.receipt;
       if (scope.instanceId !== lookup.originInstanceId || scope.gameState !== 'ready' ||
-          scope.generation === '0' || !generation(scope.generation) || !validNamingFacts(lookup.target, receipt)) throw invalidLookup();
+          !validGeneration(scope.generation) || !validNamingFacts(lookup.target, receipt)) throw invalidLookup();
       if (receipt === null) {
         if (lookup.state === 'succeeded') throw invalidLookup();
       } else {

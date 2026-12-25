@@ -16,8 +16,7 @@ export function requireDevelopmentNodePage(query: DevelopmentNodeQuery, value: u
   const result = value as DevelopmentNodePage;
   if (result.kind === 'unavailable') return result;
   const { scope, entries, availablePoints, nextAfterEntityIndex } = result;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation
-    || entries.length > query.limit) throw invalid();
+  if (!validReadScope(scope, instanceId, query.scope) || entries.length > query.limit) throw invalid();
   let previous = query.afterEntityIndex ?? -1;
   for (const node of entries) {
     if (node.entityIndex <= previous) throw invalid();

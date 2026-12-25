@@ -36,11 +36,11 @@ internal static partial class LocalModInstallation
             paths.HoldDirectory(target.UserDataDirectory, create: true);
             if (GameInstallTargets.Select(target.GameDirectory, target.UserDataDirectory) == null)
                 throw new InvalidDataException("游戏安装目标在写入前无法重新确认");
-            bool installed = Exists(destination);
-            bool pending = Exists(session.LocalUpdatePath);
+            bool installed = PreparationFiles.EntryExists(destination);
+            bool pending = PreparationFiles.EntryExists(session.LocalUpdatePath);
             string detached = target.RemovedLocalModDirectory;
-            bool removed = Exists(detached);
-            using var activeFile = CoreInitialization.TryOpenActivation(session);
+            bool removed = PreparationFiles.EntryExists(detached);
+            using var activeFile = paths.OpenReadIfPresent(session.ActivationPath);
             var active = activeFile == null ? null : CorePackage.ReadActivationRecord(activeFile);
             bool matchesActive = active != null && CoreActivation.SameCore(active, session.Selected.CreateActivationRecord());
             if (pending || active != null && !matchesActive)
@@ -62,10 +62,10 @@ internal static partial class LocalModInstallation
             else
             {
                 step = "inspect-local-stage";
-                if (Exists(Path.Combine(target.UserDataDirectory, PreviousDirectory)))
+                if (PreparationFiles.EntryExists(Path.Combine(target.UserDataDirectory, PreviousDirectory)))
                     throw new InvalidDataException("存在未收尾的旧本地模组目录，请先完成原更新");
             }
-            if (Exists(target.ModsDirectory))
+            if (PreparationFiles.EntryExists(target.ModsDirectory))
             {
                 step = "inspect-local-conflicts";
                 paths.HoldDirectory(target.ModsDirectory, create: false);
@@ -110,11 +110,11 @@ internal static partial class LocalModInstallation
         bool requireOwnedStage, ref string step)
     {
         step = "inspect-local-stage";
-        if (Exists(stage))
+        if (PreparationFiles.EntryExists(stage))
         {
             paths.HoldDirectory(stage, create: false, canRename: true);
             string markerPath = Path.Combine(stage, Marker);
-            if (Exists(markerPath))
+            if (PreparationFiles.EntryExists(markerPath))
             {
                 var marker = paths.OpenRead(markerPath);
                 try
@@ -190,20 +190,13 @@ internal static partial class LocalModInstallation
         }
     }
 
-    private static bool Exists(string path)
-    {
-        try { _ = File.GetAttributes(path); return true; }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
-    }
-
     private static void EnsureNoOtherCopy(string modsDirectory, string? ownedDirectory = null)
     {
         var pending = new Stack<string>();
         pending.Push(modsDirectory);
         while (pending.TryPop(out var directory))
         {
-            if (Exists(Path.Combine(directory, "SkylinesLink.Mod.dll")))
+            if (PreparationFiles.EntryExists(Path.Combine(directory, "SkylinesLink.Mod.dll")))
                 throw new InvalidDataException("Mods 中已有另一份 SkylinesLink：" + directory);
             foreach (var child in Directory.EnumerateDirectories(directory))
             {

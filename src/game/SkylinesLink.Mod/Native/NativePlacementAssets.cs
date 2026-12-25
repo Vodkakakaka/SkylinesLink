@@ -13,8 +13,8 @@ using SkylinesLink.Application.Observation;
 using SkylinesLink.Contracts;
 using Unity.Collections;
 using Unity.Entities;
-using AssetContent = SkylinesLink.Contracts.PlacementAssetsPageV2PageEntriesItemContent;
-using AssetPrerequisite = SkylinesLink.Contracts.PlacementAssetsPageV2PageEntriesItemContentPrerequisitesItem;
+using AssetContent = SkylinesLink.Contracts.PlacementAssetsPageV4PageEntriesItemContent;
+using AssetPrerequisite = SkylinesLink.Contracts.PlacementAssetsPageV4PageEntriesItemContentPrerequisitesItem;
 using Hash128 = Colossal.Hash128;
 
 namespace SkylinesLink.Mod.Native
@@ -24,7 +24,7 @@ namespace SkylinesLink.Mod.Native
         // Both public MCP projections must fit the existing 64 KiB frame with full names and prerequisites.
         private const int MaximumToolbarGroups = 128, PageSize = 11;
 
-        internal static PlacementAssetResolveResult Resolve(World world, EntityReadQuery query)
+        internal static PlacementAssetResolveResultV3 Resolve(World world, EntityReadQuery query)
         {
             if (!TryParseNativeId(query.NativeAssetId!, out var id)) return ResolveUnavailable("INVALID_NATIVE_ASSET_ID");
             if (world.GetExistingSystemManaged<PrefabSystem>() is not { } prefabs) return ResolveUnavailable("SOURCE_UNAVAILABLE");
@@ -36,7 +36,7 @@ namespace SkylinesLink.Mod.Native
 
             string? itemKind = PlaceableKind(entities, entity, prefab, entities.HasComponent<PlaceableNetData>(entity));
             if (itemKind == null) return ResolveUnavailable("NOT_PLACEMENT_ASSET");
-            return new PlacementAssetResolveResultResolvedPlacementAsset {
+            return new PlacementAssetResolveResultV3ResolvedPlacementAsset {
                 Kind = "resolvedPlacementAsset", Scope = new() { InstanceId = query.InstanceId, Generation = query.Generation },
                 Asset = new() { Index = entity.Index, Version = entity.Version, NativeId = query.NativeAssetId! },
                 ItemKind = itemKind, Locked = entities.HasEnabledComponent<Locked>(entity),
@@ -54,9 +54,9 @@ namespace SkylinesLink.Mod.Native
             return id.ToUrlSegment() == text;
         }
 
-        internal static PlacementAssetResolveResultUnavailable ResolveUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
+        internal static PlacementAssetResolveResultV3Unavailable ResolveUnavailable(string reason) => new() { Kind = "unavailable", Reason = reason };
 
-        internal static PlacementAssetsPageV2 Capture(UpdateSystem update, WorldContextSnapshot scope, PlacementAssetsQuery query)
+        internal static PlacementAssetsPageV4 Capture(UpdateSystem update, WorldContextSnapshot scope, PlacementAssetsQuery query)
         {
             var world = update.World;
             if (NativeMenuBindings.ReadyManager(scope) == null || world is not { IsCreated: true } ||
@@ -79,13 +79,13 @@ namespace SkylinesLink.Mod.Native
             if (ValidateCursor(query, membership, slots, out int offset) is { } failure) return Failure(failure);
 
             int count = Math.Min(PageSize, slots - offset);
-            var entries = new List<PlacementAssetsPageV2PageEntriesItem>(count);
+            var entries = new List<PlacementAssetsPageV4PageEntriesItem>(count);
             for (int i = offset; i < offset + count; i++)
                 entries.Add(ReadEntry(entities, prefabs, buffer[i].m_Prefab));
             return Page(query, offset, slots, entries, membership);
         }
 
-        private static PlacementAssetsPageV2 ReadToolbar(EntityManager entities, PrefabSystem prefabs, PlacementAssetsQuery query)
+        private static PlacementAssetsPageV4 ReadToolbar(EntityManager entities, PrefabSystem prefabs, PlacementAssetsQuery query)
         {
             // The same source components as ToolbarUISystem's desktop root query.
             using var roots = entities.CreateEntityQuery(new EntityQueryDesc {
@@ -101,15 +101,15 @@ namespace SkylinesLink.Mod.Native
             // Stable order when the chunks' traversal order changes without a group change.
             groups.Sort(new EntityOrder());
             int count = Math.Min(PageSize, groups.Length - offset);
-            var entries = new List<PlacementAssetsPageV2PageEntriesItem>(count);
+            var entries = new List<PlacementAssetsPageV4PageEntriesItem>(count);
             for (int i = offset; i < offset + count; i++) entries.Add(ReadEntry(entities, prefabs, groups[i]));
             return Page(query, offset, groups.Length, entries, membership);
         }
 
-        private static PlacementAssetsPageV2PageEntriesItem ReadEntry(EntityManager entities, PrefabSystem prefabs, Entity entity)
+        private static PlacementAssetsPageV4PageEntriesItem ReadEntry(EntityManager entities, PrefabSystem prefabs, Entity entity)
         {
-            var entry = new PlacementAssetsPageV2PageEntriesItem { ItemKind = "unavailable",
-                Ref = entity == Entity.Null ? null : new PlacementAssetsPageV2PageEntriesItemRef { Index = entity.Index, Version = entity.Version } };
+            var entry = new PlacementAssetsPageV4PageEntriesItem { ItemKind = "unavailable",
+                Ref = entity == Entity.Null ? null : new PlacementAssetsPageV4PageEntriesItemRef { Index = entity.Index, Version = entity.Version } };
             if (!TryGetRegistered(entities, prefabs, entity, out var prefab)) return entry;
 
             entry.Name = NativeTextFact.Read(() => prefab!.name, 128).Value;
@@ -120,7 +120,7 @@ namespace SkylinesLink.Mod.Native
 
             entry.Content = ReadContent(entities, prefabs, entity, prefab!);
             if (entities.TryGetComponent<BuildingData>(entity, out var building) && building.m_LotSize.x > 0 && building.m_LotSize.y > 0)
-                entry.LotCells = new PlacementAssetsPageV2PageEntriesItemLotCells { Width = building.m_LotSize.x, Depth = building.m_LotSize.y };
+                entry.LotCells = new PlacementAssetsPageV4PageEntriesItemLotCells { Width = building.m_LotSize.x, Depth = building.m_LotSize.y };
             if (entities.TryGetComponent<PlaceableObjectData>(entity, out var obj)) entry.BaseObjectCost = obj.m_ConstructionCost;
             if (entities.TryGetComponent<PlaceableNetData>(entity, out var net)) entry.DefaultNetworkCost = net.m_DefaultConstructionCost;
             entry.ItemKind = PlaceableKind(entities, entity, prefab!, entry.DefaultNetworkCost.HasValue) ?? entry.ItemKind;
@@ -172,10 +172,32 @@ namespace SkylinesLink.Mod.Native
             return result;
         }
 
-        internal static string ScopedMembership(PlacementAssetsQueryScope scope, string nativeVersion)
+        internal static bool? ContentAvailable(EntityManager entities, PrefabSystem prefabs, Entity entity, PrefabBase prefab)
+        {
+            try
+            {
+                if (entities.TryGetComponent<ContentPrerequisiteData>(entity, out var declaration) && declaration.m_ContentPrerequisite != Entity.Null)
+                {
+                    if (!NativePlacementAssets.TryGetRegistered(entities, prefabs, declaration.m_ContentPrerequisite, out var registered) ||
+                        registered is not ContentPrefab content) return null;
+                    if (!content.IsAvailable()) return false;
+                }
+                else if (prefab.TryGet<ContentPrerequisite>(out _)) return null;
+                if (!prefab.isSubscribedMod) return true;
+                string? platformId = prefab.asset?.GetMeta().platformID;
+                if (string.IsNullOrEmpty(platformId)) return null;
+                return (prefab.asset?.database?.dataSource as ParadoxModsDataSource)?.ContainsActiveMod(platformId!);
+            }
+            catch (Exception) { return null; }
+        }
+
+        internal static string ScopedMembership(PlacementAssetsQueryScope scope, string nativeVersion) =>
+            ScopedMembership(scope.InstanceId, scope.Generation, nativeVersion);
+
+        internal static string ScopedMembership(string instanceId, string generation, string nativeVersion)
         {
             using var sha = SHA256.Create();
-            byte[] observation = Encoding.UTF8.GetBytes(scope.InstanceId + "\n" + scope.Generation + "\n" + nativeVersion);
+            byte[] observation = Encoding.UTF8.GetBytes(instanceId + "\n" + generation + "\n" + nativeVersion);
             return BitConverter.ToString(sha.ComputeHash(observation)).Replace("-", "").ToLowerInvariant();
         }
 
@@ -202,17 +224,44 @@ namespace SkylinesLink.Mod.Native
                 ? id.ToUrlSegment() : null;
         }, 512).Value;
 
+        internal static bool Growable(EntityManager entities, Entity entity) =>
+            entities.HasComponent<SpawnableBuildingData>(entity) && !entities.HasComponent<SignatureBuildingData>(entity);
+
         internal static string? BuildingKind(EntityManager entities, Entity entity, PrefabBase prefab)
         {
-            if (entities.HasComponent<ServiceUpgradeData>(entity) || entities.HasComponent<BuildingExtensionData>(entity)) return "upgrade";
-            return prefab is BuildingPrefab && entities.HasComponent<PlaceableObjectData>(entity) &&
+            if (prefab is BuildingExtensionPrefab || entities.HasComponent<ServiceUpgradeData>(entity) ||
+                entities.HasComponent<BuildingExtensionData>(entity)) return "upgrade";
+            return prefab is BuildingPrefab && !Growable(entities, entity) && entities.HasComponent<PlaceableObjectData>(entity) &&
                 !entities.HasComponent<AssetStampData>(entity) ? "building" : null;
         }
 
-        private static string? PlaceableKind(EntityManager entities, Entity entity, PrefabBase prefab, bool placeableNetwork) =>
-            BuildingKind(entities, entity, prefab) ?? (placeableNetwork && prefab is NetGeometryPrefab
-                ? prefab is RoadPrefab ? "road" : "network"
-                : null);
+        internal static string? PlaceableKind(EntityManager entities, Entity entity, PrefabBase prefab, bool placeableNetwork)
+        {
+            if (prefab is AssetStampPrefab && entities.HasComponent<AssetStampData>(entity)) return "assetStamp";
+            if (BuildingKind(entities, entity, prefab) is { } building) return building;
+            if (placeableNetwork && prefab is NetGeometryPrefab) return prefab is RoadPrefab ? "road" : "network";
+            if (prefab is not StaticObjectPrefab || prefab is BuildingPrefab || Growable(entities, entity) ||
+                !entities.HasComponent<PlaceableObjectData>(entity)) return null;
+            return IsDecal(entities, entity) ? "decal" : "object";
+        }
+
+        // Some packs use a static placeholder to choose a building extension.
+        // Such a group belongs to the parent building even if the wrapper has a mesh.
+        internal static string? VariantBarrier(EntityManager entities, Entity id)
+        {
+            if (!entities.TryGetBuffer<PlaceholderObjectElement>(id, true, out var variants)) return null;
+            if (variants.Length == 0) return "NO_PLACEMENT_VARIANTS";
+            foreach (var item in variants)
+                if (!entities.HasComponent<BuildingExtensionData>(item.m_Object) &&
+                    !entities.HasComponent<ServiceUpgradeData>(item.m_Object)) return null;
+            return "REQUIRES_PARENT";
+        }
+
+        // A subscription can contain both a render mesh and the usable object. Only classify the latter.
+        internal static bool IsDecal(EntityManager entities, Entity entity) =>
+            entities.TryGetBuffer<SubMesh>(entity, true, out var meshes) && meshes.Length != 0 &&
+            entities.TryGetComponent<MeshData>(meshes[0].m_SubMesh, out var mesh) &&
+            (mesh.m_State & MeshFlags.Decal) != 0;
 
         private static string? GroupKind(EntityManager entities, Entity entity) => entities.HasComponent<UIToolbarGroupData>(entity) ? "toolbarGroup" :
             entities.HasComponent<UIAssetMenuData>(entity) ? "menu" : entities.HasComponent<UIAssetCategoryData>(entity) ? "category" : null;
@@ -225,20 +274,20 @@ namespace SkylinesLink.Mod.Native
             return offset < slots ? null : "PAGE_OUT_OF_RANGE";
         }
 
-        private static PlacementAssetsPageV2 Page(PlacementAssetsQuery query, int offset, int slots,
-            List<PlacementAssetsPageV2PageEntriesItem> entries, string membership) =>
-            new PlacementAssetsPageV2Page { Kind = "page",
-                Scope = new PlacementAssetsPageV2PageScope { InstanceId = query.Scope.InstanceId, Generation = query.Scope.Generation },
-                Group = query.Group is { } group ? new PlacementAssetsPageV2PageGroup { Index = group.Index, Version = group.Version } : null,
+        private static PlacementAssetsPageV4 Page(PlacementAssetsQuery query, int offset, int slots,
+            List<PlacementAssetsPageV4PageEntriesItem> entries, string membership) =>
+            new PlacementAssetsPageV4Page { Kind = "page",
+                Scope = new PlacementAssetsPageV4PageScope { InstanceId = query.Scope.InstanceId, Generation = query.Scope.Generation },
+                Group = query.Group is { } group ? new PlacementAssetsPageV4PageGroup { Index = group.Index, Version = group.Version } : null,
                 Offset = offset, TotalSlots = slots, Entries = entries,
                 Next = offset + entries.Count < slots
-                    ? new PlacementAssetsPageV2PageNext { Offset = offset + entries.Count, Membership = membership } : null };
+                    ? new PlacementAssetsPageV4PageNext { Offset = offset + entries.Count, Membership = membership } : null };
 
         internal readonly struct EntityOrder : IComparer<Entity>
         {
             public int Compare(Entity left, Entity right) => left.Index.CompareTo(right.Index);
         }
 
-        private static PlacementAssetsPageV2 Failure(string reason) => new PlacementAssetsPageV2Unavailable { Kind = "unavailable", Reason = reason };
+        private static PlacementAssetsPageV4 Failure(string reason) => new PlacementAssetsPageV4Unavailable { Kind = "unavailable", Reason = reason };
     }
 }

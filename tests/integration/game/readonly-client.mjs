@@ -28,10 +28,10 @@ export function requireDeclaredCatalog(actual, declarations) {
   }
 }
 
-function readOutputContract(declarations, name) {
+function readTool(declarations, name) {
   const tool = declarations.find(entry => entry.toolName === name && entry.effect === 'read');
   check(tool !== undefined, 'PROBE_READ_TOOL_UNAVAILABLE');
-  return tool.outputId;
+  return tool;
 }
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -184,8 +184,8 @@ async function run(path) {
   check(process.platform === 'win32', 'WINDOWS_REQUIRED');
   const { target, digest } = await targetFrom(path);
   const helpers = await contractHelpers();
-  const contextOutputId = readOutputContract(helpers.productCapabilities, contextTool);
-  const operationOutputId = readOutputContract(helpers.productCapabilities, operationTool);
+  const contextDefinition = readTool(helpers.productCapabilities, contextTool);
+  const operationOutputId = readTool(helpers.productCapabilities, operationTool).outputId;
   stage = 'preflight';
   const launcherHash = hash(await boundedFile(target.productLauncherPath, 16 * 1024 * 1024));
   const pinnedActivation = await verifyActivation(target, helpers);
@@ -222,9 +222,9 @@ async function run(path) {
       await verifyTarget(target, helpers, pinned);
       const result = await call(item, contextTool, {});
       check(result.isError !== true, 'CONTEXT_READ_FAILED');
-      const context = sameRepresentation(result); helpers.requireContract(contextOutputId, context);
+      const context = sameRepresentation(result); helpers.requireContract(contextDefinition.outputId, context);
       check(context.instanceId === pinned.instanceId && context.productVersion === helpers.productVersion
-        && context.contractVersion === helpers.internalContractVersion && context.gameState === 'menu' && context.world === null, 'CONTEXT_NOT_PINNED_MENU');
+        && context.contractVersion === contextDefinition.schemaRevision && context.gameState === 'menu' && context.world === null, 'CONTEXT_NOT_PINNED_MENU');
       for (const operationId of [`readonly-absent-${randomUUID()}`, `只读不存在-🛣️-${randomUUID()}`]) {
         stage = item.modern ? 'lookup-2026' : 'lookup-2025';
         const lookup = await call(item, operationTool, { selector: { kind: 'operationId', operationId } });
@@ -290,7 +290,7 @@ async function run(path) {
   process.stdout.write(JSON.stringify({ kind: 'readonly-game-validation', passed: true, gamePID: target.expectedGamePID,
     instanceId: pinned.instanceId, gameState: 'menu', world: null, productLauncherSha256: launcherHash,
     protocols: ['2025-11-25', '2026-07-28'], tools: probedTools, children: closed, resourceSummaryVerified,
-    ordinaryUserVerified: false, actualCodexOrDshVerified: false, nativeLoadVerified: false }) + '\n');
+    ordinaryUserVerified: false, actualClientVerified: false, nativeLoadVerified: false }) + '\n');
 }
 
 if (import.meta.main) {

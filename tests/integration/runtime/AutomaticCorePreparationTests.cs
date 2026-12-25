@@ -204,7 +204,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 SetupInitializationTests.PrepareChild(fixture, "empty");
                 File.Delete(fixture.ActivationPath);
-                var root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, "probe", true, Origin(fixture));
+                var root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, "probe", AuthorizationState.LocalControl, Origin(fixture));
                 try
                 {
                     Check(!await root.StartAsync(), "a helper's zero exit cannot substitute for a published installation");
@@ -231,7 +231,7 @@ namespace SkylinesLink.RuntimeProbe
             {
                 SetupInitializationTests.PrepareChild(fixture, "wait");
                 File.Delete(fixture.ActivationPath);
-                var root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, "probe", true, Origin(fixture));
+                var root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, "probe", AuthorizationState.LocalControl, Origin(fixture));
                 var starting = root.StartAsync();
                 try
                 {

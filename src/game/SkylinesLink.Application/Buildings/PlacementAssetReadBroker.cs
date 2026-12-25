@@ -19,8 +19,8 @@ namespace SkylinesLink.Application.Buildings
         public static bool MatchesScope(PlacementAssetsQuery query, WorldContextSnapshot scope) =>
             query.Scope.InstanceId == scope.InstanceId && query.Scope.Generation == scope.Generation.ToString(CultureInfo.InvariantCulture);
 
-        public static JToken UnavailableResult(string reason) => ContractCodec.EncodePlacementAssetsPageV2(
-            new PlacementAssetsPageV2Unavailable { Kind = "unavailable", Reason = reason });
+        public static JToken UnavailableResult(string reason) => ContractCodec.EncodePlacementAssetsPageV4(
+            new PlacementAssetsPageV4Unavailable { Kind = "unavailable", Reason = reason });
 
         private protected override bool SameQuery(PlacementAssetsQuery a, PlacementAssetsQuery b) =>
             a.Scope.InstanceId == b.Scope.InstanceId && a.Scope.Generation == b.Scope.Generation &&
@@ -28,20 +28,20 @@ namespace SkylinesLink.Application.Buildings
             a.Page?.Offset == b.Page?.Offset && a.Page?.Membership == b.Page?.Membership;
 
         private protected override bool MatchesCapture(PlacementAssetsQuery query, Sample capture) =>
-            MatchesScope(query, capture.Scope) && (capture.Page is not PlacementAssetsPageV2Page page ||
+            MatchesScope(query, capture.Scope) && (capture.Page is not PlacementAssetsPageV4Page page ||
                 page.Scope.InstanceId == query.Scope.InstanceId && page.Scope.Generation == query.Scope.Generation &&
                 page.Group?.Index == query.Group?.Index && page.Group?.Version == query.Group?.Version &&
                 page.Offset == (query.Page?.Offset ?? 0));
 
         private protected override WorldContextSnapshot ScopeOf(Sample capture) => capture.Scope;
         private protected override JToken Unavailable(string reason) => UnavailableResult(reason);
-        private protected override JToken Encode(Sample capture, CaptureWork work) => ContractCodec.EncodePlacementAssetsPageV2(capture.Page);
+        private protected override JToken Encode(Sample capture, CaptureWork work) => ContractCodec.EncodePlacementAssetsPageV4(capture.Page);
 
         public sealed class Sample
         {
-            public Sample(WorldContextSnapshot scope, PlacementAssetsPageV2 page) { Scope = scope; Page = page; }
+            public Sample(WorldContextSnapshot scope, PlacementAssetsPageV4 page) { Scope = scope; Page = page; }
             internal WorldContextSnapshot Scope { get; }
-            internal PlacementAssetsPageV2 Page { get; }
+            internal PlacementAssetsPageV4 Page { get; }
         }
     }
 }

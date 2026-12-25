@@ -337,3 +337,29 @@ test('stdio和stateless HTTP先核setup完整raw4KiB；HTTP多次独立connect�
     }
   } finally { await host.close(); }
 });
+
+test('HTTP 普通消息频率超限返回 429，停止通道仍可单独受理', async () => {
+  const token = randomBytes(32).toString('hex');
+  let stops = 0;
+  const host = await startHttpHost({
+    port: 0, limits: { ...probeLimits, messagesPerWindow: 1, windowMs: 60_000 },
+    authorization: { token, profileId: 'fixture', scopes: ['read', 'control'] },
+    game: { async call(id, _revision, args) { assert.equal(id, 'tasks.stop'); stops++; return ack(args as TaskStopSelector); }, close: async () => {} },
+  });
+  const post = async (message: object) => {
+    const response = await fetch(host.url, { method: 'POST', headers: {
+      authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      connection: 'close',
+    }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }) });
+    await response.arrayBuffer();
+    return response;
+  };
+  try {
+    assert.equal((await post({ method: 'ping' })).status, 200);
+    const rejected = await post({ method: 'ping' });
+    assert.equal(rejected.status, 429);
+    assert.equal(rejected.headers.get('retry-after'), '60');
+    assert.equal((await post({ method: 'tools/call', params: { name: 'skylines_task_stop', arguments: selector() } })).status, 200);
+    assert.equal(stops, 1);
+  } finally { await host.close(); }
+});

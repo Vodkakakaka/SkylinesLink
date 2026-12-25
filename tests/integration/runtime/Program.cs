@@ -57,6 +57,8 @@ namespace SkylinesLink.RuntimeProbe
                     Emit(new JObject { ["kind"] = "connection-lifecycle-self-test", ["checks"] = checks, ["gameRuntimeValidated"] = false });
                     return 0;
                 }
+                if (args.Length == 3 && args[0] == "--local-access-probe")
+                    return await RuntimeSelfTests.ServeAccessProbeAsync(args[1], args[2]);
                 if (args.Length == 1 && args[0] == "--connection-initialization-tests")
                 { Emit(new JObject { ["kind"] = "connection-initialization-self-test", ["checks"] = await RuntimeSelfTests.RunConnectionInitializationAsync(), ["gameRuntimeValidated"] = false }); return 0; }
                 if (args.Length == 1 && args[0] == "--connection-settings-tests")

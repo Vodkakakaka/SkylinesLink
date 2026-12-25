@@ -42,21 +42,31 @@ function presentMcpResult(structuredContent: Record<string, unknown>, isError: b
   return response;
 }
 
-export function createMcpServer(options: HostOptions): McpServer {
+// Bind the catalogue once per transport. Each SDK exchange still gets a new
+// server. Request IDs, arguments and replies stay inside the call handler.
+export function createMcpServerFactory(options: HostOptions): () => McpServer {
   const catalog = options.capabilities ?? productCapabilities;
-  const server = new McpServer({ name: 'SkylinesLink', version: options.productVersion ?? defaultProductVersion });
   const handlers = createToolHandlers(options, presentMcpResult);
   const names = new Set<string>();
-  for (const capability of catalog) {
+  const tools = catalog.map(capability => {
     if (names.has(capability.toolName)) throw new Error('能力目录中存在重复工具名。');
     names.add(capability.toolName);
-    server.registerTool(capability.toolName, {
+    const config = {
       description: capability.description,
       inputSchema: schemaAdapter(capability.inputSchema, capability.validateInput),
       outputSchema: schemaAdapter(capability.outputSchema, capability.validateOutput),
       annotations: toolAnnotations(capability.effect),
-    }, handlers(capability));
-  }
-  if (catalog.length > 0) server.server.setRequestHandler('tools/list', request => toolPage(catalog, request.params?.cursor));
-  return server;
+    };
+    return { name: capability.toolName, config, invoke: handlers(capability) };
+  });
+  return () => {
+    const server = new McpServer({ name: 'SkylinesLink', version: options.productVersion ?? defaultProductVersion });
+    for (const { name, config, invoke } of tools) server.registerTool(name, config, invoke);
+    if (tools.length) server.server.setRequestHandler('tools/list', request => toolPage(catalog, request.params?.cursor));
+    return server;
+  };
+}
+
+export function createMcpServer(options: HostOptions): McpServer {
+  return createMcpServerFactory(options)();
 }

@@ -25,7 +25,8 @@ namespace SkylinesLink.Mod.Runtime
         private readonly string environment;
         private readonly LoadedManagedComponent[] components;
         private readonly string? initialProfile;
-        private readonly bool initialCityChanges;
+        private readonly GrantScope? initialScope;
+        private readonly bool firstUseOnly;
         private readonly bool? initialLocalHttp;
         private readonly ModBundleOrigin? bundledOrigin;
         private readonly bool requireBundledMatch;
@@ -43,18 +44,20 @@ namespace SkylinesLink.Mod.Runtime
         private SetupInitializationResult? preparationResult;
 
         public InstalledGameConnection(string environment, IReadOnlyCollection<LoadedManagedComponent> components,
-            string? initialProfile = null, bool allowCityChanges = false, ModBundleOrigin? bundledOrigin = null,
+            string? initialProfile = null, GrantScope? initialScope = null, ModBundleOrigin? bundledOrigin = null,
             ScheduledOperationExecutors? scheduledOperations = null, bool? localHttp = null, Guid launchRequest = default,
             Func<Guid, Func<Action, bool>, string>? releasePresentation = null,
             Func<Guid, DeferredCapabilityRead?>? readPresentation = null, bool requireBundledMatch = false,
-            SystemResourcesResultV2Graphics? graphicsResources = null)
+            SystemResourcesResultV2Graphics? graphicsResources = null, bool firstUseOnly = false)
         {
             this.environment = AuthorizationState.NormalizeEnvironment(environment);
             if (components == null) throw new ArgumentNullException(nameof(components));
             this.components = components.ToArray();
             if (initialProfile != null) AuthorizationState.ValidateIdentifier(initialProfile);
             this.initialProfile = initialProfile;
-            initialCityChanges = allowCityChanges;
+            if (initialScope == GrantScope.None) throw new ArgumentException("Startup cannot revoke a profile.", nameof(initialScope));
+            this.initialScope = initialScope;
+            this.firstUseOnly = firstUseOnly;
             initialLocalHttp = localHttp;
             this.bundledOrigin = bundledOrigin;
             this.requireBundledMatch = requireBundledMatch;
@@ -80,6 +83,7 @@ namespace SkylinesLink.Mod.Runtime
             ZoneReads = new ZoneReadBroker(Context);
             ObjectNames = new ObjectNameReadBroker(Context);
             SaveList = new SaveListReadBroker(Context);
+            ReferenceSave = new ReferenceSaveReadBroker(Context);
             SaveFingerprints = new LocalSaveFingerprintReadBroker(Context);
             ContinueGame = new ContinueGameReadBroker(Context);
             NewGameMaps = new NewGameMapReadBroker(Context);
@@ -103,6 +107,7 @@ namespace SkylinesLink.Mod.Runtime
         public ZoneReadBroker ZoneReads { get; }
         public ObjectNameReadBroker ObjectNames { get; }
         public SaveListReadBroker SaveList { get; }
+        public ReferenceSaveReadBroker ReferenceSave { get; }
         public LocalSaveFingerprintReadBroker SaveFingerprints { get; }
         public ContinueGameReadBroker ContinueGame { get; }
         public NewGameMapReadBroker NewGameMaps { get; }
@@ -192,7 +197,7 @@ namespace SkylinesLink.Mod.Runtime
                 opened.CoreManifestSha256, opened.Version,
                 new PipeLimits(4, 65536, 32, 8192, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2)),
                 Context, (operations, context, productVersion) => new SnapshotCapabilityDispatcher(context, productVersion, operations,
-                    Modules, CityOverview, Buildings, enableSaves: true, saveList: SaveList, autosaveSettings: AutosaveSettings,
+                    Modules, CityOverview, Buildings, enableSaves: true, saveList: SaveList, referenceSave: ReferenceSave, autosaveSettings: AutosaveSettings,
                     saveFingerprints: SaveFingerprints, simulationProgress: SimulationProgress, milestones: Milestones, progression: Progression,
                     developmentNodes: DevelopmentNodes, land: Land, continueGame: ContinueGame, newGameMaps: NewGameMaps,
                     entityReads: EntityReads, objectNames: ObjectNames, placementAssets: PlacementAssets,
@@ -201,7 +206,7 @@ namespace SkylinesLink.Mod.Runtime
                         releasePresentation(id, decide => lifecycle.Owner?.Authority.TryCommit(subject, GrantScope.Control, decide) == true),
                     readPresentation: readPresentation == null ? null : ReadPresentation, graphicsResources: graphicsResources),
                 initializeEmpty: initialProfile != null, cancellationToken: cancellation, recoverLocalSaves: scheduledOperations?.SupportsSaveRecovery == true,
-                launchRequest: launchRequest).ConfigureAwait(false);
+                launchRequest: launchRequest, firstUseOnly: firstUseOnly).ConfigureAwait(false);
             if (owner == null)
             {
                 // A rejected lease attempt must not pin another cohort across retry.
@@ -213,7 +218,7 @@ namespace SkylinesLink.Mod.Runtime
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (initialProfile != null)
-                    await EnsureAsync(owner, initialProfile, initialCityChanges, initialLocalHttp).ConfigureAwait(false);
+                    await owner.Authority.EnsureProfileAsync(initialProfile, initialScope, initialLocalHttp, HandshakeProof.RandomHex).ConfigureAwait(false);
                 cancellation.ThrowIfCancellationRequested();
                 return owner;
             }
@@ -229,7 +234,7 @@ namespace SkylinesLink.Mod.Runtime
             }
         }
 
-        public Task ConfigureAsync(string profile, bool allowCityChanges, bool? localHttp = null)
+        public Task ConfigureAsync(string profile, GrantScope? scope, bool? localHttp = null)
         {
             AuthorizationState.ValidateIdentifier(profile);
             // Reuse an active authority: repeated equal configuration must not
@@ -243,15 +248,11 @@ namespace SkylinesLink.Mod.Runtime
                     var owner = lifecycle.Owner;
                     if (owner == null || !owner.IsActive || lifecycle.StopRequested)
                         throw new InvalidOperationException("The connection is not active.");
-                    await EnsureAsync(owner, profile, allowCityChanges, localHttp).ConfigureAwait(false);
+                    if (scope == GrantScope.None) await owner.Authority.RevokeAsync(profile).ConfigureAwait(false);
+                    else await owner.Authority.EnsureProfileAsync(profile, scope, localHttp, HandshakeProof.RandomHex).ConfigureAwait(false);
                 });
             }
         }
-
-        private static Task EnsureAsync(ConnectionAuthorityOwner owner, string profile, bool cityChanges, bool? localHttp) =>
-            owner.Authority.EnsureProfileAsync(profile,
-                cityChanges ? GrantScope.Read | GrantScope.Write | GrantScope.Control : GrantScope.Read,
-                localHttp, HandshakeProof.RandomHex);
 
         public void RequestStop(bool gameQuitting = false)
         {
@@ -271,6 +272,7 @@ namespace SkylinesLink.Mod.Runtime
             BuildingPlacement.Stop();
             BuildingDefinition.Stop();
             SaveList.Stop();
+            ReferenceSave.Stop();
             SaveFingerprints.Stop();
             ContinueGame.Stop();
             NewGameMaps.Stop();
@@ -307,6 +309,7 @@ namespace SkylinesLink.Mod.Runtime
             await BuildingPlacement.WhenIdle.ConfigureAwait(false);
             await BuildingDefinition.WhenIdle.ConfigureAwait(false);
             await SaveList.WhenIdle.ConfigureAwait(false);
+            await ReferenceSave.WhenIdle.ConfigureAwait(false);
             await SaveFingerprints.WhenIdle.ConfigureAwait(false);
             await ContinueGame.WhenIdle.ConfigureAwait(false);
             await NewGameMaps.WhenIdle.ConfigureAwait(false);

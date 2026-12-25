@@ -6,19 +6,20 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using SkylinesLink.Application.Operations;
 using SkylinesLink.Deployment;
 using SkylinesLink.Deployment.Generated;
 
 internal static class HistoryProbe
 {
-    internal static int CheckInitialLocalControl(string fixtureParent)
+    internal static int CheckInitialLocalAccess(string fixtureParent, bool control)
     {
         string parent = Path.GetFullPath(fixtureParent);
-        var fixture = Directory.CreateDirectory(Path.Combine(parent, "skylineslink-local-control-" + Guid.NewGuid().ToString("N")));
+        var fixture = Directory.CreateDirectory(Path.Combine(parent, "skylineslink-local-access-" + Guid.NewGuid().ToString("N")));
         try
         {
             const string environment = "probe", profile = "First.Connection";
-            if (!LocalControlSetup.PublishFirstUse(fixture.FullName, environment, profile)) return 2;
+            if (!LocalAccessSetup.PublishFirstUse(fixture.FullName, environment, profile, control ? AuthorizationState.LocalControl : GrantScope.Read)) return 2;
             string connection = Path.Combine(fixture.FullName, "connection");
             string path = Path.Combine(connection, "authorization.json");
             var bytes = File.ReadAllBytes(path);
@@ -26,14 +27,19 @@ internal static class HistoryProbe
             {
                 var record = DeploymentContract.ParseAuthorizationSnapshotV2(Encoding.UTF8.GetString(bytes));
                 var grant = record.Profiles[0];
-                var subject = HistoryReader.ReadSubject(bytes, environment, profile, 1, 1, grant.ProfileInstanceId, 4, grant.InternalToken);
-                if (record.RecordRevision != 1 || record.Profiles.Count != 1 || grant.ScopeMask != 7 ||
+                var subject = HistoryReader.ReadSubject(bytes, environment, profile, 1, 1, grant.ProfileInstanceId, 1, grant.InternalToken);
+                if (!control)
+                {
+                    try { HistoryReader.ReadSubject(bytes, environment, profile, 1, 1, grant.ProfileInstanceId, 4, grant.InternalToken); return 2; }
+                    catch (HistoryReadException error) when (error.Code == HistoryReadCode.Unauthorized) { }
+                }
+                if (record.RecordRevision != 1 || record.Profiles.Count != 1 || grant.ScopeMask != (control ? 7 : 1) ||
                     grant.ExternalHttpToken != null || subject.Revision != 1 ||
                     !File.Exists(Path.Combine(connection, "authority.lock")) || File.Exists(Path.Combine(connection, "operations.journal")) ||
-                    LocalControlSetup.PublishFirstUse(fixture.FullName, environment, "Other.Connection") ||
+                    LocalAccessSetup.PublishFirstUse(fixture.FullName, environment, "Other.Connection", control ? GrantScope.Read : AuthorizationState.LocalControl) ||
                     !bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path)) ||
                     Directory.GetFileSystemEntries(fixture.FullName).Length != 1) return 2;
-                Console.WriteLine("{\"firstControlVerified\":true}");
+                Console.WriteLine("{\"firstAccessVerified\":true}");
                 return 0;
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }

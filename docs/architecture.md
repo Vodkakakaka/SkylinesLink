@@ -6,16 +6,18 @@
 
 SkylinesLink connects players, their AI assistants and Cities: Skylines II. Players can use AI to understand the city, compare options and delegate gameplay. A C# game mod provides game facts, authorized actions and verifiable results. A separate TypeScript/Node.js Host serves local CLI and MCP over stdio or Streamable HTTP through the same stable Launcher. Authenticated Windows named pipes connect the Host and the game.
 
-These notes describe a built test package. The public 0.0.1 release contains source only. Use a recoverable test city. With the game closed, the fixed Launcher can create the first local profile with **read, write and control** permissions together. This command cannot grant read-only access or manage an existing profile. The current mod exposes those choices in its settings. If the agent has no authorized path to the requested access, report the limitation and keep permissions unchanged. Saving, loading and quiet startup require Control.
+These examples use a built test package and a recoverable city. Public release 0.0.1 contains source only. Use Read for inspection. Saving, loading and quiet startup require Control and the player's permission for the action.
 
 ### Investigate a crowded bus line
 
 When the player asks whether more buses would help and requests no changes, the agent should use read-only tools throughout. Resolve the capability IDs below to tool names and schemas on the current connection.
 
-1. **Find the tools.** Call `skylines_guidance_search` with `{"language":"en","limit":8}` and use `skylines_guidance_get` to read a relevant guide. Search `skylines_capability_search` with `{"match":"transport.line","effect":"read"}`. Matching is literal, so an empty search for “bus” can miss available tools. Check `skylines_capability_describe` with `{"capabilityId":"transport.line.vehicles.get"}` before querying loads.
-2. **Identify the line.** Get `instanceId` and `generation` from `system.context` for the current `scope`. Call `transport.lines.list` with that scope and `lineOffset` set to 0. Follow `nextOffset` as needed. Check stops or direction if names overlap. Ask about a landmark only if the route remains ambiguous. Use the returned line reference. After a reload, refresh the scope and resolve the line again.
-3. **Check actual service.** Compare `transport.line.settings.get` with `includeAllocation` set to `true` against `transport.line.vehicles.get` with `view` set to `load` and `vehicleOffset` starting at 0. Pass `scope` and `line` to both. Follow `nextOffset`, keeping track of sample frames. Separate scheduled fleet size, registered vehicles, observed activity and passenger loads. Missing observations are unknown.
+1. **Find the tools.** Call `skylines_guidance_search` with `{"query":"bus","language":"en"}` and read `transport-observation` with `skylines_guidance_get`. Search `skylines_capability_search` with `{"match":"bus","effect":"read"}`. Check `skylines_capability_describe` with `{"capabilityId":"transport.line.vehicles.get"}` before querying loads.
+2. **Identify the line.** With `gameState` set to `ready`, use `instanceId` and `world.generation` from `system.context` as `scope.instanceId` and `scope.generation`. Call `transport.lines.list` with that scope and `lineOffset` set to 0. Follow `nextOffset` as needed. Check stops or direction if names overlap. Ask about a landmark only if the route remains ambiguous. Use the returned line reference. After a reload, refresh the scope and resolve the line again.
+3. **Check actual service.** Compare `transport.line.settings.get` with `includeAllocation` set to `true` against `transport.line.vehicles.get` with `view` set to `load` and `vehicleOffset` starting at 0. Pass `scope` and `line` to both. Follow `nextOffset`, keeping track of sample frames. Separate scheduled fleet size, registered vehicles, observed activity and passenger loads. At a shared stop, `waitingPassengers` covers all lines there. Check `transport.stop.lines.get` before attributing a queue to one line. Keep missing observations unknown.
 4. **Explain the evidence.** A full bus followed closely by several empty buses suggests checking spacing. Repeated full arrivals with people left behind support investigating capacity. A single snapshot cannot establish a morning pattern. Report what was observed, what remains uncertain and that no changes were made.
+
+For water shortages, read `water-supply` and compare `utilities.overview.get` with `buildings.infrastructure.get` before tracing a pipe. For simulation rates, pause, bounded advance, land permits and unlocks, read `city-progression`.
 
 ### Local stdio
 
@@ -29,7 +31,15 @@ These PowerShell 7 examples use profile `local` and environment `default`. For a
 
 Use `--cli doctor` when the fixed Launcher cannot open a session. It checks the recorded Core and the files needed to start the Host, and detects an unfinished local update. It works with the game closed and returns JSON with the verified version and Core hash, or the failure stage and a recovery step. The report can be saved from standard output for sharing. It contains no profile names, local paths, authorization data, or logs. It checks the installation only. Use the regular game and connection queries for their live status.
 
-With the game closed, an AI with explicit player approval can run `--cli authorize-local-control` through the matching installed Launcher. The command creates the first local Control profile for an unconfigured environment and preserves existing connection storage. It returns status without exposing credentials. If the player also requested a launch, use `game.launch` with the same profile and verify its receipt.
+Check `--cli connection-status` on the installed Launcher before setting up access. Use the same `--environment` and `--profile` for every command. The result shows saved permissions and whether HTTP is configured. Confirm live access with `system.context`.
+
+For an unconfigured environment, use `--cli authorize-local-read` for a player-approved inspection. Use `--cli authorize-local-control` only with permission to change the city and control the game. Both preserve existing grants. If status is `setup_pending`, retry the authorized first-use command. For `JOURNAL_CHECK_REQUIRED`, keep the existing records and let the matching game mod verify them during setup. Starting the game requires separate approval. Look up the original `game.launch` request to verify the result.
+
+To change a selected profile with explicit approval, use `--cli set-local-access read`, `control` or `revoke`. Revoking access also disables HTTP. Before the first game connection, select the original profile. A running game must have a matching mod and Launcher. Only one game can be the target. If the environment has reached its 64-profile limit (`PROFILE_LIMIT`), select an existing profile.
+
+Use `--cli reconnect` to ask the running mod to use saved permissions without applying settings drafts. Start a new client session and check `system.context`. Reconnecting never restores revoked access.
+
+If you receive `ACCESS_UNCONFIRMED`, check `--cli connection-status` before any further change. When present, `error.observed` shows the saved profile read after the request. It cannot confirm which request changed the profile or whether the game is connected.
 
 An explicit ordinary launch (`hideWindow: false`) can start a uniquely registered Steam installation the first time, when no native storage log exists. Quiet startup needs the native record that links the current user's data to that installation. For an approved quiet launch, set `hideWindow` and `lowPower` in `game.launch` and keep its request ID to check launch and presentation. Once the native menu is ready, inspect the Continue candidate with `saves.continue.get`. Use `saves.continue` with its current identity, `saves.reopen` for a specific save, or `game.new` for a selected map. The same CLI exposes each operation's schema and receipt lookup.
 
@@ -190,16 +200,18 @@ Planned city blueprints can keep a coarse overall structure and refine the area 
 
 SkylinesLink（天际互联）连接玩家、AI 助手与《城市：天际线 II》。玩家可以借助 AI 了解城市、比较方案和委托操作。C# 模组提供结构化游戏事实、获准的游戏操作和可核对的回执。独立 TypeScript/Node.js Host 从同一稳定 Launcher 提供本机 CLI 和 MCP 的 stdio、Streamable HTTP，通过认证的 Windows 命名管道与游戏连接。
 
-下文供 AI 助手和开发者使用已构建的测试包验证接入。公开的 0.0.1 只提供源码。验证使用可恢复的测试城。游戏关闭时，固定 Launcher 的首次授权会同时授予**读取、修改和控制**。该命令无法只授予读取权限或管理已有连接。当前模组设置提供这些选项。Agent 缺少受支持的授权入口时，应说明限制并保持原权限。保存、读档和静默启动需要 Control。
+以下示例使用已构建的测试包和可恢复的测试城。公开的 0.0.1 只提供源码。只查情况用 Read。保存、读档和静默启动需要 Control，执行前还要确认玩家已委托相应操作。
 
 ### 只读排查公交拥挤
 
 收到“加车有没有用，先别改线路”时，Agent 全程只读。下文用能力 ID 表示操作，工具名和参数以当前连接返回的契约为准。
 
-1. **找方法和工具。** 向 `skylines_guidance_search` 传入 `{"language":"zh-CN","limit":8}`，用 `skylines_guidance_get` 读取相关主题。检索按字面匹配，搜“公交”可能没有结果。向 `skylines_capability_search` 传入 `{"match":"transport.line","effect":"read"}`，再向 `skylines_capability_describe` 传入 `{"capabilityId":"transport.line.vehicles.get"}` 核对载客查询。
-2. **认准线路。** 从 `system.context` 取得 `instanceId` 和 `generation` 组成 `scope`。调用 `transport.lines.list` 时传入该范围，将 `lineOffset` 设为 0，按需沿 `nextOffset` 续查。重名时核对站点或方向，仍有歧义才用地标向玩家澄清。使用返回的线路引用。读档后重新获取范围并定位线路。
-3. **查实际运营。** 用 `transport.line.settings.get` 读取配置，令 `includeAllocation` 为 `true`。用 `transport.line.vehicles.get` 查车辆，令 `view` 为 `load`、`vehicleOffset` 从 0 开始。两次都传 `scope` 和 `line`。沿 `nextOffset` 续读，留意采样帧。分开核对配置车数、登记车辆、实际活动和载客量。读不到的值保持未知。
+1. **找方法和工具。** 向 `skylines_guidance_search` 传入 `{"query":"公交","language":"zh-CN"}`，用 `skylines_guidance_get` 读取 `transport-observation`。向 `skylines_capability_search` 传入 `{"match":"公交","effect":"read"}`，再向 `skylines_capability_describe` 传入 `{"capabilityId":"transport.line.vehicles.get"}` 核对载客查询。
+2. **认准线路。** 确认 `system.context` 返回 `gameState` 为 `ready`，用 `instanceId` 和 `world.generation` 填写 `scope.instanceId` 和 `scope.generation`。调用 `transport.lines.list` 时传入该范围，将 `lineOffset` 设为 0，按需沿 `nextOffset` 续查。重名时核对站点或方向，仍有歧义才用地标向玩家澄清。使用返回的线路引用。读档后重新获取范围并定位线路。
+3. **查实际运营。** 用 `transport.line.settings.get` 读取配置，令 `includeAllocation` 为 `true`。用 `transport.line.vehicles.get` 查车辆，令 `view` 为 `load`、`vehicleOffset` 从 0 开始。两次都传 `scope` 和 `line`。沿 `nextOffset` 续读，留意采样帧。分开核对配置车数、登记车辆、实际活动和载客量。共站的 `waitingPassengers` 是全站候车总量，先用 `transport.stop.lines.get` 核对服务该站的线路。读不到的值保持未知。
 4. **解释判断。** 一辆满载、紧跟着的车却很空，值得先查发车间隔。连续多班满载且仍有人滞留，才有更强的依据考虑运力。一次快照无法说明每天早高峰的情况。向玩家说明看到的现象、还缺的证据和本次没有改动线路。
+
+缺水时查 `water-supply`，先比较 `utilities.overview.get` 的全城供需和 `buildings.infrastructure.get` 的建筑接入情况，再定位管线。模拟速率、暂停、限帧推进、购地许可和解锁条件见 `city-progression`。
 
 ### 本机 stdio
 
@@ -213,7 +225,15 @@ SkylinesLink（天际互联）连接玩家、AI 助手与《城市：天际线 I
 
 固定 Launcher 无法打开会话时，可用 `--cli doctor` 检查活动 Core、Host 启动文件和未完成的本地更新。命令在游戏关闭时也可执行，输出已核版本与核心清单哈希，或故障阶段与恢复操作。需要分享时可把标准输出保存为 JSON。报告只记录安装检查结果，略去档案名称、本机路径、授权信息和日志。游戏与连接的活动状态由原查询工具提供。
 
-玩家明确允许首次 Control 时，AI 可在游戏关闭期间通过同源固定 Launcher 执行 `--cli authorize-local-control`。命令只为尚未配置的环境建立首个本机连接，已有存储按原样保留。命令回报设置状态，凭据沿受保护目录保存。若玩家也委托了启动游戏，再用同一连接调用 `game.launch` 并回查结果。
+先用固定启动器的 `--cli connection-status` 查看所选档案的已存权限和 HTTP 配置。各条命令沿用同一组 `--environment` 和 `--profile`，用 `system.context` 核实实际连接。
+
+首次配置时，玩家只委托查询就用 `--cli authorize-local-read`。玩家明确允许修改城市和控制游戏时才用 `--cli authorize-local-control`。两个命令都会保留已有授权。状态为 `setup_pending` 时可按原委托重试首次配置。若返回 `JOURNAL_CHECK_REQUIRED`，保留原记录，由匹配的游戏模组在首次配置时核验。启动游戏另需玩家委托，结果按原 `game.launch` 请求回查。
+
+按玩家明确委托调整所选连接时，用 `--cli set-local-access read`、`control` 或 `revoke`。撤销权限会同时关闭 HTTP。首次成功连接游戏前，只能调整初始档案。游戏已打开时，需确认只有一个游戏实例，加载的模组与固定启动器匹配。若当前环境已保存 64 个档案（`PROFILE_LIMIT`），请选择已有档案。
+
+用 `--cli reconnect` 让运行中的模组按已保存的权限重连。该命令保留设置草稿和撤权状态。随后新建客户端会话并检查 `system.context`。
+
+收到 `ACCESS_UNCONFIRMED` 时，先用 `--cli connection-status` 核对已保存的权限，再决定是否需要调整。回执中的 `error.observed` 仅在回读成功时提供，无法据此判断是哪次请求修改了权限，也无法证明游戏已经连通。
 
 还没有原生存储日志时，明确发起普通启动（`hideWindow: false`）可使用唯一核实的 Steam 安装。静默启动要求原生记录能对应当前用户数据和游戏安装。获准静默启动时，在 `game.launch` 中启用 `hideWindow` 和 `lowPower`，保留请求 ID 回查进程和呈现状态。原版主菜单就绪后，用 `saves.continue.get` 查看继续游戏的候选。按玩家意图使用该候选的当前身份调用 `saves.continue`，用 `saves.reopen` 加载指定存档，或用 `game.new` 在选定地图新建。参数契约和回执查询也从同一 CLI 获取。
 

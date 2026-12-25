@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { Socket } from 'node:net';
 import { createMcpHandler, type AuthInfo, type JSONRPCMessage } from '@modelcontextprotocol/server';
 import { toNodeHandler, type NodeIncomingMessageLike, type NodeServerResponseLike } from '@modelcontextprotocol/node';
-import { createMcpServer } from '../server.ts';
+import { createMcpServerFactory } from '../server.ts';
 import { WorkBudget, type HostOptions } from '../../tool-handlers.ts';
 import { checkRawJson } from '../../shared/json-budget.ts';
 import { probeLimits, TransportBudgetError, validateLimits, type TransportLimits } from '../../shared/limits.ts';
@@ -73,7 +73,8 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
   let drainTimer: NodeJS.Timeout | undefined;
   let unsubscribe: (() => void) | undefined;
   let setupRequests = 0;
-  const handler = createMcpHandler(() => createMcpServer({ ...options, workBudget: work, historyOnly: () => drainDeadline !== undefined }), {
+  const createServerForRequest = createMcpServerFactory({ ...options, workBudget: work, historyOnly: () => drainDeadline !== undefined });
+  const handler = createMcpHandler(createServerForRequest, {
     legacy: 'stateless', maxRequestBodySize: limits.messageBytes, maxSubscriptions: 1, keepAliveMs: 0,
   });
   const nodeHandler = toNodeHandler(handler, { maxRequestBodySize: limits.messageBytes, onerror: () => {} });
@@ -163,7 +164,12 @@ export async function startHttpHost(options: HttpHostOptions): Promise<HttpHost>
       // The setup allowance is nevertheless one actual owner across this Host.
       const setup = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
         && setupMethod(parsed as JSONRPCMessage) !== undefined;
-      rate.accept(key !== undefined);
+      try { rate.accept(key !== undefined); }
+      catch (error) {
+        if (!(error instanceof TransportBudgetError)) throw error;
+        res.writeHead(429, { 'Retry-After': Math.ceil(limits.windowMs / 1000) }).end();
+        return;
+      }
       try {
         if (setup && setupRequests < controlTransportProfile.maximumSetupRequests) {
           setupRequests++; let owned = true;

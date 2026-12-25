@@ -46,7 +46,10 @@ namespace SkylinesLink.Mod.Native
         {
             var outcome = ReadStartupOutcome(startup);
             rejection = outcome == GameLaunchAttachment.Unconfirmed ? "StartupWindowUnavailable" : outcome.ToString();
-            if (startup == IntPtr.Zero || !IsWindow(startup) || IsWindowVisible(startup) || outcome != GameLaunchAttachment.Unconfirmed ||
+            // A visible auxiliary window stays on the launch record. Only the
+            // offered, still hidden main window may enter the cloaked render loop.
+            if (startup == IntPtr.Zero || !IsWindow(startup) || IsWindowVisible(startup) ||
+                outcome is not (GameLaunchAttachment.Unconfirmed or GameLaunchAttachment.VisibleStartupWindow) ||
                 process == 0 || process != GetCurrentProcessId()) return null;
 
             rejection = "CandidateUnavailable";

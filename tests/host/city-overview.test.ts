@@ -8,6 +8,7 @@ import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { requireCityOverview } from '../../src/host/src/game-client/city-overview-result.ts';
 import { requireSimulationProgress } from '../../src/host/src/game-client/simulation-progress-result.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
+import { bindGameRead } from '../../src/host/src/game-client/game-read.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 
@@ -143,6 +144,7 @@ test('城市概览单次转发绑定发现所得实例，无前置context、缓�
     grantEpoch: 3, coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let current: unknown = overview(), discovered = 0, connected = 0, closed = 0;
   const calls: { id: string; revision: string; args: unknown }[] = [];
+  const read = bindGameRead(capabilities.find(item => item.id === 'city.overview')!)!;
   const game = new DiscoveredGameClient({ environment: 'fixture', profile: 'reader',
     coreManifestSha256: connection.coreManifestSha256, userProfile: process.cwd() }, {
     discover: async () => { discovered++; return connection; },
@@ -150,7 +152,7 @@ test('城市概览单次转发绑定发现所得实例，无前置context、缓�
       call: async (id, revision, args) => { calls.push({ id, revision, args }); if (current instanceof Error) throw current; return current; },
       close: async () => { closed++; } }; },
   });
-  const call = (args: unknown = {}) => game.call('city.overview', '2', args, new AbortController().signal);
+  const call = (args: unknown = {}) => read(game, args, new AbortController().signal);
   try {
     await assert.rejects(call({ extra: true }));
     assert.equal(discovered, 0); assert.equal(connected, 0);

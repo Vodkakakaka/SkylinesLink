@@ -539,7 +539,79 @@
     "urn:skylineslink:contract:transport-outside-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:workplace-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
     "urn:skylineslink:contract:capability-search-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
-    "urn:skylineslink:contract:capability-search-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
+    "urn:skylineslink:contract:capability-search-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-asset-resolve-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-assets-page:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:active-mods-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:active-mods-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:asset-search-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:asset-search-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:11": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-history-checkpoint:37": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-journal-record:43": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:42": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:native-operation-capture:12": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:operation-lookup:43": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:lights-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:lights-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:lights-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:traffic-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:traffic-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:traffic-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-apply-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:anarchy-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:anarchy-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:anarchy-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:bulldozer-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:bulldozer-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:bulldozer-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:move-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:move-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:move-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:builder-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:builder-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:builder-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-apply-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:asset-search-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:asset-search-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-asset-resolve-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-assets-page:4": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:reference-save-query:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:reference-save-result:1": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-query:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:catalog-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placement-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-apply-query:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-query:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:networks-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-query:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:placemaker-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-apply-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-query:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-result:2": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-query:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002",
+    "urn:skylineslink:contract:nodes-result:3": "1d2c58d54cc9a01470eee2955f281431b2ca31fc439d1306f34f10191cab5002"
   },
   "capabilityBindings": {
     "system.context": {
@@ -590,7 +662,9 @@
       "39": "2e423c70673287d971c3eb08b25ed1cffa905a30ec2f28f79c18710adffae985",
       "40": "fda7dcd92cc12039851d2b1c28022909bd9d3709c12dfc5f9f9dbe3dee196654",
       "41": "2d2bad0ba5cdfecd19897a644fa021c04ce0de57b054c2e3d9f9efa12d07a38a",
-      "42": "0bfb04caf38118cbda429a47a0c35fab038c65466d17f42373925bcb57d81e25"
+      "42": "0bfb04caf38118cbda429a47a0c35fab038c65466d17f42373925bcb57d81e25",
+      "43": "61887edc76c713ad73d96c4e038a747b75ed8af0b8a2edfb9b49ee7f42fbe38d",
+      "44": "c245dba1af284a2c0884e10ffb61b4a127bf3aea15eee16654d1fd2aafb34de3"
     },
     "guidance.search": {
       "1": "c70cdd06326cfcaae68d674e82c28ce2723f0358e3708c74ae30129e0390eaae"
@@ -792,7 +866,9 @@
     },
     "assets.placement.list": {
       "1": "b10d824439b6178cbea458ab8fc3b014756dabf9293cecd6d0982d5aab19d29f",
-      "2": "9095fe36102b945baa22f0f89211f7aa744c74fa539d2e481a8ef08dc543bb87"
+      "2": "9095fe36102b945baa22f0f89211f7aa744c74fa539d2e481a8ef08dc543bb87",
+      "3": "ffde54ec647d512b15dd456b94908a6ff5efb7b3a0a8601bd714f32cae51b0f9",
+      "4": "13f09de69a2cc6700bd013115bb53e6c192e94728e0a8bd84c3545ed95c916ec"
     },
     "buildings.placement.preflight": {
       "1": "28eabdebf81b03874f9afd5338e33d99160e2fcf01f39d3050ac9a1b7b2ab6c1",
@@ -993,7 +1069,9 @@
       "1": "0d485947ad55a0fb7004abf61ee9b979152379b32b1fd61994ade84dd1f31884"
     },
     "assets.placement.resolve": {
-      "1": "b2215befa9b17b7b7942fb6db96ff292b384406f8cfab541e74e3657c8566843"
+      "1": "b2215befa9b17b7b7942fb6db96ff292b384406f8cfab541e74e3657c8566843",
+      "2": "b6ca1f2d82c14086ead125964c78b69efa6f58172d94625ee37372ee08a7ca10",
+      "3": "91adb0eb3b3df8833326ea632db3c362c99c49b9829add212047f70270d2ecae"
     },
     "transport.line.fare.set": {
       "1": "1984a70b1c6ca55228be1e8d1a7a553c3eeec01ddfcfea9f81b97e0c8e70089f"
@@ -1071,6 +1149,94 @@
     },
     "capabilities.search": {
       "1": "ac2a556104c0a6632bcab3beaf801b0406c87bcff93af932fc78ae8f53197d35"
+    },
+    "mods.active.list": {
+      "1": "ae6cb21c9c5945adafbd31a976ed8edd35d324281cc30e82fb25cc141093f444"
+    },
+    "assets.search": {
+      "1": "bb500586522520a8434c8892cc95540af1bc8498645f451e3dcca16f4aa7b69f",
+      "2": "67da4f0e5954aeb126eb47a5ffd67f22742b464875dd353b16af4dce1732f6f8"
+    },
+    "mods.placemaker.get": {
+      "1": "f0721c6e50514c96c47451053ab5616dfc38b8a263f608577691df9395dce48e",
+      "2": "65eb8005f9d6621ac52b0a82fe29faeb8dbf83caf06960297af756e7ba0bd3d9",
+      "3": "2f4fdf260dc7dd9699d17c816cae9b7271fffc65af37b7fc9373f519c697ae03"
+    },
+    "mods.placemaker.apply": {
+      "1": "bf44967d47babd136b115cfd66c263bde34c3f1a2d4c7807607e34e09d020218"
+    },
+    "mods.catalog.get": {
+      "1": "77b3f0fc939d9080ab525f503236921e429ca3065a7ec3bfd05cea4de65d7f8f",
+      "2": "684e9dce54e8e5840bb8f00537ade44c342871ed94835375d2627a31e9fb8349",
+      "3": "81d3230f63aa85acbb6f49d5bab8c09aa220d0ea79855cd1e21fc50bf5123da9"
+    },
+    "mods.catalog.apply": {
+      "1": "6edbb4a6d89e57d4c8b1e68bdda86b584a2ece55a8c6e90dfe168ba34aa1ca95"
+    },
+    "mods.nodes.get": {
+      "1": "e03927b988041bac00d8d9e86dfb3f2e59800232d7395c4b6fc31494ebab6398",
+      "2": "f5c01fd5759d5d2d0645dff9476bdc054d1c4b468fca322b591ea9343401e3e2",
+      "3": "faef97c89b6fc476a243feb6049edf4f4fa7eab72d6a8cf39c2c3c9ccca56def"
+    },
+    "mods.nodes.apply": {
+      "1": "f1b0c64f7b42d8f0ecd28dcf285c64eaf03eb1df0d69abb24178c9c467442e21",
+      "2": "2eae6cdee427142ccdeebc01a7fb71bac044a19299318f87302057841f22b0d7"
+    },
+    "mods.networks.get": {
+      "1": "d84b3c7772aee822c54977edd2e91638fe237f83b900627d3f0dec0cee2ac554",
+      "2": "16f19b6d34dc02aeeb2b02f208c1af7efade9f0139150db692638525fa8f94d2",
+      "3": "f675271df68294210f4b7205631143ebcf8bdaf31eb8788fca8e61446eafda15"
+    },
+    "mods.networks.apply": {
+      "1": "95a1509b335ea5e4f8425f6e89dfc1d27d60deaa1e3b186843676b49fc6a9fc5",
+      "2": "093bd2c1b41620c8635233659f6b7e698f569b8fdc0054b6e00a57465b552385",
+      "3": "1290dd668a9b889487561a7abf9eac4c501e0ee0bf2982d39384e99ff284b013"
+    },
+    "mods.lights.get": {
+      "1": "c75ead8af0654333264e82bd39ca9e48169ed95515bc8e0408a54b17ced1125b"
+    },
+    "mods.lights.apply": {
+      "1": "ebfd8ebd80c7a9bea61d946ec6153338aea2a7f3f6a2a69fc04083bc68f1b185"
+    },
+    "mods.traffic.get": {
+      "1": "e1210e184e17dc576a4ac45f542939768afcdbb36b1406be7851552fed2e0a40"
+    },
+    "mods.traffic.apply": {
+      "1": "1006e6d75c49f4d1e3753e8dedcebced0738f8b4a0c9d1b934d719302eee361d"
+    },
+    "mods.anarchy.get": {
+      "1": "2445b7c01dbcf0d0914347d1cb34c68ee9e6c783a00dfbadb5cc3b7cc0fb7c64"
+    },
+    "mods.anarchy.apply": {
+      "1": "c6996f1867e5cad0bd10050406f3a0b15779970ec874be9f92bec666dbce4a25"
+    },
+    "mods.bulldozer.get": {
+      "1": "4db829d27c5ba7e39f216f532bc7c4f1b2930be6c7b5ec1b42844f2861775aac"
+    },
+    "mods.bulldozer.apply": {
+      "1": "4a473ddeec035b1b2dccda271846d2dad32b34285ec1ca908fee6003f978a5bb"
+    },
+    "mods.move.get": {
+      "1": "8c790d7c0c6d12a3a6f421e48d045a6184467e52b1979a3614ccecc3bd591ad7"
+    },
+    "mods.move.apply": {
+      "1": "8693ffed1cf3d48dd91e2c3424991fe5d1fefec779fb886f028d296b52605421"
+    },
+    "mods.builder.get": {
+      "1": "c6c07c6da7b2b757b869846599cc1b9cb5da46efe50278e0b4213425fef2f3c9"
+    },
+    "mods.builder.apply": {
+      "1": "a423fdd0904004b656a28dbff1a7e6a910762b7d79806c381efe9a2531c53811"
+    },
+    "mods.placement.get": {
+      "1": "6c9aa939813d90f539e8db6e22fdc80e644008137ea2cbcb3ff5460f548d2100",
+      "2": "7d623935a2c2d2d68cd954bcfef87c4088474980bac2a99da1479e2b6bb94b34"
+    },
+    "mods.placement.apply": {
+      "1": "3eb606fd8e7be6f303f857edb6a673c655d4258148c108750f4f7099194690b3"
+    },
+    "saves.reference.get": {
+      "1": "190baabae2aa4296ef77ac148c43ef41bbc76ad26fc200771bc4e7ca0f9d9306"
     }
   }
 }

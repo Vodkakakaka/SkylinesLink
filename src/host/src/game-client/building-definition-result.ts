@@ -9,14 +9,7 @@ export function readBuildingDefinitionQuery(value: unknown): BuildingDefinitionQ
   const query = value as BuildingDefinitionQueryV4;
   if (!validReadScope(query.scope) || query.asset.index === 0 && query.asset.version === 0)
     throw new GameClientError('INVALID_ARGUMENT', '原生定义需要当前加载的确切资产引用。');
-  return cloneBuildingDefinitionQuery(query);
-}
-
-export function cloneBuildingDefinitionQuery(query: BuildingDefinitionQueryV4): BuildingDefinitionQueryV4 {
-  return { scope: { ...query.scope }, asset: { ...query.asset }, pose: { ...query.pose },
-    ...(query.includeRootValidation !== undefined ? { includeRootValidation: query.includeRootValidation } : {}),
-    ...(query.includeAreaValidation !== undefined ? { includeAreaValidation: query.includeAreaValidation } : {}),
-    ...(query.includeNetworkValidation !== undefined ? { includeNetworkValidation: query.includeNetworkValidation } : {}) };
+  return structuredClone(query);
 }
 
 export function requireBuildingDefinitionResult(query: BuildingDefinitionQueryV4, value: unknown, instanceId?: string): BuildingDefinitionResultV5 {
@@ -26,7 +19,7 @@ export function requireBuildingDefinitionResult(query: BuildingDefinitionQueryV4
   const result = value as BuildingDefinitionResultV5;
   if (result.kind === 'unavailable') return result;
   const { scope, asset, pose, position, rotation, areaNodes, areaDefinitions, definitionBounds, areaValidation, networkValidation, netCourses } = result;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       (result.rootValidation !== undefined) !== (query.includeRootValidation === true) ||
       (areaValidation !== undefined) !== (query.includeAreaValidation === true) ||
       (networkValidation !== undefined) !== (query.includeNetworkValidation === true) ||
@@ -58,7 +51,7 @@ export function requireBuildingRelocationResult(query: BuildingRelocationQueryV2
   const result = value as BuildingRelocationDefinitionV2;
   if (result.kind === 'unavailable') return result;
   const { scope, building, pose, from, to, rootValidation } = result;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       building.index !== query.building.index || building.version !== query.building.version ||
       pose.x !== query.pose.x || pose.z !== query.pose.z || pose.headingDegrees !== query.pose.headingDegrees ||
       to.position[0] !== Math.fround(pose.x) || to.position[2] !== Math.fround(pose.z) ||
@@ -89,7 +82,7 @@ export function requireBuildingUpgradeDefinition(query: BuildingUpgradeDefinitio
   const { scope, areaValidation, newAreas, networkValidation, newNetworkCourses, objectSite, constructionQuote: quote,
     nativeCost, objectApplication } = result;
   const issues = objectSite?.kind === 'observed' ? objectSite.issues.length : undefined;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       !matchesBuildingUpgradeTarget(query, result) || !unitRotation(result.rotation) ||
       (result.nativeCost !== undefined) !== (query.includeCost === true) ||
       (result.objectSite !== undefined) !== (query.includeObjectSite === true) ||

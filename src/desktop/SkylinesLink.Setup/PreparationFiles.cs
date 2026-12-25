@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using SkylinesLink.Deployment;
 
 namespace SkylinesLink.Setup;
 
@@ -67,6 +68,21 @@ internal sealed class PreparationFiles : IDisposable
         catch { handle.Dispose(); throw; }
     }
 
+    // 文件和目录都算已有条目。访问失败不能当作可以新建或清理。
+    public static bool EntryExists(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    public FileStream? OpenReadIfPresent(string path)
+    {
+        // Only a missing entry is absence. An inaccessible file or an invalid parent is an error.
+        try { return OpenRead(path); }
+        catch (Win32Exception error) when (error.NativeErrorCode == 2) { return null; }
+    }
+
     public FileStream OpenRead(string path, bool exclusive = false, bool forRemoval = false)
     {
         HoldDirectory(Path.GetDirectoryName(path)!, false);
@@ -93,21 +109,15 @@ internal sealed class PreparationFiles : IDisposable
     public void PublishFile(FileStream file, string destination, bool replaceExisting = false)
         => Publish(file.SafeFileHandle, destination, replaceExisting);
 
-    public static void RemoveFile(FileStream file) => MarkForRemoval(file.SafeFileHandle);
+    public static void RemoveFile(FileStream file) => HeldFile.MarkForRemoval(file.SafeFileHandle);
 
     public void RemoveDirectory(string path)
     {
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         var directory = directories[path];
-        MarkForRemoval(directory);
+        HeldFile.MarkForRemoval(directory);
         directory.Dispose();
         directories.Remove(path);
-    }
-
-    private static void MarkForRemoval(SafeFileHandle handle)
-    {
-        byte delete = 1;
-        if (!SetFileDisposition(handle, 4, ref delete, 1)) throw new Win32Exception();
     }
 
     // The caller closes all staged children before the same held directory moves.
@@ -126,22 +136,7 @@ internal sealed class PreparationFiles : IDisposable
     {
         destination = Path.GetFullPath(destination);
         HoldDirectory(Path.GetDirectoryName(destination)!, false);
-        // 仅将同一个已核句柄改名；载荷路径不移动。普通 rename 尊重目标的在用 pins，
-        // 不采用 POSIX 替换或删除旧目标。调用方必须先关闭自己的目标只读句柄。
-        // Win32 FILE_RENAME_INFO 要求终止 NUL，FileNameLength 本身不包含它。
-        var name = (destination + '\0').ToCharArray();
-        var nameOffset = checked((int)Marshal.OffsetOf<RenameInformation>(nameof(RenameInformation.FirstName)));
-        var size = checked(nameOffset + name.Length * sizeof(char));
-        var information = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.WriteInt32(information, 0, replaceExisting ? 1 : 0);
-            Marshal.WriteIntPtr(information, checked((int)Marshal.OffsetOf<RenameInformation>(nameof(RenameInformation.Root))), IntPtr.Zero);
-            Marshal.WriteInt32(information, checked((int)Marshal.OffsetOf<RenameInformation>(nameof(RenameInformation.NameBytes))), destination.Length * sizeof(char));
-            Marshal.Copy(name, 0, IntPtr.Add(information, nameOffset), name.Length);
-            if (!SetFileInformationByHandle(handle, 3, information, (uint)size)) throw new Win32Exception();
-        }
-        finally { Marshal.FreeHGlobal(information); }
+        HeldFile.Rename(handle, destination, replaceExisting);
     }
 
     private static FileInformation Inspect(SafeFileHandle handle)
@@ -164,29 +159,12 @@ internal sealed class PreparationFiles : IDisposable
         public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RenameInformation
-    {
-        public uint ReplaceIfExists;
-        public IntPtr Root;
-        public uint NameBytes;
-        public char FirstName;
-    }
-
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, out FileInformation information);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, IntPtr information, uint size);
-
-    [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", ExactSpelling = true, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetFileDisposition(SafeFileHandle file, int informationClass, ref byte information, uint size);
 }
 
 internal sealed class PreparationDirectoryException(Exception cause) : IOException("Could not create an installation directory.", cause);

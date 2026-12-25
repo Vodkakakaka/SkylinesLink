@@ -53,8 +53,9 @@ namespace SkylinesLink.RuntimeProbe
                 ConnectionSettingsText.Format(ConnectionNotice.ServiceRunning, "ZH-hans") == chinese,
                 "the same service fact follows the chosen supported language and uses English fallback"); checks++;
             Program.Assert(ConnectionSettingsText.ProfileAccess(null, "zh-HANS") == "所选连接尚未授权。" &&
+                ConnectionSettingsText.ProfileAccess((GrantScope.None, false), "zh-HANS").Contains("已撤销") &&
                 ConnectionSettingsText.ProfileAccess((GrantScope.Read, false), "zh-HANS") == "所选连接当前允许读取。本机 HTTP 未授权。",
-                "missing and read-only profiles have separate current access descriptions"); checks++;
+                "missing, revoked and read-only profiles have separate current access descriptions"); checks++;
             Program.Assert(ConnectionSettingsText.ProfileAccess((GrantScope.Read | GrantScope.Control, true), "en-US") ==
                 "The selected profile can read, control the game. Local HTTP is authorized.",
                 "the view renders partial permissions and HTTP authorization from the grant"); checks++;

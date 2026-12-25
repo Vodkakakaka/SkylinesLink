@@ -10,7 +10,6 @@ export function readObjectNameQuery(value: unknown): ObjectNameQuery {
   return { scope: { ...query.scope }, object: { ...query.object } };
 }
 
-
 export function requireObjectNameResult(query: ObjectNameQuery, value: unknown, instanceId?: string): ObjectNameResultV2 {
   const invalid = () => new GameClientError('INVALID_GAME_RESULT', '命名回包与原对象、加载代次或作用范围不符。');
   try { requireContract(schemaIds.ObjectNameResultV2, value); }
@@ -18,7 +17,7 @@ export function requireObjectNameResult(query: ObjectNameQuery, value: unknown, 
   const result = value as ObjectNameResultV2;
   if (result.kind === 'unavailable') return result;
   const { scope, requested, target, targetType, streetSegmentSlots, customName, nativeLabel } = result;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       requested.index !== query.object.index || requested.version !== query.object.version || isNullRef(target) ||
       (targetType === 'street') !== (streetSegmentSlots !== null) ||
       targetType !== 'street' && targetType !== 'vehicle' && (target.index !== requested.index || target.version !== requested.version) ||

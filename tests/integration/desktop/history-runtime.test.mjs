@@ -53,6 +53,28 @@ async function nativeRead(request) {
   return { code: result.code, value: result.code === 0 ? JSON.parse(result.bytes.toString('utf8')) : null, bytes: result.bytes };
 }
 
+test('固定入口与运行中授权管道核实对端，拒绝非法档案并回读撤销', { timeout: 20000 }, async () => {
+  const environment = `probe-${randomBytes(12).toString('hex')}`;
+  const runtime = owned(runtimeProbe, ['--local-access-probe', environment, processProbe], { deadline: 15000 });
+  const lines = createInterface({ input: runtime.child.stdout, crlfDelay: Infinity });
+  const request = (action, profile = 'local') => execFileSync(processProbe,
+    ['local-access-fixture', environment, String(runtime.child.pid), action, profile],
+    { windowsHide: true, encoding: 'utf8', timeout: 4500 }).trim();
+  try {
+    assert.equal((await lines[Symbol.asyncIterator]().next()).value, 'ready');
+    assert.equal(request('Read', 'not a profile'), 'Denied');
+    assert.equal(request('Read'), 'Applied');
+    assert.equal(request('Reconnect'), 'Busy');
+    assert.equal(request('Revoke'), 'Applied');
+    runtime.child.stdin.end('stop\n');
+    assert.equal((await runtime.closed).code, 0);
+  } finally {
+    lines.close();
+    if (!runtime.child.stdin.writableEnded) runtime.child.stdin.end();
+    await runtime.closed;
+  }
+});
+
 test('真实Runtime journal→publisher→SLHC→Native：正常关闭持久取消，同key/ID完整历史一致', { timeout: 20000 }, async () => {
   const environment = `probe-${randomBytes(12).toString('hex')}`;
   const fixture = JSON.parse(execFileSync(processProbe, ['history-root', environment], { windowsHide: true, encoding: 'utf8', timeout: 5000 }));

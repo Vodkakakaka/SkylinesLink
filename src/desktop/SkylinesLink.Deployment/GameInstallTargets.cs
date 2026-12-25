@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -20,14 +19,18 @@ internal static class GameInstallTargets
     internal const string SteamAppId = "949230";
     private static readonly StringComparer WindowsPath = StringComparer.OrdinalIgnoreCase;
 
-    internal static IDisposable AcquireCreationSlot()
+    internal static IDisposable AcquireCreationSlot() => TryAcquireCreationSlot() ??
+        throw new InvalidOperationException("SkylinesLink 正在启动游戏或处理本地模组，请在当前操作完成后重试。");
+
+    internal static IDisposable? TryAcquireCreationSlot()
     {
         var slot = new Mutex(false, "SkylinesLink.SteamGameCreation",
             new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true }, out _);
         try
         {
             if (slot.WaitOne(0)) return new CreationSlot(slot);
-            throw new InvalidOperationException("SkylinesLink 正在启动游戏或处理本地模组，请在当前操作完成后重试。");
+            slot.Dispose();
+            return null;
         }
         catch (AbandonedMutexException) { return new CreationSlot(slot); }
         catch { slot.Dispose(); throw; }
@@ -116,11 +119,13 @@ internal static class GameInstallTargets
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return true; }
     }
 
-    internal static bool IsGameRunning()
+    internal static bool IsGameRunning() => GameProcessIds().Length != 0;
+
+    internal static int[] GameProcessIds()
     {
         var games = Process.GetProcessesByName("Cities2");
-        foreach (var game in games) game.Dispose();
-        return games.Length != 0;
+        try { return Array.ConvertAll(games, static game => game.Id); }
+        finally { foreach (var game in games) game.Dispose(); }
     }
 
     private static bool IsAtOrInside(string path, string directory) =>

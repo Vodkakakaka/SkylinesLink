@@ -7,6 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="ProcessProbe.cs" />
+    <Compile Include="../../../src/shared/Installation/LocalAccessProtocol.cs" Link="LocalAccessProtocol.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/LocalAccessCommand.cs" Link="LocalAccessCommand.cs" />
+    <Compile Include="../../../src/desktop/SkylinesLink.Launcher/LauncherDiagnostics.cs" Link="LauncherDiagnostics.cs" />
     <Compile Include="HistoryProbe.cs" />
     <Compile Include="TaskRuleProbe.cs" />
     <Compile Include="QuietGameWindowProbe.cs" />

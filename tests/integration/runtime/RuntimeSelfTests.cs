@@ -14,6 +14,7 @@ using SkylinesLink.Application.Operations;
 using SkylinesLink.Contracts;
 using SkylinesLink.Infrastructure.Connection;
 using SkylinesLink.Mod.Connection;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -315,6 +316,8 @@ namespace SkylinesLink.RuntimeProbe
             AuthorizationState.ValidateIdentifier("CON");
             Check(AuthorizationState.NormalizeEnvironment("COM0") == "com0", "profile and environment identifier semantics");
             Reject<ArgumentException>(() => AuthorizationState.NormalizeEnvironment("CON"), "reserved environment");
+            Reject<ArgumentException>(() => AuthorizationState.NormalizeEnvironment("lPt9.txt"), "reserved device stem before extension");
+            Reject<InvalidDataException>(() => CoreInstallationPaths.ResolveCorePath(Path.GetTempPath(), "bin/COM².dll"), "reserved device suffix in a manifest path");
         }
         private static void CheckProofVectors()
         {
@@ -504,6 +507,7 @@ namespace SkylinesLink.RuntimeProbe
             }
             var profile = new AuthorizationProfile("CON", 1, GrantScope.Read, HandshakeProof.RandomHex(), null);
             Reject<ArgumentException>(() => new AuthorizationState("test", 1, 0, new[] { profile }), "inactive authority must be empty");
+            Reject<ArgumentException>(() => new AuthorizationState("test", 2, 0, Array.Empty<AuthorizationProfile>()), "inactive authority must be the initial revision");
             Reject<ArgumentException>(() => new AuthorizationState("test", 2, 1, new[] { profile, profile }), "duplicate profile rejected");
             Reject<InvalidOperationException>(() => new AuthorizationState("test", AuthorizationState.MaximumCounter, 1, new[] { profile }).Activate(), "revision exhaustion fails closed");
             using (var fixture = new Fixture())

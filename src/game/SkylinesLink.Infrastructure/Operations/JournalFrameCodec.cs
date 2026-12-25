@@ -140,6 +140,7 @@ namespace SkylinesLink.Infrastructure.Operations
             40 => SchemaIds.OperationJournalRecordV40,
             41 => SchemaIds.OperationJournalRecordV41,
             42 => SchemaIds.OperationJournalRecordV42,
+            43 => SchemaIds.OperationJournalRecordV43,
             _ => throw new UnsupportedJournalVersionException()
         };
         private static void ReadExactly(Stream stream, byte[] value, int offset, int length)
@@ -241,6 +242,9 @@ namespace SkylinesLink.Infrastructure.Operations
                     ["expectedCount"] = count.ExpectedCount, ["desiredCount"] = count.DesiredCount };
             if (value is TransportLineDeleteTarget deletion)
                 return new JObject { ["line"] = new JObject { ["index"] = deletion.Index, ["version"] = deletion.Version } };
+            if (value is ModActionTarget action)
+                return new JObject { ["action"] = action.ActionId, ["subject"] = action.Subject,
+                    ["parametersSha256"] = action.ParametersSha256 };
             if (value is CityPolicyTarget cityPolicy)
             {
                 var command = new JObject {
@@ -379,6 +383,7 @@ namespace SkylinesLink.Infrastructure.Operations
             34 => new TransportLineVehicleCountTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!,
                 (int)value["expectedCount"]!, (int)value["desiredCount"]!),
             35 => new TransportLineDeleteTarget((int)value["line"]!["index"]!, (int)value["line"]!["version"]!),
+            43 => new ModActionTarget((string)value["action"]!, (string)value["subject"]!, (string)value["parametersSha256"]!),
             41 or 42 => new CityPolicyTarget((int)value["policy"]!["index"]!, (int)value["policy"]!["version"]!,
                 ReadCityPolicyValue(value["expected"]!), ReadCityPolicyValue(value["desired"]!),
                 value["replaces"] is JObject peer ? ((int)peer["index"]!, (int)peer["version"]!) : ((int, int)?)null,

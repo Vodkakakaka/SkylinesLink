@@ -1,18 +1,17 @@
 import { requireContract, schemaIds, type BuildingInspection, type BuildingInspectionQuery } from '@skylineslink/contracts';
 import { GameClientError } from './game-client.ts';
 import { measureJson } from '../shared/json-budget.ts';
+import { validReadScope } from './read-scope.ts';
 import { probeLimits } from '../shared/limits.ts';
 
 const invalid = () => new GameClientError('INVALID_GAME_RESULT', '建筑观察的对象、作用域或直接引用覆盖不一致，请重新读取。');
-const validGeneration = (value: string) => /^[1-9][0-9]{0,18}$/.test(value) &&
-  (value.length < 19 || value <= '9223372036854775807');
 
 /** Freeze declared values before an asynchronous game call can mutate its input. */
 export function copyBuildingInspectionQuery(value: unknown): BuildingInspectionQuery {
   try { requireContract(schemaIds.BuildingInspectionQuery, value); }
   catch { throw new GameClientError('INVALID_ARGUMENT', '建筑读取参数不符合契约。'); }
   const query = value as BuildingInspectionQuery;
-  if (query.target.kind === 'entityRef' && !validGeneration(query.target.ref.generation))
+  if (query.target.kind === 'entityRef' && !validReadScope(query.target.ref))
     throw new GameClientError('INVALID_ARGUMENT', '加载代次必须是有效的正整数文本。');
   return { target: query.target.kind === 'selectedInfo' ? { kind: 'selectedInfo' } :
     { kind: 'entityRef', ref: { ...query.target.ref } }, ...(query.relationLimit === undefined ? {} : { relationLimit: query.relationLimit }) };
@@ -26,13 +25,10 @@ export function requireBuildingInspection(query: BuildingInspectionQuery, value:
   } catch { throw invalid(); }
   const result = value as BuildingInspection;
   if (result.kind === 'unavailable') return result;
-  if (!validGeneration(result.scope.generation) || expectedInstanceId !== undefined && result.scope.instanceId !== expectedInstanceId ||
-    result.object.index === 0 && result.object.version === 0) throw invalid();
-  if (query.target.kind === 'entityRef') {
-    const reference = query.target.ref;
-    if (reference.instanceId !== result.scope.instanceId || reference.generation !== result.scope.generation ||
-      reference.index !== result.object.index || reference.version !== result.object.version) throw invalid();
-  }
+  const reference = query.target.kind === 'entityRef' ? query.target.ref : undefined;
+  if (!validReadScope(result.scope, expectedInstanceId, reference) ||
+      result.object.index === 0 && result.object.version === 0 ||
+      reference && (reference.index !== result.object.index || reference.version !== result.object.version)) throw invalid();
   if (result.kind === 'unsupported') return result;
   if (result.selectionSource !== query.target.kind || result.relationLimit !== (query.relationLimit ?? 8) ||
     result.capture.endedAtUnixMs < result.capture.startedAtUnixMs || result.prefab.ref.index === 0 && result.prefab.ref.version === 0) throw invalid();

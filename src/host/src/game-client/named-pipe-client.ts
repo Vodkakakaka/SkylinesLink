@@ -1,6 +1,7 @@
 import { createConnection, type Socket } from 'node:net';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { schemaIds, requireContract, capabilities, type RegisteredBinding, type WireAuthenticateV2, type WireChallengeV2, type WireAuthenticatedV2, type WireError, type WireResult } from '@skylineslink/contracts';
+import { schemaIds, requireContract, type RegisteredBinding, type WireAuthenticateV2, type WireChallengeV2, type WireAuthenticatedV2, type WireError, type WireResult } from '@skylineslink/contracts';
+import { productCapability } from '../catalog/catalog.ts';
 import { parseRawContractJson, measureJson } from '../shared/json-budget.ts';
 import { probeLimits, validateLimits, type TransportLimits } from '../shared/limits.ts';
 import { GameClientError, type GameClient, type GameClosing } from './game-client.ts';
@@ -199,7 +200,7 @@ export class NamedPipeGameClient implements GameClient {
     // #send encodes the request synchronously. Keep the same owned selector for reply correlation.
     const request = { kind: 'request', requestId, capabilityId, schemaRevision, arguments: buildingQuery ?? moduleQuery ?? args };
     requireContract(schemaIds.WireRequest, request);
-    const capability = capabilities.find(c => c.id === capabilityId && c.schemaRevision === schemaRevision);
+    const capability = productCapability(capabilityId, schemaRevision);
     const reply = await this.#send(requestId, request, { capabilityId, schemaRevision }, signal, capability?.effect === 'write', query, moduleQuery, buildingQuery) as WireResult;
     return reply.result;
   }

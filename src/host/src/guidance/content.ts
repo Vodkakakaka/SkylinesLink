@@ -1,5 +1,5 @@
 import { deepFreeze } from '../../../../contracts/ts/runtime.ts';
-import { productCapabilities } from '../catalog/catalog.ts';
+import { productCapability } from '../catalog/catalog.ts';
 
 export interface PublicGuideTranslation {
   readonly guideId: string;
@@ -13,7 +13,7 @@ export interface PublicGuideTranslation {
 
 function references(...ids: string[]): PublicGuideTranslation['capabilityRefs'] {
   return ids.map(id => {
-    const capability = productCapabilities.find(candidate => candidate.id === id);
+    const capability = productCapability(id);
     if (capability === undefined) throw new Error('Missing public guide capability: ' + id);
     return { capabilityId: capability.id, schemaRevision: capability.schemaRevision };
   });
@@ -21,17 +21,24 @@ function references(...ids: string[]): PublicGuideTranslation['capabilityRefs'] 
 
 const gettingStartedRefs = references(
   'system.context', 'operations.get', 'guidance.search', 'guidance.get', 'capabilities.describe',
-  'tasks.list', 'capabilities.search', 'city.overview', 'milestones.get', 'milestones.close',
+  'tasks.list', 'tasks.resume.get', 'capabilities.search', 'city.overview', 'system.modules.get',
+);
+const progressionRefs = references(
+  'system.context', 'city.overview', 'tasks.context.issue', 'operations.get', 'milestones.get', 'milestones.close',
   'progression.get', 'progression.land.get', 'progression.land.purchase', 'progression.development.list',
-  'progression.development.unlock', 'simulation.progress.get',
+  'progression.development.unlock', 'simulation.progress.get', 'simulation.speed.set', 'simulation.advance',
+  'simulation.advance.cancel',
 );
 const operationRefs = references(
-  'operations.get', 'simulation.speed.set', 'simulation.advance', 'simulation.advance.cancel',
+  'operations.get', 'capabilities.describe', 'system.context', 'tasks.list',
   'saves.create', 'saves.overwrite', 'saves.overwrite.recover', 'saves.list', 'saves.local.fingerprint',
   'saves.autosave.get', 'saves.autosave.set', 'saves.reopen', 'tasks.create.get',
   'tasks.goal.revise.get', 'tasks.stop', 'tasks.stop.get',
 );
-const moduleRefs = references('system.modules.get', 'system.context', 'capabilities.describe');
+const moduleRefs = references('system.modules.get', 'system.context', 'capabilities.describe',
+  'mods.active.list', 'assets.search', 'assets.placement.resolve', 'capabilities.search', 'operations.get',
+  'saves.list', 'saves.reference.get', 'mods.catalog.get', 'mods.catalog.apply',
+  'mods.placement.get', 'mods.placement.apply', 'mods.placemaker.get', 'mods.placemaker.apply');
 const planningRefs = references(
   'system.context', 'tasks.resume.get', 'saves.continue.get', 'saves.continue', 'system.resources.get',
   'game.maps.list', 'game.new', 'game.launch', 'game.launch.get', 'game.launch.release',
@@ -44,115 +51,79 @@ const constructionRefs = references(
   'buildings.build', 'buildings.inspect', 'buildings.upgrades.definition.get', 'buildings.upgrades.install',
 );
 
+const waterRefs = references(
+  'system.context', 'capabilities.describe', 'utilities.overview.get', 'buildings.search', 'buildings.infrastructure.get',
+  'utilities.edge.get', 'network.node.get', 'utilities.facility.get', 'utilities.outside.list',
+);
+
 const transportRefs = references(
-  'system.context', 'transport.outside.list', 'network.node.get', 'transport.stops.list', 'transport.stop.lines.get',
+  'system.context', 'transport.lines.list', 'transport.line.waypoints.get', 'transport.line.settings.get',
+  'transport.line.vehicles.get', 'transport.stops.list', 'transport.stop.lines.get', 'transport.outside.list', 'network.node.get',
   'transport.line.segments.get', 'transport.segment.path.get', 'economy.parking.get', 'city.policies.get',
 );
 
 /** Public packaged text. Capability schemas and runtime evidence remain separate authorities. */
 export const guideTranslations = deepFreeze([
   {
-    guideId: 'getting-started', revision: '38', language: 'en',
-    title: 'Getting started with the current build',
-    summary: 'Discover the packaged guidance and declared capabilities, check the current connection, and distinguish the development foundation from a playable game integration.',
+    guideId: 'getting-started', revision: '39', language: 'en',
+    title: 'Connect to a city and check access',
+    summary: 'Find tools, verify permissions and identify the loaded city before reading a live result or resuming a task.',
     capabilityRefs: gettingStartedRefs,
-    bodyMarkdown: `# Start with what this build provides
+    bodyMarkdown: `# Connect to the right city
 
-SkylinesLink is in development. Use the current tool list to discover supported actions. For live observations, check each result's scope and source availability.
+For an inspection, use Read access. Check the saved profile with the installed Launcher’s \`--cli connection-status\`. Keep the same \`--environment\` and \`--profile\` throughout. With the player’s approval, \`--cli authorize-local-read\` sets up first access. Changing an existing grant, controlling the game and starting it each require the appropriate approval.
 
-## Discover before making a claim
+If the installation is unavailable, run \`--cli doctor\`. With the game running, \`--cli reconnect\` asks the mod to use saved permissions and leaves settings drafts untouched. If the first read found no endpoint, try \`skylines_context\` when the game is ready. Open a new MCP session after changing permissions or switching to a different game process.
 
-1. Use the first page of the MCP tool list or search with \`capabilities.search\` (\`skylines_capability_search\`). For example, \`{"match":"saves","effect":"read"}\` finds save-related reads. Pass the same filters with \`offset\` set to \`nextOffset\` until it is null. Use \`guidance.search\` (\`skylines_guidance_search\`) to locate a relevant public guide, then \`guidance.get\` (\`skylines_guidance_get\`) to read it. Check the returned guide ID, revision and language. These guides are bundled product content; reading them requires no private AI skill or global prompt installation.
-2. Use \`capabilities.describe\` (\`skylines_capability_describe\`) to inspect a declared capability's current input/output schemas and revision. A description is not a live city observation, permission grant or proof that a proposed action meets current game requirements.
-3. Use \`system.context\` (\`skylines_context\`) for the connected instance and loading generation. Bind current object references to both. When available, \`cityId\` links saves from the same playthrough. Identify the loaded save with \`sourceSaveAssetId\` and \`sourceSaveProviderId\`. The provider is \`local\`, \`cloud:<provider>\`, or null when unresolved. Compare \`sourceSaveFingerprint\` with the original save receipt to check the exact local version.
+## Check the loaded world
 
-If the game connection record or its endpoint was absent on the first read, call \`skylines_context\` again after the game is available. Once an instance has been authenticated, use a new MCP session to connect to a different instance.
-4. Use \`operations.get\` (\`skylines_operation_get\`) only for an existing operation ID or original submission key that you actually know. Read the operation-status guide before interpreting uncertainty or history.
-5. Use \`tasks.list\` (\`skylines_tasks_list\`, Read permission) to find a retained task and its confirmed versions in the active connection. The operation-status guide covers task creation, goal revisions, stopping and reading decisions after an interrupted reply.
-6. Use \`system.modules.get\` (\`skylines_module_runtime_get\`) to observe the current process's module-loader registry when that source is available. Read the module-runtime guide before interpreting its coverage or paging the same snapshot.
-7. Call \`city.overview\` revision \`2\` (\`skylines_city_overview\`) with \`{}\` and Read permission for population, player money, simulation-speed settings and the native clock in the currently loaded city. Bind the result to its instance and loading generation; the persistent city ID may be unknown. These observations are not a complete city survey. Capture frames describe when the values were read; \`sourceUpdatedFrame: null\` means source update times are unknown. When \`treasury.unlimited\` is true, its value is the game's effective money limit, not a finite balance. Preserve each group's \`unavailable\` and reason instead of substituting zero or discarding the other available groups. This read does not load a city or advance simulation.
+1. Call \`system.context\` (\`skylines_context\`) with \`{}\`. At the main menu, use \`menuGeneration\` for loading, including an initial value of \`"0"\`. During loading or when unavailable, wait for a new observation. Only \`ready\` provides a current city.
+2. Build \`scope\` from \`instanceId\` and \`world.generation\`. After each load, discard old object references, quotes and previews. \`world.cityId\` may be unknown. For a save, compare \`sourceSaveAssetId\` and \`sourceSaveProviderId\`. A provider can be \`local\`, \`cloud:<provider>\` or unknown. A local overwrite may keep the asset ID. Compare \`sourceSaveFingerprint\` with the save receipt to verify the exact version.
+3. Call \`city.overview\` (\`skylines_city_overview\`) with \`{}\` for population, funds, simulation and clock. Check the returned scope and any unavailable groups. If the connection is offline, say which observations you could not obtain.
 
-When continuing from a save, read the current source save and generation first. Use the task ID and original operation keys retained by the client to recover the task goal and action receipts. Reuse verified progress and refresh entity references, quotes and current eligibility. Exact saved versions can be selected by their observed fingerprint.
+## Choose a task
 
-The selected speed is a setting, and \`smoothSpeed\` is the native smoothed-speed observation. Neither a positive selected speed nor unchanged capture frames proves whether simulation is advancing now. \`selectedPaused\` means only that the selected speed is zero; \`pauseReason\` and \`advancingNow\` remain unknown (\`null\`). The native clock supplies its year, day/year fractions, days per year, epoch and evaluation frame. Preserve those values without inventing a conventional calendar date or treating the evaluation frame as the source's last refresh.
+Use \`guidance.search\` (\`skylines_guidance_search\`) and \`guidance.get\` (\`skylines_guidance_get\`) for a bundled guide. Check its revision and language. With \`capabilities.search\` (\`skylines_capability_search\`), try \`{"match":"saves","effect":"read"}\` and follow \`nextOffset\` with unchanged filters. Inspect arguments and results through \`capabilities.describe\` (\`skylines_capability_describe\`). Tools and guides can be discovered without loading a city.
 
-Use skylines_simulation_progress_get with {} and Read permission. For a window of at least 250 ms, divide advancedFrames or renderedFrames by elapsedMicroseconds and multiply by 1,000,000 for each rate per second. Dividing processCpuMicroseconds by elapsedMicroseconds gives the average number of logical cores occupied by the game process. A null counter is unavailable. Compare the same city and workload across modes.
-
-Use skylines_progression_get with Read permission for the current development point balance, effective land permits, and milestone reward definitions. The map count describes registered land. The 529 Tiles settings describe configuration. The observed starting grant, remaining permits and effective rewards describe the loaded save. The achievement flag reports current game eligibility. The Fixer monitoring field describes the current system state.
-
-Use skylines_land_get with kind tiles for registered land or quote for the current native map tile selection. A quote carries the effective permits, cash, cost and upkeep change for that exact selection. When restrictions is empty and the user has requested the purchase, call skylines_land_purchase with Control, the quote scope, selectionFingerprint, tile count, cost and upkeep change. Keep the original submission key and read the result before deciding whether further work is needed. Read with the new generation after a load.
-
-Use skylines_development_nodes_list with the current city scope, a page limit from 1 to 12, and afterEntityIndex set to null for the first page. Use nextAfterEntityIndex for the next page in that scope. An eligible node meets the observed point cost, service and alternative prerequisite checks. Each page is a fresh observation. With Control permission, use skylines_development_node_unlock with the observed scope, node identity and point cost. Keep the original submission key to recover the result.
-
-Read skylines_milestone_get. When the user requests closing and pending.close is AVAILABLE, call skylines_milestone_close with Control, a submission key for the observed scope, and the pending index, entityIndex and entityVersion. Query the original key for the verified close. A changed popup requires a fresh observation and request.
-
-Reading context or operation status does not start the game, load a save, or operate the player's mouse or keyboard. The text in a guide, a declared schema and a successful MCP connection do not establish current funds, unlocks, installed content, game permissions or buildable geometry.
-
-Read the \`building-inspection\` guide to build a road, zone its frontage, place a standalone building or inspect a current building. With the installed Launcher, use \`--cli tools\`, \`--cli describe <capability-id>\` and \`--cli call <tool> --json-file <file>\` to discover and invoke the same tools as in MCP.
-
-## Report the actual boundary
-
-If the game is unavailable, say that current city information cannot be obtained through this connection. Do not present examples, earlier observations or guide text as the current city. Do not claim that a planned capability exists merely because a workflow mentions it conditionally.
-
-The current tool list and capability descriptions are the source for this connection's declared capabilities. A normal setup still uses the AI client's own MCP connection flow. These guides do not change that client's settings or guarantee that it will automatically read or follow them.`,
+- For crowding or a water shortage, read \`transport-observation\` or \`water-supply\`. Keep an inspection read-only.
+- For simulation, land or unlocks, read \`city-progression\`. For roads, zoning or buildings, read \`building-inspection\`. For loading and planning, read \`planning\`.
+- For loaded modules, read \`module-runtime\` and use \`system.modules.get\` (\`skylines_module_runtime_get\`).
+- To resume, find the task with \`tasks.list\` (\`skylines_tasks_list\`) and check \`tasks.resume.get\` (\`skylines_task_resume_get\`). Read \`operation-status\`. Use \`operations.get\` (\`skylines_operation_get\`) with the original operation ID or submission key before deciding what remains. Keep confirmed steps and recheck their effects in the loaded city.`,
   },
   {
-    guideId: 'getting-started', revision: '38', language: 'zh-CN',
-    title: '从当前构建开始使用',
-    summary: '查找随包指引与已声明能力，核对当前连接，区分开发基座与能够实际游玩的游戏集成。',
+    guideId: 'getting-started', revision: '39', language: 'zh-CN',
+    title: '接入游戏并核对当前城市',
+    summary: '查看连接权限，确认加载的是哪座城市、哪个存档，再按任务找到工具或接续之前的进度。',
     capabilityRefs: gettingStartedRefs,
-    bodyMarkdown: `# 先确认当前构建提供什么
+    bodyMarkdown: `# 先确认连接和城市
 
-SkylinesLink 仍在开发。当前可用动作以工具清单为准。读取城市事实时，核对每次结果的加载范围和原生来源是否可用。
+只查城市时使用 Read 权限。先用固定启动器的 \`--cli connection-status\` 查看已存权限，所有命令沿用同一组 \`--environment\` 和 \`--profile\`。玩家委托首次查询时可用 \`--cli authorize-local-read\`。调整已有授权、控制游戏和启动游戏都要有对应的玩家委托。
 
-## 先发现能力，再作判断
+安装异常时用 \`--cli doctor\` 检查。游戏已开时，\`--cli reconnect\` 让模组按已存权限重连，保留设置草稿。首次查询找不到游戏端点时，等游戏就绪后再查 \`skylines_context\`。改过权限或切换游戏进程后，重新建立 MCP 会话。
 
-1. 从 MCP 工具列表首页进入，或用 \`capabilities.search\`（\`skylines_capability_search\`）检索。例如 \`{"match":"存档","effect":"read"}\` 用于查找与存档相关的读取工具。保留筛选条件，将 \`nextOffset\` 传给 \`offset\` 继续，直到返回 null。用 \`guidance.search\` (\`skylines_guidance_search\`) 查找相关公共指引，再用 \`guidance.get\` (\`skylines_guidance_get\`) 阅读，核对返回的指引 ID、修订版与语言。这些内容随产品提供，读取它们不要求安装私人 AI 技能或修改全局提示词。
-2. 用 \`capabilities.describe\` (\`skylines_capability_describe\`) 查看已声明能力当前的输入、输出 schema 与修订版。能力说明不是当前城市观测，不授予权限，也不证明某项操作满足当前游戏条件。
-3. 用 \`system.context\`（\`skylines_context\`）获取连接实例与加载代次，当前对象引用须同时绑定这两个值。原版同一玩局的存档可通过 \`cityId\` 关联。用 \`sourceSaveAssetId\` 和 \`sourceSaveProviderId\` 识别本次加载，提供方为 \`local\`、\`cloud:<提供方>\` 或未知的 null。取得 \`sourceSaveFingerprint\` 时可与原保存回执核对确切本地版本。
+## 确认加载范围
 
-首次查询若缺少游戏连接记录，或记录指向的端点不存在，可在游戏就绪后再次调用 \`skylines_context\`。实例认证成功后，切换实例需要新的 MCP 会话。
-4. 只有确实掌握已有操作 ID 或原提交键时，才用 \`operations.get\`（\`skylines_operation_get\`）查询。解释未知结果或历史信息前，先阅读操作状态指引。
-5. 用 \`tasks.list\`（\`skylines_tasks_list\`，需要 Read 权限）在当前连接查找保留任务及其已确认版本。操作状态指引涵盖任务登记、目标修订、停止及回执中断后的原决定查询。
-6. 来源可用时，用 \`system.modules.get\`（\`skylines_module_runtime_get\`）观察当前进程的模块加载器注册项。解释覆盖范围或读取同一快照后续页前，先阅读 module-runtime 指引。
-7. 使用 Read 权限，以 \`{}\` 调用 \`city.overview\` 修订 \`2\`（\`skylines_city_overview\`），读取当前已加载城市的人口、玩家资金、模拟速度设置与原生时钟。结果绑定实例和加载代次，持久城市 ID 可以未知。这些观测不是完整城市调查；采集帧表示读取时点，\`sourceUpdatedFrame: null\` 表示来源刷新时点未知。\`treasury.unlimited\` 为 true 时，数值是游戏的有效资金上限，不是有限余额。保留每组的 \`unavailable\` 和原因，不能补零，也不能因此丢弃其他可用组；该读取不会加载城市或推进模拟。
+1. 用 \`{}\` 调用 \`system.context\`（\`skylines_context\`）。主菜单下用 \`menuGeneration\` 申请加载上下文，初始值 \`"0"\` 也有效。正在加载或暂时不可用时等待新观测。只有 \`ready\` 状态能读取当前城市。
+2. 用 \`instanceId\` 和 \`world.generation\` 组成 \`scope\`。每次加载后重新定位对象、报价和预览。\`world.cityId\` 可以未知。核对存档时查看 \`sourceSaveAssetId\` 和 \`sourceSaveProviderId\`。来源可能是 \`local\`、\`cloud:<provider>\` 或未知。覆盖本地档后资产 ID 可能不变，核对确切版本要将 \`sourceSaveFingerprint\` 与保存回执比对。
+3. 用 \`{}\` 调用 \`city.overview\`（\`skylines_city_overview\`），查看人口、资金、模拟和时钟。核对返回的范围和各组不可用原因。连接离线时说明哪些现场信息未能取得。
 
-读档后接续时，先取得本次来源存档和加载代次，再用客户端保留的任务 ID 与原提交键读回目标和操作回执。沿用已核实的进展，重新观察实体引用、报价与资格。需要确切存档版本时，以已观察的指纹选择。
+## 按任务查找
 
-选定速度表示设置，\`smoothSpeed\` 是原生平滑速度观测。选定速度为正或采集帧未变化，都不能证明模拟此刻正在推进或已经停止。\`selectedPaused\` 仅表示选定速度为零；\`pauseReason\` 与 \`advancingNow\` 仍是未知（\`null\`）。原生时钟提供年份、日内与年内比例、每年天数、纪元和求值帧；保留这些值，不补造通常日历日期，也不把求值帧解释成来源最后刷新帧。
+用 \`guidance.search\`（\`skylines_guidance_search\`）查找指引，用 \`guidance.get\`（\`skylines_guidance_get\`）读取正文，中文传 \`"language":"zh-CN"\` 并核对修订。查工具时可给 \`capabilities.search\`（\`skylines_capability_search\`）传 \`{"match":"saves","effect":"read"}\`，按返回的 \`nextOffset\` 沿用原筛选条件翻页。用 \`capabilities.describe\`（\`skylines_capability_describe\`）查看参数和返回结构。查工具与阅读指引都无需加载城市。
 
-用 Read 权限以 {} 调用 skylines_simulation_progress_get。把 advancedFrames 或 renderedFrames 除以 elapsedMicroseconds 再乘 1,000,000，得到各自的每秒速率。processCpuMicroseconds 除以 elapsedMicroseconds 是游戏进程平均占用的逻辑核心数。计数为 null 表示不可用。比较呈现模式时使用同一城市和负载。
-
-持 Read 权限调用 skylines_progression_get，查看当前发展点余额、有效购地许可和里程碑奖励配置。登记格数表示地图范围，529 Tiles 设置是当前配置，起始额外许可、余额和奖励以本次实载数据为准。成就字段给出游戏当前资格与 Achievement Fixer 系统是否正在监测。
-
-用 skylines_land_get 查询登记地块或原生选地报价。kind 为 tiles 时返回地块，quote 时返回原版当前选地的许可、现金、购价及维护费变化。restrictions 给出购买受阻的原因。限制为空且用户要求购买时，持 Control 调用 skylines_land_purchase，传入报价的加载范围、selectionFingerprint、地块数、购价和维护费变化。保留原提交键先查回结果。加载后用新代次重新报价。
-
-用 skylines_development_nodes_list 查询发展树。传入当前城市 scope 和 1 至 12 的分页大小，首页的 afterEntityIndex 为 null。用同一范围内返回的 nextAfterEntityIndex 继续。eligible 表示本次观测满足点数成本、服务资格和替代前置条件。每页均重新读取当前状态。持有 Control 时，可用 skylines_development_node_unlock 提交看到的范围、节点身份和点数成本。保留原提交键查询结果。
-
-用 skylines_milestone_get 读取弹窗。用户要求关闭且 pending.close 为 AVAILABLE 时，持 Control 权限调用 skylines_milestone_close，传入同一范围的提交键、scope 和待关闭弹窗的 index、entityIndex、entityVersion。用原键核对关闭结果。弹窗变化后须重新观察，并按当前请求操作。
-
-读取上下文或操作状态不会启动游戏、加载存档，也不操作玩家的鼠标或键盘。指引文字、静态 schema 和 MCP 连接成功，都不能证明当前资金、解锁、已装内容、游戏权限或可建设几何。
-
-铺路、划分沿街用地、放置独立建筑或查看现有建筑时，读 \`building-inspection\` 指引。已安装的 Launcher 可用 \`--cli tools\`、\`--cli describe <能力ID>\` 和 \`--cli call <工具名> --json-file <文件>\` 发现并调用同一批 MCP 工具。
-
-## 如实说明当前边界
-
-游戏不可用时，说明这条连接无法取得当前城市信息。示例、旧观测和指南文字不能充当当前城市；某个条件式流程提到未来能力，也不表示当前已经提供它。
-
-本连接已声明的能力以当前工具列表和能力说明为准。正常接入仍沿用 AI 客户端自己的 MCP 连接流程；指引不会修改其设置，也不保证客户端自动阅读或遵循。`,
+- 公交拥挤和缺水分别查 \`transport-observation\`、\`water-supply\`。只委托排查时保持只读。
+- 模拟速度、购地和解锁查 \`city-progression\`。道路、分区和建筑查 \`building-inspection\`。读档和规划查 \`planning\`。
+- 查看当前加载的模组，先读 \`module-runtime\`，再用 \`system.modules.get\`（\`skylines_module_runtime_get\`）。
+- 接续旧工作时用 \`tasks.list\`（\`skylines_tasks_list\`）找任务，用 \`tasks.resume.get\`（\`skylines_task_resume_get\`）查接续证据。阅读 \`operation-status\`，按原操作 ID 或提交键用 \`operations.get\`（\`skylines_operation_get\`）查结果，保留已完成步骤，在当前城市复核实际效果。`,
   },
   {
-    guideId: 'operation-status', revision: '40', language: 'en',
+    guideId: 'operation-status', revision: '41', language: 'en',
     title: 'Read operation status, uncertainty and history',
     summary: 'Query the original identity, preserve real execution facts, and interpret live, retained and historical coverage without replaying an uncertain operation.',
     capabilityRefs: operationRefs,
     bodyMarkdown: `# Query the same operation
 
 If the client does not already have the complete contract for \`operations.get\`, use \`capabilities.describe\` (\`skylines_capability_describe\`) to read it. Select the known \`operationId\` or original \`submissionKey\` containing \`writeContextId\` and \`requestId\`. Preserve these identities across a timeout or reconnect.
-
-Use \`skylines_simulation_speed_set\` with a ready city's current write context and submission key. A speed of 0 requests pause, and 1, 2, or 4 selects the native speed. Query that original operation for the selected speed or a native barrier. The receipt describes the selection at the time of the operation. City overview reports the current simulation values separately.
-
-Start bounded advance with skylines_simulation_advance and a submission key for the currently paused city. Set maximumFrames and maximumMilliseconds. The receipt preserves the checked frame interval and elapsed time. Call skylines_simulation_advance_cancel with the operation ID to stop later batches, then query that operation for its terminal result.
 
 ## Keep live and history separate
 
@@ -214,17 +185,13 @@ To revise the goal, obtain the current write context and confirm the existing go
 A stop receipt records a task control decision. \`pending\` does not mean every action has stopped, and even a persisted decision does not undo effects or prove physical work has drained. It does not pause the AI model, the conversation or the whole game. Legacy authorities report \`TASKS_UNAVAILABLE\`.`,
   },
   {
-    guideId: 'operation-status', revision: '40', language: 'zh-CN',
+    guideId: 'operation-status', revision: '41', language: 'zh-CN',
     title: '理解操作状态、不确定性与历史记录',
     summary: '用原身份查询操作，保留实际执行事实，正确区分活动、保留与历史覆盖，避免重放结果不明的操作。',
     capabilityRefs: operationRefs,
     bodyMarkdown: `# 查询同一个操作
 
 尚未掌握 \`operations.get\` 的完整契约时，先用 \`capabilities.describe\`（\`skylines_capability_describe\`）读取。使用已知的 \`operationId\` 或含 \`writeContextId\` 和 \`requestId\` 的原 \`submissionKey\`。超时或重连后仍保留这些身份。
-
-用 \`skylines_simulation_speed_set\` 提交当前就绪城市的写入上下文和提交键。0 请求暂停，1、2、4 选择原生倍速。按原操作查当时选定的档位或原生阻塞原因，当前模拟值通过城市概览另行查询。
-
-已暂停城市可凭当前提交键调用 skylines_simulation_advance，设置 maximumFrames 和 maximumMilliseconds。有界推进回执保留已核帧区间和耗时。用原操作 ID 调用 skylines_simulation_advance_cancel 请求停止后续批次，再沿原操作查询终态。
 
 ## 区分活动与历史来源
 
@@ -419,15 +386,31 @@ Player actions can change the facts during work. Recheck affected evidence and q
 玩家操作可能在工作过程中改变事实，应重核受影响证据与资格，不夺取玩家鼠标、键盘、选择或活动工具。当前构建尚未验证游戏内并行隔离。`,
   },
   {
-    guideId: 'module-runtime', revision: '4', language: 'en',
-    title: 'Read the runtime module registry',
-    summary: 'Capture and page one bounded loader observation, distinguish missing fields from false values, and preserve its instance, profile and coverage boundaries.',
+    guideId: 'module-runtime', revision: '5', language: 'en',
+    title: 'Check loaded mods and use their tools',
+    summary: 'Check loaded assemblies, package dependencies and Skyve reviews. Inspect reference saves, verify placement previews and read back Placemaker builds.',
     capabilityRefs: moduleRefs,
     bodyMarkdown: `# Observe the current process
 
 \`system.modules.get\` (\`skylines_module_runtime_get\`, Read permission) observes executable entries registered in the current process's native module loader. It does not enumerate all installed or subscribed packages, prove which modules are enabled, list every asset pack, certify module health, or establish provider compatibility. Assembly names are the original loaded assembly identities, not guessed marketplace names. Database categories do not establish a store origin.
 
 Use \`capabilities.describe\` if you do not already have this capability's current complete contract. Use \`system.context\` separately for current instance/world identity. A loader observation is not a city survey or a new permission grant.
+
+In a ready city, use \`mods.active.list\` for the active packages. Match their stable IDs to \`assets.search\` with source \`subscriptions\`. Use \`findIt\` for names, categories and favorites. Take category or subCategory from \`mods.catalog.get\` (categories), e.g. \`Networks_Roads\`. Begin with a null page and follow each returned next cursor, even after an empty filtered page. Resolve a returned nativeId again after loading a save. Meshes and growable buildings have different use rules from stand-alone objects.
+
+## Check dependencies before using a tool
+
+Use \`mods.catalog.get\` with topic \`package\`, the active \`modId\` and \`page: null\`. Follow \`next\` to read the remaining relations. The playset reports zero-based order and intended state. Compare \`matchesActive\` with the current session. Paradox metadata belongs to the exact package revision. Skyve reviews have their own dates and game versions. A recommendation in \`action\` is informational. Check \`issues\` for missing sources. Null means unknown or inapplicable, including assembly state for content packs.
+
+For a read-only reference save, use \`saves.reference.get\` with the scope, metadata ID and candidate version from \`saves.list\`. Start at offset 0. Check required content separately from historical module names. A matching name does not establish compatibility.
+
+Find the installed tool in \`capabilities.search\` by name or by its group (nodes, networks, lights, traffic, builder, move, bulldozer or anarchy). Read state first.
+
+For Node Controller, read all ends pages and the digest before changing modes or resetting. Compare the current and original control points. Setting an old number can still change the curve. Use resetEnd for one end. resetNode restores the whole node and deselects it, rejecting shared overrides at the opposite end. Crosswalk settings can affect adjacent ends. Check hasCrosswalk on every end separately from the requested mode. Recheck geometry and lanes before release.
+For Move It, inspect every preview page. A rigid transform can include direct props and surfaces in the predicted poses and affected count. Check linked edges and other dependencies separately. Only a current undo or redo digest authorizes that history step.
+Network Tools shares one persistent template across ShapeCurve and ShapeSlope. If the preview reports \`NETWORK_TEMPLATE_MISMATCH\`, check choices and set \`roadShape.template\` explicitly. Connect exposes handles after selecting both nodes. Parallel keeps its path after applying. Check the new edges before releasing.
+
+For a ground object, select the catalog entry, pass its selection to the placement target, then review position, heading, objects and cost. Apply only the exact preview digest within budget. Clear a pending preview before release. With Placemaker, check the recipe, area, estimate and reservation. Compare the audit, balance and group members with the plan. Roads may have no group. Request networks with build set to state.completedBuilds and check each linked edge. A null group upkeep does not mean free maintenance. Use \`operations.get\` with the original key after any uncertain result. Never repeat a partial build.
 
 ## Capture, then page the same observation
 
@@ -448,15 +431,31 @@ Read raw \`loaderStateCode\`, its label, \`assemblyPresent\`, \`instanceCount\` 
 If unavailable, preserve its fixed reason. \`BUSY\` means the bounded service cannot accept that read now; \`REGISTRY_CHANGED\` means capture could not preserve the enumerated sequence. \`SNAPSHOT_UNAVAILABLE\` calls for a fresh capture; \`PAGE_OUT_OF_RANGE\` calls for checking the offset against the same observation. Cancelling a wait is not proof that native collection has ended. Reading this capability does not launch the game, change mods, load a save or take over player input.`,
   },
   {
-    guideId: 'module-runtime', revision: '4', language: 'zh-CN',
-    title: '读取运行时模块注册观察',
-    summary: '捕获并分页读取同一次有界加载器观察，区分字段缺失与否，并保留实例、profile 和覆盖范围。',
+    guideId: 'module-runtime', revision: '5', language: 'zh-CN',
+    title: '核对模组加载与工具操作',
+    summary: '查看程序集加载、订阅包依赖和 Skyve 评审。核对参考存档、物件预览与 Placemaker 自动建造结果。',
     capabilityRefs: moduleRefs,
     bodyMarkdown: `# 观察当前进程
 
 \`system.modules.get\`（\`skylines_module_runtime_get\`，Read 权限）观察当前进程原生模块加载器中已注册的可执行条目。它不等于全部安装或订阅目录，不证明模组已启用，不包含全部资产包，也不认证模组健康或 provider 适配。程序集名保留实际加载身份，不猜成市场名称；数据库类别也不证明商店来源。
 
 尚未掌握当前完整契约时，先用 \`capabilities.describe\` 读取。当前实例和世界身份另用 \`system.context\` 核对；加载器观察不是城市调查，也不授予新权限。
+
+城市就绪后用 \`mods.active.list\` 查生效包，再按包 ID 用 \`assets.search\` 检索订阅资产。来源选 \`subscriptions\` 查订阅，选 \`findIt\` 按名称、分类和收藏筛选。分类直接取 \`mods.catalog.get\` 的 categories 返回的 category 或 subCategory，例 \`Networks_Roads\`。首批 page 传 null，空页也要按 next 续读。重载后用 \`assets.placement.resolve\` 重新定位可放置资产。网格、可生长建筑、整套立交和贴花各有使用条件。
+
+## 操作前核对依赖
+
+用 \`mods.catalog.get\` 查 \`package\`，传生效包的 \`modId\` 和 \`page: null\`，按 \`next\` 读完关联项。配组顺序从 0 开始，\`matchesActive\` 表示配置中启用的包与本次生效集合是否一致。Paradox 依赖按包修订号匹配。Skyve 记录另看评审日期和游戏版本，\`action\` 仅表示建议。\`issues\` 列出缺失或异常的数据源。null 表示未知或不适用，例如内容包通常没有程序集加载状态。
+
+只读参考存档用 \`saves.reference.get\`，从 \`saves.list\` 取作用域、元数据 ID 和候选版本，偏移从 0 开始。内容要求和存档记录过的模组分开核对，同名不能证明兼容。
+
+在 \`capabilities.search\` 按模组名或分组（nodes、networks、lights、traffic、builder、move、bulldozer、anarchy）查工具，先读当前状态。
+
+Node Controller 选中节点后读取 ends 全部页和 digest，先核两端、当前与原始控制点，再改模式或重置。恢复旧数值可能仍会改变曲线。resetEnd 只处理指定路端，resetNode 会重置整个节点并取消选择，对端有共享设置时会拒绝。横道可能连带改变相邻路端。逐端对照 crosswalk 选项与 hasCrosswalk 道路标记，核对实际几何和车道后释放工具。
+Move It 要读完预览各页。平移和旋转会把能确认联动的附属物和地表计入预计位置和回执数量，邻接道路等关联项另查。撤销或重做只用当前状态给出的对应摘要。
+Network Tools 的改弯和调坡共用上次保存的模板。预览返回 \`NETWORK_TEMPLATE_MISMATCH\` 时，先查 choices，再明确选择 \`roadShape.template\`。Connect 选好两端后可调控制柄。Parallel 提交后仍保留路径，先查新路段再释放。
+
+地面物件先从目录选取，再用选取凭据定位，复核预览中的坐标、朝向、对象和费用。只按该预览摘要和预算提交，取消时清空预览后释放工具。Placemaker 先看配方、范围、估价和预留，再核对审计、余额与成员。独立道路可能没有分组，组维护费为空不代表免费。用 state.completedBuilds 作为 build 查 networks，逐段核对连接。结果不明时用原键查 \`operations.get\`，部分建成时勿重放整批。
 
 ## 先捕获，再读取同一观察的后续页
 
@@ -477,7 +476,7 @@ If unavailable, preserve its fixed reason. \`BUSY\` means the bounded service ca
 不可用时保留固定原因：\`BUSY\` 表示有界服务暂不能受理；\`REGISTRY_CHANGED\` 表示捕获无法保住所枚举序列；\`SNAPSHOT_UNAVAILABLE\` 需要重新 capture；\`PAGE_OUT_OF_RANGE\` 应按同一观察核对 offset。取消等待不证明原生采集已经结束。读取不会启动游戏、改模组、加载存档或接管玩家输入。`,
   },
   {
-    guideId: "building-inspection", revision: "62", language: "en",
+    guideId: "building-inspection", revision: "63", language: "en",
     title: "Build a road, zone its frontage and inspect buildings",
     summary: "Use scoped game data to prepare and verify roads, zoning and standalone buildings.",
     capabilityRefs: constructionRefs,
@@ -541,10 +540,10 @@ Transform uses world metres and quaternion xyzw. prefabLocalBounds is ObjectGeom
 
 Preserve null and reason; oversized names/IDs are unavailable, never shortened. Native PrefabID does not prove installation or subscription. MENU/LOADING/NO_SELECTION/SELECTION_CHANGED/CONTEXT_MISMATCH/ENTITY_UNAVAILABLE/SCOPE_CHANGED remain distinct. ENTITY_UNAVAILABLE cannot distinguish disappearance from an old version. DELETED/PREVIEW/NOT_BUILDING describe observed unsupported targets. Under-construction is not automatically Temp. Never choose the nearest object or fall back to raw tool selection.
 
-Reading or cancelling a wait does not build or change simulation. Actual collector/publisher work remains owned until finished. Synthetic tests do not prove a normal-city selectedInfo positive sample or player/AI coexistence; keep their runtime evidence separate.`,
+Inspecting a building leaves construction and simulation unchanged. Cancelling ends your wait. If the player changes the selection, check the new target before using its details.`,
   },
   {
-    guideId: "building-inspection", revision: "62", language: "zh-CN",
+    guideId: "building-inspection", revision: "63", language: "zh-CN",
     title: "铺路、划分沿街用地与检查建筑",
     summary: "按当前存档查询、预检和回查道路、分区与独立建筑。",
     capabilityRefs: constructionRefs,
@@ -608,16 +607,24 @@ Transform 使用世界米及 xyzw 四元数。prefabLocalBounds 是 ObjectGeomet
 
 字段 null 与 reason 联合保留，超长名称/ID 不静默截断，原生 PrefabID 不等于安装/订阅结论。MENU/LOADING/NO_SELECTION/SELECTION_CHANGED/CONTEXT_MISMATCH/ENTITY_UNAVAILABLE/SCOPE_CHANGED 分别保留；ENTITY_UNAVAILABLE 不能区分消失和旧版本。DELETED/PREVIEW/NOT_BUILDING 是观察到的不适用目标；施工中的正式建筑不自动等于 Temp。不按最近坐标换对象，也不回退原始工具选择。
 
-读取或取消等待不会施工或改模拟，collector/publisher 真实结束前仍保有责任。合成测试不证明正常城市 selectedInfo 阳性或玩家与 AI 并行，二者须保留独立实机证据。`,
+检查建筑时不会施工或改变模拟。取消等待后，如果玩家更换了选择，重新核对目标再使用它的资料。`,
   },
   {
-    guideId: 'transport-observation', revision: '1', language: 'en',
-    title: 'Inspect stops, outside connections and parking fees',
-    summary: 'Follow native transport and parking facts from the current map to exact stops, paths and policies.',
+    guideId: 'transport-observation', revision: '3', language: 'en',
+    title: 'Check bus crowding, route service, outside connections and parking',
+    summary: 'Compare fleet allocation, vehicles in service, passenger loads and queues at stops before recommending more buses. Inspect routes, paths and parking fees.',
     capabilityRefs: transportRefs,
     bodyMarkdown: `# Inspect the current transport network
 
-Read system.context and reuse both instanceId and generation as scope. With the fixed Launcher, use --cli tools --match transport, --cli describe TOOL and --cli call TOOL --json-file PATH. The CLI and MCP share the same arguments.
+Read system.context and combine instanceId and world.generation as scope when the city is ready. With the fixed Launcher, use --cli tools --match transport, --cli describe TOOL and --cli call TOOL --json-file PATH. The CLI and MCP share the same arguments.
+
+## Would adding buses help?
+
+1. Use transport.lines.list with lineOffset 0. For lines with the same name, check the direction and stop order with transport.line.waypoints.get and waypointOffset 0. Reuse the exact line and scope. Resolve them again after loading a save.
+2. Read transport.line.settings.get with includeAllocation true for the schedule and configured fleet. Read transport.line.vehicles.get with view "load" and vehicleOffset 0 for registered vehicles, activity, passengers on board and capacity. Use nextOffset for each list and note the simulation frames. Keep unknown loads separate from empty vehicles.
+3. Use transport.stops.list to read waitingPassengers and transport.stop.lines.get to identify all lines at that stop. A shared queue cannot be attributed to a single line. Check the same direction over several arrivals. Full buses with passengers still waiting suggest a capacity problem. A full bus closely followed by an empty one suggests checking spacing first. A single observation cannot establish a recurring peak. These checks need only Read.
+
+## Trace routes and fees
 
 1. Call transport.outside.list with offset 0. Follow nextOffset and check the registered mode. Pass networkNode to network.node.get to inspect connected edges. When lineStop is true, the connection can be used directly as a stop reference.
 2. Call transport.stops.list with stopOffset 0. Group stops by the exact station.facility reference. Query transport.stop.lines.get with that stop and routeOffset 0. The access field describes the local anchor; boarding describes activity during this observation. Verify a full walking route and actual transfer separately.
@@ -625,17 +632,123 @@ Read system.context and reuse both instanceId and generation as scope. With the 
 4. Call economy.parking.get with parkingTarget.kind road or facility and its exact reference. A fee of 0 means free. Pending and closed lanes have their own counts. When an area feeSource provides a district or overlayDistrict, pass that reference to city.policies.get with offset 0. Observe actual charges separately from fee configuration.`,
   },
   {
-    guideId: 'transport-observation', revision: '1', language: 'zh-CN',
-    title: '核对站点、运输外联与停车收费',
-    summary: '读取当前城市的交通外联、站点、路径与停车政策。',
+    guideId: 'transport-observation', revision: '3', language: 'zh-CN',
+    title: '排查公交拥挤，核对线路、外联和停车收费',
+    summary: '结合配车、实车活动、载客量和站点候车客流判断是否需要加车。可继续查线路路径、对外连接和停车政策。',
     capabilityRefs: transportRefs,
     bodyMarkdown: `# 核对当前交通网络
 
-先调 system.context，从结果取 instanceId 和 generation 组成 scope。固定 Launcher 可用 --cli tools --match transport 找工具，--cli describe <工具> 查参数，--cli call <工具> --json-file <文件> 提交查询。CLI 与 MCP 共用参数。
+先调 system.context，城市就绪后用 instanceId 和 world.generation 组成 scope。固定 Launcher 可用 --cli tools --match transport 找工具，--cli describe <工具> 查参数，--cli call <工具> --json-file <文件> 提交查询。CLI 与 MCP 共用参数。
+
+## 公交是否需要加车
+
+1. 用 transport.lines.list 从 lineOffset 0 查线路。遇到重名，用 transport.line.waypoints.get 从 waypointOffset 0 核对站序和方向。后续沿用确切的 line 和 scope，读档后重新定位。
+2. 用 transport.line.settings.get 将 includeAllocation 设为 true，查时段和配置车数。用 transport.line.vehicles.get 将 view 设为 "load"，从 vehicleOffset 0 查登记车辆、实际活动、在车人数和容量。各列表沿 nextOffset 续读，留意采样帧。读不到载客量的车不能按空车计。
+3. 用 transport.stops.list 查 waitingPassengers，用 transport.stop.lines.get 核对经停线路。共站候车人数不能全算给一条线。在同方向、同站点观察多次到站。连续满载且仍有乘客滞留时，考虑运力是否不足。若满车后紧跟着空车，先查车距。单次采样无法判断长期高峰。以上排查只需 Read 权限。
+
+## 追查路径和收费
 
 1. 用 transport.outside.list 传 offset: 0，沿 nextOffset 继续，核对运输方式。把 networkNode 交给 network.node.get 查相连道路；lineStop 为 true 的外联对象可直接作为站点查询。
 2. 用 transport.stops.list 传 stopOffset: 0，按确切的 station.facility 汇总枢纽站点。把站点引用和 routeOffset: 0 传给 transport.stop.lines.get。access 给出本站接入锚点，boarding 给出采样时的乘降或装卸。两站间完整步行路径和实际换乘另行核对。
 3. 用 transport.line.segments.get 传 segmentOffset: 0，得到有向区段。用 transport.segment.path.get 读取各区段，首页 page 为 null，续页沿 nextOffset 和 pathRevision。遇到 TRANSPORT_PATH_CHANGED，从该区段第一页重读。分别报告线路登记、路径就绪和实际乘降装卸。
 4. 用 economy.parking.get 查询停车，parkingTarget 填 road 或 facility 及其确切引用。0 表示免费，待更新和禁停车道分别计数。feeSource 带确切地区引用时，把相应的 district 或 overlayDistrict 用作 city.policies.get 的 district，传 offset: 0 查政策。政策设定与实际扣款分别核对。`,
+  },
+  {
+    guideId: 'water-supply', revision: '1', language: 'en',
+    title: 'Trace water shortages and sewage backups',
+    summary: 'No water at one building or across a district? Compare city supply, building demand, pipe flows, pump output and external imports.',
+    capabilityRefs: waterRefs,
+    bodyMarkdown: `# Where is the supply gap?
+
+These checks need only Read. Call system.context and wait for gameState ready. Build scope from instanceId and world.generation. Find tools by ID with capabilities.describe. Resolve references again after a reload.
+
+1. Read utilities.overview.get with scope. In water, compare freshDemand with freshFulfilled, then review freshCapacity and waterTrade.freshImport. For a backup check sewageDemand, sewageFulfilled, sewageCapacity and waterTrade.sewageExport separately. City totals can hide a local problem.
+2. Locate the affected building with buildings.search using buildingType "any" and a small known world-space box in bounds. If partialReason is present, narrow the area or report the gap. Use the returned building index and version in buildings.infrastructure.get. Check freshWater and sewage in services. For each observed reading compare wanted, fulfilled and nativeConnectionFlag. Zero demand, an unavailable reading and unmet demand mean different things.
+3. Check road.state. LINKED confirms the building and road list each other. When the edge is confirmed, pass road.edge to utilities.edge.get as edge. Use service "freshWater" or "sewage". A pair of null ports means the edge does not carry this network. Otherwise check atStart and atEnd independently for flow, capacity, disconnected, waterShortage or sewageBackup. Positive flow runs from start to end. Local connections can change the flow along one edge. Follow the relevant node with network.node.get and edgeOffset 0.
+4. Pass a known facility to utilities.facility.get. In equipment compare supplied for a waterPump or processed for a sewageOutlet with its capacity. For outside supply, call utilities.outside.list with outsideNetwork "water" and afterNodeIndex null. Follow nextAfterNodeIndex. Keep missing records and unresolvedOwnerCount visible.
+
+Compare simulationFrame across observations as the city runs. Report which building or pipe shows a gap and which links remain unverified. Changes to pipes, capacity or simulation speed require permission.`,
+  },
+  {
+    guideId: 'water-supply', revision: '1', language: 'zh-CN',
+    title: '排查缺水、停水和污水倒灌',
+    summary: '从一栋楼或一片街区的供水异常出发，核对全市供需、建筑接入、管线两端流量、泵站出水和外部进口。',
+    capabilityRefs: waterRefs,
+    bodyMarkdown: `# 哪里供不上水
+
+排查只需 Read 权限。先查 system.context，确认 gameState 为 ready，用 instanceId 和 world.generation 组成 scope。用 capabilities.describe 按标识查参数。重载后重新定位建筑和管线。
+
+1. 将 scope 传给 utilities.overview.get。先比较 water 中的 freshDemand 和 freshFulfilled，再看 freshCapacity 和 waterTrade.freshImport。污水倒灌要分开看 sewageDemand、sewageFulfilled、sewageCapacity 和 waterTrade.sewageExport。全市有余量时，局部仍可能缺水。
+2. 用 buildings.search 在已知位置附近查找受影响的楼。buildingType 取 "any"，bounds 填小范围的三维世界坐标。若有 partialReason，缩小范围或说明缺口。把返回的 building 索引和版本交给 buildings.infrastructure.get，分别查看 services 中的 freshWater 和 sewage。在各项 reading 里结合 nativeConnectionFlag 比较需求 wanted 和已满足量 fulfilled。零需求、读不到和有需求但未满足要分开。
+3. 看 road.state。LINKED 表示建筑和道路相互登记。确认道路引用有效后，将 road.edge 作为 edge 传给 utilities.edge.get，供水选 service 为 "freshWater"，排污选 "sewage"。两端字段都是 null 时，该边不承载所查管网。其余情况分别核对 atStart 和 atEnd 的流量、容量以及 disconnected、waterShortage 或 sewageBackup 标记。正流量从起点流向终点，沿途接入会使两端数值不同。用 network.node.get 传入相关节点，从 edgeOffset 0 继续追查相连管线。
+4. 找到相关设施后，用 utilities.facility.get 读取 equipment，比较水泵的 supplied、排污设施的 processed 与各自容量。核对外部供水时，用 utilities.outside.list 将 outsideNetwork 设为 "water"，afterNodeIndex 首次填 null，按 nextAfterNodeIndex 翻页。保留读数缺失原因和 unresolvedOwnerCount。
+
+在城市正常运行时对比多个 simulationFrame，说明哪栋楼或哪段管线有缺口，哪些连接还无法确认。改管线、加设施或调速需要相应授权。`,
+  },
+  {
+    guideId: 'city-progression', revision: '2', language: 'en',
+    title: 'City overview, simulation speed, land and development',
+    summary: 'Read city data, pause or set the speed, use bounded advance, check land prices, unlock services and handle milestones.',
+    capabilityRefs: progressionRefs,
+    bodyMarkdown: `# Read the loaded city
+
+Use Read access and check \`skylines_context\` first. Use \`instanceId\` and \`world.generation\` as the current \`scope\`. After a reload, start with a fresh scope and renew any quotes.
+
+## City and simulation
+
+Call \`skylines_city_overview\` with \`{}\`. Keep the reason for each unavailable group. A missing value cannot establish zero. With \`treasury.unlimited\` the value is the effective money limit. Capture frames date the observation. A null \`sourceUpdatedFrame\` leaves the source refresh time unknown. Keep the native year, fractions, days per year, epoch and evaluation frame as reported.
+
+\`selectedPaused\` means the selected speed is zero. \`smoothSpeed\` reports smoothed speed. A positive setting or two unchanged frames cannot tell you whether simulation is advancing now. Preserve unknown \`pauseReason\` and \`advancingNow\` values.
+
+Call \`skylines_simulation_progress_get\` with \`{}\` for a window of at least 250 ms. Compute simulation frames per second as \`advancedFrames * 1000000 / elapsedMicroseconds\`. Use \`renderedFrames\` for render rate. \`processCpuMicroseconds / elapsedMicroseconds\` gives average logical cores used. Keep missing counters unknown and compare like workloads in the same city.
+
+## Pause, set speed or advance a paused city
+
+Only change the simulation, land or development at the player’s request with Control permission. Use \`skylines_task_context_issue\` with the current \`instanceId\` and \`generation\` to obtain a write context. Keep the original \`submissionKey\` for each change. If a reply is interrupted, check \`skylines_operation_get\` before continuing.
+
+- Send \`submissionKey\` and \`speed\` to \`skylines_simulation_speed_set\`. Use 0 to pause or 1, 2 or 4 to select a native speed. The receipt records the selection or a native barrier. Read the current speed separately.
+- For bounded advance, start with a paused city. Call \`skylines_simulation_advance\` with \`submissionKey\`, \`speed\` (1, 2 or 4), \`maximumFrames\` and \`maximumMilliseconds\`. Check the actual frame interval and elapsed time in the receipt.
+- To stop later batches, the original caller needs current Control permission. Pass the original \`operationId\` to \`skylines_simulation_advance_cancel\` and check the original operation for its final result.
+
+## Land and development
+
+Read \`skylines_progression_get\` for points, permits and milestone rewards. Registered tiles describe the map. Compare 529 Tiles configuration with the loaded starting grant, remaining permits and effective rewards. Read the achievement eligibility flag separately from Achievement Fixer monitoring.
+
+- Call \`skylines_land_get\` with \`kind\` set to \`tiles\`, current \`scope\`, \`afterEntityIndex\` set to null and a limit of 1 to 32. Follow \`nextAfterEntityIndex\`. For the player’s current selection, use \`quote\` and the same scope. Check permits, cash, cost, upkeep and \`restrictions\`. Purchase only with no restrictions. Pass the quote’s \`selectionFingerprint\`, selection length, cost and upkeep change as \`selectionFingerprint\`, \`tileCount\`, \`expectedCost\` and \`expectedUpkeepChange\` to \`skylines_land_purchase\`.
+- Use \`skylines_development_nodes_list\` with the same paging fields and a limit of 1 to 12. Each page observes current point costs, service eligibility and alternative prerequisites. For an \`eligible\` node pass the observed \`entityIndex\`, \`entityVersion\` and \`expectedPointCost\` to \`skylines_development_node_unlock\`.
+- Inspect \`skylines_milestone_get\`. When \`pending.close\` is \`AVAILABLE\`, \`skylines_milestone_close\` takes the pending \`index\`, \`entityIndex\` and \`entityVersion\`. If the popup has changed, check it again before acting.`,
+  },
+  {
+    guideId: 'city-progression', revision: '2', language: 'zh-CN',
+    title: '城市概览、模拟速度、购地与发展树',
+    summary: '核对人口、资金、时钟与模拟速率，了解暂停、调速和限帧推进，查看购地许可与报价、发展点和解锁条件，处理里程碑弹窗。',
+    capabilityRefs: progressionRefs,
+    bodyMarkdown: `# 读取已加载的城市
+
+持 Read 权限先查 \`skylines_context\`，用 \`instanceId\` 和 \`world.generation\` 组成当前 \`scope\`。重新加载后要重新取范围和报价。
+
+## 城市和模拟
+
+用 \`{}\` 调用 \`skylines_city_overview\`。各组读不到的数据保留原因，不能补零。\`treasury.unlimited\` 为真时，资金值表示游戏的有效上限。采集帧表示观测时间，\`sourceUpdatedFrame\` 为空表示来源刷新时间未知。时钟按原生年份、日内与年内比例、每年天数、纪元和求值帧解释。
+
+\`selectedPaused\` 表示选定速度为零，\`smoothSpeed\` 是平滑速度。选定速度为正或连续两次采集帧未变，都不足以判断模拟此刻是否推进。\`pauseReason\` 和 \`advancingNow\` 为空时保留未知。
+
+用 \`{}\` 调用 \`skylines_simulation_progress_get\`，观察至少 250 毫秒。以 \`advancedFrames * 1000000 / elapsedMicroseconds\` 算每秒模拟帧，改用 \`renderedFrames\` 算渲染帧率。\`processCpuMicroseconds / elapsedMicroseconds\` 表示平均占用的逻辑核心数。缺失的计数保留未知，在同一城市和负载下比较。
+
+## 暂停、调速与限帧推进
+
+改变模拟、购地和解锁都需要玩家委托和 Control 权限。用当前 \`instanceId\` 和 \`generation\` 调用 \`skylines_task_context_issue\`，取得写入上下文。每次变更保留原提交键 \`submissionKey\`。回执中断时先用 \`skylines_operation_get\` 查结果。
+
+- 向 \`skylines_simulation_speed_set\` 传 \`submissionKey\` 和 \`speed\`。用 0 请求暂停，1、2、4 选择原生倍速。回执记录当时的选择或原生阻塞原因，当前速度另查城市概览。
+- 限帧推进从已暂停的城市开始。向 \`skylines_simulation_advance\` 传 \`submissionKey\`、\`speed\`（1、2 或 4）、帧数上限 \`maximumFrames\` 和时间上限 \`maximumMilliseconds\`。从回执核实实际帧区间和耗时。
+- 要停止后续批次，原调用方须仍有 Control 权限。向 \`skylines_simulation_advance_cancel\` 传原 \`operationId\`，再查原操作的最终结果。
+
+## 购地与发展
+
+\`skylines_progression_get\` 返回发展点、许可和里程碑奖励。登记地块数表示地图范围。把 529 Tiles 的配置与本次加载的起始额外许可、余额和有效奖励分开看。成就资格和 Achievement Fixer 是否监测也分别读取。
+
+- 用 \`skylines_land_get\` 查地块。传当前 \`scope\`、\`kind\` 为 \`tiles\`、\`afterEntityIndex\` 为 null、每页 1 到 32 项，按 \`nextAfterEntityIndex\` 翻页。查原版当前选地的报价时传同一范围和 \`kind\` 为 \`quote\`。核对许可、现金、购价、维护费和 \`restrictions\`。只有无购买限制时才提交。用报价中的 \`selectionFingerprint\`、选中数量、购价和维护费变化分别填写 \`skylines_land_purchase\` 的 \`selectionFingerprint\`、\`tileCount\`、\`expectedCost\` 和 \`expectedUpkeepChange\`。
+- 用 \`skylines_development_nodes_list\` 查发展树，分页字段相同，每页 1 到 12 项。各页重新观察点数成本、服务资格和替代前置条件。节点状态为 \`eligible\` 时，把观察到的实体身份和成本填入 \`skylines_development_node_unlock\` 的 \`entityIndex\`、\`entityVersion\` 和 \`expectedPointCost\`。
+- 用 \`skylines_milestone_get\` 读弹窗。\`pending.close\` 为 \`AVAILABLE\` 时，向 \`skylines_milestone_close\` 传入待关闭弹窗的 \`index\`、\`entityIndex\` 和 \`entityVersion\`。弹窗变化后重新核对。`,
   },
 ] as const satisfies readonly PublicGuideTranslation[]);

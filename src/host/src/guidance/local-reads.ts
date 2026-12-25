@@ -9,6 +9,7 @@ import { GameClientError } from '../game-client/game-client.ts';
 import { guideTranslations } from './content.ts';
 
 type LocalRead = (args: Record<string, unknown>) => unknown;
+type PublicGuide = (typeof guideTranslations)[number];
 
 // These bindings describe implemented Host handlers, not another capability catalogue.
 // A future revision needs an explicit handler change before it can execute locally.
@@ -19,7 +20,7 @@ const localBindings = [
   { id: 'capabilities.describe', schemaRevision: '1', toolName: 'skylines_capability_describe', inputId: schemaIds.CapabilityQuery, outputId: schemaIds.CapabilityDescription },
 ] as const;
 
-function summary(guide: (typeof guideTranslations)[number]): GuidanceSummary {
+function summary(guide: PublicGuide): GuidanceSummary {
   return {
     guideId: guide.guideId, revision: guide.revision, title: guide.title,
     summary: guide.summary, capabilityRefs: guide.capabilityRefs,
@@ -56,7 +57,7 @@ export class LocalReads {
     }
   }
 
-  #document(guide: (typeof guideTranslations)[number]): GuidanceDocument {
+  #document(guide: PublicGuide): GuidanceDocument {
     return {
       sourceKind: 'productGuide', productVersion: this.#productVersion,
       language: guide.language, ...summary(guide), bodyMarkdown: guide.bodyMarkdown,
@@ -66,13 +67,29 @@ export class LocalReads {
   #search(args: GuidanceSearchQuery): GuidanceSearchResult {
     const language = args.language ?? 'en';
     const query = (args.query ?? '').trim();
-    const terms = query.toLowerCase().split(/\s+/u).filter(Boolean);
-    const matches = guideTranslations.filter(guide => {
-      if (guide.language !== language) return false;
-      const searchable = [guide.guideId, guide.title, guide.summary, guide.bodyMarkdown,
-        ...guide.capabilityRefs.map(reference => reference.capabilityId)].join('\n').toLowerCase();
-      return terms.every(term => searchable.includes(term));
-    });
+    // Match a plain English word in prose as a word ("bus" must not match BUSY).
+    // Keep identifiers, phrases in Chinese and other literal terms searchable by substring.
+    const terms = query ? query.toLowerCase().split(/\s+/u).map(text => ({
+      text, word: /^[a-z]+$/.test(text) ? new RegExp('\\b' + text + '\\b', 'i') : undefined,
+    })) : [];
+    const topics: PublicGuide[] = [], mentions: PublicGuide[] = [];
+    for (const guide of guideTranslations) {
+      if (guide.language !== language) continue;
+      if (!query) { topics.push(guide); continue; }
+      const heading = [guide.guideId, guide.title, guide.summary].join('\n').toLowerCase();
+      const remaining = terms.filter(term => !heading.includes(term.text));
+      if (!remaining.length) { topics.push(guide); continue; }
+      let folded: string | undefined;
+      const mentioned = remaining.every(({ text, word }) => {
+        if (guide.capabilityRefs.some(ref => ref.capabilityId.includes(text))) return true;
+        if (word) return word.test(guide.bodyMarkdown);
+        if (text === text.toUpperCase()) return guide.bodyMarkdown.includes(text);
+        folded ??= guide.bodyMarkdown.toLowerCase();
+        return folded.includes(text);
+      });
+      if (mentioned) mentions.push(guide);
+    }
+    const matches = topics.concat(mentions);
     const limit = args.limit ?? 5;
     return {
       sourceKind: 'productGuide', productVersion: this.#productVersion, language, query,

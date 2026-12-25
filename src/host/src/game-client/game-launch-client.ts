@@ -78,7 +78,7 @@ export class GameLaunchClient {
       if (start && writeStarted) return { requestId, result: { kind: 'outcome-unknown' } };
       if (signal.aborted) throw cancelled();
       if (start && error instanceof GameClientError && error.code === 'CONNECTION_NOT_CONFIGURED')
-        throw new GameClientError(error.code, '尚未配置所选连接。在全新连接中，获得玩家授权后可用同源固定 Launcher 的 --cli authorize-local-control 进行首次配置。已有连接的档案可在游戏设置中管理。');
+        throw new GameClientError(error.code, '启动游戏需要 Control。先用固定 Launcher 的 --cli connection-status 核对所选连接。仅当环境尚未配置且玩家已明确授权控制时，才用 --cli authorize-local-control。只读连接无法启动游戏。');
       if (error instanceof GameClientError) throw error;
       throw unavailableHere();
     }

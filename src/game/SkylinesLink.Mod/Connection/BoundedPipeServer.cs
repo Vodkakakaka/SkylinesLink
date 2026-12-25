@@ -236,8 +236,8 @@ namespace SkylinesLink.Mod.Connection
             bool isStop = capabilityId == ControlTransportProfile.CapabilityId && revision == ControlTransportProfile.SchemaRevision;
             bool isAdvanceCancellation = capabilityId == "simulation.advance.cancel" && revision == "1";
             bool isPresentationRead = capabilityId == "game.launch.presentation.get";
-            string? effect = ReadCapabilityEffect(capabilityId, revision);
-            bool isWriteAdmission = effect == "write";
+            // WireRequest has already matched the exact registered id and revision.
+            bool isWriteAdmission = ContractCatalog.GetCapability(capabilityId).Effect == "write";
             GrantScope required = isStop || isWriteAdmission || isPresentationRead ? GrantScope.Control : GrantScope.Read;
             if (!authentication.Allows(subject, required))
             {
@@ -284,7 +284,7 @@ namespace SkylinesLink.Mod.Connection
                 return true;
             }
             var writeAdmission = dispatcher as IWriteAdmissionCapabilityDispatcher;
-            if (isWriteAdmission ? writeAdmission == null : effect != "read")
+            if (isWriteAdmission && writeAdmission == null)
             { QueueError(replies, requestId, "UNSUPPORTED_CAPABILITY", "当前能力尚未实现。", required); return true; }
             PipeReplyBudget.ReplyCredit? replyCredit;
             if (isAdvanceCancellation)
@@ -470,14 +470,6 @@ namespace SkylinesLink.Mod.Connection
             var error = new JObject { ["kind"] = "error", ["requestId"] = requestId, ["code"] = code, ["message"] = message };
             ValidateOutput(SchemaIds.WireError, error);
             await FrameCodec.WriteAsync(stream, error, limits, shutdown.Token, egressBudget).ConfigureAwait(false);
-        }
-
-        private static string? ReadCapabilityEffect(string capabilityId, string revision)
-        {
-            foreach (var capability in ContractCatalog.Capabilities)
-                if (capability.Id == capabilityId && capability.SchemaRevision == revision)
-                    return capability.Effect;
-            return null;
         }
 
         private static void ValidateOutput(string schema, JToken value, RegisteredBinding? binding = null)

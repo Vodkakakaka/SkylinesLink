@@ -1,41 +1,27 @@
 import { discoverConnection, type DiscoverySelection } from './discovery.ts';
 import { NamedPipeGameClient, type PipeConnection } from './named-pipe-client.ts';
 import { GameClientError, type GameClient, type GameClosing } from './game-client.ts';
-import { capabilities, requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, type TaskGoalReviseQuery, type TaskStopDecisionQuery,
-  type TaskStopSelector, type NativeHistoryRequestV3, type NativeHistoryQueryV3, type ModuleRuntimeQuery, type TaskSubmissionDecisionQuery,
+import { productCapability } from '../catalog/catalog.ts';
+import { requireContract, schemaIds, type OperationQueryV3, type TaskGoalQuery, type TaskGoalReviseQuery, type TaskStopDecisionQuery,
+  type TaskStopSelector, type NativeHistoryRequestV3, type NativeHistoryQueryV3, type TaskSubmissionDecisionQuery,
   type GameExitQuery, type GameLaunchQuery, type GameLaunchReceiptQuery,
   } from '@skylineslink/contracts';
 import type { HistoryReader } from './history-reader.ts';
 import { offlineLookup, requireOperationCapture, requireOperationLookup, sameSubject, copySelector, operationLookupRevision,
-  type ConnectionSubject, type OperationCapture, type OperationHistoryRequest } from './history-result.ts';
+  type ConnectionSubject, type OperationCapture } from './history-result.ts';
 import { copyStopSelector, requireStopResult, requireStopDecisionLookup, offlineStopLookup } from './task-stop-result.ts';
 import { requireTaskCapture } from './mixed-history-result.ts';
-import { copyModuleRuntimeQuery, requireModuleRuntimePage } from './module-runtime-result.ts';
-import { requireCityOverview } from './city-overview-result.ts';
-import { requireSimulationProgress } from './simulation-progress-result.ts';
-import { requireMilestoneState } from './milestone-state-result.ts';
-import { requireProgression } from './progression-result.ts';
-import { copyDevelopmentNodeQuery, requireDevelopmentNodePage } from './development-node-result.ts';
-import { copyBuildingInspectionQuery, requireBuildingInspection } from './building-inspection-result.ts';
-import { readObjectNameQuery, requireObjectNameResult } from './object-name-result.ts';
-import { clonePlacementAssetsQuery, copyPlacementAssetsQuery, requirePlacementAssetsPage } from './placement-assets-result.ts';
-import { cloneBuildingPlacementQuery, readBuildingPlacementQuery, requireBuildingPlacementPreflight } from './building-placement-result.ts';
-import { cloneBuildingDefinitionQuery, readBuildingDefinitionQuery, requireBuildingDefinitionResult,
-  readBuildingRelocationQuery, requireBuildingRelocationResult, readBuildingUpgradeQuery, requireBuildingUpgradeDefinition } from './building-definition-result.ts';
-import { readRoadDefinitionQuery, requireRoadDefinitionResult } from './road-definition-result.ts';
-import { cloneEntityQuery, entityReadBinding, readEntityQuery, requireEntityReadResult } from './entity-read-result.ts';
 import { requireTaskList } from './task-list-result.ts';
 import { copyTaskSubmissionQuery, offlineTaskCreationLookup, offlineTaskRevisionDecision, requireTaskCreationLookup,
   requireTaskRevisionDecision } from './task-submission-result.ts';
 import { copyTaskGoalQuery, offlineTaskGoalLookup, requireTaskGoalLookup } from './task-goal-result.ts';
 import { isTaskGoalWindow } from './task-goal-window.ts';
-import { isMenuScopedRead, requireMenuReadScope } from './read-scope.ts';
 import type { ExitProcessWatch } from './exit-process-watch.ts';
 import type { GameLaunchClient } from './game-launch-client.ts';
 
-const launchStart = capabilities.find(capability => capability.id === 'game.launch')!;
-const launchReceipt = capabilities.find(capability => capability.id === 'game.launch.get')!;
-const launchPresentation = capabilities.find(capability => capability.id === 'game.launch.presentation.get')!;
+const launchStart = productCapability('game.launch')!;
+const launchReceipt = productCapability('game.launch.get')!;
+const launchPresentation = productCapability('game.launch.presentation.get')!;
 
 export interface LiveGameConnection extends GameClient {
   readonly connection: Readonly<Omit<PipeConnection, 'token'>>;
@@ -75,6 +61,7 @@ export class DiscoveredGameClient implements GameClient {
   #lifetime = new AbortController();
   constructor(private readonly selection: DiscoverySelection, private readonly dependencies: DiscoveredGameDependencies = {}) {}
 
+  get instanceId(): string | undefined { return this.#game?.connection.instanceId; }
   get subject(): Readonly<ConnectionSubject> | undefined { return this.#subject; }
 
   async open(connection: PipeConnection, signal: AbortSignal): Promise<void> {
@@ -119,120 +106,23 @@ export class DiscoveredGameClient implements GameClient {
         id === launchPresentation.id && revision === launchPresentation.schemaRevision) {
       requireContract(schemaIds.GameLaunchReceiptQuery, args);
       const { requestId } = args as GameLaunchReceiptQuery;
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, { requestId }, combined);
-      this.#checkOpen(combined);
+      const { value: result } = await this.#callLive(id, revision, { requestId }, combined);
       const release = id === 'game.launch.release';
       requireContract(release ? schemaIds.GameLaunchReleaseResult : schemaIds.GameLaunchPresentationResult, result);
       if ((result as GameLaunchReceiptQuery).requestId !== requestId)
         throw new GameClientError('INVALID_RESPONSE', '回包与本次启动请求不符。', release);
       return result;
     }
-    const entityBinding = entityReadBinding(id, revision);
-    if (entityBinding) {
-      const query = readEntityQuery(entityBinding, args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, cloneEntityQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireEntityReadResult(entityBinding, query, result, game.connection.instanceId);
-    }
-    if (id === 'progression.development.list' && revision === '1') {
-      const query = copyDevelopmentNodeQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, { ...query, scope: { ...query.scope } }, combined);
-      this.#checkOpen(combined);
-      return requireDevelopmentNodePage(query, result, game.connection.instanceId);
-    }
-    if (id === 'buildings.inspect' && revision === '2') {
-      const query = copyBuildingInspectionQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, copyBuildingInspectionQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireBuildingInspection(query, result, game.connection.instanceId);
-    }
-    if (id === 'buildings.placement.definition.get' && revision === '5') {
-      const query = readBuildingDefinitionQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, cloneBuildingDefinitionQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireBuildingDefinitionResult(query, result, game.connection.instanceId);
-    }
-    if (id === 'buildings.relocation.definition.get' && revision === '2') {
-      const query = readBuildingRelocationQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, structuredClone(query), combined);
-      this.#checkOpen(combined);
-      return requireBuildingRelocationResult(query, result, game.connection.instanceId);
-    }
-    if (id === 'buildings.upgrades.definition.get' && revision === '13') {
-      const query = readBuildingUpgradeQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, structuredClone(query), combined);
-      this.#checkOpen(combined);
-      return requireBuildingUpgradeDefinition(query, result, game.connection.instanceId);
-    }
-    if (id === 'network.road.definition.get' && revision === '17') {
-      const query = readRoadDefinitionQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, structuredClone(query), combined);
-      this.#checkOpen(combined);
-      return requireRoadDefinitionResult(query, result, game.connection.instanceId);
-    }
-    if (id === 'buildings.placement.preflight' && revision === '2') {
-      const query = readBuildingPlacementQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, cloneBuildingPlacementQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireBuildingPlacementPreflight(query, result, game.connection.instanceId);
-    }
-    if (id === 'assets.placement.list' && revision === '2') {
-      const query = copyPlacementAssetsQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, clonePlacementAssetsQuery(query), combined);
-      this.#checkOpen(combined);
-      return requirePlacementAssetsPage(query, result, game.connection.instanceId);
-    }
-    if (id === 'objects.name.get' && revision === '2') {
-      const query = readObjectNameQuery(args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, { scope: { ...query.scope }, object: { ...query.object } }, combined);
-      this.#checkOpen(combined);
-      return requireObjectNameResult(query, result, game.connection.instanceId);
-    }
-    const cityOverview = id === 'city.overview' && revision === '2';
-    const simulationProgress = id === 'simulation.progress.get' && revision === '3';
-    const milestones = id === 'milestones.get' && revision === '1';
-    const progression = id === 'progression.get' && revision === '2';
-    if (cityOverview || simulationProgress || milestones || progression) {
-      requireContract(schemaIds.Empty, args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, {}, combined);
-      this.#checkOpen(combined);
-      if (cityOverview) return requireCityOverview(result, game.connection.instanceId);
-      if (simulationProgress) return requireSimulationProgress(result, game.connection.instanceId);
-      if (milestones) return requireMilestoneState(result, game.connection.instanceId);
-      return requireProgression(result, game.connection.instanceId);
-    }
-    if (id === 'system.modules.get' && revision === '1') {
-      requireContract(schemaIds.ModuleRuntimeQuery, args);
-      const query = copyModuleRuntimeQuery(args as ModuleRuntimeQuery);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, copyModuleRuntimeQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireModuleRuntimePage(query, result, game.connection.instanceId);
-    }
     if (id === 'tasks.stop' && revision === '1') {
       requireContract(schemaIds.TaskStopQuery, args);
       const query = copyStopSelector(args as TaskStopSelector);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      return requireStopResult(query, await game.call(id, revision, copyStopSelector(query), combined));
+      const { value } = await this.#callLive(id, revision, copyStopSelector(query), combined);
+      return requireStopResult(query, value);
     }
     if (id === 'tasks.list' && revision === '2') {
       requireContract(schemaIds.Empty, args);
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const result = await game.call(id, revision, {}, combined);
-      this.#checkOpen(combined);
-      return requireTaskList(result, game.connection.instanceId);
+      const { value, instanceId } = await this.#callLive(id, revision, {}, combined);
+      return requireTaskList(value, instanceId);
     }
     if (id === 'tasks.stop.get' && revision === '1') {
       requireContract(schemaIds.TaskStopDecisionQuery, args);
@@ -249,13 +139,11 @@ export class DiscoveredGameClient implements GameClient {
         const now = (this.dependencies.now ?? Date.now)();
         return createLookup ? offlineTaskCreationLookup(query, capture, now) : offlineTaskRevisionDecision(query, capture, now);
       }
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const value = await game.call(id, revision, copyTaskSubmissionQuery(query), combined);
+      const { value, instanceId } = await this.#callLive(id, revision, copyTaskSubmissionQuery(query), combined);
       const expected = {
-        environment: this.selection.environment, instanceId: game.connection.instanceId,
+        environment: this.selection.environment, instanceId,
         ...(query.source === 'history' ? { access: 'activeAuthority' as const } : {}),
       };
-      this.#checkOpen(combined);
       return createLookup ? requireTaskCreationLookup(query, value, expected) : requireTaskRevisionDecision(query, value, expected);
     }
     if (id === 'tasks.goal.revise' && revision === '1') {
@@ -263,9 +151,9 @@ export class DiscoveredGameClient implements GameClient {
       const input = args as TaskGoalReviseQuery;
       const { taskId, expectedGoalRevision, expectedControlVersion } = input;
       const query = { submissionKey: { ...input.submissionKey } };
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const value = await game.call(id, revision, { ...input, submissionKey: { ...query.submissionKey } }, combined);
-      return requireTaskRevisionDecision(query, value, { instanceId: game.connection.instanceId,
+      const request = { ...input, submissionKey: { ...query.submissionKey } };
+      const { value, instanceId } = await this.#callLive(id, revision, request, combined);
+      return requireTaskRevisionDecision(query, value, { instanceId,
         target: { taskId, expectedGoalRevision, expectedControlVersion } });
     }
     if (id === 'tasks.goal.get' && revision === '1') {
@@ -276,10 +164,8 @@ export class DiscoveredGameClient implements GameClient {
         const capture = await this.#readTaskHistory({ kind: 'taskGoal', ...query.selector }, combined);
         return offlineTaskGoalLookup(query, capture, (this.dependencies.now ?? Date.now)());
       }
-      const game = await this.#live(combined); this.#checkOpen(combined);
-      const page = await game.call(id, revision, copyTaskGoalQuery(query), combined);
-      this.#checkOpen(combined);
-      return requireTaskGoalLookup(query, page, { instanceId: game.connection.instanceId,
+      const { value, instanceId } = await this.#callLive(id, revision, copyTaskGoalQuery(query), combined);
+      return requireTaskGoalLookup(query, value, { instanceId,
         environment: this.selection.environment, access: 'activeAuthority' });
     }
     if (id === 'game.exit' && revision === '1' && this.dependencies.observeExit) {
@@ -290,16 +176,10 @@ export class DiscoveredGameClient implements GameClient {
     if (id === 'operations.get' && revision !== operationLookupRevision)
       throw new GameClientError('CAPABILITY_UNAVAILABLE', '操作查询请使用当前工具契约。');
     if (id !== 'operations.get') {
-      const game = await this.#live(combined);
-      const response = game.call(id, revision, args, combined);
-      const menuScoped = isMenuScopedRead(id, revision);
-      const resourceSample = id === 'system.resources.get';
-      if (!menuScoped && !resourceSample) return response;
-      const result = await response;
-      this.#checkOpen(combined);
-      if (menuScoped) requireMenuReadScope(result, game.connection.instanceId);
-      else if ((result as { instanceId?: string } | null)?.instanceId !== game.connection.instanceId)
-        throw new GameClientError('INVALID_GAME_RESULT', '资源读数与已认证的游戏实例不符。');
+      const { value: result, instanceId } = await this.#callLive(id, revision, args, combined);
+      if ((id === 'system.resources.get' || id === 'system.context') &&
+          (result as { instanceId?: string } | null)?.instanceId !== instanceId)
+        throw new GameClientError('INVALID_GAME_RESULT', '游戏读数与已认证的实例不符。');
       return result;
     }
     requireContract(schemaIds.OperationQueryV3, args);
@@ -307,41 +187,26 @@ export class DiscoveredGameClient implements GameClient {
     const selector = copySelector(input.selector);
     const query: OperationQueryV3 = input.source === undefined ? { selector } : { selector, source: input.source };
     if ((query.source ?? 'live') === 'live') return this.#queryLive(query, combined);
-    // One deadline covers Native capture and the single definite-busy live route.
-    const deadline = performance.now() + 5000;
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), Math.max(0, deadline - performance.now()));
-    const waiting = AbortSignal.any([combined, timeout.signal]);
-    try {
-      // A request that chose live never changes to disk after that call fails.
-      if (this.#hasLiveRoute()) return await this.#queryLive(query, waiting);
-      const reader = this.dependencies.historyReader;
-      if (!reader) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有由固定发行入口提供的历史读取依赖。');
-      const expected = this.#subject;
-      const request: OperationHistoryRequest = { formatVersion: 3, environmentId: this.selection.environment,
-        profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
-        expectedGrantEpoch: expected?.grantEpoch ?? null, expectedProfileInstanceId: expected?.profileInstanceId ?? null,
-        query: { kind: 'operation', selector: copySelector(query.selector) } };
+    return this.#withHistoryDeadline(combined, async (waiting, deadline) => {
+      // Once a request chose the live authority, a failure cannot switch it to disk.
+      if (this.#hasLiveRoute()) return this.#queryLive(query, waiting);
+      const { reader, request } = this.#historyRequest({ kind: 'operation', selector });
       let capture;
       try {
-        capture = await reader.read({ ...request, query: { kind: 'operation', selector: copySelector(query.selector) } }, waiting, deadline);
+        capture = await reader.read(structuredClone(request), waiting, deadline);
       } catch (error) {
         if (this.#gameClosing || !(error instanceof GameClientError) || error.code !== 'HISTORY_AUTHORITY_BUSY') throw error;
         this.#checkOpen(waiting);
         // History uses the existing connection attempt when one has already been made.
-        return await this.#queryLive(query, waiting);
+        return this.#queryLive(query, waiting);
       }
-      this.#checkOpen(waiting);
       const checked = requireOperationCapture(capture, request);
       this.#bind(checked);
       const exit = checked.lookup.kind === 'gameExitFound' ? checked.lookup : undefined;
       const retained = this.#exitWatch && exit ? await this.#retainedExitObservation(exit, waiting) : undefined;
       this.#checkOpen(waiting);
       return offlineLookup(retained && exit ? { ...checked, lookup: { ...exit, processObservation: retained } } : checked, (this.dependencies.now ?? Date.now)());
-    } catch (error) {
-      if (timeout.signal.aborted && !combined.aborted) throw new GameClientError('HISTORY_TIMEOUT', '历史读取期限已到。');
-      throw error;
-    } finally { clearTimeout(timer); }
+    });
   }
 
   async #requestGameExit(query: GameExitQuery, signal: AbortSignal): Promise<unknown> {
@@ -401,9 +266,9 @@ export class DiscoveredGameClient implements GameClient {
 
   async #stopDecision(query: TaskStopDecisionQuery, signal: AbortSignal): Promise<unknown> {
     if ((query.source ?? 'live') === 'live' || this.#hasLiveRoute()) {
-      const game = await this.#live(signal); this.#checkOpen(signal);
-      return requireStopDecisionLookup(query, await game.call('tasks.stop.get', '1', { ...query }, signal), {
-        environment: this.selection.environment, instanceId: game.connection.instanceId,
+      const { value, instanceId } = await this.#callLive('tasks.stop.get', '1', { ...query }, signal);
+      return requireStopDecisionLookup(query, value, {
+        environment: this.selection.environment, instanceId,
         ...(query.source === 'history' ? { access: 'activeAuthority' as const } : {}),
       });
     }
@@ -415,22 +280,38 @@ export class DiscoveredGameClient implements GameClient {
     return this.#gameClosing === undefined && (this.#game !== undefined && !this.#game.usage.closed || this.#attemptState === 'pending');
   }
 
-  async #readTaskHistory(query: NativeHistoryQueryV3, signal: AbortSignal) {
+  #historyRequest<const Q extends NativeHistoryQueryV3>(query: Q) {
     const reader = this.dependencies.historyReader;
-    if (!reader) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有固定发行入口的Task历史读取依赖。');
+    if (!reader) throw new GameClientError('HISTORY_READER_UNAVAILABLE', '此连接没有由固定发行入口提供的历史读取依赖。');
+    const expected = this.#subject;
+    const request: NativeHistoryRequestV3 & { query: Q } = { formatVersion: 3, environmentId: this.selection.environment,
+      profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
+      expectedGrantEpoch: expected?.grantEpoch ?? null, expectedProfileInstanceId: expected?.profileInstanceId ?? null,
+      query };
+    return { reader, request };
+  }
+
+  #readTaskHistory(query: NativeHistoryQueryV3, signal: AbortSignal) {
+    return this.#withHistoryDeadline(signal, async (waiting, deadline) => {
+      const { reader, request } = this.#historyRequest(query);
+      const value = await reader.read(structuredClone(request), waiting, deadline);
+      this.#checkOpen(waiting);
+      const capture = requireTaskCapture(value, request);
+      this.#bind(capture);
+      return capture;
+    });
+  }
+
+  // The native read and any permitted handoff share one deadline. Wait for real I/O to settle.
+  async #withHistoryDeadline<T>(signal: AbortSignal, read: (waiting: AbortSignal, deadline: number) => Promise<T>): Promise<T> {
     const deadline = performance.now() + 5000;
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), Math.max(0, deadline - performance.now()));
     const waiting = AbortSignal.any([signal, timeout.signal]);
     try {
-      const expected = this.#subject;
-      const request: NativeHistoryRequestV3 = { formatVersion: 3, environmentId: this.selection.environment,
-        profileId: this.selection.profile, expectedAuthorityEpoch: expected?.authorityEpoch ?? null,
-        expectedGrantEpoch: expected?.grantEpoch ?? null, expectedProfileInstanceId: expected?.profileInstanceId ?? null,
-        query };
-      const capture = requireTaskCapture(await reader.read({ ...request, query: structuredClone(query) }, waiting, deadline), request);
-      this.#checkOpen(waiting); this.#bind(capture);
-      return capture;
+      const result = await read(waiting, deadline);
+      this.#checkOpen(waiting);
+      return result;
     } catch (error) {
       if (timeout.signal.aborted && !signal.aborted) throw new GameClientError('HISTORY_TIMEOUT', '历史读取期限已到。');
       throw error;
@@ -462,7 +343,8 @@ export class DiscoveredGameClient implements GameClient {
     // Discovery/authentication belongs to this Host session. Cancelling one
     // consumer must not cancel its siblings or poison the one shared attempt.
     const lifetime = this.#lifetime.signal;
-    if (!this.#attempt || (retryUnavailableEndpoint && this.#attemptState === 'missing' && !this.#subject)) {
+    // An offline subject pins the grant, not a game instance. Only a later explicit live call can retry a missing endpoint.
+    if (!this.#attempt || (retryUnavailableEndpoint && this.#attemptState === 'missing')) {
       let missingCode = 'GAME_UNAVAILABLE';
       this.#attemptState = 'pending';
       this.#attempt = (async () => {
@@ -476,6 +358,9 @@ export class DiscoveredGameClient implements GameClient {
           this.#checkOpen(lifetime);
           if (!sameSubject(connection, game.connection))
             throw new GameClientError('SUBJECT_CHANGED', '实际连接授权主体与发现记录不符。');
+          if (connection.instanceId !== game.connection.instanceId || connection.processId !== game.connection.processId ||
+              connection.coreManifestSha256 !== game.connection.coreManifestSha256)
+            throw new GameClientError('INSTANCE_CHANGED', '实际连接与发现的游戏实例或发行不符，请重新确认目标。');
           this.#bind(game.connection);
         }
         catch (error) {
@@ -499,11 +384,19 @@ export class DiscoveredGameClient implements GameClient {
     finally { this.#checkOpen(signal); }
   }
 
-  async #queryLive(query: OperationQueryV3, signal: AbortSignal): Promise<unknown> {
-    const game = await this.#live(signal, query.source !== 'history');
+  async #callLive(id: string, revision: string, args: unknown, signal: AbortSignal, retryMissing = true) {
+    const game = await this.#live(signal, retryMissing);
     this.#checkOpen(signal);
-    const value = await game.call('operations.get', operationLookupRevision, { ...query, selector: copySelector(query.selector) }, signal);
-    return requireOperationLookup(query, value, { environment: this.selection.environment, instanceId: game.connection.instanceId,
+    const value = await game.call(id, revision, args, signal);
+    // A late cancellation invalidates a read. A confirmed write still needs its receipt.
+    if (productCapability(id, revision)?.effect === 'read') this.#checkOpen(signal);
+    return { value, instanceId: game.connection.instanceId };
+  }
+
+  async #queryLive(query: OperationQueryV3, signal: AbortSignal): Promise<unknown> {
+    const { value, instanceId } = await this.#callLive('operations.get', operationLookupRevision,
+      { ...query, selector: copySelector(query.selector) }, signal, query.source !== 'history');
+    return requireOperationLookup(query, value, { environment: this.selection.environment, instanceId,
       ...((query.source ?? 'live') === 'history' ? { access: 'activeAuthority' as const } : {}) });
   }
 

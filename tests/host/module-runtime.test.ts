@@ -6,6 +6,8 @@ import { type CallToolResult, type JSONRPCMessage, type Transport } from '@model
 import { requireContract, schemaIds, type ModuleRuntimeRow, type ModuleRuntimeQuery } from '../../contracts/ts/index.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
+import { bindGameRead } from '../../src/host/src/game-client/game-read.ts';
+import { capabilities } from '../../contracts/ts/index.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { copyModuleRuntimeQuery, requireModuleRuntimePage } from '../../src/host/src/game-client/module-runtime-result.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
@@ -75,13 +77,14 @@ test('模块查询在异步发现前固定原值，活连接校实例且失败�
     coreManifestSha256: 'a'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let discover!: (connection: PipeConnection) => void, calls = 0, closed = 0;
   const discovered = new Promise<PipeConnection>(resolve => { discover = resolve; });
+  const read = bindGameRead(capabilities.find(item => item.id === 'system.modules.get')!)!;
   const game = new DiscoveredGameClient({ environment: 'fixture', profile: 'reader', coreManifestSha256: connection.coreManifestSha256, userProfile: process.cwd() },
     { discover: async () => discovered, connect: async () => ({ connection, usage: { closed: false },
       call: async (id, revision, args) => { calls++; assert.equal(id, 'system.modules.get'); assert.equal(revision, '1');
         assert.deepEqual(args, pageQuery); return modulePage(); }, close: async () => { closed++; } }) });
   const query = { kind: 'page' as const, snapshotId: moduleSnapshotId, offset: 0 };
   const original = copyModuleRuntimeQuery(query);
-  const waiting = game.call('system.modules.get', '1', query, new AbortController().signal);
+  const waiting = read(game, query, new AbortController().signal);
   query.snapshotId = 'b'.repeat(32); query.offset = 128; discover(connection);
   try { assert.deepEqual(await waiting, modulePage()); assert.deepEqual(original, pageQuery); assert.equal(calls, 1); }
   finally { await game.close(); }
@@ -89,7 +92,7 @@ test('模块查询在异步发现前固定原值，活连接校实例且失败�
   const wrong = new DiscoveredGameClient({ environment: 'fixture', profile: 'reader', coreManifestSha256: connection.coreManifestSha256, userProfile: process.cwd() },
     { discover: async () => connection, connect: async () => ({ connection, usage: { closed: false },
       call: async () => ({ ...modulePage(), snapshot: { ...modulePage().snapshot, instanceId: 'other' } }), close: async () => {} }) });
-  try { await assert.rejects(wrong.call('system.modules.get', '1', capture, new AbortController().signal),
+  try { await assert.rejects(read(wrong, capture, new AbortController().signal),
     error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT'); }
   finally { await wrong.close(); }
 });

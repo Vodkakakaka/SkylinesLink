@@ -52,10 +52,12 @@ namespace SkylinesLink.RuntimeProbe
                     Check(!await root.StartAsync() && root.Read().FailureCode == "CONFIGURATION_REQUIRED" &&
                         !Directory.Exists(Connection(fixture)),
                         "ordinary startup reports first configuration without creating private storage");
-                    Check(await root.CloseAsync(), "missing authorization closes its attempted Core binding");
+                    Check(await root.CloseAsync() && root.Read().FailureCode == "CONFIGURATION_REQUIRED",
+                        "a fully released startup keeps the first-use decision available to the settings and Launcher queue");
                     fixture.CheckReleased();
 
-                    root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile, true);
+                    root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile,
+                        AuthorizationState.LocalControl, firstUseOnly: true);
                     long generation = root.Context.EnterLoading();
                     Check(root.Context.ObserveReady(generation), "native loaded scope may arrive before explicit connection setup");
                     Check(await root.StartAsync() && root.Read().Phase == GameConnectionPhase.Active,
@@ -69,30 +71,38 @@ namespace SkylinesLink.RuntimeProbe
                         "published discovery and explicit permissions come from the verified Core and requested setup");
                     byte[] authorization = File.ReadAllBytes(Path.Combine(Connection(fixture), "authorization.json"));
                     byte[] published = File.ReadAllBytes(Path.Combine(Connection(fixture), "discovery.json"));
-                    await root.ConfigureAsync(Profile, true);
+                    await root.ConfigureAsync(Profile, AuthorizationState.LocalControl);
                     var unchanged = ReadAuthorization(fixture);
                     Check(unchanged.AuthorityEpoch == original.AuthorityEpoch && unchanged.RecordRevision == original.RecordRevision &&
                         unchanged.Profiles.Single().InternalToken == profile.InternalToken && authorization.SequenceEqual(File.ReadAllBytes(Path.Combine(Connection(fixture), "authorization.json"))) &&
                         published.SequenceEqual(File.ReadAllBytes(Path.Combine(Connection(fixture), "discovery.json"))),
                         "equal active configuration keeps the actual authority, token and published connection unchanged");
                     Check(profile.ExternalHttpToken == null, "the initial stdio profile has no HTTP credential");
-                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    await root.ConfigureAsync(Profile, null, localHttp: true);
                     var httpConfiguration = ReadAuthorization(fixture);
                     var httpToken = httpConfiguration.Profiles.Single().ExternalHttpToken!;
                     Check(httpToken != null && httpToken != profile.InternalToken &&
-                        httpConfiguration.Profiles.Single().InternalToken == profile.InternalToken,
+                        httpConfiguration.Profiles.Single().InternalToken == profile.InternalToken &&
+                        httpConfiguration.Profiles.Single().ScopeMask == (long)AuthorizationState.LocalControl,
                         "explicit HTTP configuration enables a separate credential under the active authority");
-                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    await root.ConfigureAsync(Profile, null, localHttp: true);
                     Check(ReadAuthorization(fixture).RecordRevision == httpConfiguration.RecordRevision,
                         "equal active HTTP configuration does not rotate the credential");
-                    await root.ConfigureAsync(Profile, true, localHttp: false);
+                    await root.ConfigureAsync(Profile, null, localHttp: false);
                     var disabled = ReadAuthorization(fixture).Profiles.Single();
                     Check(disabled.ExternalHttpToken == null && disabled.InternalToken == profile.InternalToken,
                         "explicitly disabling HTTP leaves stdio credentials intact");
-                    await root.ConfigureAsync(Profile, true, localHttp: true);
+                    await root.ConfigureAsync(Profile, null, localHttp: true);
                     var enabledAgain = ReadAuthorization(fixture).Profiles.Single().ExternalHttpToken!;
                     Check(enabledAgain != null && enabledAgain != httpToken, "enabling HTTP again creates a new credential");
                     Check(await root.CloseAsync(), "configured installed connection closes completely");
+                    fixture.CheckReleased();
+
+                    var beforeRetry = ReadAuthorization(fixture);
+                    root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile, GrantScope.Read, firstUseOnly: true);
+                    Check(!await root.StartAsync() && await root.CloseAsync() &&
+                        ReadAuthorization(fixture).RecordRevision == beforeRetry.RecordRevision,
+                        "first-use retry cannot change an existing profile or advance its authority");
                     fixture.CheckReleased();
 
                     var boundary = new PrivateConnectionStorage(Connection(fixture));
@@ -100,7 +110,7 @@ namespace SkylinesLink.RuntimeProbe
                     root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components);
                     Check(await root.StartAsync(), "an existing transport configuration opens without a settings rewrite");
                     var beforeScopeChange = ReadAuthorization(fixture);
-                    await root.ConfigureAsync(Profile, false);
+                    await root.ConfigureAsync(Profile, GrantScope.Read);
                     var afterScopeChange = ReadAuthorization(fixture);
                     Check(afterScopeChange.AuthorityEpoch == beforeScopeChange.AuthorityEpoch &&
                         afterScopeChange.Profiles.Single().ScopeMask == (long)GrantScope.Read &&
@@ -117,11 +127,43 @@ namespace SkylinesLink.RuntimeProbe
                     }
                     root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components);
                     Check(await root.StartAsync(), "ordinary restart opens already configured storage without initial profile setup");
+                    await root.ConfigureAsync(Profile, null, localHttp: true);
                     var restarted = ReadAuthorization(fixture);
                     Check(restarted.AuthorityEpoch == original.AuthorityEpoch + 2 && restarted.Profiles.Single().ScopeMask == 0 &&
                         restarted.Profiles.Single().ProfileInstanceId == profile.ProfileInstanceId && restarted.Profiles.Single().InternalToken == profile.InternalToken &&
                         restarted.Profiles.Single().ExternalHttpToken == httpToken,
-                        "ordinary restart advances authority lifetime while preserving the explicit revocation and profile identity");
+                        "ordinary restart and a transport-only edit never reauthorize a revoked profile");
+                    await root.ConfigureAsync(Profile, GrantScope.None);
+                    Check(ReadAuthorization(fixture).Profiles.Single().ExternalHttpToken == null,
+                        "the running configuration path clears even a lingering disabled HTTP credential");
+                    await root.ConfigureAsync(Profile, GrantScope.Read);
+                    var granted = ReadAuthorization(fixture).Profiles.Single();
+                    Check(granted.ScopeMask == 1 && granted.ExternalHttpToken == null && granted.InternalToken != profile.InternalToken,
+                        "explicit read access after revocation issues a new credential without HTTP");
+                    Check(await root.CloseAsync(), "the fixture releases the writer before filling the remaining profile slots");
+                    using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority() ?? throw new InvalidOperationException("Fixture lease unavailable."))
+                    {
+                        var store = new AtomicAuthorizationStore(boundary, lease, fixture.EnvironmentId);
+                        var current = store.Load();
+                        long next = current.RecordRevision + 1;
+                        var extra = Enumerable.Range(1, AuthorizationState.MaximumProfiles - 1)
+                            .Select(i => new AuthorizationProfile("extra" + i, next, GrantScope.Read, HandshakeProof.RandomHex(), null));
+                        store.Save(current.RecordRevision, new AuthorizationState(fixture.EnvironmentId, next, current.AuthorityEpoch, current.Profiles.Concat(extra)));
+                    }
+                    root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components);
+                    Check(await root.StartAsync(), "a full profile directory is a valid active connection");
+                    var full = ReadAuthorization(fixture);
+                    try
+                    {
+                        await root.ConfigureAsync("overflow", GrantScope.Read);
+                        throw new InvalidOperationException("An excess profile was accepted.");
+                    }
+                    catch (ProfileLimitException) { }
+                    Check(root.Read().Phase == GameConnectionPhase.Active && ReadAuthorization(fixture).RecordRevision == full.RecordRevision,
+                        "refusing an excess profile keeps the active authority and authorization intact");
+                    await root.ConfigureAsync(Profile, AuthorizationState.LocalControl);
+                    Check(root.ReadProfileAccess(Profile)?.Scope == AuthorizationState.LocalControl,
+                        "a full directory still permits changes to the existing profile");
                 }
                 finally
                 {
@@ -208,7 +250,7 @@ namespace SkylinesLink.RuntimeProbe
             InstalledGameConnection? root = null;
             try
             {
-                root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile, true);
+                root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, Profile, AuthorizationState.LocalControl);
                 Check(await root.StartAsync() && await root.CloseAsync(), "launch receipt fixture establishes the existing Control grant");
                 var boundary = new PrivateConnectionStorage(Connection(fixture));
                 int processId = new ProcessNativeHostIdentity().Current.ProcessId;
@@ -273,7 +315,7 @@ namespace SkylinesLink.RuntimeProbe
                         root = new InstalledGameConnection(fixture.EnvironmentId, fixture.Components, launchRequest: id);
                         Check(await root.StartAsync() && root.Launch == null,
                             "the same process and receipt cannot take ownership after the authority has rolled forward");
-                        await root.ConfigureAsync(Profile, false);
+                        await root.ConfigureAsync(Profile, GrantScope.Read);
                     }
                     Check(await root.CloseAsync(), scenario + " releases the installed lifetime");
                 }

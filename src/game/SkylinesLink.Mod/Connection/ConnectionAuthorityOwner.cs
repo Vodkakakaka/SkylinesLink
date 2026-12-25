@@ -74,10 +74,10 @@ namespace SkylinesLink.Mod.Connection
             Func<IAuthorizationStore, IAuthorizationStore>? persistencePort = null,
             Func<IConnectionPublication, IConnectionPublication>? publicationPort = null,
             Func<IHistoryStore, IHistoryStore>? historyStorePort = null, CancellationToken cancellationToken = default, int leaseWaitMilliseconds = 1000,
-            IJournalDurability? journalDurability = null, bool recoverLocalSaves = false, Guid launchRequest = default) =>
+            IJournalDurability? journalDurability = null, bool recoverLocalSaves = false, Guid launchRequest = default, bool firstUseOnly = false) =>
             Task.Run(() => CreateCoreAsync(directory, environment, coreHash, productVersion, limits, context, dispatcher, initializeEmpty,
                 persistencePort, publicationPort, historyStorePort, cancellationToken, leaseWaitMilliseconds, journalDurability, recoverLocalSaves,
-                launchRequest));
+                launchRequest, firstUseOnly));
 
         private static async Task<ConnectionAuthorityOwner?> CreateCoreAsync(string directory, string environment, string coreHash, string productVersion, PipeLimits limits,
             WorldContextTracker context, Func<OperationAuthority, WorldContextTracker, string, IReadOnlyCapabilityDispatcher> dispatcher,
@@ -85,7 +85,7 @@ namespace SkylinesLink.Mod.Connection
             Func<IAuthorizationStore, IAuthorizationStore>? persistencePort,
             Func<IConnectionPublication, IConnectionPublication>? publicationPort,
             Func<IHistoryStore, IHistoryStore>? historyStorePort, CancellationToken cancellationToken, int leaseWaitMilliseconds,
-            IJournalDurability? journalDurability, bool recoverLocalSaves, Guid launchRequest)
+            IJournalDurability? journalDurability, bool recoverLocalSaves, Guid launchRequest, bool firstUseOnly)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             if (dispatcher == null) throw new ArgumentNullException(nameof(dispatcher));
@@ -130,14 +130,18 @@ namespace SkylinesLink.Mod.Connection
                     store.InitializeEmpty();
                 }
                 var old = store.Load();
-                bool baseline = old.RecordRevision == 1 && old.AuthorityEpoch == 0 && old.Profiles.Count == 0;
-                if (old.AuthorityEpoch == 0 && !baseline)
-                    throw new InvalidOperationException("Connection storage initialization requires an explicit request and an intact baseline.");
+                bool baseline = old.IsInitialBaseline;
+                if (firstUseOnly && !baseline)
+                    throw new InvalidOperationException("First-use setup cannot replace existing authorization.");
                 if (baseline && !initializeEmpty) throw new ConnectionSetupRequiredException();
-                if (baseline || old.IsPreparedLocalControl)
+                if (baseline || old.IsPreparedLocalAccess)
                 {
-                    // Initialize only the two defined first-use records. An activated
+                    // Initialize only an empty baseline or an exact Launcher grant. An activated
                     // connection with a missing journal must enter recovery instead.
+                    string historyPath = Path.Combine(boundary.DirectoryPath, "operations.history");
+                    boundary.ValidateFile(historyPath, true);
+                    if (File.Exists(historyPath))
+                        throw new InvalidDataException("Unactivated storage already has published operation history.");
                     string journalPath = Path.Combine(boundary.DirectoryPath, "operations.journal");
                     boundary.ValidateFile(journalPath, true);
                     bool createJournal = !File.Exists(journalPath);

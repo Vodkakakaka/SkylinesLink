@@ -15,6 +15,7 @@ internal sealed class CoreInstallSession : IDisposable
     private CoreInstallSession() { }
     internal string EnvironmentId { get; private set; } = "";
     internal string Root { get; private set; } = "";
+    internal string ActivationPath => Path.Combine(Root, "activation.json");
     internal string LocalUpdatePath => Path.Combine(Root, CorePackage.LocalUpdateRecordName);
     internal CorePackage Selected => selected ?? throw new ObjectDisposedException(nameof(CoreInstallSession));
     internal PreparationFiles Paths => setupLock != null && paths != null ? paths : throw new ObjectDisposedException(nameof(CoreInstallSession));
@@ -43,7 +44,7 @@ internal sealed class CoreInstallSession : IDisposable
             if (source == null)
             {
                 step = "verify-active";
-                using var record = session.paths.OpenRead(Path.Combine(session.Root, "activation.json"));
+                using var record = session.paths.OpenRead(session.ActivationPath);
                 var active = CorePackage.ReadActivationRecord(record);
                 string release = CorePackage.ResolveCorePath(Path.Combine(session.Root, "releases"), active.Version);
                 session.selected = CorePackage.Open(release, active.CoreManifestSha256);

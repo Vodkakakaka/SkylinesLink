@@ -29,18 +29,17 @@ internal static class CoreActivation
     {
         var root = session.Root;
         var paths = session.Paths;
-        var activationPath = Path.Combine(root, "activation.json");
         step = "inspect-activation";
-        if (Directory.Exists(activationPath)) throw new InvalidDataException("激活记录路径是目录");
-        bool replacing = File.Exists(activationPath);
-        if (!replacing && expected != null) throw new InvalidDataException("活动核心在更新期间消失");
-        if (replacing)
+        // Release our read handle before publication. A live game's read handle still blocks replacement.
+        ActivationRecord? current;
+        using (var currentFile = paths.OpenReadIfPresent(session.ActivationPath))
         {
-            if (createOnly) throw new InvalidDataException("首次初始化期间出现活动记录，不允许覆盖");
-            // Close our own read pin before publication. A live game's pin
-            // must still block the actual rename, including a reader arriving later.
-            using var currentFile = paths.OpenRead(activationPath);
-            var current = CorePackage.ReadActivationRecord(currentFile);
+            if (createOnly && currentFile != null) throw new InvalidDataException("首次初始化期间出现活动记录，不允许覆盖");
+            current = currentFile == null ? null : CorePackage.ReadActivationRecord(currentFile);
+        }
+        if (current == null && expected != null) throw new InvalidDataException("活动核心在更新期间消失");
+        if (current != null)
+        {
             if (expected != null && !SameCore(current, expected))
                 throw new InvalidDataException("活动核心在更新期间已变化");
             if (current.Version.Equals(prepared.Manifest.Version, StringComparison.OrdinalIgnoreCase))
@@ -62,7 +61,7 @@ internal static class CoreActivation
         next.Flush(true);
         step = "publish-activation";
         publicationAttempted = true;
-        paths.PublishFile(next, activationPath, replaceExisting: !createOnly && replacing);
+        paths.PublishFile(next, session.ActivationPath, replaceExisting: current != null);
         // No business writes after the commit. Dispose releases the actual
         // record/payload handles; the stable setup lock remains until then.
         return "activated";

@@ -13,6 +13,7 @@ using SkylinesLink.Deployment;
 using SkylinesLink.Launcher;
 using SkylinesLink.Setup;
 using SkylinesLink.Shared.Processes;
+using SkylinesLink.Shared.Installation;
 
 internal static class ProcessProbe
 {
@@ -143,10 +144,26 @@ internal static class ProcessProbe
                 Environment.GetEnvironmentVariable("USERPROFILE") == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) &&
                 Environment.GetEnvironmentVariable("SystemRoot") == Environment.GetFolderPath(Environment.SpecialFolder.Windows) ? 27 : 2;
         }
-        if (args.Length == 2 && args[0] == "initial-local-control") return HistoryProbe.CheckInitialLocalControl(args[1]);
+        if (args.Length == 3 && args[0] == "initial-local-access" && args[2] is "read" or "control")
+            return HistoryProbe.CheckInitialLocalAccess(args[1], args[2] == "control");
         if (args.Length == 1 && args[0] == "hold-child-exit") return HoldChildExit();
         if (args.Length == 1 && args[0] == "child-exit-code") return 23;
         if (args.Length > 0 && args[0] == "task-rules") return TaskRuleProbe.Run(args);
+        if (args is ["lost-access-reply", var accessEnvironment, var accessProfile] &&
+            accessEnvironment.StartsWith("probe-", StringComparison.Ordinal))
+        {
+            using var package = CorePackage.OpenActive(accessEnvironment);
+            return LocalAccessCommand.VerifyAsync(package, accessEnvironment, accessProfile,
+                AccessAction.FirstRead, acknowledged: false).GetAwaiter().GetResult();
+        }
+        if (args is ["local-access-fixture", var environment, var pid, var accessCommand, var profile] &&
+            environment.StartsWith("probe-", StringComparison.Ordinal))
+        {
+            var result = LocalAccessCommand.SendAsync(environment, int.Parse(pid, CultureInfo.InvariantCulture),
+                "SkylinesLink.RuntimeProbe.exe", Enum.Parse<AccessAction>(accessCommand), profile).GetAwaiter().GetResult();
+            Console.WriteLine(result);
+            return 0;
+        }
         if (args.Length > 0 && (args[0] == "history-fixture" || args[0] == "history-root" || args[0] == "history-acl")) return HistoryProbe.Run(args);
         if (args.Length == 8 && args[0] == "relay-run")
         {
@@ -169,16 +186,14 @@ internal static class ProcessProbe
             Console.ReadLine();
             return 0;
         }
-        if (args.Length == 2 && args[0] == "hold-read")
+        if (args is ["hold-launch"] or ["hold-read" or "hold-file", _])
         {
-            using var file = new FileStream(args[1], FileMode.Open, FileAccess.Read, FileShare.Read);
-            Console.WriteLine("held");
-            Console.ReadLine();
-            return 0;
-        }
-        if (args.Length == 2 && args[0] == "hold-file")
-        {
-            using var file = new FileStream(args[1], FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using IDisposable hold = args[0] switch
+            {
+                "hold-launch" => GameInstallTargets.AcquireCreationSlot(),
+                "hold-read" => new FileStream(args[1], FileMode.Open, FileAccess.Read, FileShare.Read),
+                _ => new FileStream(args[1], FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+            };
             Console.WriteLine("held");
             Console.ReadLine();
             return 0;

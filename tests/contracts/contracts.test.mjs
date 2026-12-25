@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { compileSchema, isPrivateStorageSchema } from '../../tools/contracts/profile.mjs';
 import { requireControlTransportProfile } from '../../tools/contracts/control-profile.mjs';
+import { readContractSchemas } from '../../tools/contracts/schemas.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const bundle=await build({entryPoints:[path.join(root,'contracts/ts/index.ts')],bundle:true,write:false,platform:'neutral',format:'esm',target:'es2023'});
@@ -14,6 +15,11 @@ const fixtureSchema=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixture
 const metadata=JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures/profile-metadata.json'),'utf8'));
 const fixtureValidate=contracts.createValidator({[fixtureSchema.$id]:compileSchema(fixtureSchema,metadata)},{[fixtureSchema.$id]:fixtureSchema},[]);
 const cases=['cases.json','operation-v2-cases.json','operation-v3-cases.json','history-cases.json','mixed-history-cases.json','guidance-cases.json','authorization-v2-cases.json','mixed-journal-cases.json','journal-control-v2-cases.json','task-stop-cases.json','module-runtime-cases.json','building-inspection-cases.json'].flatMap(name=>JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures',name),'utf8')));
+test('共享样例须引用现行契约，避免旧版本让反例误通过', () => {
+  const ids = new Set(readContractSchemas(path.join(root, 'contracts/schemas')).map(entry => entry.schema.$id));
+  ids.add(fixtureSchema.$id);
+  for (const sample of cases) assert.ok(ids.has(sample.schemaId), `${sample.name}: ${sample.schemaId}`);
+});
 for (const sample of cases.filter(sample => !isPrivateStorageSchema(sample.schemaId))) test('共享契约：'+sample.name,()=>{
   let outcome;
   try {

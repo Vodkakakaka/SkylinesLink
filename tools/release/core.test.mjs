@@ -20,7 +20,7 @@ test('开发工具接受同大版本内的基线及更高稳定版本，拒绝�
 });
 
 test('Core 源码保留实际使用的工具和包管理配置', () => {
-  validateSourcePath('tests/integration/clients/dsh-config-reader.cjs', '100644');
+  validateSourcePath('tests/integration/desktop/fixture-host.cjs', '100644');
   validateSourcePath('tools/verification/silent-game-start.psm1', '100644');
   validateSourcePath('pnpm-workspace.yaml', '100644');
   validateSourcePath('src/desktop/SkylinesLink.Setup/app.manifest', '100644');

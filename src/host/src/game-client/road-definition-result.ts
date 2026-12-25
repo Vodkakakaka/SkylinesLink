@@ -61,8 +61,7 @@ export function requireRoadDefinitionResult(query: RoadDefinitionQueryV14, value
   const wantsComposition = wantsGeometry || wantsCost || query.includeComposition === true;
   const wantsEdges = wantsComposition || query.includeEdges === true;
   const wantsNodes = wantsEdges || query.includeNodes === true;
-  if (scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
-      instanceId !== undefined && scope.instanceId !== instanceId ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       asset.index !== query.asset.index || asset.version !== query.asset.version || asset.nativeId !== query.asset.nativeId ||
       result.startElevationOffset !== elevationOffset(query.start) || result.endElevationOffset !== elevationOffset(query.end) ||
       (result.candidateVersion !== undefined) !== wantsVersion ||

@@ -7,11 +7,7 @@ export function readBuildingPlacementQuery(value: unknown): BuildingPlacementQue
   const query = value as BuildingPlacementQuery;
   if (!validReadScope(query.scope) || query.asset.index === 0 && query.asset.version === 0)
     throw new GameClientError('INVALID_ARGUMENT', '前置检查需要当前加载的确切资产引用。');
-  return cloneBuildingPlacementQuery(query);
-}
-
-export function cloneBuildingPlacementQuery(query: BuildingPlacementQuery): BuildingPlacementQuery {
-  return { scope: { ...query.scope }, asset: { ...query.asset }, point: { ...query.point } };
+  return structuredClone(query);
 }
 
 export function requireBuildingPlacementPreflight(query: BuildingPlacementQuery, value: unknown, instanceId?: string): BuildingPlacementPreflightV2 {
@@ -26,7 +22,7 @@ export function requireBuildingPlacementPreflight(query: BuildingPlacementQuery,
   const terrainValid = terrain.state === 'sampled'
     ? terrain.height !== null && terrain.normal !== null && terrain.normal.y > 0
     : terrain.height === null && terrain.normal === null;
-  if (!validReadScope(scope, instanceId) || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation ||
+  if (!validReadScope(scope, instanceId, query.scope) ||
       asset.index !== query.asset.index || asset.version !== query.asset.version || asset.nativeId !== query.asset.nativeId ||
       point.x !== query.point.x || point.z !== query.point.z ||
       (tileFound ? !tile.ref || tile.ref.index === 0 && tile.ref.version === 0 : tile.ref !== null) || !terrainValid)

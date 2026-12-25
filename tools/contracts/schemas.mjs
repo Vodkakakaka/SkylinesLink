@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { registerModOperations } from './mod-operations.mjs';
 
 const ref = name => ({ $ref: '#/$defs/' + name });
 const nullable = schema => ({ anyOf: [schema, { type: 'null' }] });
@@ -19,11 +20,16 @@ function shareReceiptFields(schema, receipts, name, fields, template) {
   for (const [key, receipt] of Object.entries(receipts)) {
     if (receipt.type !== 'object' || receipt.additionalProperties !== false ||
         Object.keys(receipt).length !== 4) continue;
-    const properties = Object.entries(receipt.properties);
+    const entries = Object.entries(receipt.properties);
+    if (Object.keys(receipt.properties).join() !== receipt.required.join()) continue;
+    // Live receipts may place the source context after the target. Keep all common
+    // fields in one group without changing the serialized order of checkpoint data.
+    const properties = Array.isArray(receipts)
+      ? [...entries.filter(([field]) => fields.includes(field)), ...entries.filter(([field]) => !fields.includes(field))]
+      : entries;
     const keys = properties.map(([field]) => field);
     const start = keys.indexOf(fields[0]);
-    if (start < 0 || !fields.every((field, i) => keys[start + i] === field) ||
-        keys.join() !== receipt.required.join()) continue;
+    if (start < 0 || !fields.every((field, i) => keys[start + i] === field)) continue;
     if (JSON.stringify(common) !== JSON.stringify(group(properties.slice(start, start + fields.length)))) continue;
     const before = properties.slice(0, start), after = properties.slice(start + fields.length);
     if (before.length === 0 && after.length === 0) continue;
@@ -82,6 +88,83 @@ function addMutationHistory(checkpoint, lookup, journal, stem, definitionsFromCo
     target: ref(commandType), receipt: nullable(ref(receiptType)),
     sourceContext: ref('HistoryContext'),
   }));
+}
+
+// Both lists use the same continuation rule. A filtered page advances by
+// inspected slots, including non-matches and unavailable registrations.
+function registerContentSearch(register, source) {
+  const scope = source.$defs.Scope;
+  const count = { type: 'integer', minimum: 0, maximum: 2147483647 };
+  const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
+  const id = text(16);
+  const cursor = nullable(closedObject({
+    offset: { ...count, minimum: 1 },
+    membership: { type: 'string', minLength: 64, maxLength: 64 },
+  }));
+  function list(stem, kind, description, filters, maxItems, entry, status, revision = 1) {
+    const doc = (part, fields) => register({
+      name: stem + '-' + part,
+      schema: { $schema: source.$schema, $id: 'urn:skylineslink:contract:' + stem + '-' + part + ':' + revision, description, ...fields },
+    });
+    doc('query', closedObject({ scope, ...filters, page: cursor }));
+    doc('result', { oneOf: [
+      closedObject({ kind: { type: 'string', const: kind }, scope, ...status,
+        offset: count, scanned: count, totalSlots: count, next: cursor,
+        entries: { type: 'array', maxItems, items: closedObject({ slot: count, ...entry }) },
+      }),
+      closedObject({ kind: { type: 'string', const: 'unavailable' }, reason: text(64) }),
+    ] });
+  }
+  list('active-mods', 'activeMods', '当前游戏数据源中的活跃包。区分包修订、作者版本和实载程序集。无代码实例的内容包可按包 ID 搜索资产或查询参考存档。', {}, 6, {
+    modId: id, name: nullable(text(128)), revision: nullable(text(32)), version: nullable(text(64)),
+    assemblies: { type: 'array', maxItems: 4, items: closedObject({
+      name: text(96), version: nullable(text(64)), instances: count, loadError: { type: 'boolean' },
+    }) }, moreAssemblies: { type: 'boolean' },
+  }, { initialized: { type: 'boolean' }, restartRequired: { type: 'boolean' } });
+  list('asset-search', 'assetSearch', '按包、名称或 Find It 分类搜索当前加载的预制件。起始页传 null，空页也沿 next 续读。原生目录不代表能独立放置。', {
+    source: { type: 'string', enum: ['subscriptions', 'all', 'findIt'] },
+    modId: nullable(id), text: nullable(text(96)), category: nullable(text(80)), favoritesOnly: { type: 'boolean' },
+  }, 6, {
+    ref: source.$defs.EntityRef, nativeId: nullable(text(512)), name: nullable(text(128)), modId: nullable(id),
+    prefabType: text(96), itemKind: { type: 'string', enum: ['building', 'upgrade', 'road', 'network',
+      'assetStamp', 'decal', 'object', 'growable', 'zone', 'mesh', 'other'] },
+    locked: { type: 'boolean' }, contentAvailable: nullable({ type: 'boolean' }),
+    lotCells: nullable(closedObject({ width: count, depth: count })),
+    findIt: nullable(closedObject({
+      name: nullable(text(128)), category: nullable(text(80)), subCategory: nullable(text(80)),
+      favorite: { type: 'boolean' },
+    })),
+  }, { findItReady: { type: 'boolean' }, unavailableSlots: count }, 2);
+}
+
+// The game keeps content prerequisites and the author's recorded mod list separately.
+function registerReferenceRead(register, list) {
+  const doc = (part, fields) => register({
+    name: 'reference-save-' + part,
+    schema: { $schema: list.$schema, $id: 'urn:skylineslink:contract:reference-save-' + part + ':1', ...fields },
+  });
+  const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
+  const count = { type: 'integer', minimum: 0, maximum: 2147483647 };
+  const source = {
+    scope: list.$defs.Scope, metadataAssetId: list.$defs.Entry.properties.metadataAssetId,
+    candidateVersion: { ...text(64), minLength: 64 }, offset: count,
+  };
+  const choice = (...values) => ({ type: 'string', enum: values });
+  doc('query', closedObject(source));
+  const row = closedObject({
+    kind: choice('content', 'recordedMod'), name: nullable(text(128)), version: nullable(text(32)),
+    status: choice('available', 'unavailable', 'exact', 'nameMatch', 'versionChanged', 'notLoaded', 'ambiguous', 'unknown'),
+    activeModId: nullable(text(16)), activeVersion: nullable(text(32)),
+  });
+  doc('result', { oneOf: [
+    closedObject({
+      kind: { type: 'string', const: 'reference' }, ...source, cityId: list.$defs.Entry.properties.cityId,
+      sourceModId: nullable(text(16)), locked: { type: 'boolean' },
+      contentCount: count, recordedModCount: count, nextOffset: nullable(count),
+      entries: { type: 'array', maxItems: 12, items: row },
+    }),
+    closedObject({ kind: { type: 'string', const: 'unavailable' }, reason: text(64) }),
+  ] });
 }
 
 export function readContractSchemas(directory) {
@@ -292,7 +375,34 @@ export function readContractSchemas(directory) {
     'CityPolicyCommand', 'CityPolicyReference', 'CityPolicyState', '记录全城或确切地区政策的原值、原生提交与实际回读。');
   addMutationHistory(currentCheckpoint, operationLookup, cityPolicyJournal, 'cityPolicy', ['CityPolicyReference', 'CityPolicyState']);
 
-  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:36';
+  // Provider commands have separate, closed tool schemas. History retains the bounded
+  // target and identity of the complete intent, never an executable third-party payload.
+  const modJournal = structuredClone(policyJournal);
+  modJournal.$id = 'urn:skylineslink:contract:operation-journal-record:43';
+  modJournal.description = '记录模组动作的目标、完整命令摘要和已观察到的结果。';
+  delete modJournal.$defs.BuildingServicePolicyCommand;
+  delete modJournal.$defs.ServiceBuilding;
+  const reference = { type: 'string', minLength: 1, maxLength: 160 };
+  modJournal.$defs.ModActionCommand = closedObject({
+    action: { type: 'string', minLength: 1, maxLength: 64 }, subject: reference,
+    parametersSha256: { type: 'string', minLength: 64, maxLength: 64 },
+  });
+  modJournal.$defs.ModActionObservation = closedObject({
+    result: { type: 'string', enum: ['prepared', 'changed', 'unchanged', 'cancelled', 'partial', 'requested'] },
+    reference: nullable(reference),
+    affected: nullable({ type: 'integer', minimum: 0, maximum: 2147483647 }),
+  });
+  for (const entry of modJournal.properties.entry.oneOf) {
+    if (entry.properties.target) entry.properties.target = ref('ModActionCommand');
+    else {
+      entry.properties.kind.const = 'modActionTerminal';
+      entry.properties.observed = nullable(ref('ModActionObservation'));
+    }
+  }
+  register({ name: 'operation-journal-record-v43', schema: modJournal });
+  addMutationHistory(currentCheckpoint, operationLookup, modJournal, 'modAction', ['ModActionObservation']);
+
+  currentCheckpoint.$id = 'urn:skylineslink:contract:operation-history-checkpoint:37';
   currentCheckpoint.description = '当前混合检查点。未出现的记录类别省略，只发布已确认的操作和任务事实。';
   currentCheckpoint.required = ['base'];
   for (const [name, field] of Object.entries(currentCheckpoint.properties)) {
@@ -300,17 +410,21 @@ export function readContractSchemas(directory) {
     if (field.type !== 'array') throw new Error('Unexpected checkpoint field: ' + name);
     field.minItems = 1;
   }
-  register({ name: 'operation-history-checkpoint-v36', schema: currentCheckpoint });
+  register({ name: 'operation-history-checkpoint-v37', schema: currentCheckpoint });
 
   const lookupDefinitions = structuredClone(operationLookup.$defs);
   operationLookup.$defs = lookupDefinitions;
   const liveReceipts = lookupDefinitions.LiveLookup.oneOf;
   const liveIdentity = ['operationId', 'originInstanceId', 'state', 'mayHaveApplied', 'durability'];
-  shareReceiptFields(operationLookup, liveReceipts, 'LiveReceiptIdentity', liveIdentity, liveReceipts.at(-1));
+  shareReceiptFields(operationLookup, liveReceipts, 'LiveReceiptIdentity', [...liveIdentity, 'sourceContext'], liveReceipts.at(-1));
   const saveLookup = liveReceipts.find(branch => branch.properties?.kind.const === 'saveFound');
   shareReceiptFields(operationLookup, liveReceipts, 'LiveSaveIdentity', liveIdentity, saveLookup);
   shareReceiptFields(operationLookup, lookupDefinitions, 'HistoryReceiptIdentity',
     ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], lookupDefinitions.EconomyTaxRecord);
+  shareReceiptFields(operationLookup, lookupDefinitions, 'EarlyMutationIdentity',
+    ['terminalSequence', 'operationId', 'submissionKey', 'sourceContext'], lookupDefinitions.ObjectNameChangeRecord);
+  shareReceiptFields(operationLookup, lookupDefinitions, 'EarlySimulationIdentity',
+    ['terminalSequence', 'submissionKey', 'operationId', 'sourceContext'], lookupDefinitions.SimulationSpeedRecord);
   shareReceiptFields(operationLookup, lookupDefinitions, 'HistorySaveIdentity',
     ['terminalSequence', 'submissionKey', 'operationId', 'sourceContext'], lookupDefinitions.Saved);
 
@@ -336,15 +450,15 @@ export function readContractSchemas(directory) {
     for (const child of Object.values(node)) shareEntityReference(child);
   }
   shareEntityReference(lookupDefinitions);
-  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:41';
-  operationLookup.description = '按提交键或操作 ID 查询财政设置及既有操作。';
+  operationLookup.$id = 'urn:skylineslink:contract:operation-lookup:43';
+  operationLookup.description = '按提交键或操作 ID 查询模组和原生操作。';
   operationLookup.$defs.HistoryOrigin = operationLookup.$defs.HistoryOrigin.oneOf
     .find(branch => branch.properties.kind.const === 'mixed');
   delete operationLookup.$defs.Legacy;
   operationLookup.$defs.LiveLookup = shareClosedUnion(operationLookup.$defs.LiveLookup);
   const historicalOperation = operationLookup.properties.result.oneOf.find(branch => branch.properties.kind.const === 'history');
   historicalOperation.properties.lookup = shareClosedUnion(historicalOperation.properties.lookup);
-  register({ name: 'operation-lookup-v41', schema: operationLookup });
+  register({ name: 'operation-lookup-v43', schema: operationLookup });
   const taskCapture = schemas.get('native-task-capture');
   const capturedIdentity = Object.fromEntries([
     'environmentId', 'profileId', 'authorizationRecordRevision', 'authorityEpoch', 'grantEpoch', 'profileInstanceId',
@@ -354,7 +468,7 @@ export function readContractSchemas(directory) {
   }));
   register({ name: 'native-operation-capture', schema: {
     $schema: operationLookup.$schema,
-    $id: 'urn:skylineslink:contract:native-operation-capture:10',
+    $id: 'urn:skylineslink:contract:native-operation-capture:12',
     description: '固定启动器从已发布历史读取一条原操作结果。',
     ...closedObject({
       formatVersion: { type: 'integer', minimum: 3, maximum: 3 },
@@ -365,6 +479,20 @@ export function readContractSchemas(directory) {
     }),
     $defs: operationLookup.$defs,
   } });
+
+  // Toolbar discovery and re-resolution must agree, even for a stamp without a single road prefab.
+  const placementPage = structuredClone(schemas.get('placement-assets-page-v2'));
+  const placementResult = structuredClone(schemas.get('placement-asset-resolve-result'));
+  placementPage.$id = 'urn:skylineslink:contract:placement-assets-page:4';
+  placementResult.$id = 'urn:skylineslink:contract:placement-asset-resolve-result:3';
+  const objectKinds = ['assetStamp', 'decal', 'object'];
+  placementPage.$defs.Entry.properties.itemKind.enum.push(...objectKinds);
+  placementResult.oneOf[0].properties.itemKind.enum.push(...objectKinds);
+  register({ name: 'placement-assets-page-v4', schema: placementPage });
+  register({ name: 'placement-asset-resolve-result-v3', schema: placementResult });
+  registerReferenceRead(register, schemas.get('save-list-result-v4'));
+  registerContentSearch(register, placementPage);
+  registerModOperations(register, placementPage, schemas.get('city-policy-set-query-v2'));
 
   const options = structuredClone(schemas.get('transport-line-vehicle-options-result'));
   options.$id = 'urn:skylineslink:contract:transport-line-vehicle-options-result:2';

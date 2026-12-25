@@ -203,6 +203,7 @@ internal static partial class HistoryCheckpointV2
             if (payload.TryGetProperty("buildingServicePolicyRecords", out var buildingServicePolicyRecords)) CheckSettingRows(buildingServicePolicyRecords);
             if (payload.TryGetProperty("buildingServiceDistrictRecords", out var buildingServiceDistrictRecords)) CheckSettingRows(buildingServiceDistrictRecords);
             if (payload.TryGetProperty("transportLineFareRecords", out var transportLineFareRecords)) CheckSettingRows(transportLineFareRecords, ("expectedAmount", "desiredAmount"));
+            if (payload.TryGetProperty("modActionRecords", out var modActionRecords)) CheckModActions(modActionRecords);
             if (payload.TryGetProperty("transportVehicleSelectionRecords", out var transportVehicleSelectionRecords)) CheckVehicleSelectionRows(transportVehicleSelectionRecords);
             if (payload.TryGetProperty("transportLineServiceRecords", out var transportLineServiceRecords)) CheckSettingRows(transportLineServiceRecords);
             if (payload.TryGetProperty("transportLineVehicleCountRecords", out var transportLineVehicleCountRecords)) CheckSettingRows(transportLineVehicleCountRecords, ("expectedCount", "desiredCount"));
@@ -377,6 +378,25 @@ internal static partial class HistoryCheckpointV2
                         Number(observed, "otherLinksMissing") == 0;
                     if (hasObservation && Text(receipt, "submissionKnowledge") != "submitted" ||
                         verified != (Text(receipt, "reasonCode") == "TRANSPORT_LINE_DELETE_VERIFIED")) throw Corrupt();
+                }
+            }
+
+            void CheckModActions(JsonElement records)
+            {
+                operationCount += records.GetArrayLength();
+                foreach (var record in records.EnumerateArray())
+                {
+                    RequireOperationIdentity(record);
+                    var context = record.GetProperty("sourceContext");
+                    if (ReadSource(context).State != "ready" || Text(context, "generation") == "0" ||
+                        !HistoryReader.IsLowerHex(Text(record.GetProperty("target"), "parametersSha256"))) throw Corrupt();
+                    var receipt = record.GetProperty("receipt");
+                    var observed = receipt.GetProperty("observed");
+                    if (observed.ValueKind == JsonValueKind.Null) continue;
+                    bool unchanged = Text(observed, "result") == "unchanged";
+                    if (Text(receipt, "submissionKnowledge") != (unchanged ? "notSubmitted" : "submitted") ||
+                        unchanged && observed.GetProperty("affected").ValueKind != JsonValueKind.Null && Number(observed, "affected") != 0)
+                        throw Corrupt();
                 }
             }
 

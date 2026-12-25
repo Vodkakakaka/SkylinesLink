@@ -1,12 +1,13 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using SkylinesLink.Application.Operations;
 using SkylinesLink.Deployment.Generated;
 
 namespace SkylinesLink.Deployment;
@@ -15,26 +16,44 @@ namespace SkylinesLink.Deployment;
 [SupportedOSPlatform("windows")]
 public static partial class HistoryReader
 {
+    internal static AuthorizationState ReadAuthorization(byte[] bytes, string environment)
+    {
+        try
+        {
+            var snapshot = DeploymentContract.ParseAuthorizationSnapshotV2(new UTF8Encoding(false, true).GetString(bytes));
+            if (snapshot.EnvironmentId != environment) throw Corrupt();
+            return new AuthorizationState(environment, snapshot.RecordRevision, snapshot.AuthorityEpoch,
+                snapshot.Profiles.Select(p => new AuthorizationProfile(p.ProfileId, p.ProfileInstanceId, p.GrantEpoch,
+                    (GrantScope)p.ScopeMask, p.InternalToken, p.ExternalHttpToken)));
+        }
+        catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException) { throw Corrupt(); }
+    }
+
+    internal static async Task<LocalAccessStatus> ReadLocalAccessAsync(string environment, string profileId)
+    {
+        using var files = new HistoryFiles(environment);
+        var snapshot = files.OpenAuthorizationSnapshot();
+        var bytes = await ReadLimited(snapshot, 65536, CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            var record = ReadAuthorization(bytes, environment);
+            var profile = record.Find(profileId);
+            files.RecheckAuthorizationSnapshot(snapshot);
+            if (record.IsInitialBaseline) return new("setup_pending");
+            if (profile is null) return new("profile_missing");
+            if (profile.Scope == GrantScope.None) return new("revoked");
+            return new("configured", profile.Scope, profile.ExternalHttpToken is not null);
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     internal static Subject ReadSubject(byte[] bytes, string environment, string profileId, long? expectedAuthorityEpoch,
         long? expectedGrantEpoch, string? expectedProfileInstanceId = null, int requiredScope = 1, string? expectedInternalToken = null)
     {
-        var json = new UTF8Encoding(false, true).GetString(bytes);
-        AuthorizationSnapshotV2 authorization;
-        try { authorization = DeploymentContract.ParseAuthorizationSnapshotV2(json); }
-        catch (Exception error) when (error is InvalidDataException or FormatException) { throw Corrupt(); }
-        if (authorization.EnvironmentId != environment || authorization.AuthorityEpoch < 1 || authorization.AuthorityEpoch > authorization.RecordRevision) throw Corrupt();
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        var instances = new HashSet<string>(StringComparer.Ordinal);
-        AuthorizationSnapshotV2ProfilesItem? selected = null;
-        foreach (var profile in authorization.Profiles)
-        {
-            CorePackage.ValidateIdentifier(profile.ProfileId);
-            if (!names.Add(profile.ProfileId) || !IsLowerHex(profile.ProfileInstanceId, 32) || !instances.Add(profile.ProfileInstanceId)
-                || profile.GrantEpoch > authorization.RecordRevision || !IsLowerHex(profile.InternalToken) ||
-                profile.ExternalHttpToken is not null && (!IsLowerHex(profile.ExternalHttpToken) || profile.ExternalHttpToken == profile.InternalToken)) throw Corrupt();
-            if (profile.ProfileId == profileId) selected = profile;
-        }
-        if (selected is null || (selected.ScopeMask & requiredScope) != requiredScope ||
+        var authorization = ReadAuthorization(bytes, environment);
+        var selected = authorization.Find(profileId);
+        if (authorization.AuthorityEpoch < 1) throw Corrupt();
+        if (selected is null || ((int)selected.Scope & requiredScope) != requiredScope ||
             expectedInternalToken is not null && !CryptographicOperations.FixedTimeEquals(
                 MemoryMarshal.AsBytes(selected.InternalToken.AsSpan()), MemoryMarshal.AsBytes(expectedInternalToken.AsSpan())))
             throw new HistoryReadException(HistoryReadCode.Unauthorized);

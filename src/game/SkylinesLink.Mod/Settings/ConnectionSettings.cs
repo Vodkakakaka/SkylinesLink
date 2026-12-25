@@ -12,6 +12,7 @@ using SkylinesLink.Mod.Runtime;
 
 namespace SkylinesLink.Mod.Settings
 {
+    public enum GameAccessChange { KeepExisting, ReadOnly, Control, Revoke }
     public enum LocalHttpChange { KeepExisting, Enable, Disable }
 
     /// <summary>连接配置草稿与只读状态；只有显式按钮才提交配置请求。</summary>
@@ -21,13 +22,13 @@ namespace SkylinesLink.Mod.Settings
     {
         internal const string TabName = "Connection";
         internal const string GroupName = "Connection";
-        private Action<string, bool, bool?>? requestApply;
+        private Action<string?, GrantScope?, bool?>? requestApply;
         private Func<string, string>? readStatus;
         private Func<bool>? isBusy;
         private Func<string>? readLocale;
         private string profile = "local";
 
-        public ConnectionSettings(IMod mod, Action<string, bool, bool?> requestApply, Func<string, string> readStatus, Func<bool> isBusy,
+        public ConnectionSettings(IMod mod, Action<string?, GrantScope?, bool?> requestApply, Func<string, string> readStatus, Func<bool> isBusy,
             Func<string> readLocale, string loadedVersion, string environment = "default")
             : base(mod)
         {
@@ -51,17 +52,33 @@ namespace SkylinesLink.Mod.Settings
             get => profile;
             set
             {
-                if (profile != value) LocalHttp = LocalHttpChange.KeepExisting;
+                if (profile != value)
+                {
+                    GameAccess = GameAccessChange.KeepExisting;
+                    LocalHttp = LocalHttpChange.KeepExisting;
+                }
                 profile = value;
             }
         }
 
-        public bool AllowCityChanges { get; set; }
         [Exclude]
+        public GameAccessChange GameAccess { get; set; }
+
+        [Exclude]
+        [SettingsUIDisableByCondition(typeof(ConnectionSettings), nameof(IsHttpDisabled))]
         public LocalHttpChange LocalHttp { get; set; }
 
-        // LoadSettings deserializes writable properties. Exclusion is required
-        // so loading a settings file cannot invoke this explicit UI action.
+        private bool IsHttpDisabled() => GameAccess == GameAccessChange.Revoke;
+
+        private GrantScope? RequestedScope => GameAccess switch
+        {
+            GameAccessChange.ReadOnly => GrantScope.Read,
+            GameAccessChange.Control => AuthorizationState.LocalControl,
+            GameAccessChange.Revoke => GrantScope.None,
+            _ => null
+        };
+
+        // Never serialize permission drafts or trigger a command while loading preferences.
         [Exclude]
         [SettingsUIButton]
         [SettingsUIDisableByCondition(typeof(ConnectionSettings), nameof(IsApplyDisabled))]
@@ -69,13 +86,21 @@ namespace SkylinesLink.Mod.Settings
         {
             set
             {
-                if (value) Volatile.Read(ref requestApply)?.Invoke(Profile, AllowCityChanges, LocalHttp switch
+                if (value) Volatile.Read(ref requestApply)?.Invoke(Profile, RequestedScope, IsHttpDisabled() ? null : LocalHttp switch
                 {
                     LocalHttpChange.Enable => true,
                     LocalHttpChange.Disable => false,
                     _ => (bool?)null
                 });
             }
+        }
+
+        [Exclude]
+        [SettingsUIButton]
+        [SettingsUIDisableByCondition(typeof(ConnectionSettings), nameof(IsApplyDisabled))]
+        public bool RetryConnection
+        {
+            set { if (value) Volatile.Read(ref requestApply)?.Invoke(null, null, null); }
         }
 
         [Exclude]
@@ -121,15 +146,25 @@ namespace SkylinesLink.Mod.Settings
         public override void SetDefaults()
         {
             Profile = "local";
-            AllowCityChanges = false;
+            GameAccess = GameAccessChange.KeepExisting;
             LocalHttp = LocalHttpChange.KeepExisting;
         }
 
-        internal void ConfirmHttpChange(string appliedProfile, bool? requested)
+        internal bool ConfirmApplied(string profileId, GrantScope? scope, bool? http, (GrantScope Scope, bool HttpAuthorized)? observed)
         {
-            if (appliedProfile == Profile && requested.HasValue &&
-                LocalHttp == (requested.Value ? LocalHttpChange.Enable : LocalHttpChange.Disable))
+            // Keeping a revoked grant cannot enable HTTP. Leave the draft available
+            // while the status explains that the player must choose a grant first.
+            if (Profile != profileId || observed is not { } access ||
+                (scope.HasValue ? access.Scope != scope : access.Scope == GrantScope.None) ||
+                http.HasValue && access.HttpAuthorized != http) return false;
+            if (RequestedScope == scope)
+            {
+                GameAccess = GameAccessChange.KeepExisting;
+                if (scope == GrantScope.None) LocalHttp = LocalHttpChange.KeepExisting;
+            }
+            if (http.HasValue && LocalHttp == (http.Value ? LocalHttpChange.Enable : LocalHttpChange.Disable))
                 LocalHttp = LocalHttpChange.KeepExisting;
+            return true;
         }
 
         // No native UI access. Root still owns in-flight requests and must

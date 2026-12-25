@@ -95,7 +95,7 @@ namespace SkylinesLink.Contracts
         }
 
         internal static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding,
-            Func<string, SchemaNode?> findModel, IReadOnlyList<CapabilityDeclaration> caps, SchemaNode? selectedModel = null)
+            Func<string, SchemaNode?> findModel, IReadOnlyDictionary<string, CapabilityDeclaration>? caps = null)
         {
             var issues = new List<ValidationIssue>();
             bool Error(string path, string code) { if (issues.Count == 0) issues.Add(new ValidationIssue(path, code)); return false; }
@@ -134,8 +134,7 @@ namespace SkylinesLink.Contracts
                             if (s.Boundary == "registeredInput")
                             { cid = root["capabilityId"]?.Type == JTokenType.String ? root["capabilityId"]!.Value<string>() : null; revision = root["schemaRevision"]?.Type == JTokenType.String ? root["schemaRevision"]!.Value<string>() : null; }
                             if (cid == null || revision == null) return Error(path, "BINDING_REQUIRED");
-                            var cap = caps.FirstOrDefault(c => c.Id == cid);
-                            if (cap == null) return Error(path, "UNKNOWN_CAPABILITY");
+                            if (caps == null || !caps.TryGetValue(cid, out var cap)) return Error(path, "UNKNOWN_CAPABILITY");
                             if (cap.SchemaRevision != revision) return Error(path, "SCHEMA_REVISION");
                             var payload = findModel(s.Boundary == "registeredInput" ? cap.InputId : cap.OutputId);
                             return payload == null ? Error(path, "UNKNOWN_SCHEMA") : Check(payload, v, path, v);
@@ -173,7 +172,7 @@ namespace SkylinesLink.Contracts
                     default: return Error(path, "SCHEMA");
                 }
             }
-            var model = selectedModel ?? findModel(id);
+            var model = findModel(id);
             if (model == null) Error("", "UNKNOWN_SCHEMA");
             else if (Inspect(value, "", 0)) Check(model, value, "", value);
             return new ValidationResult(issues);

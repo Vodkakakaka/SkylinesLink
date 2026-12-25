@@ -1,14 +1,15 @@
 using System;
 using System.IO;
-using System.Security.Cryptography;
 using SkylinesLink.Deployment;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.Setup;
 
 /// <summary>从本环境已完整准备的Core发布固定入口；不激活Core或配置授权。</summary>
 internal static class LauncherInstallation
 {
-    private const string Payload = "desktop/launcher/SkylinesLink.Launcher.exe";
+    internal static bool IsPublicationBlocked(string step, Exception? cause) =>
+        step == "publish-launcher" && cause is System.ComponentModel.Win32Exception { NativeErrorCode: 5 or 32 };
 
     public static string Install(string source, string environment)
     {
@@ -31,21 +32,20 @@ internal static class LauncherInstallation
         string target = CorePackage.StableLauncherPath(session.EnvironmentId);
         step = "inspect-launcher";
         paths.HoldDirectory(Path.GetDirectoryName(target)!, true);
-        if (Directory.Exists(target)) throw new InvalidDataException("稳定入口路径是目录");
-        bool replacing = File.Exists(target);
-        if (replacing)
+        bool replacing;
+        using (var current = paths.OpenReadIfPresent(target))
         {
-            using var current = paths.OpenRead(target);
-            if (Matches(prepared, current)) return "already-installed";
+            replacing = current != null;
+            if (current != null && prepared.MatchesLauncher(current)) return "already-installed";
         }
         step = "write-launcher";
         // One inert work slot. Only a new explicit request may rewrite and
         // publish it; ordinary launcher startup never examines this file.
         using var next = paths.OpenWritable(Path.Combine(Path.GetDirectoryName(target)!, "launcher.next"), canRename: true);
         next.SetLength(0); next.Position = 0;
-        prepared.CopyFileTo(Payload, next);
+        prepared.CopyFileTo(CorePayloadFiles.LauncherEntry, next);
         next.Flush(true);
-        if (!Matches(prepared, next)) throw new InvalidDataException("稳定入口复制校验失败");
+        if (!prepared.MatchesLauncher(next)) throw new InvalidDataException("稳定入口复制校验失败");
         step = "publish-launcher";
         publicationAttempted = true;
         // A running executable or a reader without delete sharing rejects
@@ -63,22 +63,9 @@ internal static class LauncherInstallation
         paths.HoldDirectory(root, false);
         using var prepared = CorePreparation.OpenPrepared(root, selected, paths);
         string target = CorePackage.StableLauncherPath(environment);
-        if (Directory.Exists(target)) throw new InvalidDataException("稳定入口路径是目录");
-        if (!File.Exists(target)) return "not-installed";
-        using var current = paths.OpenRead(target);
-        return Matches(prepared, current) ? "matches-core" : "different";
-    }
-
-    internal static bool Matches(CorePackage prepared, FileStream candidate)
-    {
-        foreach (var item in prepared.Manifest.Files)
-        {
-            if (!item.Path.Equals(Payload, StringComparison.OrdinalIgnoreCase)) continue;
-            if (candidate.Length != item.Size) return false;
-            candidate.Position = 0;
-            return Convert.ToHexStringLower(SHA256.HashData(candidate)).Equals(item.Sha256, StringComparison.OrdinalIgnoreCase);
-        }
-        throw new InvalidDataException("核心未包含稳定入口");
+        using var current = paths.OpenReadIfPresent(target);
+        if (current == null) return "not-installed";
+        return prepared.MatchesLauncher(current) ? "matches-core" : "different";
     }
 }
 

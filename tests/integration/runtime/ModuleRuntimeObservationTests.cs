@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -8,6 +9,7 @@ using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Modules;
 using SkylinesLink.Contracts;
+using SkylinesLink.Infrastructure.Runtime;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -18,12 +20,64 @@ namespace SkylinesLink.RuntimeProbe
         private static string Profile(int value) => value.ToString("x32");
         internal static async Task<int> RunAsync()
         {
+            CheckPackageDependencies();
             await CheckSharedObservationAndPages();
             await CheckCancellationAndRealWork();
             await CheckRetentionReservationsAndFailure();
             await CheckMissingValuesRemainJsonNull();
             await CheckBoundsAndWorstAdmittedPage();
             return checks;
+        }
+
+        private static void CheckPackageDependencies()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "SkylinesLink-Catalog-" + Guid.NewGuid().ToString("N"));
+            var index = new ModPackageIndex();
+            var live = new Dictionary<string, bool?> { ["7"] = null, ["8"] = true };
+            var content = new Dictionary<string, bool> { ["MissingPack"] = false };
+            CatalogResultPackage Read(string revision)
+            {
+                var result = new CatalogResultPackage { ModId = "7", PackageRevision = revision, Issues = new(), Entries = new() };
+                index.Read(root, result, live, content);
+                return result;
+            }
+            var mods = Directory.CreateDirectory(Path.Combine(root, ".cache", "Mods")).FullName;
+            try
+            {
+                var reports = Directory.CreateDirectory(Path.Combine(root, "ModsData", "Skyve")).FullName;
+                var reviews = Path.Combine(reports, "CompatibilityDataCache.json");
+                File.WriteAllText(reviews, @"{""Packages"":[{""Id"":""7"",""Stability"":1,""SavegameEffect"":4,
+                    ""ActiveReports"":0,""Statuses"":[],""RequiredDLCs"":[],""Interactions"":[{""Type"":8,""Action"":10,
+                    ""Packages"":[{""Source"":""pdx_mods"",""IsDlc"":false,""Id"":""9""}]}]}]}");
+                File.WriteAllText(Path.Combine(mods, "playset_config.json"), @"{""configVersion"":1,""activePlaysetId"":""B"",
+                    ""playsets"":[{""id"":""A"",""mods"":[]},{""id"":""B"",""mods"":[
+                    {""source"":""pdx_mods"",""sourceId"":""8"",""isEnabled"":true},
+                    {""source"":""pdx_mods"",""sourceId"":""7"",""isEnabled"":true}]}]}");
+                File.WriteAllText(Path.Combine(mods, "pdx_mods_cache.json"), @"{""configVersion"":1,""items"":[
+                    {""source"":""pdx_mods"",""id"":""7"",""version"":""1"",""dependencies"":[]},
+                    {""source"":""pdx_mods"",""id"":""7"",""version"":""2"",""requiredGameVersion"":""1.7.*"",
+                    ""dependencies"":[{""type"":""MOD"",""id"":""8""},{""type"":""DLC"",""displayName"":""Missing Pack""}]}]}");
+
+                var a = Read("2");
+                Check(a.Issues.Count == 0 && a.Playset is { Order: 1, Enabled: true, MatchesActive: true } &&
+                    a.Metadata?.RequiredGameVersion == "1.7.*" && a.Entries.Count == 3 &&
+                    a.Entries[0] is { ModId: "8", Active: true, Loaded: true } &&
+                    a.Entries[1] is { Relation: "RequiredDlc", Active: false, Loaded: null }, "package-dependency-identity");
+                Check(a.Skyve is { Listed: true, SavegameEffect: "RequiresManualAction", Stability: "Stable" } &&
+                    a.Entries[2] is { ModId: "9", Relation: "OptionalPackages", Action: "IncludeOther", Active: false },
+                    "package-review-does-not-imply-activation");
+                live.Remove("8");
+                File.WriteAllText(reviews, @"{""Packages"":[]}");
+                var b = Read("2");
+                Check(b.Playset?.MatchesActive == false && b.Skyve is { Listed: false, Stability: null } &&
+                    b.Entries.Count == 2 && b.Entries[0] is { Active: false, Loaded: null } &&
+                    a.Entries[0].Loaded == true, "package-refresh-preserves-earlier-observation");
+                File.WriteAllText(reviews, "{");
+                var c = Read("3");
+                Check(c.Playset != null && c.Metadata == null && c.Skyve == null && c.Entries.Count == 0 &&
+                    c.Issues.SequenceEqual(new[] { "PDX_REVISION_NOT_FOUND", "SKYVE_INVALID" }), "package-isolated-failure");
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         private static async Task CheckSharedObservationAndPages()

@@ -12,10 +12,10 @@ namespace SkylinesLink.Mod.Runtime
     // Display choices only; lifecycle and completion facts remain with their owners.
     internal enum ConnectionNotice
     {
-        Starting, Applying, CheckingInstalled, InvalidProfile, CleanupIncomplete, Unavailable,
+        Starting, Applying, CheckingInstalled, InvalidProfile, ProfileLimit, CleanupIncomplete, Unavailable,
         ConfigurationFailed, ProfileApplied, ServiceRunning, EnvironmentBusy, PrepareCancelled,
         PrepareVerifiedIncomplete, PrepareDifferentCore, PrepareTimeout, PrepareFailed, PrepareInstallAccessDenied, PrepareInstallBusy,
-        InstallationUnavailable, NotConfigured, WorkFinishing, Stopping, CheckingFiles,
+        InstallationUnavailable, NotConfigured, Stopping, CheckingFiles,
         CheckingConnectionFiles, Preparing, FinishingPreparation, StoppingPreparation,
         PreferencesUnavailable, Stopped, ClientFieldsUnavailable, ConnectionDataUnavailable,
         ServiceStartFailed, ConnectionAccessDenied, CityNotLoaded, CityLoading, CoreChannelConflict, DuplicateModCopy
@@ -36,6 +36,7 @@ namespace SkylinesLink.Mod.Runtime
             return code switch
             {
                 "CONFIGURATION_REQUIRED" => ConnectionNotice.NotConfigured,
+                "PROFILE_LIMIT" => ConnectionNotice.ProfileLimit,
                 "INITIALIZATION_ACCESS_DENIED" => ConnectionNotice.ConnectionAccessDenied,
                 "ACTIVATION_FAILED" => ConnectionNotice.ServiceStartFailed,
                 _ => ConnectionNotice.ConnectionDataUnavailable
@@ -69,8 +70,11 @@ namespace SkylinesLink.Mod.Runtime
         internal static string ProfileAccess((GrantScope Scope, bool HttpAuthorized)? profile, string? localeId)
         {
             bool chinese = IsSimplifiedChinese(localeId);
-            if (profile is not { } access || access.Scope == GrantScope.None)
+            if (profile is not { } access)
                 return chinese ? "所选连接尚未授权。" : "The selected profile has no access.";
+            if (access.Scope == GrantScope.None)
+                return chinese ? "所选连接的权限已撤销。要恢复访问，请选择游戏权限后应用。" :
+                    "Access to this profile was revoked. Select and apply game permissions to restore access.";
             var permissions = new List<string>(3);
             if ((access.Scope & GrantScope.Read) != 0) permissions.Add(chinese ? "读取" : "read");
             if ((access.Scope & GrantScope.Write) != 0) permissions.Add(chinese ? "修改城市" : "edit the city");
@@ -102,8 +106,8 @@ namespace SkylinesLink.Mod.Runtime
             if (configuration == null) throw new ArgumentNullException(nameof(configuration));
             string arguments = JsonConvert.SerializeObject(configuration.Arguments);
             return IsSimplifiedChinese(localeId)
-                ? "字段使用当前填写的连接名称，请先应用设置。\n传输方式: stdio\n启动程序: " + configuration.Command + "\n参数: " + arguments
-                : "These fields use the entered profile name. Apply the settings first.\nTransport: stdio\nCommand: " + configuration.Command + "\nArguments: " + arguments;
+                ? "字段使用当前填写的连接名称，实际权限见连接状态。\n传输方式: stdio\n启动程序: " + configuration.Command + "\n参数: " + arguments
+                : "These fields use the entered profile name. Check saved permissions in Connection status.\nTransport: stdio\nCommand: " + configuration.Command + "\nArguments: " + arguments;
         }
 
         private static bool IsSimplifiedChinese(string? localeId)
@@ -114,30 +118,30 @@ namespace SkylinesLink.Mod.Runtime
             ConnectionNotice.Starting => "Connection is starting.",
             ConnectionNotice.Applying => "Applying connection settings.",
             ConnectionNotice.CheckingInstalled => "Checking the installed mod and connection.",
+            ConnectionNotice.ProfileLimit => $"This environment already has {AuthorizationState.MaximumProfiles} profiles. Select an existing profile.",
             ConnectionNotice.InvalidProfile => "Use 1–64 English letters, digits, dots, dashes or underscores. The name cannot end with a dot.",
             ConnectionNotice.CleanupIncomplete => "The connection has not fully closed. Restart the game before reconnecting.",
-            ConnectionNotice.Unavailable => "Connection is unavailable. Apply the settings to retry.",
-            ConnectionNotice.ConfigurationFailed => "Connection configuration failed. Its saved result will be checked on the next explicit attempt.",
-            ConnectionNotice.ProfileApplied => "Connection profile settings applied.",
+            ConnectionNotice.Unavailable => "Connection is unavailable. Choose Reconnect to retry.",
+            ConnectionNotice.ConfigurationFailed => "Connection settings did not finish applying. Choose Reconnect to check the saved permissions before applying changes again.",
+            ConnectionNotice.ProfileApplied => "The last connection settings were saved.",
             ConnectionNotice.ServiceRunning => "Connection service is running. Client access uses saved profile permissions.",
-            ConnectionNotice.EnvironmentBusy => "This connection is in use by another instance. Apply the settings to retry after it closes.",
-            ConnectionNotice.PrepareCancelled => "Connection preparation was cancelled. Apply the settings when you are ready to retry.",
-            ConnectionNotice.PrepareVerifiedIncomplete => "Preparation did not finish normally. The connection files were verified. Apply the settings to retry.",
+            ConnectionNotice.EnvironmentBusy => "This connection is in use by another instance. Choose Reconnect after it closes.",
+            ConnectionNotice.PrepareCancelled => "Connection preparation was cancelled. Choose Reconnect when you are ready.",
+            ConnectionNotice.PrepareVerifiedIncomplete => "Preparation did not finish normally. The connection files were verified. Choose Reconnect to retry.",
             ConnectionNotice.PrepareDifferentCore => "The active mod installation changed during preparation. Check the enabled version and restart the game.",
             ConnectionNotice.CoreChannelConflict => "The Paradox Mods copy differs from the active Core. Check which copy is enabled and align the installation before restarting the game.",
             ConnectionNotice.DuplicateModCopy => "The game registered multiple SkylinesLink copies. Keep one copy enabled, then restart the game to connect.",
-            ConnectionNotice.PrepareTimeout => "Connection preparation took too long. Check the installation, then apply the settings to retry.",
-            ConnectionNotice.PrepareFailed => "Connection preparation did not finish. Check the mod installation, then apply the settings to retry.",
-            ConnectionNotice.PrepareInstallAccessDenied => "Setup could not access your Windows account’s installation folder. Check the folder permissions and apply the settings again.",
-            ConnectionNotice.PrepareInstallBusy => "Another installation is in progress. Apply the settings again after it finishes.",
+            ConnectionNotice.PrepareTimeout => "Connection preparation took too long. Check the installation, then choose Reconnect.",
+            ConnectionNotice.PrepareFailed => "Connection preparation did not finish. Check the mod installation, then choose Reconnect.",
+            ConnectionNotice.PrepareInstallAccessDenied => "Setup could not access your Windows account’s installation folder. Check the folder permissions and choose Reconnect.",
+            ConnectionNotice.PrepareInstallBusy => "Another installation is in progress. Choose Reconnect after it finishes.",
             ConnectionNotice.InstallationUnavailable => "The connection files are unavailable or incompatible. Complete installation before connecting.",
             ConnectionNotice.NotConfigured => "Set up a connection profile here, then apply it.",
             ConnectionNotice.ConnectionDataUnavailable => "Connection data could not be opened. Keep the existing records and check them before retrying.",
             ConnectionNotice.ConnectionAccessDenied => "The private connection files could not be accessed. Keep the files and check their ownership and permissions under the Windows account used to set up this connection.",
-            ConnectionNotice.ServiceStartFailed => "The local connection service could not start. Apply the settings to retry.",
+            ConnectionNotice.ServiceStartFailed => "The local connection service could not start. Choose Reconnect to retry.",
             ConnectionNotice.CityNotLoaded => "No city is loaded.",
             ConnectionNotice.CityLoading => "The game is still loading.",
-            ConnectionNotice.WorkFinishing => "Connection work is still finishing. Please wait.",
             ConnectionNotice.Stopping => "Connection is stopping.",
             ConnectionNotice.CheckingFiles => "Checking the mod files.",
             ConnectionNotice.CheckingConnectionFiles => "Checking the AI connection files.",
@@ -155,30 +159,30 @@ namespace SkylinesLink.Mod.Runtime
             ConnectionNotice.Starting => "正在启动连接。",
             ConnectionNotice.Applying => "正在应用连接配置。",
             ConnectionNotice.CheckingInstalled => "正在检查模组安装和连接。",
+            ConnectionNotice.ProfileLimit => $"当前环境已保存 {AuthorizationState.MaximumProfiles} 个连接档案，请选择已有档案。",
             ConnectionNotice.InvalidProfile => "连接名称需为 1–64 个英文字母、数字、点、短横线或下划线，且不能以点结尾。",
             ConnectionNotice.CleanupIncomplete => "连接尚未完全关闭，请重启游戏后再连接。",
-            ConnectionNotice.Unavailable => "连接暂不可用，请点击“应用连接配置”重试。",
-            ConnectionNotice.ConfigurationFailed => "连接配置未能完成。下次点击“应用连接配置”时会先核对已保存的结果。",
-            ConnectionNotice.ProfileApplied => "连接名称和权限已应用。",
+            ConnectionNotice.Unavailable => "连接暂不可用，请点击“重新连接”重试。",
+            ConnectionNotice.ConfigurationFailed => "连接配置未能完成。请点“重新连接”核对已保存的权限，再决定是否重新应用。",
+            ConnectionNotice.ProfileApplied => "上次提交的连接设置已保存。",
             ConnectionNotice.ServiceRunning => "连接服务已启动，客户端按已保存的连接权限访问。",
-            ConnectionNotice.EnvironmentBusy => "此连接正被另一个实例使用，请在其关闭后点击“应用连接配置”重试。",
-            ConnectionNotice.PrepareCancelled => "连接准备已取消，需要重试时请点击“应用连接配置”。",
-            ConnectionNotice.PrepareVerifiedIncomplete => "准备未正常完成，连接文件已通过核验。请点击“应用连接配置”重试。",
+            ConnectionNotice.EnvironmentBusy => "此连接正被另一个实例使用，请在其关闭后点击“重新连接”重试。",
+            ConnectionNotice.PrepareCancelled => "连接准备已取消，需要重试时请点击“重新连接”。",
+            ConnectionNotice.PrepareVerifiedIncomplete => "准备未正常完成，连接文件已通过核验。请点击“重新连接”重试。",
             ConnectionNotice.PrepareDifferentCore => "准备期间连接使用的模组安装发生了变化，请检查启用的版本后重启游戏。",
             ConnectionNotice.CoreChannelConflict => "Paradox Mods 副本与活动 Core 不一致。请检查启用的是哪份副本，使安装版本一致后再重启游戏。",
             ConnectionNotice.DuplicateModCopy => "游戏登记了多份天际互联。请只保留一份启用的副本，再重启游戏连接。",
-            ConnectionNotice.PrepareTimeout => "连接准备耗时过长，请检查模组安装后点击“应用连接配置”重试。",
-            ConnectionNotice.PrepareFailed => "连接准备未能完成，请检查模组安装后点击“应用连接配置”重试。",
-            ConnectionNotice.PrepareInstallAccessDenied => "安装器无法访问当前 Windows 账号的安装目录。请检查目录权限，再点击“应用连接配置”。",
-            ConnectionNotice.PrepareInstallBusy => "另一个安装操作正在进行。请等待它结束，再点击“应用连接配置”。",
+            ConnectionNotice.PrepareTimeout => "连接准备耗时过长，请检查模组安装后点击“重新连接”重试。",
+            ConnectionNotice.PrepareFailed => "连接准备未能完成，请检查模组安装后点击“重新连接”重试。",
+            ConnectionNotice.PrepareInstallAccessDenied => "安装器无法访问当前 Windows 账号的安装目录。请检查目录权限，再点击“重新连接”。",
+            ConnectionNotice.PrepareInstallBusy => "另一个安装操作正在进行。请等待它结束，再点击“重新连接”。",
             ConnectionNotice.InstallationUnavailable => "连接文件不可用或不兼容，请先完成安装。",
             ConnectionNotice.NotConfigured => "连接尚未配置，请填写连接名称后点击“应用连接配置”。",
             ConnectionNotice.ConnectionDataUnavailable => "无法打开连接资料。请保留原记录，检查后再重试。",
             ConnectionNotice.ConnectionAccessDenied => "无法访问私有连接文件。请保留现有文件，并使用配置此连接的 Windows 账号检查文件归属和权限。",
-            ConnectionNotice.ServiceStartFailed => "本机连接服务未能启动，请点击“应用连接配置”重试。",
+            ConnectionNotice.ServiceStartFailed => "本机连接服务未能启动，请点击“重新连接”重试。",
             ConnectionNotice.CityNotLoaded => "当前未加载城市。",
             ConnectionNotice.CityLoading => "游戏仍在加载。",
-            ConnectionNotice.WorkFinishing => "连接操作仍在收尾，请稍候。",
             ConnectionNotice.Stopping => "正在关闭连接。",
             ConnectionNotice.CheckingFiles => "正在检查模组文件。",
             ConnectionNotice.CheckingConnectionFiles => "正在核验 AI 连接文件。",

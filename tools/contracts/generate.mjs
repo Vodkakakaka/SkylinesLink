@@ -101,7 +101,7 @@ for (const name of ['transport-line-vehicle-selection-set-query',
   'transport-line-service-set-query', 'operation-journal-record-v34',
   'transport-line-vehicle-count-set-query', 'operation-journal-record-v35',
   'transport-line-delete-query', 'operation-journal-record-v36', 'transport-line-color-set-query',
-  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'operation-journal-record-v41', 'city-policy-set-query-v2', 'operation-journal-record-v42', 'operation-history-checkpoint-v36']) historyNames.add(name);
+  'operation-journal-record-v37', 'economy-tax-set-query', 'operation-journal-record-v38', 'economy-service-fee-set-query', 'operation-journal-record-v39', 'economy-loan-set-query', 'operation-journal-record-v40', 'economy-service-budget-set-query', 'operation-journal-record-v41', 'city-policy-set-query-v2', 'operation-journal-record-v42', 'operation-journal-record-v43', 'operation-history-checkpoint-v37']) historyNames.add(name);
 historyNames.add('fixed-upgrade-install-command-v2');
 historyNames.add('fixed-upgrade-install-query-v2');
 const nameJournal=schemaNamed('operation-journal-record-v20');
@@ -587,6 +587,7 @@ const economyServiceFeeRecord=operationCheckpoint.properties.economyServiceFeeRe
 const economyLoanRecord=operationCheckpoint.properties.economyLoanRecords.items;
 const economyServiceBudgetRecord=operationCheckpoint.properties.economyServiceBudgetRecords.items;
 const cityPolicyRecord=operationCheckpoint.properties.cityPolicyRecords.items;
+const modActionRecord=operationCheckpoint.properties.modActionRecords.items;
 const operationCaptureModel = entries.find(entry => entry.name === 'native-operation-capture').model;
 const operationRows = [operationCheckpoint.properties.base.properties.records, ...Object.values(operationCheckpoint.properties)]
   .filter(field => field.type === 'array');
@@ -622,6 +623,10 @@ const sharedTypes={HistoryRecord:checkpointModel.properties.records.items,
   EconomyServiceBudgetCommand:economyServiceBudgetRecord.properties.target,
   EconomyServiceBudgetRecord:economyServiceBudgetRecord,
   EconomyServiceBudgetReceipt:economyServiceBudgetRecord.properties.receipt,
+  ModActionCommand:modActionRecord.properties.target,
+  ModActionObservation:modActionRecord.properties.receipt.properties.observed,
+  ModActionRecord:modActionRecord,
+  ModActionReceipt:modActionRecord.properties.receipt,
   CityPolicyCommand:cityPolicyRecord.properties.target,
   CityPolicyState:cityPolicyRecord.properties.target.properties.expected,
   CityPolicyRecord:cityPolicyRecord,
@@ -744,6 +749,27 @@ for(const [name,model] of Object.entries({
   HistoryRecord:lookup6History.lookup.branches.find(branch=>branch.properties.kind.const==='found').properties.record,
   SaveHistoryRecord:retainedSaveModel, SaveHistoryRecordReceipt:liveSaveModel.receipt, AutosaveHistoryRecord:retainedAutosaveModel
 })) sharedTypeNames.set(modelShape(model),name);
+// Mod tools use the same scoped cursor and submission identity. Share the generated
+// DTOs only inside these tools, independently of the recorded journal shapes.
+const modQuery = entries.find(entry => entry.name === 'placemaker-query').model;
+const modAction = entries.find(entry => entry.name === 'placemaker-apply-query').model;
+const moveObject = entries.find(entry => entry.name === 'move-result').model.branches.find(b => b.properties.item).properties.item;
+const placementTransform = entries.find(entry => entry.name === 'placement-result').model.branches.find(b => b.properties.target).properties.target;
+const modTypes = new Map(Object.entries({
+  ModVector: placementTransform.properties.position,
+  PlacementTransform: placementTransform,
+  BuilderDesign: entries.find(entry => entry.name === 'builder-result').model.branches.find(b => b.properties.design).properties.design,
+  MoveMotion: entries.find(entry => entry.name === 'move-query').model.properties.topic.branches.find(b => b.properties.motion).properties.motion,
+  MoveSelectionItem: moveObject,
+  MovePose: moveObject.properties.pose,
+  ModScope: modQuery.properties.scope,
+  ModEntity: entries.find(entry => entry.name === 'catalog-query').model.properties.topic.branches.find(b => b.properties.ref).properties.ref,
+  ModPage: modQuery.properties.topic.branches.find(b => b.properties.page).properties.page,
+  ModPoint: modAction.properties.target.branches.find(b => b.properties.points).properties.points.items,
+  OperationSubmissionKey: modAction.properties.submissionKey,
+}).map(([name, model]) => [modelShape(model), name]));
+const modSchemas = new Set(currentIdentities.declarations.filter(d => d.id.startsWith('mods.') && d.id !== 'mods.active.list')
+  .flatMap(d => d.effect === 'write' ? [d.inputId] : [d.inputId, d.outputId]));
 const allowedBoundaries = new Set(['wire-request:/properties/arguments:registeredInput','wire-result:/properties/result:registeredOutput','capability-description:/properties/inputSchema:schemaDocument','capability-description:/properties/outputSchema:schemaDocument']);
 for (const b of config.boundaries) if (!allowedBoundaries.has(b.schema+':'+b.path+':'+b.kind)) throw new Error('边界专用值不允许用于普通DTO');
 const declarations=currentIdentities.declarations;
@@ -837,6 +863,10 @@ const ts = [
   'export function requireContract(id: string, value: unknown, binding?: RegisteredBinding): void { const result=validateContract(id,value,binding); if(!result.valid)throw new ContractValidationError(result.issues); }',
   'export const capabilities = Object.freeze(declarations.map(c => Object.freeze({ ...c, inputSchema: schemaById[c.inputId]!, outputSchema: schemaById[c.outputId]!, validateInput: (value: unknown) => validateContract(c.inputId, value), validateOutput: (value: unknown) => validateContract(c.outputId, value) })));',
   ...hostEntries.map(e=>'export type '+pascal(e.name)+' = '+tsType(e.model)+';'),
+  'export interface CapabilityContracts {',
+  ...config.capabilities.map(({ id, input, output }) =>
+    '  '+q(id)+': [query: '+pascal(input)+', result: '+pascal(output)+'];'),
+  '}',
   ...Object.entries(sharedTypes).filter(([name])=>!entries.some(entry=>pascal(entry.name)===name))
     .map(([name,model])=>'export type '+name+' = '+tsType(model)+';'),
   'export const nativeHistoryLimits = Object.freeze('+JSON.stringify(nativeHistoryLimits)+' as const);',
@@ -903,7 +933,9 @@ const catalogCs=[
   ...catalogCases,
   'default: return null; } }',
   'public static IReadOnlyList<CapabilityDeclaration> Capabilities { get; } = Array.AsReadOnly(new CapabilityDeclaration[] { '+pipeDeclarations.map(d=>'new CapabilityDeclaration('+[d.id,d.schemaRevision,d.effect,d.inputId,d.outputId].map(csString).join(', ')+')').join(', ')+' });',
-  'public static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding = null) => ContractValidator.Validate(id, value, binding, FindModel, Capabilities);',
+  'private static readonly Dictionary<string, CapabilityDeclaration> ById = Capabilities.ToDictionary(c => c.Id, StringComparer.Ordinal);',
+  'public static CapabilityDeclaration GetCapability(string id) => ById[id];',
+  'public static ValidationResult Validate(string id, JToken value, RegisteredBinding? binding = null) => ContractValidator.Validate(id, value, binding, FindModel, ById);',
   'public static JToken ParseAndValidate(string id, string json, RegisteredBinding? binding = null) { var value = '+
     'id == SchemaIds.'+pascal(currentCheckpointName)+
     ' ? ContractJson.ParseMixedHistoryCheckpoint(json) : ContractJson.Parse(json); Require(id, value, binding); return value; }',
@@ -912,7 +944,10 @@ const catalogCs=[
 ].join('\n');
 const classes=[], methods=[], registeredNames=new Set();
 function register(s,name,shared=false) {
-  if(shared && sharedTypeNames.has(modelShape(s))) { name=sharedTypeNames.get(modelShape(s)); s.csName=name; if(registeredNames.has(name))return; }
+  if (shared) {
+    const alias = (shared === true ? sharedTypeNames : shared).get(modelShape(s));
+    if (alias) { name=alias; s.csName=name; if(registeredNames.has(name))return; }
+  }
   if(s.type==='object'&&!s.boundary) {
     if(registeredNames.has(name))throw new Error('派生类型重名：'+name);registeredNames.add(name);s.csName=name;
     const propNames=new Set();
@@ -942,7 +977,7 @@ function encode(s,v,depth=0) {
   const inner=s.type==='null'?'JValue.CreateNull()':['string','integer','number','boolean'].includes(s.type)?'new JValue('+v+')':s.type==='array'?'new JArray('+v+'.Select(x'+depth+' => '+encode(s.items,'x'+depth,depth+1)+'))':s.boundary?v+'.DeepClone()':'Write'+s.csName+'('+v+')';
   return s.nullable?'('+v+' == null ? JValue.CreateNull() : '+inner+')':inner;
 }
-for(const e of managedEntries)register(e.model,pascal(e.name),historyNames.has(e.name)||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
+for(const e of managedEntries)register(e.model,pascal(e.name),modSchemas.has(e.schema.$id) ? modTypes : historyNames.has(e.name)||e.name==='journal-control-v2'||e.name==='operation-journal-record-v3'||stopNames.has(e.name)||taskSubmissionNames.has(e.name)||saveSubmissionNames.has(e.name)||e.schema===goalQuery||e.schema===goalLookup||e.name==='module-runtime-page'||e.name==='zone-paint-query'||e===roadDefinitionQuery||e.name==='building-build-command'||e.name==='building-build-query'||e.model===buildingRelocationWriteQuery||e===buildingRelocationResult);
 const modelsCs=[...managedHeader,...classes,'}',''].join('\n');
 const codecCs=[...managedHeader,'public static class ContractCodec {',...methods];
 for(const e of managedEntries) {
@@ -962,7 +997,7 @@ const fixtureCs=['// <auto-generated/>','#nullable enable','using System;','usin
 'public static class FixtureCatalog {',
 'private static readonly SchemaNode Model = '+fixtureNodeCs+';',
 'private static SchemaNode? FindModel(string id) => id == '+csString(fixtureSchema.$id)+' ? Model : null;',
-'public static ValidationResult Validate(string id,JToken value) => ContractValidator.Validate(id,value,null,FindModel,Array.Empty<CapabilityDeclaration>());',
+'public static ValidationResult Validate(string id,JToken value) => ContractValidator.Validate(id,value,null,FindModel);',
 'public static void Require(JToken value) { var r=Validate('+csString(fixtureSchema.$id)+',value);if(!r.Valid)throw new ContractValidationException(r.Issues); }',
 '}',...classes,'public static class FixtureCodec {',...methods,
 'public static ProfileFixture Decode(JToken value) { FixtureCatalog.Require(value); return ReadProfileFixture(value); }',

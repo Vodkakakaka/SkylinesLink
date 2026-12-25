@@ -37,29 +37,13 @@ try
     CorePackage.ValidateIdentifier(profile);
     environment = CorePackage.NormalizeEnvironment(environment);
     if (cli && i < args.Length && args[i] == "doctor")
-        return InstallationDiagnosis.Run(environment, i + 1 == args.Length);
+        return LauncherDiagnostics.Doctor(environment, i + 1 == args.Length);
 
-    bool firstUse = cli && i < args.Length && args[i] == "authorize-local-control";
-    using var package = firstUse ? CorePackage.OpenActive(environment) : CorePackage.OpenActiveHostRuntime(environment, out _);
-    if (firstUse)
-    {
-        package.RequireSupportedContract();
-        if (i + 1 != args.Length)
-        {
-            Console.WriteLine("{\"ok\":false,\"error\":{\"code\":\"INVALID_ARGUMENTS\",\"message\":\"authorize-local-control accepts only the selected profile and environment.\"}}");
-            return 2;
-        }
-        var outcome = LocalControlSetup.Apply(package, environment, profile,
-            Environment.ProcessPath ?? throw new InvalidOperationException("The fixed Launcher path is unavailable."));
-        Console.WriteLine(outcome switch
-        {
-            LocalControlSetup.Outcome.Applied => "{\"ok\":true,\"result\":{\"status\":\"applied\",\"scope\":\"control\"}}",
-            LocalControlSetup.Outcome.CoreMismatch => "{\"ok\":false,\"error\":{\"code\":\"CORE_MISMATCH\",\"message\":\"Use the fixed Launcher from the active Core release.\"}}",
-            LocalControlSetup.Outcome.GameRunning => "{\"ok\":false,\"error\":{\"code\":\"GAME_ALREADY_RUNNING\",\"message\":\"Apply the first connection when the game is closed.\"}}",
-            _ => "{\"ok\":false,\"error\":{\"code\":\"CONNECTION_EXISTS\",\"message\":\"First-use setup preserves existing connection storage.\"}}",
-        });
-        return outcome == LocalControlSetup.Outcome.Applied ? 0 : 1;
-    }
+    if (cli && i < args.Length && args[i] is "authorize-local-read" or "authorize-local-control" or
+        "connection-status" or "set-local-access" or "reconnect")
+        return await LocalAccessCommand.RunAsync(environment, profile, args[i..]);
+
+    using var package = CorePackage.OpenActiveHostRuntime(environment, out _);
     var (node, host, historyReader) = package.RequireHostRuntime();
     var arguments = new[] { host, "--transport", cli ? "cli" : httpPort.HasValue ? "http" : "stdio", "--profile", profile, "--environment", environment,
         "--core-manifest-sha256", package.ManifestSha256, "--history-reader", historyReader };

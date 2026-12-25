@@ -33,7 +33,7 @@ internal static class QuietGameWindowProbe
                 if (result != 0) return FixtureFailure(exposure, result);
             }
             int transitionIndex = 0;
-            foreach (string exposure in new[] { "attachment-auxiliary", "attachment-unity", "attachment-backlog", "attachment-resize" })
+            foreach (string exposure in new[] { "attachment-auxiliary", "attachment-unity", "attachment-backlog", "attachment-resize", "ready-auxiliary" })
             {
                 int transition = RunParent(exposure: exposure);
                 if (transition != 0) return FixtureFailure(exposure, 100 + 20 * transitionIndex + transition);
@@ -318,10 +318,12 @@ internal static class QuietGameWindowProbe
                 if (exposure == "other-dialog") return !closed && !launcher.WaitForExit(0) ? 0 : 3;
                 return closed && launcher.WaitForExit(4000) && launcher.ReadExit() == (true, 0u) ? 0 : 4;
             }
-            if (exposure is "attachment-auxiliary" or "attachment-unity" or "attachment-backlog" or "attachment-resize")
+            if (exposure is "attachment-auxiliary" or "attachment-unity" or "attachment-backlog" or "attachment-resize" or "ready-auxiliary")
             {
                 if (launcher.ObserveAttachment() != GameLaunchAttachment.Unconfirmed) return 3;
                 proceed.Set();
+                // The game window is ready, but an auxiliary window is already visible when the Mod loads.
+                if (exposure == "ready-auxiliary" && !PumpUntil(() => graphicsReady.WaitOne(0), launcher)) return 3;
                 var result = GameLaunchAttachment.Unconfirmed;
                 bool observedPendingAttachment = false;
                 bool received = PumpUntil(() =>
@@ -344,6 +346,7 @@ internal static class QuietGameWindowProbe
                 if (launcher.ObserveAttachment() != result || launcher.AttachedWindow == IntPtr.Zero ||
                     QuietGameWindow.ReadStartupOutcome(launcher.Handle) != result)
                     return FixtureFailure($"unexpected outcome during window startup: {result}", 8);
+                if (exposure == "ready-auxiliary") offer.Set();
                 if (!launcher.WaitForHandoffOrExit(detach, handoff) || launcher.Handle != IntPtr.Zero || launcher.WaitForExit(0))
                     return FixtureFailure("release after observed startup", 8);
                 leave.Set();
@@ -437,6 +440,7 @@ internal static class QuietGameWindowProbe
         bool dialog = args[3] is "fatal-dialog" or "other-dialog";
         bool exposesStartup = args[3] is "visible-unity" or "visible-auxiliary" or "brief-unity" or "destroyed-auxiliary";
         bool showsMainDuringAttach = args[3] == "attachment-unity";
+        bool visibleWhenReady = args[3] == "ready-auxiliary";
         bool showsDuringAttach = args[3] == "attachment-auxiliary" || showsMainDuringAttach;
         bool queuesDuringAttach = args[3] == "attachment-backlog";
         bool resizesDuringAttach = args[3] == "attachment-resize";
@@ -444,8 +448,8 @@ internal static class QuietGameWindowProbe
         bool isolatedDesktop = OnVisibilityDesktop();
         int left = isolatedDesktop ? -80 : -32000;
         bool showHiddenControl = args[3] == "hidden-control";
-        if (!dialog && !exposesStartup && !showsDuringAttach && !queuesDuringAttach && !resizesDuringAttach && !showHiddenControl && args[3] is not ("systemDpi" or "perMonitorV2") ||
-            (dialog || exposesStartup || showsDuringAttach || queuesDuringAttach || resizesDuringAttach || showHiddenControl) && !isolatedDesktop ||
+        if (!dialog && !exposesStartup && !showsDuringAttach && !visibleWhenReady && !queuesDuringAttach && !resizesDuringAttach && !showHiddenControl && args[3] is not ("systemDpi" or "perMonitorV2") ||
+            (dialog || exposesStartup || showsDuringAttach || visibleWhenReady || queuesDuringAttach || resizesDuringAttach || showHiddenControl) && !isolatedDesktop ||
             args[^2] != "-hideWindow" || Array.Exists(args, argument => argument == "-parentHWND") ||
             !uint.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out uint parentPid)) return 10;
         string[] commandLine = Environment.GetCommandLineArgs();
@@ -542,7 +546,7 @@ internal static class QuietGameWindowProbe
                 ShowWindow(control, 4);
                 if (IsWindowVisible(control)) return 14;
             }
-            if (showsDuringAttach)
+            if (showsDuringAttach || visibleWhenReady)
             {
                 transitionWindow = showsMainDuringAttach ? window :
                     CreateWindowExW(toolWindowNoActivate, "Static", "", popupWindow,
@@ -553,6 +557,11 @@ internal static class QuietGameWindowProbe
             if (!PumpChildUntil(() => proceed.WaitOne(0))) return 15;
             if (GetWindowLongPtrW(window, -16) != style || GetParent(window) != IntPtr.Zero) return 15;
             SetWindowLongPtrW(window, -21, new IntPtr(1));
+            if (visibleWhenReady)
+            {
+                ShowWindow(transitionWindow, 4);
+                if (!IsWindowVisible(transitionWindow)) return 14;
+            }
             graphicsReady.Set();
             if (!PumpChildUntil(() => decision.WaitOne(0))) return 16;
             var quiet = QuietGameWindow.TryHold(parent, checked((uint)Environment.ProcessId), out _);
@@ -563,6 +572,8 @@ internal static class QuietGameWindowProbe
                 heldRect.Right - heldRect.Left != attachedWidth || heldRect.Bottom - heldRect.Top != attachedHeight ||
                 !AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), dpi)) return 15;
             if ((showsDuringAttach || queuesDuringAttach || resizesDuringAttach) && !transitionObserved) return 15;
+            if (visibleWhenReady && (QuietGameWindow.ReadStartupOutcome(parent) != GameLaunchAttachment.VisibleStartupWindow ||
+                !IsWindowVisible(transitionWindow) || quiet.ReadHidden() != false)) return 26;
             if (!PumpChildUntil(() => QuietGameWindow.ReadStartupOutcome(parent) != GameLaunchAttachment.Unconfirmed)) return 16;
             decision.Dispose();
             if (showHiddenControl)

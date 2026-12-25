@@ -10,15 +10,14 @@ const bounded = (value: string, maximum: number) => {
   assert.ok(scalarLength(value) >= 1 && scalarLength(value) <= maximum);
 };
 
-test('公共指引六主题成对中英文，稳定ID/修订/能力引用一致', () => {
-  assert.equal(guideTranslations.length, 12);
+test('公共指引各主题成对提供中英文，稳定 ID、修订和能力引用一致', () => {
   const groups = new Map<string, (typeof guideTranslations)[number][]>();
   for (const guide of guideTranslations) {
     const group = groups.get(guide.guideId) ?? [];
     assert.equal(group.some(item => item.language === guide.language), false);
     group.push(guide); groups.set(guide.guideId, group);
   }
-  assert.deepEqual([...groups.keys()].sort(), ['building-inspection', 'getting-started', 'module-runtime', 'operation-status', 'planning', 'transport-observation']);
+  assert.deepEqual([...groups.keys()].sort(), ['building-inspection', 'city-progression', 'getting-started', 'module-runtime', 'operation-status', 'planning', 'transport-observation', 'water-supply']);
   for (const group of groups.values()) {
     assert.deepEqual(group.map(item => item.language).sort(), ['en', 'zh-CN']);
     const english = group.find(item => item.language === 'en')!;
@@ -32,53 +31,7 @@ test('公共指引六主题成对中英文，稳定ID/修订/能力引用一致'
 });
 
 test('随包公共内容字段与标量长度有限，所有引用绑定当前生成能力修订', () => {
-  const approved = new Set([
-    'system.context', 'operations.get', 'saves.create', 'saves.list', 'saves.autosave.get', 'saves.reopen', 'guidance.search',
-    'saves.local.fingerprint',
-    'saves.continue.get',
-    'saves.continue',
-    'system.resources.get',
-    'game.maps.list',
-    'game.new',
-    'game.launch',
-    'game.launch.get',
-    'game.launch.release',
-    'game.launch.presentation.get',
-    'game.exit',
-    'saves.overwrite',
-    'saves.overwrite.recover',
-    'simulation.speed.set',
-    'simulation.advance',
-    'simulation.advance.cancel',
-    'simulation.progress.get',
-    'milestones.get', 'milestones.close',
-    'progression.get', 'progression.land.get', 'progression.land.purchase',
-    'progression.development.list', 'progression.development.unlock',
-    'guidance.get', 'capabilities.search', 'capabilities.describe', 'tasks.list', 'tasks.stop', 'tasks.stop.get',
-    'tasks.context.issue', 'tasks.create', 'tasks.create.get', 'tasks.goal.get',
-    'tasks.goal.revise', 'tasks.goal.revise.get',
-    'tasks.resume.get',
-    'system.modules.get',
-    'city.overview',
-    'buildings.inspect',
-    'workplaces.get',
-    'assets.placement.list',
-    'network.asset.get',
-    'network.road.definition.get',
-    'network.road.build',
-    'network.edge.get',
-    'network.road.zoning.preflight',
-    'network.road.zoning.set',
-    'zoning.types.list', 'zoning.cells.get', 'zoning.lots.get',
-    'zoning.paint.preflight', 'zoning.paint',
-    'buildings.placement.definition.get',
-    'buildings.upgrades.definition.get',
-    'buildings.upgrades.install',
-    'buildings.build',
-    'saves.autosave.set',
-    'transport.outside.list', 'network.node.get', 'transport.stops.list', 'transport.stop.lines.get',
-    'transport.line.segments.get', 'transport.segment.path.get', 'economy.parking.get', 'city.policies.get',
-  ]);
+  const byId = new Map(capabilities.map(item => [item.id, item]));
   for (const guide of guideTranslations) {
     requireContract(schemaIds.GuidanceDocument, { sourceKind: 'productGuide', productVersion, ...guide });
     assert.deepEqual(Object.keys(guide).sort(), ['guideId', 'revision', 'language', 'title', 'summary', 'bodyMarkdown', 'capabilityRefs'].sort());
@@ -89,11 +42,24 @@ test('随包公共内容字段与标量长度有限，所有引用绑定当前�
     assert.equal(new Set(guide.capabilityRefs.map(item => item.capabilityId)).size, guide.capabilityRefs.length);
     for (const reference of guide.capabilityRefs) {
       assert.deepEqual(Object.keys(reference).sort(), ['capabilityId', 'schemaRevision']);
-      assert.ok(approved.has(reference.capabilityId));
-      const current = capabilities.find(item => item.id === reference.capabilityId);
+      const current = byId.get(reference.capabilityId);
       assert.ok(current, `Missing active capability: ${reference.capabilityId}`);
       assert.equal(current.schemaRevision, reference.schemaRevision);
+      if (guide.guideId === 'city-progression' || guide.guideId === 'getting-started')
+        assert.ok(guide.bodyMarkdown.includes(current.toolName), current.toolName);
+      if (guide.guideId === 'transport-observation' || guide.guideId === 'water-supply') {
+        assert.equal(current.effect, 'read');
+        assert.ok(guide.bodyMarkdown.includes(current.id), current.id);
+      }
     }
+  }
+});
+
+test('公交排查指引可用 Read 权限从线路定位到载客与候车，配置查询按需取配车数', () => {
+  for (const guide of guideTranslations.filter(guide => guide.guideId === 'transport-observation')) {
+    assert.match(guide.bodyMarkdown, /waitingPassengers/);
+    assert.match(guide.bodyMarkdown, /includeAllocation/);
+    assert.match(guide.bodyMarkdown, /"load"/);
   }
 });
 

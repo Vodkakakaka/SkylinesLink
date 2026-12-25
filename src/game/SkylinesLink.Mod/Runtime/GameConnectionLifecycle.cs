@@ -3,6 +3,7 @@ using System.IO;
 using System.Security;
 using System.Threading.Tasks;
 using System.Threading;
+using SkylinesLink.Application.Operations;
 using SkylinesLink.Infrastructure.Installation;
 using SkylinesLink.Mod.Connection;
 
@@ -105,6 +106,7 @@ namespace SkylinesLink.Mod.Runtime
                     failureCode = activationAttempted ? "ACTIVATION_FAILED" : error switch
                     {
                         ConnectionSetupRequiredException => "CONFIGURATION_REQUIRED",
+                        ProfileLimitException => "PROFILE_LIMIT",
                         CoreChannelConflictException => "CORE_CHANNEL_CONFLICT",
                         UnauthorizedAccessException or SecurityException => "INITIALIZATION_ACCESS_DENIED",
                         IOException { HResult: unchecked((int)0x80070005) } => "INITIALIZATION_ACCESS_DENIED",

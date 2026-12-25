@@ -63,6 +63,12 @@ test('启动私有帧保留玩家所选模式，发送后中断保留原 ID 与�
     await assert.rejects(launch.start({ requestId: randomBytes(16).toString('hex'), hideWindow: true, lowPower: true }, signal.signal),
       error => error instanceof GameClientError && error.code === 'CONNECTION_NOT_CONFIGURED' && !error.mayHaveApplied &&
         error.message.includes('--cli authorize-local-control'));
+    await writeFile(authorizationPath, JSON.stringify({ formatVersion: 2, productId: 'skylineslink', environmentId: 'fixture',
+      recordRevision: 1, authorityEpoch: 1, profiles: [{ ...profile, grantEpoch: 1, scopeMask: 1 }] }));
+    const readOnlyId = randomBytes(16).toString('hex');
+    const noControl = (error: unknown) => error instanceof GameClientError && error.code === 'UNAUTHORIZED' && !error.mayHaveApplied;
+    await assert.rejects(launch.start({ requestId: readOnlyId, hideWindow: true, lowPower: true }, signal.signal), noControl);
+    await assert.rejects(launch.lookup(readOnlyId, signal.signal), noControl);
     assert.equal(observed.length, 0);
     await writeFile(authorizationPath, JSON.stringify({ formatVersion: 2, productId: 'skylineslink', environmentId: 'fixture',
       recordRevision: 3, authorityEpoch: 2, profiles: [profile] }));

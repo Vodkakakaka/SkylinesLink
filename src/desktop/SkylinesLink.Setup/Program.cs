@@ -174,7 +174,7 @@ catch (Exception error)
         result = launcherReturned || error is LauncherInstallationException { PublicationAttempted: true }
             ? "稳定入口发布已尝试，请用launcher-status核实际结果；核心激活记录未由此命令改变。"
             : "本次未发布稳定入口，核心激活记录未由此命令改变。";
-    else if (args[0] == "launcher-status")
+    else if (args[0] is "launcher-status" or "active-core" or "verify-core")
         result = "本次只读核查未修改稳定入口或核心激活记录。";
     else
         result = activationReturned || error is ActivationException { PublicationAttempted: true }
@@ -184,7 +184,10 @@ catch (Exception error)
         IOException { HResult: unchecked((int)0x80070005) };
     string detail = setupLockBusy
         ? "安装锁正在被占用，请等当前安装操作结束后重试。"
-        : installingGame || uninstallingLocal || removingCore ? cause.Message + " " : accessDenied
+        : LauncherInstallation.IsPublicationBlocked(step, cause)
+        ? "请确认固定启动器和使用它的客户端已退出，并检查安装目录的替换权限。"
+        : installingGame || uninstallingLocal || removingCore || (args[0] == "active-core" && cause is InvalidDataException)
+        ? cause.Message + " " : accessDenied
         ? "当前进程访问被拒绝。请检查安装来源和当前用户安装目录的访问权限。"
         : "请检查内容冲突、文件占用及路径边界。";
     string operation = creatingDirectory ? "创建安装目录失败。" : "";

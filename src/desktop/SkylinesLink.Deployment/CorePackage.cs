@@ -15,7 +15,7 @@ public sealed class CorePackage : IDisposable
     internal const string PreparationManifestName = "preparation-manifest.json";
     internal const string PreparationSlotName = "preparation-manifest.next";
     private const long MaximumCoreBytes = 1024L * 1024 * 1024;
-    private readonly Dictionary<string, FileStream> filePins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (FileStream File, string Sha256)> filePins = new(StringComparer.OrdinalIgnoreCase);
     private FileStream? manifestPin;
     private bool ownsManifest;
     public string Root { get; }
@@ -48,8 +48,7 @@ public sealed class CorePackage : IDisposable
             if (expectedManifestHash is not null && !package.ManifestSha256.Equals(expectedManifestHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("核心清单校验失败");
             package.Manifest = DeploymentContract.ParseCoreManifest(new UTF8Encoding(false, true).GetString(bytes));
-            ValidateIdentifier(package.Manifest.Version);
-            if (IsReservedDeviceName(package.Manifest.Version)) throw new InvalidDataException("发行号包含保留名称");
+            CoreInstallationPaths.ValidateReleaseDirectory(package.Manifest.Version);
             long total = 0;
             var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in package.Manifest.Files)
@@ -64,9 +63,9 @@ public sealed class CorePackage : IDisposable
                 string path = ResolveCorePath(package.Root, item.Path);
                 if (hostRuntimeOnly && !IsHostRuntimeFile(item.Path)) continue;
                 var file = OpenReadPin(path);
-                package.filePins.Add(item.Path, file);
+                package.filePins.Add(item.Path, (file, item.Sha256));
                 if (file.Length != item.Size) throw new InvalidDataException("核心文件大小不符");
-                VerifyHash(file, item.Sha256);
+                if (!HashMatches(file, item.Sha256)) throw new InvalidDataException("核心文件校验失败");
             }
             return package;
         }
@@ -77,7 +76,7 @@ public sealed class CorePackage : IDisposable
         }
     }
 
-    public string RequireFile(string relativePath) => RequireRuntimePin(relativePath).Name;
+    public string RequireFile(string relativePath) => RequireRuntimePin(relativePath).File.Name;
 
     public string RequireHostEntry() => RequireFile(CorePayloadFiles.HostEntry);
 
@@ -85,18 +84,32 @@ public sealed class CorePackage : IDisposable
     {
         RequireSupportedContract();
         return (RequireFile("runtime/node.exe"), RequireHostEntry(),
-            RequireFile("desktop/launcher/SkylinesLink.Launcher.exe"));
+            RequireFile(CorePayloadFiles.LauncherEntry));
     }
 
-    public IReadOnlyList<CoreManifestFilesItem> GetWindowsGameAssets() =>
-        Manifest.Files.FindAll(item => CorePayloadFiles.IsWindowsGameAsset(item.Path));
+    public IReadOnlyList<CoreManifestFilesItem> GetWindowsGameAssets()
+    {
+        RequireSupportedContract();
+        var assets = new List<CoreManifestFilesItem>();
+        foreach (string path in CorePayloadFiles.ManagedModules)
+        {
+            var module = Manifest.Files.Find(item => path.Equals(item.Path, StringComparison.OrdinalIgnoreCase));
+            if (module == null || module.Size == 0) throw new InvalidDataException("核心缺少游戏模块");
+            assets.Add(module);
+        }
+        // 仅回收旧清单明确声明的 Windows Burst 库。新来源仍须通过 RequireCompletePayload。
+        var burst = Manifest.Files.Find(item =>
+            item.Path.Equals("mod/SkylinesLink.Mod_win_x86_64.dll", StringComparison.OrdinalIgnoreCase));
+        if (burst != null) assets.Add(burst);
+        return assets;
+    }
 
-    private FileStream RequireRuntimePin(string relativePath)
+    private (FileStream File, string Sha256) RequireRuntimePin(string relativePath)
     {
         ObjectDisposedException.ThrowIf(manifestPin is null, this);
-        if (!filePins.TryGetValue(relativePath, out var file)) throw new InvalidDataException("发行缺少必要运行文件");
-        RejectReparseAncestors(file.Name);
-        return file;
+        if (!filePins.TryGetValue(relativePath, out var pin)) throw new InvalidDataException("清单缺少当前版本要求的文件，请核对安装包版本。");
+        RejectReparseAncestors(pin.File.Name);
+        return pin;
     }
 
     /// <summary>核当前成套载荷的必要文件集合；不代替来源、可执行格式或实际运行验收。</summary>
@@ -104,7 +117,7 @@ public sealed class CorePackage : IDisposable
     {
         RequireSupportedContract();
         foreach (var path in CorePayloadFiles.RequiredPaths())
-            if (RequireRuntimePin(path).Length == 0) throw new InvalidDataException("核心必要文件为空");
+            if (RequireRuntimePin(path).File.Length == 0) throw new InvalidDataException("核心必要文件为空");
         if (filePins.Count != CorePayloadFiles.FileCount)
             throw new InvalidDataException("核心清单包含玩家无需的文件");
     }
@@ -126,8 +139,7 @@ public sealed class CorePackage : IDisposable
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
         var activation = DeploymentContract.ParseActivationRecord(new UTF8Encoding(false, true).GetString(bytes));
-        ValidateIdentifier(activation.Version);
-        if (IsReservedDeviceName(activation.Version)) throw new InvalidDataException("激活版本包含保留名称");
+        CoreInstallationPaths.ValidateReleaseDirectory(activation.Version);
         foreach (var digit in activation.CoreManifestSha256)
             if (!(digit is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))
                 throw new InvalidDataException("激活清单哈希不合法");
@@ -143,9 +155,7 @@ public sealed class CorePackage : IDisposable
 
     public void CopyFileTo(string relativePath, Stream destination)
     {
-        ObjectDisposedException.ThrowIf(manifestPin is null, this);
-        if (!filePins.TryGetValue(relativePath, out var stream)) throw new InvalidDataException("复制文件不在核心清单中");
-        CopyPinned(stream, destination);
+        CopyPinned(RequireRuntimePin(relativePath).File, destination);
     }
 
     private static void CopyPinned(FileStream stream, Stream destination)
@@ -162,7 +172,6 @@ public sealed class CorePackage : IDisposable
     private static CorePackage OpenActive(string environment, bool hostRuntimeOnly, out bool activationRead)
     {
         activationRead = false;
-        ValidateIdentifier(environment);
         var root = EnvironmentRoot(environment);
         var activationPath = Path.Combine(root, "activation.json");
         RejectReparseAncestors(activationPath);
@@ -219,32 +228,41 @@ public sealed class CorePackage : IDisposable
 
     public static string NormalizeEnvironment(string environment) => CoreInstallationPaths.NormalizeEnvironment(environment);
 
-    public static void ValidateIdentifier(string value) => CoreInstallationPaths.ValidateIdentifier(value);
+    public static void ValidateIdentifier(string value)
+    {
+        if (!DeploymentIdentifier.IsValid(value)) throw new InvalidDataException("标识不合法");
+    }
 
     public static string ResolveCorePath(string root, string path) => CoreInstallationPaths.ResolveCorePath(root, path);
-
-    private static bool IsReservedDeviceName(string value) => CoreInstallationPaths.IsReservedDeviceName(value);
 
     public static void RejectReparseAncestors(string path) => CoreInstallationPaths.RejectReparseAncestors(path);
 
     private static FileStream OpenReadPin(string checkedPath) =>
         new FileStream(checkedPath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
-    private static void VerifyHash(FileStream stream, string expected)
+    // OpenVerified holds every verified file against replacement. Only the separate
+    // stable Launcher (or its staged copy) needs to be read at this point.
+    internal bool MatchesLauncher(FileStream candidate)
+    {
+        var expected = RequireRuntimePin(CorePayloadFiles.LauncherEntry);
+        return candidate.Length == expected.File.Length && HashMatches(candidate, expected.Sha256);
+    }
+
+    internal static bool HashMatches(FileStream stream, string expected)
     {
         if (expected.Length != 64) throw new InvalidDataException("文件校验值不合法");
         byte[] hash;
         try { hash = Convert.FromHexString(expected); }
         catch (FormatException) { throw new InvalidDataException("文件校验值不合法"); }
         stream.Position = 0;
-        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(stream), hash)) throw new InvalidDataException("核心文件校验失败");
+        return CryptographicOperations.FixedTimeEquals(SHA256.HashData(stream), hash);
     }
 
     public void Dispose()
     {
         if (ownsManifest) manifestPin?.Dispose();
         manifestPin = null;
-        foreach (var stream in filePins.Values) stream.Dispose();
+        foreach (var pin in filePins.Values) pin.File.Dispose();
         filePins.Clear();
     }
 }

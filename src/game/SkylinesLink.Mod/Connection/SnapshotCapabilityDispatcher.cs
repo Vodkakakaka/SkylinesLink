@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Newtonsoft.Json.Linq;
 using SkylinesLink.Application.Context;
 using SkylinesLink.Application.Operations;
@@ -34,9 +33,9 @@ namespace SkylinesLink.Mod.Connection
         IWriteAdmissionCapabilityDispatcher, IDeferredReadCapabilityDispatcher
     {
         private static readonly CapabilityDeclaration OperationLookup =
-            ContractCatalog.Capabilities.Single(capability => capability.Id == "operations.get");
+            ContractCatalog.GetCapability("operations.get");
         private static readonly CapabilityDeclaration LaunchPresentation =
-            ContractCatalog.Capabilities.Single(capability => capability.Id == "game.launch.presentation.get");
+            ContractCatalog.GetCapability("game.launch.presentation.get");
         private readonly WorldContextTracker context;
         private readonly string productVersion;
         private readonly OperationAuthority? operations;
@@ -55,6 +54,7 @@ namespace SkylinesLink.Mod.Connection
         private readonly ZoneReadBroker? zoneReads;
         private readonly ObjectNameReadBroker? objectNames;
         private readonly SaveListReadBroker? saveList;
+        private readonly ReferenceSaveReadBroker? referenceSave;
         private readonly LocalSaveFingerprintReadBroker? saveFingerprints;
         private readonly ContinueGameReadBroker? continueGame;
         private readonly NewGameMapReadBroker? newGameMaps;
@@ -73,7 +73,7 @@ namespace SkylinesLink.Mod.Connection
             Func<Guid, DeferredCapabilityRead?>? readPresentation = null, ObjectNameReadBroker? objectNames = null,
             PlacementAssetReadBroker? placementAssets = null, BuildingPlacementReadBroker? buildingPlacement = null,
             PlacementDefinitionReadBroker? buildingDefinition = null, ZoneReadBroker? zoneReads = null,
-            SystemResourcesResultV2Graphics? graphicsResources = null)
+            SystemResourcesResultV2Graphics? graphicsResources = null, ReferenceSaveReadBroker? referenceSave = null)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context)); this.operations = operations;
             this.releasePresentation = releasePresentation;
@@ -96,6 +96,7 @@ namespace SkylinesLink.Mod.Connection
             this.zoneReads = zoneReads;
             this.objectNames = objectNames;
             this.saveList = saveList;
+            this.referenceSave = referenceSave;
             this.saveFingerprints = saveFingerprints;
             this.continueGame = continueGame;
             this.newGameMaps = newGameMaps;
@@ -160,7 +161,7 @@ namespace SkylinesLink.Mod.Connection
                 var read = buildingPlacement.Capture(query);
                 return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
-            if (capabilityId == "assets.placement.list" && revision == "2")
+            if (capabilityId == "assets.placement.list" && revision == "4")
             {
                 var query = ContractCodec.DecodePlacementAssetsQuery(arguments);
                 if (!PlacementAssetReadBroker.ValidQuery(query))
@@ -230,7 +231,33 @@ namespace SkylinesLink.Mod.Connection
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportStopsQuery(arguments)));
                 case ("transport.taxi.stands.list", "1"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeTransportTaxiStandsQuery(arguments)));
-                case ("assets.placement.resolve", "1"):
+                case ("mods.catalog.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeCatalogQuery(arguments)));
+                case ("mods.nodes.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNodesQuery(arguments)));
+                case ("mods.networks.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeNetworksQuery(arguments)));
+                case ("mods.lights.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeLightsQuery(arguments)));
+                case ("mods.traffic.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeTrafficQuery(arguments)));
+                case ("mods.anarchy.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeAnarchyQuery(arguments)));
+                case ("mods.bulldozer.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBulldozerQuery(arguments)));
+                case ("mods.move.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeMoveQuery(arguments)));
+                case ("mods.builder.get", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeBuilderQuery(arguments)));
+                case ("mods.placement.get", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodePlacementQuery(arguments)));
+                case ("mods.placemaker.get", "3"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodePlacemakerQuery(arguments)));
+                case ("mods.active.list", "1"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeActiveModsQuery(arguments)));
+                case ("assets.search", "2"):
+                    return EntityResult(entityReads?.Capture(ContractCodec.DecodeAssetSearchQuery(arguments)));
+                case ("assets.placement.resolve", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodePlacementAssetResolveQuery(arguments)));
                 case ("workplaces.get", "3"):
                     return EntityResult(entityReads?.Capture(ContractCodec.DecodeWorkplaceQuery(arguments)));
@@ -354,6 +381,13 @@ namespace SkylinesLink.Mod.Connection
             {
                 if (autosaveSettings == null) return Immediate(AutosaveSettingsReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
                 var read = autosaveSettings.Capture();
+                return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
+            }
+            if (capabilityId == "saves.reference.get" && revision == "1")
+            {
+                var query = ContractCodec.DecodeReferenceSaveQuery(arguments);
+                if (referenceSave == null) return Immediate(ReferenceSaveReadBroker.UnavailableResult("SOURCE_UNAVAILABLE"));
+                var read = referenceSave.Capture(query);
                 return new DeferredCapabilityRead(read.Completion, read, read.GetCurrentResult);
             }
             if (capabilityId == "saves.list" && revision == "4")
@@ -634,6 +668,226 @@ namespace SkylinesLink.Mod.Connection
                 var key = query.SubmissionKey;
                 return WriteAcceptance(key, operations.BeginEconomyLoan(new SubmissionKey(key.WriteContextId, key.RequestId),
                     target, subject, query.Scope.InstanceId, generation));
+            }
+            static string EntityId(ModEntity entity) => FormattableString.Invariant($"{entity.Index}:{entity.Version}");
+            JToken BeginMod(ModScope scope, OperationSubmissionKey key, ModActionTarget target)
+            {
+                if (operations == null || !enableSaves) throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE");
+                return WriteAcceptance(key, operations.BeginModAction(new SubmissionKey(key.WriteContextId, key.RequestId),
+                    target, subject, scope.InstanceId, RequireLoadedGeneration(scope.Generation)));
+            }
+            if (capabilityId == "mods.catalog.apply")
+            {
+                var query = ContractCodec.DecodeCatalogApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    CatalogApplyQueryTargetFavorite t => (t.Kind, EntityId(t.Ref)),
+                    CatalogApplyQueryTargetTag t => (t.Kind, EntityId(t.Ref)),
+                    CatalogApplyQueryTargetSelect t => (t.Kind, EntityId(t.Ref)),
+                    CatalogApplyQueryTargetRelease t => (t.Kind, t.Selection),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<CatalogApplyQuery>(
+                    "catalog." + action, reference, query, value => ContractCodec.EncodeCatalogApplyQuery(value)));
+            }
+            if (capabilityId == "mods.nodes.apply")
+            {
+                var query = ContractCodec.DecodeNodesApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    NodesApplyQueryTargetOpen t => (t.Kind, "NodeController"),
+                    NodesApplyQueryTargetSelect t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetStyle t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetNodeMode t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetEndMode t => (t.Kind, EntityId(t.Edge)),
+                    NodesApplyQueryTargetNodeShift t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetResetNode t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetResetEnd t => (t.Kind, EntityId(t.Edge)),
+                    NodesApplyQueryTargetAllCrosswalks t => (t.Kind, EntityId(t.Node)),
+                    NodesApplyQueryTargetAdjust t => (t.Kind, EntityId(t.Edge)),
+                    NodesApplyQueryTargetOption t => (t.Kind, EntityId(t.Edge)),
+                    NodesApplyQueryTargetCrosswalk t => (t.Kind, EntityId(t.Edge)),
+                    NodesApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<NodesApplyQuery>(
+                    "nodes." + action, reference, query, value => ContractCodec.EncodeNodesApplyQuery(value)));
+            }
+            if (capabilityId == "mods.networks.apply")
+            {
+                var query = ContractCodec.DecodeNetworksApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    NetworksApplyQueryTargetOpen t => (t.Kind, t.Mode),
+                    NetworksApplyQueryTargetNumber t => (t.Kind, t.Key),
+                    NetworksApplyQueryTargetOption t => (t.Kind, t.Key),
+                    NetworksApplyQueryTargetChoice t => (t.Kind, t.Key),
+                    NetworksApplyQueryTargetHandle t => (t.Kind, EntityId(t.Ref)),
+                    NetworksApplyQueryTargetAsset t => (t.Kind, EntityId(t.Ref)),
+                    NetworksApplyQueryTargetFilter t => (t.Kind, t.Field + "." + t.Name),
+                    NetworksApplyQueryTargetPoint t => (t.Kind, t.Ticket),
+                    NetworksApplyQueryTargetUndoPoint t => (t.Kind, t.Ticket),
+                    NetworksApplyQueryTargetSplit t => (t.Kind, EntityId(t.Edge)),
+                    NetworksApplyQueryTargetMerge t => (t.Kind, EntityId(t.Node)),
+                    NetworksApplyQueryTargetSelect t => (t.Kind, EntityId(t.Ref)),
+                    NetworksApplyQueryTargetBack t => (t.Kind, EntityId(t.Ref)),
+                    NetworksApplyQueryTargetApply t => (t.Kind, t.Digest),
+                    NetworksApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<NetworksApplyQuery>(
+                    "networks." + action, reference, query, value => ContractCodec.EncodeNetworksApplyQuery(value)));
+            }
+            if (capabilityId == "mods.lights.apply")
+            {
+                var query = ContractCodec.DecodeLightsApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    LightsApplyQueryTargetOpen t => (t.Kind, "TrafficLightManager"),
+                    LightsApplyQueryTargetSelect t => (t.Kind, EntityId(t.Node)),
+                    LightsApplyQueryTargetMember t => (t.Kind, EntityId(t.Node)),
+                    LightsApplyQueryTargetRename t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetDisplay t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetGenerate t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetAppend t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetCopy t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetRemove t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetSwap t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetDuration t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetWeight t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetOption t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetPhaseName t => (t.Kind, EntityId(t.Group)),
+                    LightsApplyQueryTargetMask t => (t.Kind, EntityId(t.Ref)),
+                    LightsApplyQueryTargetPerLane t => (t.Kind, EntityId(t.Edge)),
+                    LightsApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    LightsApplyQueryTargetCreate t => (t.Kind, EntityId(t.Node)),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<LightsApplyQuery>(
+                    "lights." + action, reference, query, value => ContractCodec.EncodeLightsApplyQuery(value)));
+            }
+            if (capabilityId == "mods.traffic.apply")
+            {
+                var query = ContractCodec.DecodeTrafficApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    TrafficApplyQueryTargetOpen t => (t.Kind, t.Mode),
+                    TrafficApplyQueryTargetSelect t => (t.Kind, EntityId(t.Node)),
+                    TrafficApplyQueryTargetPriorityMode t => (t.Kind, t.Desired),
+                    TrafficApplyQueryTargetOverlay t => (t.Kind, t.Desired),
+                    TrafficApplyQueryTargetPreview t => (t.Kind, EntityId(t.Node)),
+                    TrafficApplyQueryTargetPriority t => (t.Kind, EntityId(t.Handle)),
+                    TrafficApplyQueryTargetConnection t => (t.Kind, EntityId(t.Source) + ">" + EntityId(t.Target)),
+                    TrafficApplyQueryTargetCancel t => (t.Kind, EntityId(t.Node)),
+                    TrafficApplyQueryTargetApply t => (t.Kind, EntityId(t.Node)),
+                    TrafficApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<TrafficApplyQuery>(
+                    "traffic." + action, reference, query, value => ContractCodec.EncodeTrafficApplyQuery(value)));
+            }
+            if (capabilityId == "mods.anarchy.apply")
+            {
+                var query = ContractCodec.DecodeAnarchyApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    AnarchyApplyQueryTargetRefresh t => (t.Kind, "props"),
+                    AnarchyApplyQueryTargetElevation t => (t.Kind, t.Selection),
+                    AnarchyApplyQueryTargetVariance t => (t.Kind, t.Selection),
+                    AnarchyApplyQueryTargetStep t => (t.Kind, t.Selection),
+                    AnarchyApplyQueryTargetLock t => (t.Kind, t.Selection),
+                    AnarchyApplyQueryTargetUpgrade t => (t.Kind, t.Channel + "." + t.Name),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<AnarchyApplyQuery>(
+                    "anarchy." + action, reference, query, value => ContractCodec.EncodeAnarchyApplyQuery(value)));
+            }
+            if (capabilityId == "mods.bulldozer.apply")
+            {
+                var query = ContractCodec.DecodeBulldozerApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    BulldozerApplyQueryTargetOpen t => (t.Kind, t.Mode),
+                    BulldozerApplyQueryTargetTarget t => (t.Kind, t.Desired),
+                    BulldozerApplyQueryTargetFilter t => (t.Kind, t.Name),
+                    BulldozerApplyQueryTargetOption t => (t.Kind, t.Field),
+                    BulldozerApplyQueryTargetUpgrade t => (t.Kind, t.Ticket),
+                    BulldozerApplyQueryTargetSelect t => (t.Kind, EntityId(t.Ref)),
+                    BulldozerApplyQueryTargetApply t => (t.Kind, EntityId(t.Ref)),
+                    BulldozerApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<BulldozerApplyQuery>(
+                    "bulldozer." + action, reference, query, value => ContractCodec.EncodeBulldozerApplyQuery(value)));
+            }
+            if (capabilityId == "mods.move.apply")
+            {
+                var query = ContractCodec.DecodeMoveApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    MoveApplyQueryTargetOpen t => (t.Kind, "MoveIt"),
+                    MoveApplyQueryTargetMode t => (t.Kind, t.Desired),
+                    MoveApplyQueryTargetFiltering t => (t.Kind, "filters"),
+                    MoveApplyQueryTargetFilter t => (t.Kind, t.Name),
+                    MoveApplyQueryTargetSelect t => (t.Kind, t.Selection),
+                    MoveApplyQueryTargetApply t => (t.Kind, t.Digest),
+                    MoveApplyQueryTargetUndo t => (t.Kind, t.Digest),
+                    MoveApplyQueryTargetRedo t => (t.Kind, t.Digest),
+                    MoveApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<MoveApplyQuery>(
+                    "move." + action, reference, query, value => ContractCodec.EncodeMoveApplyQuery(value)));
+            }
+            if (capabilityId == "mods.builder.apply")
+            {
+                var query = ContractCodec.DecodeBuilderApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    BuilderApplyQueryTargetOpen t => (t.Kind, EntityId(t.Ref)),
+                    BuilderApplyQueryTargetRename t => (t.Kind, t.Draft),
+                    BuilderApplyQueryTargetOption t => (t.Kind, t.Draft),
+                    BuilderApplyQueryTargetDuplicate t => (t.Kind, t.Draft),
+                    BuilderApplyQueryTargetLayout t => (t.Kind, t.Draft),
+                    BuilderApplyQueryTargetApply t => (t.Kind, t.Digest),
+                    BuilderApplyQueryTargetRelease t => (t.Kind, t.Ticket),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<BuilderApplyQuery>(
+                    "builder." + action, reference, query, value => ContractCodec.EncodeBuilderApplyQuery(value)));
+            }
+            if (capabilityId == "mods.placement.apply")
+            {
+                var query = ContractCodec.DecodePlacementApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    PlacementApplyQueryTargetTarget t => (t.Kind, t.Selection),
+                    PlacementApplyQueryTargetApply t => (t.Kind, t.Digest),
+                    PlacementApplyQueryTargetClear t => (t.Kind, t.Selection),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<PlacementApplyQuery>(
+                    "placement." + action, reference, query, value => ContractCodec.EncodePlacementApplyQuery(value)));
+            }
+            if (capabilityId == "mods.placemaker.apply")
+            {
+                var query = ContractCodec.DecodePlacemakerApplyQuery(arguments);
+                var (action, reference) = query.Target switch
+                {
+                    PlacemakerApplyQueryTargetOpen t => (t.Kind, "Placemaker"),
+                    PlacemakerApplyQueryTargetOutline t => (t.Kind, t.RecipeId),
+                    PlacemakerApplyQueryTargetBlock t => (t.Kind, t.RecipeId),
+                    PlacemakerApplyQueryTargetNumber t => (t.Kind, t.ControlId),
+                    PlacemakerApplyQueryTargetChoice t => (t.Kind, t.ControlId),
+                    PlacemakerApplyQueryTargetToggle t => (t.Kind, t.ControlId),
+                    PlacemakerApplyQueryTargetMarker t => (t.Kind, t.Step),
+                    PlacemakerApplyQueryTargetBuild t => (t.Kind, t.Preview),
+                    PlacemakerApplyQueryTargetCancel t => (t.Kind, t.Ticket),
+                    PlacemakerApplyQueryTargetRenameGroup t => (t.Kind, t.GroupId.ToString(CultureInfo.InvariantCulture)),
+                    _ => throw new OperationRejectedException("MOD_ACTION_UNAVAILABLE"),
+                };
+                return BeginMod(query.Scope, query.SubmissionKey, new PendingModAction<PlacemakerApplyQuery>(
+                    "placemaker." + action, reference, query, value => ContractCodec.EncodePlacemakerApplyQuery(value)));
             }
             if (capabilityId == "city.policies.set")
             {

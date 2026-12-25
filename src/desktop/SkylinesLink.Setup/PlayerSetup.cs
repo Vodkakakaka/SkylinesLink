@@ -24,9 +24,9 @@ internal static class PlayerSetup
                 ? desktop.Parent?.FullName : null;
             if (core == null || !File.Exists(Path.Combine(core, "core-manifest.json")))
             {
-                SetupDialogs.Notify(Text("Complete installation package required", "需要完整安装包"),
-                    Text("Extract the entire package, then open Setup again from its desktop/setup folder.",
-                        "请解压整个安装包，再从其中的 desktop/setup 目录打开安装器。"), error: true);
+                SetupDialogs.Notify(Text("Cannot find the installation manifest", "无法找到安装清单"),
+                    Text("Check folder access and extract the entire package, then open Setup from its desktop/setup folder.",
+                        "请检查目录访问权限，确认安装包已完整解压，再从其中的 desktop/setup 目录打开安装器。"), error: true);
                 return 1;
             }
 
@@ -63,6 +63,9 @@ internal static class PlayerSetup
                 "open-setup-lock" when failure.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 32 } =>
                     Text("The installation lock is in use. Wait for the current operation to finish, then retry.",
                         "安装锁正在被占用。请等当前安装操作结束后重试。"),
+                _ when LauncherInstallation.IsPublicationBlocked(failure.Step, failure.InnerException) =>
+                    Text("Close SkylinesLink Launcher and any clients using it. Check that you can replace the launcher, then reopen this package to verify and resume installation.",
+                        "请退出天际互联启动器和使用它的客户端，检查安装目录的替换权限，再打开同一安装包核验并继续安装。"),
                 "resolve-environment" or "open-environment" =>
                     Text("Setup could not access the current user's installation folder.", "安装器无法访问当前用户的安装目录。"),
                 "inspect-local-conflicts" => Text("Check for an existing local copy in the selected Mods folder.",

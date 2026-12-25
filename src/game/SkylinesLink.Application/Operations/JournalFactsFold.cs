@@ -173,6 +173,7 @@ namespace SkylinesLink.Application.Operations
             TransportLineVehicleCountTarget countA when b is TransportLineVehicleCountTarget countB => countA.SameIntent(countB),
             EconomyTaxTarget taxA when b is EconomyTaxTarget taxB => taxA.SameIntent(taxB),
             EconomyServiceFeeTarget feeA when b is EconomyServiceFeeTarget feeB => feeA.SameIntent(feeB),
+            ModActionTarget policyA when b is ModActionTarget policyB => policyA.SameIntent(policyB),
             CityPolicyTarget policyA when b is CityPolicyTarget policyB => policyA.SameIntent(policyB),
             EconomyServiceBudgetTarget budgetA when b is EconomyServiceBudgetTarget budgetB => budgetA.SameIntent(budgetB),
             EconomyLoanTarget loanA when b is EconomyLoanTarget loanB => loanA.SameIntent(loanB),

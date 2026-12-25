@@ -2,13 +2,13 @@ import { requireContract, schemaIds, type NativeTaskCapture, type NativeHistoryR
   type NativeHistoryQueryV3, type TaskHistorySummary, type TaskHistoryDecisionReceipt } from '@skylineslink/contracts';
 import { isDeploymentIdentifier, canonicalEnvironment } from '../shared/identifiers.ts';
 import { isLowerHex256 } from './auth-proof.ts';
+import { validGeneration } from './read-scope.ts';
 import { GameClientError } from './game-client.ts';
 import { requireMixedHistoryRange } from './history-result.ts';
 import { isTaskGoalWindow, matchesTaskGoalPage, sameTaskGoalWindow } from './task-goal-window.ts';
 
 const invalid = () => new GameClientError('INVALID_HISTORY_RESULT', '历史来源或查询关联未满足契约。');
 const incarnation = (value: string): boolean => /^[a-f0-9]{32}$/.test(value);
-const generation = (value: string): boolean => /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
 
 function sameKey(a: { writeContextId: string; requestId: string }, b: { writeContextId: string; requestId: string }): boolean {
   return a.writeContextId === b.writeContextId && a.requestId === b.requestId;
@@ -44,7 +44,7 @@ function requireSummary(summary: TaskHistorySummary, sequence: (number: number) 
 export function requireHistoryDecisionReceipt(receipt: TaskHistoryDecisionReceipt, sequence: (number: number) => boolean): void {
   const decision = receipt.decision, context = decision.source;
   if (!sequence(receipt.sequence) || !isDeploymentIdentifier(decision.actor.profileId) || !incarnation(decision.actor.profileInstanceId) ||
-    !isLowerHex256(decision.commandHash) || !generation(context.generation) ||
+    !isLowerHex256(decision.commandHash) || !validGeneration(context.generation, true) ||
     context.gameState !== 'ready' && context.cityId !== null ||
     (receipt.decisionKind === 'stop' ? receipt.goalRevision !== null
       : receipt.goalRevision === null || context.gameState !== 'ready' || context.cityId === null && context.generation === '0') ||

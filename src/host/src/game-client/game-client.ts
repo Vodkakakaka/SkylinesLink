@@ -1,6 +1,8 @@
 export type GameClosing = 'quitting' | 'disconnected';
 
 export interface GameClient {
+  /** The live instance authenticated by this session. Offline reads have none. */
+  readonly instanceId?: string | undefined;
   call(capabilityId: string, schemaRevision: string, args: unknown, signal: AbortSignal): Promise<unknown>;
   onGameClosing?(listener: (reason: GameClosing) => void): () => void;
   close(): Promise<void>;

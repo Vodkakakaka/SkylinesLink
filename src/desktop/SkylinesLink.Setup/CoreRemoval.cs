@@ -17,25 +17,25 @@ internal static class CoreRemoval
             var paths = session.Paths;
             var selected = session.Selected;
             string directory = CorePackage.ResolveCorePath(Path.Combine(session.Root, "releases"), selected.Manifest.Version);
-            if (!Exists(directory)) return "not-installed";
+            if (!PreparationFiles.EntryExists(directory)) return "not-installed";
             if (string.Equals(directory, selected.Root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("请使用版本仓之外的完整原包核对清理归属");
 
             step = "protect-core-references";
-            using var activation = CoreInitialization.TryOpenActivation(session);
+            using var activation = paths.OpenReadIfPresent(session.ActivationPath);
             if (activation != null && string.Equals(CorePackage.ReadActivationRecord(activation).Version,
                 selected.Manifest.Version, StringComparison.OrdinalIgnoreCase))
                 return "retained-active";
             string launcherPath = CorePackage.StableLauncherPath(session.EnvironmentId);
-            using var launcher = Exists(launcherPath) ? paths.OpenRead(launcherPath) : null;
-            if (launcher != null && LauncherInstallation.Matches(selected, launcher))
+            using var launcher = paths.OpenReadIfPresent(launcherPath);
+            if (launcher != null && selected.MatchesLauncher(launcher))
                 return "retained-launcher";
 
             step = "verify-core-removal";
             var directories = new List<string>();
             CorePreparation.ValidateTree(directory, selected, paths, preparing: false, removalDirectories: directories);
             string manifestPath = Path.Combine(directory, "core-manifest.json");
-            if (!Exists(manifestPath))
+            if (!PreparationFiles.EntryExists(manifestPath))
             {
                 // The completion marker is removed last. A retry may find only the empty root.
                 using var entries = Directory.EnumerateFileSystemEntries(directory).GetEnumerator();
@@ -46,7 +46,7 @@ internal static class CoreRemoval
 
             using (var manifest = paths.OpenRead(manifestPath, forRemoval: true))
             {
-                if (manifest.Length > CorePackage.MaximumManifestBytes || !CorePreparation.HashMatches(manifest, selected.ManifestSha256))
+                if (manifest.Length > CorePackage.MaximumManifestBytes || !CorePackage.HashMatches(manifest, selected.ManifestSha256))
                     throw new InvalidDataException("待清理版本的清单与原包不同");
 
                 var files = new List<FileStream>(selected.Manifest.Files.Count);
@@ -55,7 +55,7 @@ internal static class CoreRemoval
                     foreach (var item in selected.Manifest.Files)
                     {
                         string path = CorePackage.ResolveCorePath(directory, item.Path);
-                        if (!Exists(path)) continue;
+                        if (!PreparationFiles.EntryExists(path)) continue;
                         var file = paths.OpenRead(path, forRemoval: true);
                         files.Add(file);
                         if (!CorePreparation.PayloadMatches(file, item))
@@ -75,12 +75,5 @@ internal static class CoreRemoval
             return "removed";
         }
         catch (Exception error) { throw new PreparationException(step, error); }
-    }
-
-    private static bool Exists(string path)
-    {
-        try { _ = File.GetAttributes(path); return true; }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
     }
 }

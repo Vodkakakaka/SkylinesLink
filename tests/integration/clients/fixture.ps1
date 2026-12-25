@@ -1,8 +1,7 @@
 #requires -Version 7.4
 param(
   [Parameter(Mandatory=$true)][ValidateSet('prepare','inspect')][string]$Mode,
-  [Parameter(Mandatory=$true)][string]$EnvironmentName,
-  [ValidateSet('codex','dsh')][string]$Client = 'codex'
+  [Parameter(Mandatory=$true)][string]$EnvironmentName
 )
 $ErrorActionPreference = 'Stop'
 if ($EnvironmentName -notmatch '^probe-[a-f0-9]{24}$') { throw 'Invalid owned environment name.' }
@@ -17,18 +16,16 @@ while ($walk) {
 }
 if ($Mode -eq 'prepare') {
   if (Test-Path -LiteralPath $environmentRoot) { throw 'Fixture must be new.' }
-  if ($Client -eq 'codex') {
-    $defaultUserConfig = [IO.Path]::Combine($profileRoot, '.codex', 'config.toml')
-    $defaultUserConfigPresent = Test-Path -LiteralPath $defaultUserConfig
-    $configWalk = [IO.Path]::Combine($environmentRoot, 'codex-cwd')
-    while ($configWalk) {
-      if (Test-Path -LiteralPath (Join-Path $configWalk '.git')) { throw 'Fixture must not be inside an existing repository.' }
-      $candidateConfig = [IO.Path]::Combine($configWalk, '.codex', 'config.toml')
-      if ($candidateConfig -ne $defaultUserConfig -and (Test-Path -LiteralPath $candidateConfig)) { throw 'Fixture ancestors contain project configuration.' }
-      $configWalk = [IO.Path]::GetDirectoryName($configWalk)
-    }
-    # Only existence is inspected. CODEX_HOME plus project_root_markers=[] exclude the normal user file.
+  $defaultUserConfig = [IO.Path]::Combine($profileRoot, '.codex', 'config.toml')
+  $defaultUserConfigPresent = Test-Path -LiteralPath $defaultUserConfig
+  $configWalk = [IO.Path]::Combine($environmentRoot, 'codex-cwd')
+  while ($configWalk) {
+    if (Test-Path -LiteralPath (Join-Path $configWalk '.git')) { throw 'Fixture must not be inside an existing repository.' }
+    $candidateConfig = [IO.Path]::Combine($configWalk, '.codex', 'config.toml')
+    if ($candidateConfig -ne $defaultUserConfig -and (Test-Path -LiteralPath $candidateConfig)) { throw 'Fixture ancestors contain project configuration.' }
+    $configWalk = [IO.Path]::GetDirectoryName($configWalk)
   }
+  # Only existence is inspected. CODEX_HOME plus project_root_markers=[] exclude the normal user file.
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
   $security = New-Object Security.AccessControl.DirectorySecurity
   $security.SetOwner($identity.User)
@@ -40,14 +37,13 @@ if ($Mode -eq 'prepare') {
   }
   [void][IO.FileSystemAclExtensions]::CreateDirectory($security, $environmentRoot)
   [IO.File]::WriteAllText((Join-Path $environmentRoot '.owned-probe'), $EnvironmentName, [Text.UTF8Encoding]::new($false))
-  $directoryNames = if ($Client -eq 'codex') { @('codex-home','codex-cwd','codex-sqlite','codex-logs') } else { @('dsh-home','dsh-cwd','dsh-agents-home') }
+  $directoryNames = @('codex-home','codex-cwd','codex-sqlite','codex-logs')
   foreach ($name in $directoryNames) {
     [void][IO.FileSystemAclExtensions]::CreateDirectory($security, (Join-Path $environmentRoot $name))
   }
   $owner = (Get-Acl -LiteralPath $environmentRoot).GetOwner([Security.Principal.SecurityIdentifier])
   if ($owner -ne $identity.User) { throw 'Fixture owner does not match current user.' }
-  $result = @{ profileRoot=$profileRoot; environmentRoot=$environmentRoot; ownedEnvironment=$EnvironmentName }
-  if ($Client -eq 'codex') { $result.defaultUserConfigPresent = $defaultUserConfigPresent }
+  $result = @{ profileRoot=$profileRoot; environmentRoot=$environmentRoot; ownedEnvironment=$EnvironmentName; defaultUserConfigPresent=$defaultUserConfigPresent }
   $result | ConvertTo-Json -Compress
   exit 0
 }

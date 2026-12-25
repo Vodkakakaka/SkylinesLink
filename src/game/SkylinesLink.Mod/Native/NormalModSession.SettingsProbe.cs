@@ -33,7 +33,7 @@ namespace SkylinesLink.Mod.Native
             AuthorizationState.ValidateIdentifier(profile);
             var page = settings ?? throw new InvalidOperationException("The settings page is unavailable.");
             page.Profile = profile;
-            page.AllowCityChanges = false;
+            page.GameAccess = GameAccessChange.ReadOnly;
             page.ApplyConnection = true;
         }
 
@@ -64,7 +64,7 @@ namespace SkylinesLink.Mod.Native
                     if (!currentScope || !ReferenceEquals(connection, source) || !ReferenceEquals(settings, page)
                         || readPreferences || environment != expectedEnvironment || page.Environment != expectedEnvironment
                         || page.LoadedVersion != expectedVersion || acceptedConfigurationRequests != 1
-                        || page.Profile != expectedProfile || page.AllowCityChanges)
+                        || page.Profile != expectedProfile || page.GameAccess == GameAccessChange.Control)
                         throw new InvalidOperationException(RuntimeScopeProbeChanged);
                 }
             };
@@ -104,7 +104,7 @@ namespace SkylinesLink.Mod.Native
             return new JObject {
                 ["environmentId"] = page.Environment, ["localeId"] = ReadLocale(), ["loadedVersion"] = page.LoadedVersion,
                 ["loadedModSource"] = loadedModSource.ToString(),
-                ["profileDraft"] = page.Profile, ["cityChangesDraft"] = page.AllowCityChanges,
+                ["profileDraft"] = page.Profile, ["cityChangesDraft"] = page.GameAccess == GameAccessChange.Control,
                 ["status"] = page.Status, ["clientFields"] = page.AIClientConnection,
                 ["labels"] = labels, ["preferencesRead"] = readPreferences,
                 ["settingsRegistrationMayBeHeld"] = settingsMayBeHeld,

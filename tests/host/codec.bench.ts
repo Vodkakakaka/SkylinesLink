@@ -153,8 +153,10 @@ async function findRepositoryRoot(): Promise<string> {
   }
 }
 
+const lookup = capabilities.find(item => item.id === 'operations.get')!;
+const batchSize = Math.min(8, probeLimits.activeRequests);
+
 async function sdkRound(modern: boolean, timed: boolean) {
-  const batchSize = Math.min(8, probeLimits.activeRequests);
   const ids = Object.keys(syntheticLoadQueries);
   assert.equal(ids.length, 4);
   const game = new MemoryGame();
@@ -202,7 +204,7 @@ async function sdkRound(modern: boolean, timed: boolean) {
     const tools = await client.listTools(undefined, { timeout: 2000 });
     assert.deepEqual(tools.tools.map(tool => tool.name).sort(), capabilities.map(capability => capability.toolName).sort());
     // Discovery and outputSchema compilation are deliberately primed before the measured batch.
-    await client.callTool({ name: 'skylines_operation_get', arguments: { selector: { kind: 'operationId', operationId: ids[0]! } } }, { timeout: 2000 });
+    await client.callTool({ name: lookup.toolName, arguments: { selector: { kind: 'operationId', operationId: ids[0]! } } }, { timeout: 2000 });
     await yieldTurn();
     const ready = new Promise<void>((resolve, reject) => {
       queued = resolve;
@@ -212,7 +214,7 @@ async function sdkRound(modern: boolean, timed: boolean) {
     const batchStarted = stamp();
     for (let i = 0; i < batchSize; i++) {
       const began = stamp();
-      pending.push(client.callTool({ name: 'skylines_operation_get', arguments: {
+      pending.push(client.callTool({ name: lookup.toolName, arguments: {
         selector: { kind: 'operationId', operationId: ids[i % ids.length]! },
       } }, { timeout: 2000 }).then(result => { if (timed) perRequestMs.push(performance.now() - began); return result; }));
     }
@@ -228,7 +230,7 @@ async function sdkRound(modern: boolean, timed: boolean) {
       sentinelHandle = setImmediate(() => { sentinelHandle = undefined; resolve(timed ? performance.now() - scheduled : 0); });
     });
     const flushed = stamp();
-    input.write(chunk); // The actual Host input receives exactly one chunk containing all eight frames.
+    input.write(chunk); // The actual Host input receives exactly one chunk containing the full batch.
     const inputWriteMs = timed ? performance.now() - flushed : 0;
     let batchRoundTripMs = 0; let flushToRepliesMs = 0;
     const [values, sentinelDelayMs] = await Promise.all([
@@ -249,7 +251,7 @@ async function sdkRound(modern: boolean, timed: boolean) {
       assert.equal(result.content[0]?.type, 'text');
       assert.deepEqual(JSON.parse((result.content[0] as { text: string }).text), result.structuredContent);
     }
-    assert.equal(game.calls.filter(id => id === 'operations.get').length, batchSize + 1);
+    assert.equal(game.calls.filter(id => id === lookup.id).length, batchSize + 1);
     return { protocol, batchSize, inputChunks, requestChunkUtf8Bytes: chunk.length, responseStreamUtf8Bytes: responseBytes,
       requestMessages: requests.map(shape), responseMessages: responses.map(shape),
       perRequestMs, batchRoundTripMs, flushToRepliesMs, inputWriteMs, sentinelDelayMs,
@@ -268,13 +270,12 @@ async function sdkRound(modern: boolean, timed: boolean) {
 
 async function sdkPathBenchmark(preflight: boolean) {
   const paths = [...fingerprintPaths, 'src/host/src/mcp/transports/stdio.ts', 'src/host/src/shared/control-admission.ts',
-    'contracts/schemas/operation-query-v3.json', 'contracts/schemas/operation-lookup-v5.json',
-    'contracts/ts/index.ts', 'contracts/ts/runtime.ts'];
+    'src/host/src/tool-handlers.ts', 'src/host/src/game-client/history-result.ts'];
   const hashes = await fingerprints(paths);
   const codecPath = resolve(repositoryRoot, 'artifacts/host-codec-benchmark.json');
   const preservedCodec = await readFile(codecPath).catch(error => { if (error.code === 'ENOENT') return undefined; throw error; });
   const clientPackage = JSON.parse(await readFile(resolve(repositoryRoot, 'src/host/node_modules/@modelcontextprotocol/client/package.json'), 'utf8')) as { version: string };
-  const runs = { warmup: 3, timed: 20, requestsPerRound: Math.min(8, probeLimits.activeRequests) };
+  const runs = { warmup: 3, timed: 20, requestsPerRound: batchSize };
   const protocols = [];
   const sentinelBaseline = preflight ? undefined : await measureTurn(() => undefined, 0, runs.warmup, runs.timed);
   for (const modern of [false, true]) {
@@ -313,11 +314,11 @@ async function sdkPathBenchmark(preflight: boolean) {
     sdk: { server: sdk.version, client: clientPackage.version, publicEntries: ['Client', 'ReadBuffer', 'serializeMessage', 'startStdioHost via public StdioServerTransport/serveStdio'] },
     sampling: preflight ? { roundsPerProtocol: 1, timed: false } : runs, limits: probeLimits, sourceHashes: hashes,
     preservedCodecArtifactSha256: preservedCodec ? createHash('sha256').update(preservedCodec).digest('hex') : null,
-    workload: 'Eight operations.get revision 14 calls alternate four schema-valid live lookup:13 envelopes with full-load facts. The workload queries the current operation capability only; no probe.submit, history disk IO or expanded business schema.',
+    workload: `${batchSize} ${lookup.id} calls per round use revision ${lookup.schemaRevision} (${lookup.inputId} to ${lookup.outputId}). They cycle through ${Object.keys(syntheticLoadQueries).length} synthetic live results.`,
     sentinelBaseline, protocols,
     includes: 'Official Client callTool and output-schema validation, public stdio framing, real Host raw scanner/admission/server input-output validation and handler, MemoryGame lookup, full text+structured encoding, response parsing and Client request correlation.',
     excludes: 'Fresh-session construction, protocol discovery/handshake, listTools and one output-schema priming call, cleanup, metadata counting, assertion checks after completion, OS pipes, real named-pipe game client, game execution and heap peaks.',
-    timing: 'Per-request and batch round trips start before Client.callTool; input.write flush begins after all eight Client frames are buffered. Sentinel is scheduled immediately before that one write; assertions wait until both replies and sentinel finish. Capture counters, clock reads and promise handlers add measurement overhead; no overhead subtraction.',
+    timing: 'Per-request and batch round trips start before Client.callTool; input.write flush begins after all Client frames are buffered. Sentinel is scheduled immediately before that one write; assertions wait until both replies and sentinel finish. Capture counters, clock reads and promise handlers add measurement overhead; no overhead subtraction.',
     limitations: [
       'Each round is a fresh initialized session to preserve the actual 64-message/window limit without altering probeLimits. This is not sustained throughput or a long-lived-session saturation claim.',
       'The fixed representative live lookup facts are small; this sample is not a 64KiB business payload or a history-reader benchmark. Transport-size synthetic codec corners remain in the separate prior artifact.',
@@ -334,16 +335,17 @@ const repositoryRoot = await findRepositoryRoot();
 const fingerprintPaths = [
   'tests/host/codec.bench.ts', 'tests/host/fixture.ts', 'src/host/src/shared/json-budget.ts',
   'src/host/src/shared/limits.ts', 'src/host/src/mcp/server.ts',
-  'src/host/src/mcp/transports/bounded-transport.ts', 'contracts/schemas/context-v6.json',
+  'src/host/src/mcp/transports/bounded-transport.ts', 'contracts/ts/index.ts', 'contracts/ts/runtime.ts',
+  'contracts/ts/schema-documents.generated.ts', 'contracts/ts/validation-models.generated.ts',
 ];
 const fingerprints = async (paths = fingerprintPaths) => Object.fromEntries(await Promise.all(paths.map(async path => [
   path, createHash('sha256').update(await readFile(resolve(repositoryRoot, path))).digest('hex'),
 ])));
-const sourceHashes = await fingerprints();
 const sdk = JSON.parse(await readFile(resolve(repositoryRoot, 'src/host/node_modules/@modelcontextprotocol/server/package.json'), 'utf8')) as { version: string };
 if (process.argv.includes('--sdk-path')) {
   await sdkPathBenchmark(process.argv.includes('--check'));
 } else {
+  const sourceHashes = await fingerprints();
   assert.ok(validateContract(schemaIds.ContextV6, syntheticContext).valid, 'The existing offline Context fixture must satisfy its generated contract.');
 
   const targetBytes = probeLimits.messageBytes - 8;
@@ -436,7 +438,6 @@ if (process.argv.includes('--sdk-path')) {
     });
   }
 
-  const batchSize = Math.min(8, probeLimits.activeRequests);
   const sentinel = {
     emptyBaseline: await measureTurn(() => undefined, 0),
     wideObjectScanAndParseBatch: await measureTurn(() => JSON.parse(checkRawJson(accepted[3]!.bytes, probeLimits)), batchSize),
@@ -463,7 +464,7 @@ if (process.argv.includes('--sdk-path')) {
     limitations: [
       'Reported maxima are observations under these finite samples, not hard real-time, event-loop, game-frame or operating-system scheduling bounds.',
       'Complete tool encoding reproduces synchronous encoding stages only; it does not execute the handler, admission lifecycle, SDK dispatch, HTTP or IO.',
-      'The two current read capabilities do not produce the synthetic near-64KiB payloads; the Context fixture is offline and not a measured live-game result.',
+      'The near-64 KiB cases use synthetic payloads. The Context fixture is an offline sample.',
       'Memory readings are process-wide before/after samples after fixture construction, not heap peaks, per-object ownership, allocation counts or a wire-to-heap bound.',
       'No GC was forced and no heap flags changed; ordinary GC and concurrent system activity can affect tails. Source hashes do not eliminate OS scheduling noise.',
       'Privilege level is not measured here; no ordinary-user compatibility claim is made. No credentials, machine name or absolute local path is recorded.',

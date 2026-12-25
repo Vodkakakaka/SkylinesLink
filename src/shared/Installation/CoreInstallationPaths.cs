@@ -15,20 +15,13 @@ namespace SkylinesLink.Shared.Installation
         internal static string StableLauncherPath(string environment) =>
             Path.Combine(EnvironmentRoot(environment), "launcher", "SkylinesLink.Launcher.exe");
 
-        internal static string NormalizeEnvironment(string environment)
-        {
-            ValidateIdentifier(environment);
-            if (IsReservedDeviceName(environment)) throw new InvalidDataException("环境标识包含保留名称");
-            return environment.ToLowerInvariant();
-        }
+        internal static string NormalizeEnvironment(string environment) =>
+            DeploymentIdentifier.CanonicalEnvironment(environment) ?? throw new InvalidDataException("环境标识不合法");
 
-        internal static void ValidateIdentifier(string value)
+        internal static void ValidateReleaseDirectory(string version)
         {
-            if (value.Length is < 1 or > 64 || value is "." or "..") throw new InvalidDataException("标识不合法");
-            foreach (var c in value)
-                if (!(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c is '.' or '-' or '_'))
-                    throw new InvalidDataException("标识不合法");
-            if (value.EndsWith(".", StringComparison.Ordinal)) throw new InvalidDataException("标识不合法");
+            if (!DeploymentIdentifier.IsValid(version) || DeploymentIdentifier.IsReservedDeviceName(version))
+                throw new InvalidDataException("发行目录名不合法");
         }
 
         internal static string ResolveCorePath(string root, string path)
@@ -39,20 +32,13 @@ namespace SkylinesLink.Shared.Installation
             {
                 if (segment.Length == 0 || segment is "." or ".." || segment.EndsWith(".", StringComparison.Ordinal) || segment.EndsWith(" ", StringComparison.Ordinal)
                     || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidDataException("清单路径不合法");
-                if (IsReservedDeviceName(segment)) throw new InvalidDataException("清单路径包含保留名称");
+                if (DeploymentIdentifier.IsReservedDeviceName(segment)) throw new InvalidDataException("清单路径包含保留名称");
             }
             var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var result = Path.GetFullPath(Path.Combine(fullRoot, path));
             if (!result.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("清单路径越界");
             RejectReparseAncestors(result);
             return result;
-        }
-
-        internal static bool IsReservedDeviceName(string value)
-        {
-            var stem = value.Split('.')[0].ToUpperInvariant();
-            return stem is "CON" or "PRN" or "AUX" or "NUL"
-                || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && (stem[3] is >= '1' and <= '9' or '¹' or '²' or '³'));
         }
 
         internal static void RejectReparseAncestors(string path)

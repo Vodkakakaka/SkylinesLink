@@ -21,7 +21,7 @@ import type { BuildingInfrastructureQuery, BuildingInfrastructureResult, Network
   TransportLineVehicleOptionsQuery, TransportLineVehicleOptionsResultV3,
   TransportLineSettingsQueryV2, TransportLineSettingsResultV2,
   TransportTaxiStandsQuery, TransportTaxiStandsResult,
-  PlacementAssetResolveQuery, PlacementAssetResolveResult,
+  PlacementAssetResolveQuery, PlacementAssetResolveResultV3,
   BuildingUpgradeDefinitionQueryV5, BuildingUpgradeDefinitionResultV13, BuildingUpgradePreflightQuery, BuildingUpgradePreflightResult,
   BuildingUpgradesQuery, BuildingUpgradesResult, BuildingServiceStatusQueryV2, BuildingServiceStatusResultV3,
   NetworkEdgeQueryV2, NetworkEdgeResultV4, NetworkEdgeSearchQuery, NetworkEdgeSearchResult, NetworkLaneQuery, NetworkLaneResult,
@@ -502,6 +502,276 @@ test('出租车候客点保留零候车数、起步费和待确认车辆请求',
   }
 });
 
+test('自动建造的参数页只能来自同一设计、步骤和控件，不能静默截断', () => {
+  const binding = entityReadBinding('mods.placemaker.get')!;
+  const request = readEntityQuery(binding, { scope: query.scope,
+    topic: { kind: 'options', path: '0/2', controlId: 'theme', page: { offset: 6, revision: 18 } } });
+  const page = { scope: query.scope, kind: 'options', path: '0/2', controlId: 'theme',
+    offset: 6, total: 7, revision: 18, next: null, entries: [{ value: 'pine', labelKey: null, retired: false }] };
+  const check = (value: unknown) => requireEntityReadResult(binding, request, value, query.scope.instanceId);
+  assert.deepEqual(check(page), page);
+  for (const bad of [{ path: '0/1' }, { revision: 19 }, { controlId: 'trees' }, { entries: [] }, { total: 8 }])
+    assert.throws(() => check({ ...page, ...bad }),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('自动建造的独立道路按施工次数回查，拒绝串批、重复边和未发布的连接', () => {
+  const binding = entityReadBinding('mods.placemaker.get')!;
+  const request = readEntityQuery(binding, { scope: query.scope, topic: { kind: 'networks', build: 3, page: null } });
+  const road = { ref: { index: 43, version: 8 }, published: true, linked: true };
+  const page = { scope: query.scope, kind: 'networks', offset: 0, total: 1, revision: 3, next: null, entries: [road] };
+  const check = (value: unknown) => requireEntityReadResult(binding, request, value, query.scope.instanceId);
+  assert.deepEqual(check(page), page);
+  for (const bad of [{ revision: 4 }, { entries: [{ ...road, published: false }] }, { total: 2, entries: [road, road] }])
+    assert.throws(() => check({ ...page, ...bad }),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('路端页必须属于请求中的节点版本，网络工具的提交许可不能来自空预览', () => {
+  const node = { index: 59, version: 3 };
+  const ends = entityReadBinding('mods.nodes.get')!;
+  const request = readEntityQuery(ends, { scope: query.scope, topic: { kind: 'ends', node, page: null } });
+  const page = { scope: query.scope, kind: 'ends', node, digest: 'a'.repeat(64), offset: 0, total: 0, revision: 1, next: null, entries: [] };
+  assert.deepEqual(requireEntityReadResult(ends, request, page, query.scope.instanceId), page);
+  assert.throws(() => requireEntityReadResult(ends, request, { ...page, node: { ...node, version: 4 } },
+    query.scope.instanceId), (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+  assert.throws(() => requireEntityReadResult(ends, request, { ...page, digest: 'x'.repeat(64) },
+    query.scope.instanceId), (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+  const network = entityReadBinding('mods.networks.get')!;
+  const preview = readEntityQuery(network, { scope: query.scope, topic: { kind: 'preview', page: null } });
+  const result = { kind: 'preview', scope: query.scope, offset: 0, total: 0, entries: [], revision: 2,
+    next: null, digest: 'a'.repeat(64), cost: 0, ready: false, reason: 'NETWORK_PREVIEW_EMPTY' };
+  assert.deepEqual(requireEntityReadResult(network, preview, result, query.scope.instanceId), result);
+  for (const patch of [{ ready: true, reason: null }, { reason: null }])
+    assert.throws(() => requireEntityReadResult(network, preview, { ...result, ...patch },
+      query.scope.instanceId), (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('连接切线必须携带当前控制柄、轴向和原点，不能授权隐藏参数', () => {
+  const network = entityReadBinding('mods.networks.get')!;
+  const { scope } = query;
+  const request = readEntityQuery(network, { scope, topic: { kind: 'parameters', page: null } });
+  const handle = { ref: { index: 70, version: 9 }, value: { x: 27, y: 0, z: 4 },
+    origin: { x: 17, y: 0, z: 4 }, axis: { x: 1, y: 0, z: 0 } };
+  const row = { key: 'connect.curveStartControlPointPosition', type: 'axis', handle,
+    name: null, visible: true, editable: true, persistent: false, number: null, value: null,
+    scale: null, minimum: null, maximum: null, asset: null };
+  const result = { kind: 'parameters', scope, offset: 0, revision: 2, total: 1, next: null, entries: [row] };
+  assert.deepEqual(requireEntityReadResult(network, request, result, scope.instanceId), result);
+  for (const patch of [{ visible: false }, { handle: null }, { handle: { ...handle, origin: null } },
+    { handle: { ...handle, axis: null } }, { type: 'position' }])
+    assert.throws(() => requireEntityReadResult(network, request, { ...result, entries: [{ ...row, ...patch }] },
+      scope.instanceId), (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('Anarchy 道路升级不能把另一侧或当前不可用的选项报告为已启用', () => {
+  const binding = entityReadBinding('mods.anarchy.get')!;
+  const { scope } = query;
+  const request = readEntityQuery(binding, { scope, topic: { kind: 'upgrades', channel: 'left', page: null } });
+  const row = { name: 'Trees', available: true, enabled: true };
+  const result = { kind: 'upgrades', channel: 'left', digest: 'd'.repeat(64), scope,
+    offset: 0, revision: 4, total: 1, next: null, entries: [row] };
+  assert.deepEqual(requireEntityReadResult(binding, request, result, scope.instanceId), result);
+  for (const patch of [{ channel: 'right' }, { entries: [{ ...row, available: false }] }])
+    assert.throws(() => requireEntityReadResult(binding, request, { ...result, ...patch }, scope.instanceId),
+      (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT');
+});
+
+test('拆除预览区分当前移除和后续抑制，拒绝错误对象或漏掉抑制范围的回包', () => {
+  const binding = entityReadBinding('mods.bulldozer.get')!;
+  const { scope } = query;
+  const owner = { index: 12, version: 4 }, ref = { index: 15, version: 5 }, prefab = { index: 400, version: 1 };
+  const request = readEntityQuery(binding, { scope, topic: { kind: 'preview', ref, page: null } });
+  const result = { kind: 'preview', ref, owner, selection: 'Matching', cost: 0, refund: 0, suppressed: 1,
+    digest: 'b'.repeat(64), ready: true, reason: null, scope, offset: 0, revision: 3, total: 2, next: null,
+    entries: [{ ref: prefab, role: 'suppress', category: 'prefab', prefab, cost: 0 },
+      { ref, role: 'remove', category: 'Props', prefab, cost: 0 }] };
+  assert.deepEqual(requireEntityReadResult(binding, request, result, scope.instanceId), result);
+  for (const patch of [{ ref: owner }, { suppressed: 106 }, { ready: false }])
+    assert.throws(() => requireEntityReadResult(binding, request, { ...result, ...patch }, scope.instanceId),
+      (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT');
+});
+
+test('订阅资产的局部道路几何和实建预览分别核对来源、顶点与选择票据', () => {
+  const binding = entityReadBinding('mods.placement.get')!;
+  const { scope } = query;
+  const ref = { index: 51, version: 1 }, prefab = { index: 61, version: 3 };
+  const position = { x: 8, y: 0, z: 12 };
+  const parts = readEntityQuery(binding, { scope, topic: { kind: 'parts', ref, page: null } });
+  const entry = { slot: 0, prefab, name: 'Ramp', type: 'network', flags: 'None', start: 0, end: 1,
+    snapStart: true, snapEnd: false, heading: null, geometry: [0, 1, 2, 3].map(y => ({ ...position, y })) };
+  const page = { scope, offset: 0, total: 1, revision: 3, next: null };
+  const result = { kind: 'parts', ref, ...page, entries: [entry] };
+  const invalid = (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT';
+  assert.deepEqual(requireEntityReadResult(binding, parts, result, scope.instanceId), result);
+  for (const patch of [{ ref: prefab }, { entries: [{ ...entry, geometry: entry.geometry.slice(1) }] }])
+    assert.throws(() => requireEntityReadResult(binding, parts, { ...result, ...patch }, scope.instanceId), invalid);
+  const selection = 'b'.repeat(32);
+  const preview = readEntityQuery(binding, { scope, topic: { kind: 'preview', selection, page: null } });
+  const row = { ref, prefab, original: null, type: 'decal', name: 'logo', flags: 'Create', start: null, end: null,
+    owner: null, geometry: [position], heading: 15, cost: 0, error: false };
+  const draft = { kind: 'preview', ...page, selection, prefab, digest: 'd'.repeat(64), ready: true,
+    reason: null, cost: 0, refund: 0, target: { position, heading: 15, elevation: 0 }, entries: [row] };
+  assert.deepEqual(requireEntityReadResult(binding, preview, draft, scope.instanceId), draft);
+  for (const patch of [{ selection: 'a'.repeat(32) }, { entries: [{ ...row, error: true }] }])
+    assert.throws(() => requireEntityReadResult(binding, preview, { ...draft, ...patch }, scope.instanceId), invalid);
+});
+
+test('Road Builder 预览的单段、共享模板和端点须与直接变更范围一致', () => {
+  const binding = entityReadBinding('mods.builder.get')!;
+  const { scope } = query;
+  const source = { index: 40, version: 2 }, prefab = { index: 88, version: 1 };
+  const start = { index: 12, version: 1 }, end = { index: 13, version: 1 };
+  const request = readEntityQuery(binding, { scope, topic: { kind: 'impact', page: null } });
+  const row = { prefab, ref: source, role: 'direct', start, end, width: 16, lanes: 8, blocks: 2 };
+  const result = { kind: 'impact', scope, source, mode: 'derive', draft: 'f'.repeat(64), digest: 'a'.repeat(64),
+    instances: 1, refresh: 4, ready: true, reason: null, offset: 0, total: 3, revision: 2, next: null,
+    entries: [row, ...[start, end].map(ref => ({ ...row, ref, role: 'endpoint', start: null, end: null, width: null }))] };
+  assert.deepEqual(requireEntityReadResult(binding, request, result, scope.instanceId), result);
+  const shared = { ...result, mode: 'editTemplate', source: prefab };
+  assert.deepEqual(requireEntityReadResult(binding, request, shared, scope.instanceId), shared);
+  for (const patch of [{ instances: 2 }, { mode: 'newTemplate' }, { mode: 'editTemplate' }, { source: end }])
+    assert.throws(() => requireEntityReadResult(binding, request, { ...result, ...patch }, scope.instanceId),
+      (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT');
+});
+
+test('Move It 选择和预览绑定对象版本，关联道路没有独立平移目标', () => {
+  const binding = entityReadBinding('mods.move.get')!;
+  const { scope } = query;
+  const ref = { index: 32, version: 2 };
+  const pose = { x: 2, y: 5.5, z: 1, heading: 0 };
+  const item = { ref, identity: 'Node', pose, prefab: null, selected: true, selectable: true, reason: null };
+  const request = readEntityQuery(binding, { scope, topic: { kind: 'inspect', ref } });
+  const invalid = (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT';
+  assert.throws(() => requireEntityReadResult(binding, request, {
+    scope, kind: 'inspect', item: { ...item, ref: { ...ref, version: 3 } },
+  }, scope.instanceId), invalid);
+  const motion = { kind: 'transform', x: 0.5, y: 0, z: 0, degrees: 0 };
+  const preview = readEntityQuery(binding, { scope, topic: { kind: 'preview', motion, page: null } });
+  const result = { kind: 'preview', digest: 'a'.repeat(64), selection: 'e'.repeat(64), ready: true, reason: null,
+    scope, total: 2, offset: 0, next: null, revision: 1, entries: [
+      { ref, prefab: null, identity: 'Node', role: 'selected', origin: pose, predicted: { ...pose, x: 2.5 }, lanes: 2, related: null },
+      { ref: { index: 71, version: 1 }, prefab: null, identity: 'Segment', role: 'connected',
+        origin: { ...pose, x: 11, heading: null }, predicted: null, lanes: 4, related: ref },
+    ] };
+  assert.deepEqual(requireEntityReadResult(binding, preview, result, scope.instanceId), result);
+  assert.throws(() => requireEntityReadResult(binding, preview, {
+    ...result, entries: result.entries.map(row => ({ ...row, predicted: null })),
+  }, scope.instanceId), invalid);
+  const compound = { ...result, entries: [
+    { ...result.entries[0]!, identity: 'Prop' },
+    { ...result.entries[1]!, identity: 'Surface', role: 'child', lanes: 0, predicted: { ...pose, x: 11.5, heading: null } },
+  ] };
+  assert.deepEqual(requireEntityReadResult(binding, preview, compound, scope.instanceId), compound);
+  const child = compound.entries[1]!;
+  for (const patch of [{ related: null }, { related: child.ref }, { origin: null }, { role: 'connected' }])
+    assert.throws(() => requireEntityReadResult(binding, preview, {
+      ...compound, entries: [compound.entries[0], { ...child, ...patch }],
+    }, scope.instanceId), invalid);
+});
+
+test('Traffic 的连接页只属于所选版本的路口，预览必须绑定工具会话', () => {
+  const binding = entityReadBinding('mods.traffic.get')!;
+  const { scope } = query;
+  const node = { index: 78, version: 3 };
+  const request = readEntityQuery(binding, { scope, topic: { kind: 'links', node, page: { offset: 6, revision: 7 } } });
+  const data = { kind: 'links', scope, node, offset: 6, total: 7, revision: 7, next: null, entries: [
+    { source: { index: 25, version: 2 }, target: null, from: { index: 79, version: 6 }, to: { index: 87, version: 1 },
+      sourceLane: 2, targetLane: 3, method: 'Road', unsafe: false, forbidden: true },
+  ] };
+  assert.deepEqual(requireEntityReadResult(binding, request, data, scope.instanceId), data);
+  const invalid = (e: unknown) => e instanceof GameClientError && e.code === 'INVALID_GAME_RESULT';
+  for (const override of [{ node: { ...node, version: 4 } }, { revision: 8 }])
+    assert.throws(() => requireEntityReadResult(binding, request, { ...data, ...override }, scope.instanceId), invalid);
+  const state = readEntityQuery(binding, { scope, topic: { kind: 'state' } });
+  assert.throws(() => requireEntityReadResult(binding, state, {
+    kind: 'state', scope, node, active: true, ticket: null, mode: 'Priorities', phase: 'ChangingPriority', allowed: true,
+    priority: 'Yield', overlay: 'Lane', modifiers: null, preview: 'ResetToVanilla', source: null, target: null,
+    affected: 1, digest: 'a'.repeat(64),
+  }, scope.instanceId), invalid);
+});
+
+test('灯组掩码页绑定节点、灯组和道路或车道范围，四种转向不可缺项', () => {
+  const binding = entityReadBinding('mods.lights.get')!;
+  const group = { index: 111, version: 3 }, node = { index: 98, version: 1 };
+  const request = readEntityQuery(binding, { scope: query.scope, topic: { kind: 'masks', group, node, role: 'lane', page: null } });
+  const lane = { ref: { index: 32, version: 1 }, perLane: false, car: [0, 1, 0, 0],
+    publicCar: [], track: [0, 0, 0, 0], pedestrians: [0] };
+  const page = { scope: query.scope, kind: 'masks', group, node, role: 'lane',
+    offset: 0, total: 1, entries: [lane], revision: 5, next: null };
+  const check = (value: unknown) => requireEntityReadResult(binding, request, value, query.scope.instanceId);
+  assert.deepEqual(check(page), page);
+  for (const patch of [{ group: node }, { node: group }, { role: 'edge' }, { entries: [{ ...lane, car: [0] }] }])
+    assert.throws(() => check({ ...page, ...patch }),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('包查询区分已生效依赖、内容要求与 Skyve 建议并绑定原包和版本页', () => {
+  const binding = entityReadBinding('mods.catalog.get')!;
+  const topic = { kind: 'package', modId: '71111', page: { offset: 6, revision: 39 } };
+  const accepted = readEntityQuery(binding, { scope: query.scope, topic });
+  const dep = { source: 'paradox', relation: 'RequiredPackages', name: 'A', modId: '71112',
+    active: true, loaded: true, action: null };
+  const result = { kind: topic.kind, modId: topic.modId, scope: query.scope, ...topic.page, next: null,
+    packageRevision: '23', gameVersion: '1.7', restartRequired: false, managed: true, loadError: false,
+    total: 9, playset: null, metadata: null, skyve: null, issues: [],
+    entries: [dep, { ...dep, relation: 'RequiredDlc', modId: null, loaded: null, active: false },
+      { ...dep, source: 'skyve', relation: 'OptionalPackages', action: 'IncludeOther',
+        modId: '71113', active: false, loaded: null }] };
+  const check = (value: unknown) => requireEntityReadResult(binding, accepted, value, query.scope.instanceId);
+  assert.deepEqual(check(result), result);
+  for (const bad of [{ modId: '8' }, { revision: 41 }, { offset: 0 }])
+    assert.throws(() => check({ ...result, ...bad }), GameClientError);
+  for (const bad of [{ modId: null }, { modId: 'foo' }, { action: 'IncludeOther' }, { active: false }])
+    assert.throws(() => check({ ...result, entries: [{ ...dep, ...bad }, ...result.entries.slice(1)] }), GameClientError);
+});
+
+test('目录详情同时绑定资产 ID 与实体版本，锁定和内容不可用时不能报告可选', () => {
+  const binding = entityReadBinding('mods.catalog.get')!;
+  const topic = { kind: 'asset', ref: { index: 21, version: 2 }, nativeId: 'AssetStampPrefab/test' };
+  const request = readEntityQuery(binding, { scope: query.scope, topic });
+  const asset = { ...topic, scope: query.scope, name: 'Test', sourceModId: '128244', type: 'AssetStampPrefab',
+    locked: false, available: true, canSelect: true, selectionReason: null, selected: false, selection: null,
+    activeTool: 'Default Tool', icon: null, libraryIcon: null, findIt: null };
+  const check = (value: unknown) => requireEntityReadResult(binding, request, value, query.scope.instanceId);
+  assert.deepEqual(check(asset), asset);
+  for (const bad of [{ nativeId: 'other' }, { ref: { index: 21, version: 3 } }, { available: null },
+    { locked: true }, { selection: 'b'.repeat(32) }, { selectionReason: 'PLAYER_TOOL_ACTIVE' },
+    { libraryIcon: { resource: 'coui://ail/example.svg', active: true } }])
+    assert.throws(() => check({ ...asset, ...bad }),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
+test('订阅目录按实际扫描槽续读，拒绝错包、跨筛选页和错误的 Find It 收藏', () => {
+  const binding = entityReadBinding('assets.search')!;
+  const request = { scope: query.scope, source: 'subscriptions', modId: '128244', text: null,
+    category: null, favoritesOnly: true, page: { offset: 512, membership: 'a'.repeat(64) } };
+  const accepted = readEntityQuery(binding, request);
+  const page = { scope: query.scope, kind: 'assetSearch', findItReady: true, unavailableSlots: 0,
+    offset: 512, scanned: 512, totalSlots: 1200, next: { offset: 1024, membership: request.page.membership }, entries: [] };
+  const check = (value: unknown) => requireEntityReadResult(binding, accepted, value, query.scope.instanceId);
+  assert.deepEqual(check(page), page);
+  const stamp = { slot: 723, ref: { index: 22, version: 1 }, nativeId: 'AssetStampPrefab/test', name: 'Test',
+    modId: request.modId, prefabType: 'AssetStampPrefab', itemKind: 'assetStamp', locked: false, contentAvailable: true,
+    lotCells: null, findIt: { name: '立交', category: 'Roads', subCategory: 'Intersections', favorite: true } };
+  const data = { ...page, entries: [stamp] };
+  assert.deepEqual(check(data), data);
+  for (const category of ['Any', 'Roads', 'Intersections', 'Favorite']) {
+    const filter = readEntityQuery(binding, { ...request, source: 'findIt', category, favoritesOnly: false });
+    assert.deepEqual(requireEntityReadResult(binding, filter, data, query.scope.instanceId), data);
+    if (category === 'Favorite') {
+      const unmarked = { ...stamp, findIt: { ...stamp.findIt, favorite: false } };
+      assert.throws(() => requireEntityReadResult(binding, filter, { ...data, entries: [unmarked] },
+        query.scope.instanceId), GameClientError);
+    }
+  }
+  for (const bad of [
+    { ...page, next: null }, { ...page, next: { ...page.next, membership: 'b'.repeat(64) } },
+    { ...data, entries: [{ ...stamp, slot: 1024 }] }, { ...data, entries: [{ ...stamp, modId: '111' }] },
+    { ...data, entries: [{ ...stamp, findIt: { ...stamp.findIt, favorite: false } }] },
+  ]) assert.throws(() => check(bad), (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
 test('原生资产重新解析保留当前引用并拒绝同名内容的错误标识', () => {
   const binding = entityReadBinding('assets.placement.resolve')!;
   const request: PlacementAssetResolveQuery = {
@@ -511,8 +781,14 @@ test('原生资产重新解析保留当前引用并拒绝同名内容的错误�
   const asset = {
     kind: 'resolvedPlacementAsset', scope: request.scope, itemKind: 'building', locked: true,
     asset: { index: 79, version: 2, nativeId: request.nativeId },
-  } satisfies PlacementAssetResolveResult;
+  } satisfies PlacementAssetResolveResultV3;
   assert.deepEqual(requireEntityReadResult(binding, accepted, asset, request.scope.instanceId), asset);
+  for (const [prefabType, itemKind] of [['AssetStampPrefab', 'assetStamp'], ['StaticObjectPrefab', 'decal'], ['StaticObjectPrefab', 'object']]) {
+    const nativeId = request.nativeId.replace('BuildingPrefab', prefabType!);
+    const resolved = { ...asset, itemKind, asset: { ...asset.asset, nativeId } };
+    assert.deepEqual(requireEntityReadResult(binding, readEntityQuery(binding, { ...request, nativeId }),
+      resolved, request.scope.instanceId), resolved);
+  }
   for (const invalid of [
     { ...asset, scope: { ...asset.scope, generation: '8' } },
     { ...asset, asset: { ...asset.asset, nativeId: request.nativeId.slice(0, -33) } },
@@ -895,6 +1171,13 @@ test('公用边查询经认证 MCP 保留两端的方向和独立状态', async 
     assert.equal((await call()).isError, true);
     reply = { ...water, atStart: null, atEnd: null };
     assert.deepEqual((await call()).structuredContent, reply);
+    request = { ...electricity, service: 'freshWater' };
+    const shortage = { ...water, service: 'freshWater', atStart: { kind: 'observed', flow: 0,
+      capacity: 4100, flags: ['disconnected', 'waterShortage'] } };
+    reply = shortage;
+    assert.deepEqual((await call()).structuredContent, shortage);
+    reply = { ...shortage, atStart: { ...shortage.atStart, flags: ['sewageBackup'] } };
+    assert.equal((await call()).isError, true);
   } finally { try { await client.close(); } finally { await host.close(); } }
 });
 

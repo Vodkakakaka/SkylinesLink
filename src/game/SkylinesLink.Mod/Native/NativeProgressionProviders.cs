@@ -12,7 +12,8 @@ namespace SkylinesLink.Mod.Native
     {
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         private static readonly Guid ReviewedTiles = new Guid("978d0eef10024557911a296c4b2cb0e0");
-        private static readonly Guid ReviewedFixer = new Guid("550ef98f46dd44c99660b5f854c02776");
+        private static readonly Guid ReviewedFixer = new Guid("5dc768efbd3b480ba42bac56699b8bdb");
+        private static readonly Guid EarlierFixer = new Guid("550ef98f46dd44c99660b5f854c02776");
         private static readonly (string Property, string Mode)[] TileModes = {
             ("UnlockNone", "noExtraUnlocks"), ("UnlockAll", "unlockAll"),
             ("ExtraTilesAtStart", "extraPermitsAtStart"), ("ExtraTilesAtEnd", "extraPermitsAtFinalMilestone"),
@@ -24,7 +25,7 @@ namespace SkylinesLink.Mod.Native
         {
             var (tiles, fixer) = FindLoaded(manager);
             var tileProvider = Describe(tiles, ReviewedTiles);
-            var fixerProvider = Describe(fixer, ReviewedFixer);
+            var fixerProvider = Describe(fixer, ReviewedFixer, EarlierFixer);
             TileExpansionSettings? settings = null;
             ComponentType? customMilestone = null;
             bool? monitoring = null;
@@ -84,7 +85,7 @@ namespace SkylinesLink.Mod.Native
                 (new Candidate(null, null, reason), new Candidate(null, null, reason));
         }
 
-        private static ProgressionProvider Describe(Candidate candidate, Guid reviewed)
+        private static ProgressionProvider Describe(Candidate candidate, Guid reviewed, Guid? previous = null)
         {
             if (candidate.Reason != null) return ProgressionProvider.Unavailable(candidate.Reason);
             if (candidate.Instance == null) return default;
@@ -97,7 +98,8 @@ namespace SkylinesLink.Mod.Native
                 if (asset == null || !asset.isMod || !ReferenceEquals(asset.assembly, assembly) ||
                     !Guid.TryParseExact(id, "N", out var guid) || guid == Guid.Empty || version == null || version.Length > 32)
                     return ProgressionProvider.Unavailable("IDENTITY_UNAVAILABLE");
-                return new ProgressionProvider(guid.ToString("N"), version, assembly.ManifestModule.ModuleVersionId == reviewed);
+                var module = assembly.ManifestModule.ModuleVersionId;
+                return new ProgressionProvider(guid.ToString("N"), version, module == reviewed || module == previous);
             }
             catch (Exception) { return ProgressionProvider.Unavailable("IDENTITY_UNAVAILABLE"); }
         }

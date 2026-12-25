@@ -40,14 +40,14 @@ internal static partial class LocalModInstallation
         var identity = Encoding.ASCII.GetBytes(selected.CoreManifestSha256);
         string previousDirectory = Path.Combine(target.UserDataDirectory, PreviousDirectory);
         string removedDirectory = target.RemovedLocalModDirectory;
-        if (Exists(fromRemoval ? previousDirectory : removedDirectory))
+        if (PreparationFiles.EntryExists(fromRemoval ? previousDirectory : removedDirectory))
             throw new InvalidDataException("本地模组的恢复目录归属冲突");
         string backup = fromRemoval ? removedDirectory : previousDirectory;
-        bool hasBackup = Exists(backup);
-        bool hasDestination = Exists(destination);
+        bool hasBackup = PreparationFiles.EntryExists(backup);
+        bool hasDestination = PreparationFiles.EntryExists(destination);
         if (coreOnly ? hasBackup : (hasBackup && !resuming && !fromRemoval) || (!hasDestination && !hasBackup))
             throw new InvalidDataException("本地更新缺少可核对的原模组目录");
-        bool modsExist = Exists(target.ModsDirectory);
+        bool modsExist = PreparationFiles.EntryExists(target.ModsDirectory);
         if (modsExist)
         {
             paths.HoldDirectory(target.ModsDirectory, create: false);
@@ -59,7 +59,7 @@ internal static partial class LocalModInstallation
             paths.HoldDirectory(destination, create: false, canRename: true);
             using (var marker = paths.OpenRead(Path.Combine(destination, Marker)))
                 newVisible = MarkerMatches(marker, identity);
-            if (newVisible ? !resuming || Exists(stage) : hasBackup || coreOnly)
+            if (newVisible ? !resuming || PreparationFiles.EntryExists(stage) : hasBackup || coreOnly)
                 throw new InvalidDataException("本地模组和暂存目录的更新状态冲突");
             VerifyInstalled(paths, destination, newVisible ? assets : oldAssets, newVisible ? identity : oldIdentity);
         }
@@ -95,7 +95,7 @@ internal static partial class LocalModInstallation
         EnsureGameStopped();
         if (!activated)
         {
-            using var probe = paths.OpenRead(Path.Combine(session.Root, "activation.json"), exclusive: true);
+            using var probe = paths.OpenRead(session.ActivationPath, exclusive: true);
             if (!CoreActivation.SameCore(CorePackage.ReadActivationRecord(probe), previous))
                 throw new InvalidDataException("活动核心在更新前已变化");
         }
@@ -125,7 +125,7 @@ internal static partial class LocalModInstallation
                 hasBackup = true;
             }
             try { paths.PublishDirectory(stage, destination); }
-            catch (Win32Exception failure) when (hasDestination && !Exists(destination))
+            catch (Win32Exception failure) when (hasDestination && !PreparationFiles.EntryExists(destination))
             {
                 try { paths.PublishDirectory(backup, destination); }
                 catch (Exception recovery) { throw new AggregateException(failure, recovery); }
@@ -190,12 +190,12 @@ internal static partial class LocalModInstallation
         ReadOnlySpan<byte> identity, bool keepMarker = false)
     {
         ValidateFileNames(directory, assets);
-        if (keepMarker || Exists(Path.Combine(directory, Marker))) VerifyMarker(paths, directory, identity);
+        if (keepMarker || PreparationFiles.EntryExists(Path.Combine(directory, Marker))) VerifyMarker(paths, directory, identity);
         bool cleaned = false;
         foreach (var item in assets)
         {
             string path = Path.Combine(directory, Path.GetFileName(item.Path));
-            if (!Exists(path)) continue;
+            if (!PreparationFiles.EntryExists(path)) continue;
             using var file = paths.OpenRead(path, forRemoval: true);
             if (!CorePreparation.PayloadMatches(file, item)) throw new InvalidDataException("旧模组组件在清理前已变化");
             PreparationFiles.RemoveFile(file);
@@ -212,7 +212,7 @@ internal static partial class LocalModInstallation
     private static void RemoveOwnershipMarker(PreparationFiles paths, string directory, ReadOnlySpan<byte> identity)
     {
         string ownership = Path.Combine(directory, Marker);
-        if (!Exists(ownership)) return;
+        if (!PreparationFiles.EntryExists(ownership)) return;
         using var marker = paths.OpenRead(ownership, forRemoval: true);
         if (!MarkerMatches(marker, identity)) throw new InvalidDataException("本地模组目录在清理前已变化");
         PreparationFiles.RemoveFile(marker);

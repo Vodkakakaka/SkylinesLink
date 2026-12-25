@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 using System.IO;
 using SkylinesLink.Deployment;
 using SkylinesLink.Deployment.Generated;
@@ -18,7 +17,7 @@ internal static class CoreInitialization
             using var session = CoreInstallSession.Open(source, environment, createEnvironment: true, requireComplete: true, ref step);
             session.RequireNoPendingLocalUpdate();
             step = "inspect-existing-activation";
-            using var currentFile = TryOpenActivation(session);
+            using var currentFile = session.Paths.OpenReadIfPresent(session.ActivationPath);
             var current = currentFile == null ? null : CorePackage.ReadActivationRecord(currentFile);
             using var prepared = PrepareSelected(session, current, ref step);
             string status = PublishSelected(session, prepared, current != null, ref step,
@@ -53,14 +52,6 @@ internal static class CoreInitialization
         // Never replace a late record, even when its writer ignored setup.lock.
         CoreActivation.ActivatePrepared(session, prepared, createOnly: true, ref step, ref activationPublicationAttempted);
         return "initialized";
-    }
-
-    internal static FileStream? TryOpenActivation(CoreInstallSession session)
-    {
-        try { return session.Paths.OpenRead(Path.Combine(session.Root, "activation.json")); }
-        // Only a missing leaf is absence. Access denied, reparse/hardlink,
-        // directories and malformed records must not become a fresh install.
-        catch (Win32Exception error) when (error.NativeErrorCode == 2) { return null; }
     }
 }
 

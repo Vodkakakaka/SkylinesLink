@@ -99,33 +99,29 @@ export function generateDeployment(entries, sharedTypes, historyLimitsCs, curren
   publicMethods.push('private static readonly UTF8Encoding CheckpointEncoding = new UTF8Encoding(false, true);');
   publicMethods.push('public static JsonDocument ParseCurrentHistoryCheckpoint(ReadOnlyMemory<byte> utf8) { StrictJsonSyntax.ValidateMixedHistoryCheckpoint(CheckpointEncoding.GetString(utf8.Span)); var doc=JsonDocument.Parse(utf8,new JsonDocumentOptions { MaxDepth=33, AllowTrailingCommas=false, CommentHandling=JsonCommentHandling.Disallow }); try { Validate'+currentCheckpointType+'(doc.RootElement); return doc; } catch { doc.Dispose(); throw; } }');
   publicMethods.push('public static HistorySourceV2 DecodeHistorySourceV2(JsonElement value) { ValidateHistorySourceV2(value); return ReadHistorySourceV2(value); }');
-  publicMethods.push('public static SaveHistoryRecord DecodeSaveHistoryRecord(JsonElement value) { ValidateSaveHistoryRecord(value); return ReadSaveHistoryRecord(value); }');
-  publicMethods.push('public static AutosaveHistoryRecord DecodeAutosaveHistoryRecord(JsonElement value) { ValidateAutosaveHistoryRecord(value); return ReadAutosaveHistoryRecord(value); }');
-  publicMethods.push('public static SimulationSpeedRecord DecodeSimulationSpeedRecord(JsonElement value) { ValidateSimulationSpeedRecord(value); return ReadSimulationSpeedRecord(value); }');
-  publicMethods.push('public static SimulationAdvanceRecord DecodeSimulationAdvanceRecord(JsonElement value) { ValidateSimulationAdvanceRecord(value); return ReadSimulationAdvanceRecord(value); }');
-  publicMethods.push('public static MilestoneCloseRecord DecodeMilestoneCloseRecord(JsonElement value) { ValidateMilestoneCloseRecord(value); return ReadMilestoneCloseRecord(value); }');
-  publicMethods.push('public static DevelopmentUnlockRecord DecodeDevelopmentUnlockRecord(JsonElement value) { ValidateDevelopmentUnlockRecord(value); return ReadDevelopmentUnlockRecord(value); }');
-  publicMethods.push('public static LandPurchaseRecord DecodeLandPurchaseRecord(JsonElement value) { ValidateLandPurchaseRecord(value); return ReadLandPurchaseRecord(value); }');
-  publicMethods.push('public static GameExitRecord DecodeGameExitRecord(JsonElement value) { ValidateGameExitRecord(value); return ReadGameExitRecord(value); }');
-  publicMethods.push('public static ObjectNameChangeRecord DecodeObjectNameChangeRecord(JsonElement value) { ValidateObjectNameChangeRecord(value); return ReadObjectNameChangeRecord(value); }');
-  publicMethods.push('public static ZonePaintRecord DecodeZonePaintRecord(JsonElement value) { ValidateZonePaintRecord(value); return ReadZonePaintRecord(value); }');
-  publicMethods.push('public static RoadBuildRecordV2 DecodeRoadBuildRecordV2(JsonElement value) { ValidateRoadBuildRecordV2(value); return ReadRoadBuildRecordV2(value); }');
-  publicMethods.push('public static BuildingBuildRecord DecodeBuildingBuildRecord(JsonElement value) { ValidateBuildingBuildRecord(value); return ReadBuildingBuildRecord(value); }');
-  publicMethods.push('public static FixedUpgradeRecordV2 DecodeFixedUpgradeRecordV2(JsonElement value) { ValidateFixedUpgradeRecordV2(value); return ReadFixedUpgradeRecordV2(value); }');
-  publicMethods.push('public static RoadZoningRecordV2 DecodeRoadZoningRecordV2(JsonElement value) { ValidateRoadZoningRecordV2(value); return ReadRoadZoningRecordV2(value); }');
-  publicMethods.push('public static BuildingServicePolicyRecord DecodeBuildingServicePolicyRecord(JsonElement value) { ValidateBuildingServicePolicyRecord(value); return ReadBuildingServicePolicyRecord(value); }');
-  publicMethods.push('public static BuildingServiceDistrictRecord DecodeBuildingServiceDistrictRecord(JsonElement value) { ValidateBuildingServiceDistrictRecord(value); return ReadBuildingServiceDistrictRecord(value); }');
-  publicMethods.push('public static TransportLineFareRecord DecodeTransportLineFareRecord(JsonElement value) { ValidateTransportLineFareRecord(value); return ReadTransportLineFareRecord(value); }');
-  publicMethods.push('public static TransportVehicleSelectionRecord DecodeTransportVehicleSelectionRecord(JsonElement value) { ValidateTransportVehicleSelectionRecord(value); return ReadTransportVehicleSelectionRecord(value); }');
-  publicMethods.push('public static TransportLineVehicleCountRecord DecodeTransportLineVehicleCountRecord(JsonElement value) { ValidateTransportLineVehicleCountRecord(value); return ReadTransportLineVehicleCountRecord(value); }');
-  publicMethods.push('public static TransportLineDeleteRecord DecodeTransportLineDeleteRecord(JsonElement value) { ValidateTransportLineDeleteRecord(value); return ReadTransportLineDeleteRecord(value); }');
-  publicMethods.push('public static TransportLineColorRecord DecodeTransportLineColorRecord(JsonElement value) { ValidateTransportLineColorRecord(value); return ReadTransportLineColorRecord(value); }');
-  publicMethods.push('public static EconomyTaxRecord DecodeEconomyTaxRecord(JsonElement value) { ValidateEconomyTaxRecord(value); return ReadEconomyTaxRecord(value); }');
-  publicMethods.push('public static EconomyServiceFeeRecord DecodeEconomyServiceFeeRecord(JsonElement value) { ValidateEconomyServiceFeeRecord(value); return ReadEconomyServiceFeeRecord(value); }');
-  publicMethods.push('public static EconomyLoanRecord DecodeEconomyLoanRecord(JsonElement value) { ValidateEconomyLoanRecord(value); return ReadEconomyLoanRecord(value); }');
-  publicMethods.push('public static EconomyServiceBudgetRecord DecodeEconomyServiceBudgetRecord(JsonElement value) { ValidateEconomyServiceBudgetRecord(value); return ReadEconomyServiceBudgetRecord(value); }');
-  publicMethods.push('public static CityPolicyRecord DecodeCityPolicyRecord(JsonElement value) { ValidateCityPolicyRecord(value); return ReadCityPolicyRecord(value); }');
-  publicMethods.push('public static TransportLineServiceRecord DecodeTransportLineServiceRecord(JsonElement value) { ValidateTransportLineServiceRecord(value); return ReadTransportLineServiceRecord(value); }');
+  // Match the mixed checkpoint's record arrays to the same lookup union used by
+  // live history. Load records in the base document also carry a separate reason.
+  const checkpoint = selected.find(e => e.name === currentCheckpointName).model;
+  const lookup = selected.find(e => e.name === 'native-operation-capture').model.properties.lookup;
+  const cases = [];
+  const covered = new Set();
+  for (const [key, list] of Object.entries(checkpoint.properties)) {
+    if (!list.items?.properties?.operationId || !list.items.properties.submissionKey) continue;
+    const record = list.items.deployName;
+    const branch = lookup.branches.find(b => b.properties.record?.deployName === record);
+    if (!record || !branch || covered.has(record)) throw new Error('历史数组无法唯一匹配查询结果 ' + key);
+    covered.add(record);
+    cases.push('case ' + quote(key) + ': if (select(group.Value) is JsonElement row' + record + ') return new ' +
+      branch.deployName + ' { Kind = ' + quote(branch.properties.kind.const) + ', Record = Read' + record +
+      '(row' + record + ') }; break;');
+  }
+  for (const branch of lookup.branches) {
+    const record = branch.properties.record?.deployName;
+    if (record && record !== 'HistoryRecord' && !covered.has(record)) throw new Error('遗漏离线操作记录 ' + record);
+  }
+  publicMethods.push('internal static OperationHistoryLookup? SelectMixedOperation(JsonElement checkpoint, ' +
+    'Func<JsonElement, JsonElement?> select) { foreach (var group in checkpoint.EnumerateObject()) ' +
+    '{ switch (group.Name) { ' + cases.join(' ') + ' } } return null; }');
   publicMethods.push('public static TaskDecision DecodeTaskDecision(JsonElement value) { ValidateTaskDecision(value); return ReadTaskDecision(value); }');
   publicMethods.push('public static HistoryRecord DecodeHistoryRecord(JsonElement value) { ValidateHistoryRecord(value); return ReadHistoryRecord(value); }');
   const writable = selected.filter(e=>e.name==='activation-record'||e.name==='authorization-snapshot-v2'||e.name.startsWith('native-')&&e.name.includes('-capture'));

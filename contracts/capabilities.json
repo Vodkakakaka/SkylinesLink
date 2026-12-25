@@ -13,7 +13,7 @@
       "id": "guidance.search",
       "toolName": "skylines_guidance_search",
       "schemaRevision": "1",
-      "description": "Search static, bundled public product guidance. This describes declared capabilities only, without a guarantee of current game availability or qualification. Never starts the game.",
+      "description": "搜索随包使用指引，中文请传 language: zh-CN。Search bundled guidance by topic without connecting to the game. Use capabilities.search to find tools on this connection.",
       "effect": "read",
       "input": "guidance-search-query",
       "output": "guidance-search-result"
@@ -49,7 +49,7 @@
       "id": "city.overview",
       "toolName": "skylines_city_overview",
       "schemaRevision": "2",
-      "description": "Read native city population, player money, selected simulation speed and game clock in one bounded observation of the current loaded city. Includes loading scope, capture frames, units and missing reasons. Source update times, pause causes and actual advancement remain unknown; never loads a city or changes simulation.",
+      "description": "查看城市人口、资金、模拟速度和游戏时间。Read population, treasury, selected speed and clock for the loaded city, with scope, frames, units and missing reasons. Source update times, pause causes and actual advancement remain unknown.",
       "effect": "read",
       "input": "empty",
       "output": "city-overview-v2"
@@ -57,29 +57,245 @@
     {
       "id": "operations.get",
       "toolName": "skylines_operation_get",
-      "schemaRevision": "42",
-      "description": "按原键或操作 ID 查活动或已发布的回执。包含财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
+      "schemaRevision": "44",
+      "description": "按原键或操作 ID 查活动或已发布的回执。包含模组动作、财政设置、删线、线路配置、设施政策，以及固定升级和道路分区的实际结算。",
       "effect": "read",
       "input": "operation-query-v3",
-      "output": "operation-lookup-v41"
+      "output": "operation-lookup-v43"
+    },
+    {
+      "id": "mods.active.list",
+      "toolName": "skylines_active_mods_list",
+      "schemaRevision": "1",
+      "description": "读当前城市生效配组的订阅包、修订、程序集实例和重启要求。首批 page 传 null，用 next 续读。包启用、代码加载和具体操作资格分别核对。",
+      "effect": "read",
+      "input": "active-mods-query",
+      "output": "active-mods-result"
+    },
+    {
+      "id": "mods.placemaker.get",
+      "toolName": "skylines_placemaker_get",
+      "schemaRevision": "3",
+      "description": "查询 Placemaker 的 state、recipes、layers、controls、options、boundary、issues、groups、members 和施工 audit。核对 plan.estimate、含临时毛费用的 cost 与 settlement 同帧余额。用 state.completedBuilds 作为 build 查最近一次施工的 networks。无分组时 groupId 与组维护费为 null。翻页使用 next。",
+      "effect": "read",
+      "input": "placemaker-query",
+      "output": "placemaker-result"
+    },
+    {
+      "id": "mods.placemaker.apply",
+      "toolName": "skylines_placemaker_apply",
+      "schemaRevision": "1",
+      "description": "需要 Control。open 后凭 state.ticket 用 outline 顶点或 block 街区点选配方，改参数或添加要求的标记。每步按原键回查，再读 state。预览中 ghostDropped 个可选物件因碰撞省略。仅用已核对的 plan.preview 和费用上限 build，施工后查审计、路段和存在的分组。cancel 撤销本次草稿。按组版本和原名 renameGroup。",
+      "effect": "write",
+      "input": "placemaker-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.catalog.get",
+      "toolName": "skylines_catalog_get",
+      "schemaRevision": "3",
+      "description": "查询 Find It 的 categories、标签 tags 和资产详情 asset，核对图标、选择资格和工具。services 同时提供搜索排序与严格匹配、翻译策略及图标包状态。package 按 mods.active.list 返回的 modId 读取配组、当前修订依赖、Skyve 本地评审及关联包，首页 page 传 null。区分历史评审和当前加载状态。services 查看模组服务、导入和 Skyve 桌面状态，importers 列出导入器，language 按键比对当前翻译和回退。资产使用 assets.search 的 ref 和 nativeId。",
+      "effect": "read",
+      "input": "catalog-query",
+      "output": "catalog-result"
+    },
+    {
+      "id": "mods.catalog.apply",
+      "toolName": "skylines_catalog_apply",
+      "schemaRevision": "1",
+      "description": "需要 Control。favorite 和 tag 按 expected、desired 修改 Find It 的用户收藏与自定义标签，结果以模组实时索引为准。select 选择合法资产进入原生工具，不落地，release 只释放本次 selection。",
+      "effect": "write",
+      "input": "catalog-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.nodes.get",
+      "toolName": "skylines_nodes_get",
+      "schemaRevision": "3",
+      "description": "读取 Node Controller 工具、样式、可用几何模式。ends 返回路端参数、当前及原始曲线、对端覆盖和节点摘要 digest。crosswalk 是模组选项，hasCrosswalk 是实际道路标记，null 表示未知。翻页用 next。",
+      "effect": "read",
+      "input": "nodes-query",
+      "output": "nodes-result"
+    },
+    {
+      "id": "mods.nodes.apply",
+      "toolName": "skylines_nodes_apply",
+      "schemaRevision": "2",
+      "description": "选择节点按路段和前值修改样式、参数、横道。用 ends.digest 切换 nodeMode 或 endMode、改 nodeShift 或 allCrosswalks。resetEnd 仅复原指定路端，resetNode 对整节点执行原生重置并取消选择。横道的 affected 统计选项或实际标记变化的路端。调回数值无法保证复原曲线。最后 release。",
+      "effect": "write",
+      "input": "nodes-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.networks.get",
+      "toolName": "skylines_networks_get",
+      "schemaRevision": "3",
+      "description": "读取 Network Tools 当前可用模式、参数、连接控制柄、吸附、选择、预览几何和不可提交原因。预览费用是保守上限，实际收支用城市余额核对。",
+      "effect": "read",
+      "input": "networks-query",
+      "output": "networks-result"
+    },
+    {
+      "id": "mods.networks.apply",
+      "toolName": "skylines_networks_apply",
+      "schemaRevision": "3",
+      "description": "编辑 Network Tools 参数、路径、生成点或节点。Connect 的 handle 传当前引用和值，desired 为水平目标坐标，direction 则为方向向量。核预览摘要后提交或释放。",
+      "effect": "write",
+      "input": "networks-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.lights.get",
+      "toolName": "skylines_lights_get",
+      "schemaRevision": "1",
+      "description": "查询 Traffic Light Manager 的路口、灯组成员、相位时长、车流和放行掩码。相位索引从 0 开始。",
+      "effect": "read",
+      "input": "lights-query",
+      "output": "lights-result"
+    },
+    {
+      "id": "mods.lights.apply",
+      "toolName": "skylines_lights_apply",
+      "schemaRevision": "1",
+      "description": "通过 Traffic Light Manager 选择或创建灯组，按组摘要调整成员、相位、放行方向和显示，或退出本次工具。",
+      "effect": "write",
+      "input": "lights-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.traffic.get",
+      "toolName": "skylines_traffic_get",
+      "schemaRevision": "1",
+      "description": "查看 Traffic 工具、路口进出车道、连接、优先级及本次预览。",
+      "effect": "read",
+      "input": "traffic-query",
+      "output": "traffic-result"
+    },
+    {
+      "id": "mods.traffic.apply",
+      "toolName": "skylines_traffic_apply",
+      "schemaRevision": "1",
+      "description": "通过 Traffic 选择路口、配置优先级、预览连接或重置并按摘要确认。",
+      "effect": "write",
+      "input": "traffic-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.anarchy.get",
+      "toolName": "skylines_anarchy_get",
+      "schemaRevision": "1",
+      "description": "读取 Anarchy 生效的错误检查、高程和物件刷新状态，按当前道路查询可选升级与组合。",
+      "effect": "read",
+      "input": "anarchy-query",
+      "output": "anarchy-result"
+    },
+    {
+      "id": "mods.anarchy.apply",
+      "toolName": "skylines_anarchy_apply",
+      "schemaRevision": "1",
+      "description": "使用已选资产调整高程、变化幅度和道路选项，或请求刷新物件显示。保留碰撞与资格检查。",
+      "effect": "write",
+      "input": "anarchy-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.bulldozer.get",
+      "toolName": "skylines_bulldozer_get",
+      "schemaRevision": "1",
+      "description": "核对 Better Bulldozer 的工具和过滤条件，按主体查附属、永久抑制记录及本次拆除或恢复影响。",
+      "effect": "read",
+      "input": "bulldozer-query",
+      "output": "bulldozer-result"
+    },
+    {
+      "id": "mods.bulldozer.apply",
+      "toolName": "skylines_bulldozer_apply",
+      "schemaRevision": "1",
+      "description": "选择 Better Bulldozer 主体或附属工具，调整过滤，依据最新预览摘要执行拆除或整组恢复，保留保护和确认条件。",
+      "effect": "write",
+      "input": "bulldozer-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.move.get",
+      "toolName": "skylines_move_get",
+      "schemaRevision": "1",
+      "description": "读取 Move It 的框选过滤、对象、选择和队列状态。预览移动、旋转、贴地和对齐的目标与关联范围。",
+      "effect": "read",
+      "input": "move-query",
+      "output": "move-result"
+    },
+    {
+      "id": "mods.move.apply",
+      "toolName": "skylines_move_apply",
+      "schemaRevision": "1",
+      "description": "用 Move It 管理选择或按已核预览变换。只可撤销或重做本次控制中仍匹配的操作。",
+      "effect": "write",
+      "input": "move-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.builder.get",
+      "toolName": "skylines_builder_get",
+      "schemaRevision": "1",
+      "description": "读取 Road Builder 模板或路段、当前横断面、车道变体和选项。impact 分页列出直接路段、端点及邻接路段，返回提交摘要。",
+      "effect": "read",
+      "input": "builder-query",
+      "output": "builder-result"
+    },
+    {
+      "id": "mods.builder.apply",
+      "toolName": "skylines_builder_apply",
+      "schemaRevision": "1",
+      "description": "按原设计摘要打开 Road Builder 草稿。用最新草稿摘要编辑，option 的 step 对数值用 ±1、按钮用 0。按 impact 确认新建模板、单段派生或全实例更新。",
+      "effect": "write",
+      "input": "builder-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "mods.placement.get",
+      "toolName": "skylines_placement_get",
+      "schemaRevision": "2",
+      "description": "按 asset 查询原生 ID、尺寸、费用和变体数。parts 区分随机候选 variant 与真实附属物、立交子路网。另可查解锁条件、网格和材质。preview 返回当前工具的临时对象、原生提示和费用，落地后按 instance 查实物。",
+      "effect": "read",
+      "input": "placement-query",
+      "output": "placement-result"
+    },
+    {
+      "id": "mods.placement.apply",
+      "toolName": "skylines_placement_apply",
+      "schemaRevision": "1",
+      "description": "对由 catalog 选中的订阅立交、贴花或地面装饰，按坐标与角度进行原生吸附，核预览摘要和费用后正式放置，或清空定位。",
+      "effect": "write",
+      "input": "placement-apply-query",
+      "output": "save-create-result"
+    },
+    {
+      "id": "assets.search",
+      "toolName": "skylines_asset_search",
+      "schemaRevision": "2",
+      "description": "搜索订阅包、全部预制件或 Find It 索引。可按包 ID、名称、分类和收藏筛选。findIt 使用当前排序和匹配规则，支持原生名、译名、包 ID 和 #标签。其他来源按名称子串匹配。不筛选时 modId、text、category、page 传 null，favoritesOnly 传 false。按 next 续读，包括空页。摆件为 object，贴花为 decal。用 nativeId 重新定位。",
+      "effect": "read",
+      "input": "asset-search-query",
+      "output": "asset-search-result"
     },
     {
       "id": "assets.placement.list",
       "toolName": "skylines_placement_assets_list",
-      "schemaRevision": "2",
-      "description": "浏览当前城市的原生建造工具栏。group 和 page 都传 null 取得根。用组引用和 next 续读建筑、道路和升级登记，每页最多 11 个槽。返回已加载来源、直接内容条件、锁状态及基础元数据。",
+      "schemaRevision": "4",
+      "description": "浏览当前城市的原生建造工具栏。group 和 page 都传 null 取得根。用组引用和 next 续读建筑、道路、升级、整套立交等蓝图、贴花及摆件，每页最多 11 个槽。返回来源、内容条件、锁状态及基础元数据。",
       "effect": "read",
       "input": "placement-assets-query",
-      "output": "placement-assets-page-v2"
+      "output": "placement-assets-page-v4"
     },
     {
       "id": "assets.placement.resolve",
       "toolName": "skylines_placement_asset_resolve",
-      "schemaRevision": "1",
-      "description": "按已知的规范资产 nativeId 重新取得当前加载的建筑、升级、道路或路网引用及锁状态。换城或读档后可以沿原 nativeId 重新定位。",
+      "schemaRevision": "3",
+      "description": "按规范 nativeId 重新取得建筑、升级、道路、路网、整套蓝图、贴花或摆件的当前引用与锁状态。换城或读档后重新定位，放置时还需核实场址与资格。",
       "effect": "read",
       "input": "placement-asset-resolve-query",
-      "output": "placement-asset-resolve-result"
+      "output": "placement-asset-resolve-result-v3"
     },
     {
       "id": "buildings.placement.preflight",
@@ -148,7 +364,7 @@
       "id": "buildings.inspect",
       "toolName": "skylines_building_inspect",
       "schemaRevision": "2",
-      "description": "Inspect one current building by the native information panel's published selection or a full instance/generation/index/version reference. Returns the native label in the game's active language when available, transform, prefab metadata and bounded direct relations. Read-only.",
+      "description": "检查指定建筑或信息面板选中的建筑。Inspect a building by instance/generation/index/version or the current information panel selection. Returns the native label when available, transform, prefab metadata and direct relations.",
       "effect": "read",
       "input": "building-inspection-query",
       "output": "building-inspection"
@@ -211,7 +427,7 @@
       "id": "buildings.infrastructure.get",
       "toolName": "skylines_building_infrastructure_get",
       "schemaRevision": "1",
-      "description": "按当前加载的确切建筑核对原生道路双方登记，并读取该建筑的供电、供水和排污需求与已满足量。入口路径、消费趋势和服务原因需另行核对。",
+      "description": "排查单栋建筑缺水、断电、污水积压和道路接入。核对道路双方登记、供电、供水和排污的需求与已满足量。入口路径、消费趋势和服务原因需另查。Check building water, electricity, sewage and road connections.",
       "effect": "read",
       "input": "building-infrastructure-query",
       "output": "building-infrastructure-result"
@@ -400,7 +616,7 @@
       "id": "city.demographics.get",
       "toolName": "skylines_city_demographics_get",
       "schemaRevision": "1",
-      "description": "读取当前城市的原生家庭、年龄、学历、失业率、住宅容量及岗位。住宅按密度，岗位按学历，分别保留来源缺失；登记雇员与实际到场分别观察。",
+      "description": "读取当前人口结构、家庭、年龄、学历、失业率、住宅容量及就业岗位。住宅按密度、岗位按学历汇总。登记雇员和实际到场分别观察。Check demographics, education, housing and employment.",
       "effect": "read",
       "input": "city-scope-query",
       "output": "city-demographics-result"
@@ -508,7 +724,7 @@
       "id": "simulation.speed.set",
       "toolName": "skylines_simulation_speed_set",
       "schemaRevision": "1",
-      "description": "需要 Control。凭就绪城市的提交键执行一次暂停或 1×、2×、4× 档位选择。遇到保存、加载、失焦或暂停屏障时保持原生控制。按原键查询结果。",
+      "description": "需要 Control。就绪城市用 speed 0 请求暂停，1、2、4 选择原生倍速。尊重保存、加载、失焦或暂停屏障，按原提交键查询。With Control, pause (0) or set speed to 1, 2 or 4 in a loaded city.",
       "effect": "write",
       "input": "simulation-speed-query",
       "output": "save-create-result"
@@ -517,7 +733,7 @@
       "id": "simulation.advance",
       "toolName": "skylines_simulation_advance",
       "schemaRevision": "1",
-      "description": "需要 Control。从当前已暂停的城市按最大模拟帧数和墙钟期限推进。沿原提交键查询。",
+      "description": "需要 Control。限帧推进从已暂停的城市开始。speed 只取 1、2、4，并传 maximumFrames 和 maximumMilliseconds，沿原提交键查询。With Control, advance a paused city at speed 1, 2 or 4 with both frame and time limits.",
       "effect": "write",
       "input": "simulation-advance-query",
       "output": "save-create-result"
@@ -526,7 +742,7 @@
       "id": "simulation.advance.cancel",
       "toolName": "skylines_simulation_advance_cancel",
       "schemaRevision": "1",
-      "description": "需要原推进主体的当前 Control。按原操作 ID 请求停止后续批次。按原操作查询最终回执。",
+      "description": "原调用方持当前 Control 权限，按原操作 ID 申请停止后续推进批次，再查原操作的最终回执。The original caller with Control can cancel later batches of a bounded advance. Check the original operation for the result.",
       "effect": "write",
       "input": "simulation-advance-cancel-query",
       "output": "simulation-advance-cancel-result"
@@ -566,6 +782,15 @@
       "effect": "read",
       "input": "save-list-query",
       "output": "save-list-result-v4"
+    },
+    {
+      "id": "saves.reference.get",
+      "toolName": "skylines_reference_save_get",
+      "schemaRevision": "1",
+      "description": "只读核查参考存档，不载入城市。沿用 saves.list 的 scope 和条目 metadataAssetId，candidateVersion 传该条目的 referenceCandidateVersion。offset 从 0 开始按 nextOffset 续读，先列内容前提，再列作者保存时使用的模组及当前实载匹配。recordedMod 不代表必装依赖。",
+      "effect": "read",
+      "input": "reference-save-query",
+      "output": "reference-save-result"
     },
     {
       "id": "saves.local.fingerprint",
@@ -778,7 +1003,7 @@
       "id": "utilities.overview.get",
       "toolName": "skylines_utility_overview_get",
       "schemaRevision": "1",
-      "description": "按当前加载读取城市级电力、供水、污水的原版汇总。分别返回产能、需求、满足量、电池存量和实际外部贸易流量。采样帧为读取时刻，各系统沿原版节奏更新。",
+      "description": "排查全市缺电、缺水和排污能力。读取电力、供水、污水的产能、需求、满足量、电池存量和实际外部贸易流量。采样帧为读取时刻，各系统独立更新。Check city electricity, water and sewage.",
       "effect": "read",
       "input": "utility-overview-query",
       "output": "utility-overview-result"
@@ -787,7 +1012,7 @@
       "id": "utilities.edge.get",
       "toolName": "skylines_utility_edge_get",
       "schemaRevision": "1",
-      "description": "按当前加载的确切边引用读取电力、供水或污水的两端流量、配套容量和原版问题标志。流量以路网边起点到终点为正方向。支持道路携带和独立管线。",
+      "description": "按道路或独立管线引用排查缺水、断电和污水倒灌。核对两端流量、容量和原生问题标记，正向从起点到终点。Trace water, power and sewage flow at each end of an edge.",
       "effect": "read",
       "input": "utility-edge-query",
       "output": "utility-edge-result"
@@ -796,7 +1021,7 @@
       "id": "utilities.facility.get",
       "toolName": "skylines_utility_facility_get",
       "schemaRevision": "1",
-      "description": "读取当前建筑的发电容量及实际出力、电池能量及充放电、变电两侧登记容量及低压侧净流、供水和污水处理实际读数。支持同一建筑安装的多种设备。",
+      "description": "核对水泵供水、污水处理、发电出力、电池储能与充放电、变电两侧登记容量及低压侧净流。按设施分别查容量和实际读数。Check water pumps, sewage outlets, generators, batteries and transformers.",
       "effect": "read",
       "input": "utility-facility-query",
       "output": "utility-facility-result"
@@ -805,7 +1030,7 @@
       "id": "utilities.outside.list",
       "toolName": "skylines_utility_outside_list",
       "schemaRevision": "1",
-      "description": "按当前加载发现电力或水务外部连接点并读取实际进出口，水务额外返回污水外排。返回确切路网节点供追查接入边容量，缺少或歧义的登记保留原因。",
+      "description": "按外部连接点读取电力或供水进出口及污水外排。可沿返回的路网节点核对相连管线容量，缺失或歧义的登记保留原因。Inspect water and power imports, exports and sewage discharge.",
       "effect": "read",
       "input": "utility-outside-query",
       "output": "utility-outside-result"
@@ -841,7 +1066,7 @@
       "id": "simulation.progress.get",
       "toolName": "skylines_simulation_progress_get",
       "schemaRevision": "3",
-      "description": "Sample one loaded city over at least 250 ms. Returns elapsed wall time, simulation and Unity render frame increments, cumulative game-process CPU time for the interval, and selected speeds at both endpoints. CPU time can exceed elapsed time across multiple cores.",
+      "description": "测量同一城市的模拟速率和渲染帧率。Sample at least 250 ms in one loaded city. Read elapsed wall time, simulation and Unity render frame increments, process CPU time and both endpoint speeds. Multi-core CPU time can exceed elapsed time.",
       "effect": "read",
       "input": "empty",
       "output": "simulation-progress-v3"
@@ -904,7 +1129,7 @@
       "id": "transport.lines.list",
       "toolName": "skylines_transport_lines_list",
       "schemaRevision": "2",
-      "description": "读取当前城市实际登记的运输线路。返回确切线路引用、名称、颜色、线路方式、客货角色、运营配置和原生登记数量。最多 16 条。用 nextOffset 续读。出租车等非线路服务按实际设施和派遣另查。",
+      "description": "查找公交、地铁、火车等客货运输线路。读取线路引用、名称、颜色、方式、运营配置和登记数量。lineOffset 从 0 开始，每页最多 16 条，沿 nextOffset 续读。Find bus, subway, train and other passenger or cargo lines.",
       "effect": "read",
       "input": "transport-line-list-query",
       "output": "transport-line-list-result-v2"
@@ -913,7 +1138,7 @@
       "id": "transport.line.waypoints.get",
       "toolName": "skylines_transport_line_waypoints_get",
       "schemaRevision": "2",
-      "description": "按确切线路读取原版途经点顺序、当前连接目标和原生寻路的到达与离开车道。保留重复停靠、空连接及未确认槽位。最多 16 个，沿 nextOffset 续读。",
+      "description": "核对公交等线路的站序、连接目标和原生寻路的到达与离开车道。保留重复停靠、空连接及未确认槽位。waypointOffset 从 0 开始，每页最多 16 个。Check bus stops and other route waypoints in order.",
       "effect": "read",
       "input": "transport-line-waypoints-query",
       "output": "transport-line-waypoints-result-v2"
@@ -967,7 +1192,7 @@
       "id": "transport.line.vehicles.get",
       "toolName": "skylines_transport_line_vehicles_get",
       "schemaRevision": "3",
-      "description": "查询一条确切线路的两栏车型选择或已登记车辆。实际车辆返回当前客货活动、寻路状态及可确认的目标和站点。需要整组当前载客或载货量及容量时选择 load。每页最多 16 槽。",
+      "description": "排查公交拥挤和客流。view 选 load 查整组实车的载客或载货量及容量，registered 查登记车辆、活动、寻路和目标，selection 查车型选择。vehicleOffset 从 0 开始，每页 16 槽。Check bus crowding, passenger loads, cargo and vehicle activity.",
       "effect": "read",
       "input": "transport-line-vehicles-query",
       "output": "transport-line-vehicles-result"
@@ -1003,7 +1228,7 @@
       "id": "transport.line.vehicle-count.set",
       "toolName": "skylines_transport_line_vehicle_count_set",
       "schemaRevision": "1",
-      "description": "需要 Control。先用 transport.line.settings.get 请求配车信息，再按当前配置和可调范围提交指定线路的目标车辆数。原键回执确认线路配置，登记车辆和实际派遣独立查询。",
+      "description": "需要 Control。公交等线路加车或减车前，用 transport.line.settings.get 读取配车和可调范围。按原键确认目标车数，实际派遣另查。Set the configured bus or other line vehicle count.",
       "effect": "write",
       "input": "transport-line-vehicle-count-set-query",
       "output": "save-create-result"
@@ -1084,7 +1309,7 @@
       "id": "transport.line.settings.get",
       "toolName": "skylines_transport_line_settings_get",
       "schemaRevision": "2",
-      "description": "读取确切线路的启用、运营时段、最近计算的票价和原生政策。可按需读取原生配置车辆数及可调范围。",
+      "description": "核对公交等线路的配车、时段、启用状态、票价及政策。评估是否加车时传 includeAllocation: true 读取配置车数及可调范围。Check bus fleet allocation, schedule and fares. Verify dispatch with separate observations.",
       "effect": "read",
       "input": "transport-line-settings-query-v2",
       "output": "transport-line-settings-result-v2"
@@ -1102,7 +1327,7 @@
       "id": "transport.stops.list",
       "toolName": "skylines_transport_stops_list",
       "schemaRevision": "2",
-      "description": "读取当前城市的线路型交通站点、确切引用、直接所属对象、负责运营的原生设施、运输方式、位置及候客人数。用 nextOffset 续读，回查对应线路用 transport.stop.lines.get。",
+      "description": "查找公交等线路的站点、运营设施、方式、位置和候客人数，排查站台拥挤。stopOffset 从 0 开始，沿 nextOffset 续读。用 transport.stop.lines.get 回查线路。Find bus stops and waiting passengers.",
       "effect": "read",
       "input": "transport-stops-query",
       "output": "transport-stops-result-v2"

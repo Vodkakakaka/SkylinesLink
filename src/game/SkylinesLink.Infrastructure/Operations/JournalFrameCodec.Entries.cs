@@ -64,6 +64,14 @@ namespace SkylinesLink.Infrastructure.Operations
                         ["submissionKnowledge"] = Word(count.Submission), ["reasonCode"] = count.ReasonCode,
                         ["observed"] = count.Observed is int observed ? new JValue(observed) : JValue.CreateNull() };
                     break;
+                case ModActionFinished action:
+                    body = new JObject { ["kind"] = "modActionTerminal", ["operationId"] = action.OperationId,
+                        ["submissionKnowledge"] = Word(action.Submission), ["reasonCode"] = action.ReasonCode,
+                        ["observed"] = action.Result == null ? JValue.CreateNull() : (JToken)new JObject {
+                            ["result"] = action.Result,
+                            ["reference"] = action.Reference == null ? JValue.CreateNull() : new JValue(action.Reference),
+                            ["affected"] = action.Affected } };
+                    break;
                 case CityPolicyFinished policy:
                     body = new JObject { ["kind"] = "cityPolicyTerminal", ["operationId"] = policy.OperationId,
                         ["submissionKnowledge"] = Word(policy.Submission), ["reasonCode"] = policy.ReasonCode,
@@ -259,6 +267,12 @@ namespace SkylinesLink.Infrastructure.Operations
                 case "transportLineVehicleCountTerminal":
                     entry = new TransportLineVehicleCountFinished((string)body["operationId"]!,
                         EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!, (int?)body["observed"]);
+                    break;
+                case "modActionTerminal":
+                    var report = body["observed"] as JObject;
+                    entry = new ModActionFinished((string)body["operationId"]!,
+                        EnumValue<SubmissionKnowledge>((string)body["submissionKnowledge"]!), (string)body["reasonCode"]!,
+                        (string?)report?["result"], (string?)report?["reference"], (int?)report?["affected"]);
                     break;
                 case "cityPolicyTerminal":
                     entry = new CityPolicyFinished((string)body["operationId"]!,

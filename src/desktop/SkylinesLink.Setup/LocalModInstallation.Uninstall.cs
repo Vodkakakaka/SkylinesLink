@@ -21,14 +21,15 @@ internal static partial class LocalModInstallation
             step = "inspect-local-removal";
             if (GameInstallTargets.Select(target.GameDirectory, target.UserDataDirectory) == null)
                 throw new InvalidDataException("游戏安装目标在卸载前无法重新确认");
-            bool installed = Exists(destination), removing = Exists(detached);
-            if (Exists(Path.Combine(target.UserDataDirectory, StageDirectory)) ||
-                Exists(Path.Combine(target.UserDataDirectory, PreviousDirectory)) || installed && removing)
+            bool installed = PreparationFiles.EntryExists(destination), removing = PreparationFiles.EntryExists(detached);
+            if (PreparationFiles.EntryExists(Path.Combine(target.UserDataDirectory, StageDirectory)) ||
+                PreparationFiles.EntryExists(Path.Combine(target.UserDataDirectory, PreviousDirectory)) || installed && removing)
                 throw new InvalidDataException("请先用同一安装包完成进行中的安装或更新");
             if (!installed && !removing) return new LocalModRemovalResult("not-installed", destination);
 
+            // 卸载按已激活清单核验整包和游戏模块，旧包的许可文件布局可以与当前发行不同。
             using var session = CoreInstallSession.Open(source: null, environment, createEnvironment: false,
-                requireComplete: true, ref step);
+                requireComplete: false, ref step);
             session.RequireNoPendingLocalUpdate();
             var paths = session.Paths;
             var assets = session.Selected.GetWindowsGameAssets();
@@ -65,7 +66,7 @@ internal static partial class LocalModInstallation
         foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
             if (!string.Equals(Path.GetFileName(entry), Marker, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("请先完成本地模组卸载，再重新安装");
-        if (Exists(Path.Combine(directory, Marker))) VerifyMarker(paths, directory, identity);
+        if (PreparationFiles.EntryExists(Path.Combine(directory, Marker))) VerifyMarker(paths, directory, identity);
         else if (!installed) throw new InvalidDataException("无法确认卸载记录的 Core 归属");
     }
 }

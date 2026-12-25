@@ -7,4 +7,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../SkylinesLink.Deployment/SkylinesLink.Deployment.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../../shared/Processes/WindowsOwnedChild.cs" Link="Shared/Processes/WindowsOwnedChild.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../shared/Installation/LocalAccessProtocol.cs" Link="Shared/Installation/LocalAccessProtocol.cs" /></ItemGroup>
 </Project>

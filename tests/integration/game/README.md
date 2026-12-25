@@ -30,6 +30,6 @@ node tests/integration/game/readonly-client.mjs --target <私有配置绝对路�
 
 可选状态摘要只接受主代理定义的公开事实，必须与真实进程、discovery、MCP 结果同时一致：`schemaVersion=1`、`productId`、`processId`、`processStartTimeUtc`、`userDataPathVerified=true`、`gameState=menu`、`world=null`、`targetFrameRate=30`、`vSyncCount=0`、`runInBackground=true`、`contextInstanceId`、`lifecyclePhase=active`、`windowHiddenVerified=true` 与四个连接/载荷计数。起始须为零，运行中须观察到两个已认证连接，结束回零；静态 startup 摘要不能充当动态资源证据，文件本身也不能代替 MCP 或进程事实。只读调用使用本构建声明的结果契约，操作查询仍核对 selector 回显及 live 实例。需要使用同源构建的 Launcher、Host 和游戏组件进行实机验收。
 
-正常 stdout 仅一条脱敏 JSON 结果，异常不打印任意 SDK、文件或子进程错误。前后核 Launcher 字节 hash 不变。通过只证明这一组官方 SDK → 稳定 Launcher → 同核产品 Host → 指定实载菜单读链，不代表真实 Codex/DSH、普通权限、实际 Load、城市写入或完整性能验收。
+正常 stdout 仅一条脱敏 JSON 结果，异常不打印任意 SDK、文件或子进程错误。前后核 Launcher 字节 hash 不变。通过只证明这一组官方 SDK → 稳定 Launcher → 同核产品 Host → 指定实载菜单读链，不代表真实客户端、普通权限、实际 Load、城市写入或完整性能验收。
 
 无需游戏的入口检查：`node --check tests/integration/game/readonly-client.mjs`、`--help`、无参数退出码 2。用 `pnpm test:game-catalog` 核当前目录、旧两项名单及错误读写标记。普通 `pnpm test` 包含这项检查。实际连接验证必须另等目标 Ready，不纳入默认离线测试入口。

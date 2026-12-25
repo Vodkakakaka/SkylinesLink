@@ -2,5 +2,10 @@ import { capabilities } from '@skylineslink/contracts';
 
 export type Capability = (typeof capabilities)[number];
 
-/** 不另维护工具名单；骨架只投影已经生成且有处理器的能力。 */
 export const productCapabilities: readonly Capability[] = capabilities;
+const byId = new Map(productCapabilities.map(item => [item.id, item]));
+
+export function productCapability(id: string, revision?: string): Capability | undefined {
+  const item = byId.get(id);
+  return revision === undefined || item?.schemaRevision === revision ? item : undefined;
+}

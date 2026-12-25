@@ -160,7 +160,7 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
     const fixture = await runHistoryProbe(runtime, ['--mixed-history-probe'], {
       environmentId: environment, profileId: 'Mixed.History.Reader', internalToken: token,
       includeLineDelete: true, includeLineColor: true, includeLineService: true, includeVehicleSelection: true, includeFare: true, includeServiceDistrict: true,
-      includeServicePolicy: true, includeRoadZoningSettlement: true, includeEconomyTax: true,
+      includeServicePolicy: true, includeModAction: true, includeRoadZoningSettlement: true, includeEconomyTax: true,
     }, { maximum: 4096, secret: token });
     assert.equal(fixture.code, 0);
     const ready = fixture.value;
@@ -243,6 +243,14 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
       assert.deepEqual(answer.value.selector, selector);
       assert.deepEqual(answer.value.lookup, { kind: 'transportLineServiceFound', record: service });
     }
+    const [action] = checkpoint.modActionRecords;
+    assert.equal(action.receipt.observed.result, 'partial');
+    for (const selector of [{ kind: 'submissionKey', submissionKey: action.submissionKey },
+      { kind: 'operationId', operationId: action.operationId }]) {
+      const result = await read(selector);
+      assert.equal(result.code, 0);
+      assert.deepEqual(result.value.lookup, { kind: 'modActionFound', record: action });
+    }
     const [selection] = checkpoint.transportVehicleSelectionRecords;
     assert.equal(selection.target.column, 'secondary');
     assert.deepEqual(selection.target.models, [{ index: 72, version: 3 }, { index: 75, version: 2 }]);
@@ -303,6 +311,11 @@ test('Launcher 读回同一检查点的税率、线路时段、颜色、车型�
     assert.equal(compatible.code, 0);
     assert.equal(compatible.value.lookup.record.load.loadReturnValue, false);
     assert.deepEqual(await readFile(historyPath), raw);
+
+    const invalidAction = structuredClone(checkpoint);
+    invalidAction.modActionRecords[0].receipt.submissionKnowledge = 'notSubmitted';
+    await writeFile(historyPath, frame(invalidAction));
+    assert.equal((await read(fareKey)).code, 87);
 
     const forged = structuredClone(checkpoint);
     forged.transportVehicleSelectionRecords[0].receipt.observed = 'b'.repeat(64);

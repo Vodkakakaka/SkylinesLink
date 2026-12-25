@@ -40,8 +40,7 @@ namespace SkylinesLink.Infrastructure.Installation
             {
                 var root = CoreInstallationPaths.EnvironmentRoot(binding.EnvironmentId);
                 var activation = binding.ReadActivation(Path.Combine(root, "activation.json"));
-                CoreInstallationPaths.ValidateIdentifier(activation.Version);
-                if (CoreInstallationPaths.IsReservedDeviceName(activation.Version)) throw new InvalidDataException("Invalid active version.");
+                CoreInstallationPaths.ValidateReleaseDirectory(activation.Version);
                 if (requiredBundle != null)
                     binding.core.RequireMatchingBundle(requiredBundle, activation.CoreManifestSha256, cancellationToken);
                 string release = CoreInstallationPaths.ResolveCorePath(Path.Combine(root, "releases"), activation.Version);

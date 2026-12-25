@@ -68,7 +68,11 @@ export async function runCli(args: readonly string[], openGame: () => Promise<Ga
       defaults: { profile: 'local', environment: 'default' },
       commands: {
         doctor: 'Check the active installation from the fixed Launcher. Returns a shareable JSON report without starting the game or Host.',
-        'authorize-local-control': 'Apply the first local Control connection after explicit player authorization. Available through the fixed Launcher while the game is closed.',
+        'connection-status': 'Check saved permissions and HTTP configuration for the selected profile without starting the game.',
+        'authorize-local-read': 'Set up the first local read-only connection with player approval. This cannot launch or control the game.',
+        'authorize-local-control': 'Apply the first local Control connection only after explicit player authorization.',
+        'set-local-access read|control|revoke': 'Apply the explicitly approved permissions for the selected profile. Revoke also disables its HTTP access.',
+        reconnect: 'Ask the loaded mod to use saved permissions without applying drafts. Verify the actual game and city with system.context.',
         [toolsUsage]: 'List tool names, capability IDs, effects and revisions. Search names and descriptions with --match.',
         'describe TOOL': 'Return the input and output JSON schemas for a tool name or capability ID.',
         'call TOOL [--json OBJECT | --json-file PATH | --json-stdin]': 'Call one tool through the shared Host handler. Arguments default to {}. With --json-stdin, pipe one UTF-8 object and close stdin.',
@@ -116,7 +120,14 @@ export async function runCli(args: readonly string[], openGame: () => Promise<Ga
   const checked = capability.validateInput(invocation);
   if (!checked.valid) return error('INVALID_ARGUMENTS', 'The input does not match the tool schema.', checked.issues);
   const { createToolHandlers } = await import('../tool-handlers.ts');
-  const game = { call: async (...args: Parameters<GameClient['call']>) => (await openGame()).call(...args) };
+  let opened: GameClient | undefined;
+  const game = {
+    get instanceId() { return opened?.instanceId; },
+    async call(...args: Parameters<GameClient['call']>) {
+      opened = await openGame();
+      return opened.call(...args);
+    },
+  };
   const handler = createToolHandlers({ game }, (result, isError, tool, limits) => {
     const body = { ok: !isError, tool: tool.toolName, result };
     if (!isError) measureJson(body, limits);

@@ -15,7 +15,8 @@ namespace SkylinesLink.Application.Observation
         BuildingGarbageTransfers, BuildingSearch, DistrictList, CityDemographics, CityPolicies, EconomyBudget, EconomyLoan, RoadParking, FacilityParking, EconomyServices, EconomyTaxes, UtilityOverview, UtilityEdge, UtilityFacility, UtilityOutside,
         IndustryResources, IndustryCompany, IndustrySupply,
         TransportLineList, TransportLineWaypoints, TransportLineSegments, TransportSegmentPath, TransportStopLines, TransportStops, TransportLineModes,
-        TransportLineVehicles, TransportLineVehicleOptions, TransportLineSettings, TransportTaxiStands, TransportRoutePreflight, PlacementAssetResolve, TransportOutside
+        TransportLineVehicles, TransportLineVehicleOptions, TransportLineSettings, TransportTaxiStands, TransportRoutePreflight, PlacementAssetResolve, TransportOutside,
+        ActiveMods, AssetSearch, ModInspection
     }
 
     public readonly struct EntitySearchBounds
@@ -163,6 +164,20 @@ namespace SkylinesLink.Application.Observation
         internal EntityReadQuery(NetworkAssetQuery query)
             : this(EntityReadKind.NetworkAsset, query.Scope.InstanceId, query.Scope.Generation, query.Asset.Index,
                 query.Asset.Version, null, null, nativeAssetId: query.Asset.NativeId) { }
+        internal EntityReadQuery(ModScope scope, object request)
+            : this(EntityReadKind.ModInspection, scope.InstanceId, scope.Generation, 0, 0, null, null)
+        {
+            Inspection = request;
+        }
+        internal EntityReadQuery(ActiveModsQuery query)
+            : this(EntityReadKind.ActiveMods, query.Scope.InstanceId, query.Scope.Generation, 0, 0, null, null,
+                checked((int)(query.Page?.Offset ?? 0)), pageRevision: query.Page?.Membership) { }
+        internal EntityReadQuery(AssetSearchQuery query)
+            : this(EntityReadKind.AssetSearch, query.Scope.InstanceId, query.Scope.Generation, 0, 0, null, null,
+                checked((int)(query.Page?.Offset ?? 0)), pageRevision: query.Page?.Membership)
+        {
+            AssetFilter = (query.Source, query.ModId, query.Text, query.Category, query.FavoritesOnly);
+        }
         internal EntityReadQuery(PlacementAssetResolveQuery query)
             : this(EntityReadKind.PlacementAssetResolve, query.Scope.InstanceId, query.Scope.Generation, 0,
                 0, null, null, nativeAssetId: query.NativeId) { }
@@ -182,7 +197,8 @@ namespace SkylinesLink.Application.Observation
             bool includeOccupancy = false, string? utilityService = null, string? resourceName = null, string? transportView = null,
             int lineAssetOffset = 0, bool includeAllocation = false, string? pageRevision = null)
         {
-            Kind = kind; InstanceId = instanceId; Generation = generation;
+            Kind = kind; InstanceId = instanceId; Generation = generation; AssetFilter = null;
+            Inspection = null;
             Index = checked((int)index); Version = checked((int)version); EdgeOffset = edgeOffset; LaneOffset = laneOffset;
             PageOffset = pageOffset; PageRevision = pageRevision; RelatedEntity = relatedEntity; NativeAssetId = nativeAssetId; Bounds = bounds;
             ZoneBlockOffset = zoneBlockOffset;
@@ -204,6 +220,8 @@ namespace SkylinesLink.Application.Observation
         public EntityReadKind Kind { get; }
         public string InstanceId { get; }
         public string Generation { get; }
+        public object? Inspection { get; }
+        public (string Source, string? ModId, string? Text, string? Category, bool FavoritesOnly)? AssetFilter { get; }
         public int Index { get; }
         public int Version { get; }
         public int? EdgeOffset { get; }
@@ -261,7 +279,22 @@ namespace SkylinesLink.Application.Observation
         public EntityReadCapture(WorldContextSnapshot scope, TransportOutsideResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportStopsResultV2 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, TransportTaxiStandsResult result) : this(scope, (object)result) { }
-        public EntityReadCapture(WorldContextSnapshot scope, PlacementAssetResolveResult result) : this(scope, (object)result) { }
+        // Package cache IO belongs on the publisher. The game thread contributes only immutable observations.
+        public EntityReadCapture(WorldContextSnapshot scope, Func<CatalogResult> package) : this(scope, (object)package) { }
+        public EntityReadCapture(WorldContextSnapshot scope, CatalogResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, NodesResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, NetworksResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, LightsResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, TrafficResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, AnarchyResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, BulldozerResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, MoveResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, BuilderResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, PlacementResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, PlacemakerResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, ActiveModsResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, AssetSearchResult result) : this(scope, (object)result) { }
+        public EntityReadCapture(WorldContextSnapshot scope, PlacementAssetResolveResultV3 result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingGarbageTransfersResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingUpgradesResult result) : this(scope, (object)result) { }
         public EntityReadCapture(WorldContextSnapshot scope, BuildingUpgradePreflightResult result) : this(scope, (object)result) { }
@@ -316,6 +349,19 @@ namespace SkylinesLink.Application.Observation
         public ReadLease Capture(TransportOutsideQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportStopsQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(TransportTaxiStandsQuery query) => Request(new EntityReadQuery(query));
+        public ReadLease Capture(CatalogQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(NodesQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(NetworksQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(LightsQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(TrafficQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(AnarchyQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(BulldozerQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(MoveQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(BuilderQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(PlacementQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(PlacemakerQuery query) => Request(new EntityReadQuery(query.Scope, query));
+        public ReadLease Capture(ActiveModsQuery query) => Request(new EntityReadQuery(query));
+        public ReadLease Capture(AssetSearchQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(PlacementAssetResolveQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(BuildingGarbageTransfersQuery query) => Request(new EntityReadQuery(query));
         public ReadLease Capture(BuildingUpgradesQuery query) => Request(new EntityReadQuery(query));
@@ -341,8 +387,36 @@ namespace SkylinesLink.Application.Observation
         public static JToken UnavailableResult(string reason) => ContractCodec.EncodeNetworkEdgeResultV4(
             new NetworkEdgeResultV4Unavailable { Kind = "unavailable", Reason = reason });
 
+        private static bool SameInspection(object? left, object? right) =>
+            ReferenceEquals(left, right) || (left, right) switch
+            {
+                (CatalogQuery a, CatalogQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeCatalogQuery(a), ContractCodec.EncodeCatalogQuery(b)),
+                (NodesQuery a, NodesQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeNodesQuery(a), ContractCodec.EncodeNodesQuery(b)),
+                (NetworksQuery a, NetworksQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeNetworksQuery(a), ContractCodec.EncodeNetworksQuery(b)),
+                (LightsQuery a, LightsQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeLightsQuery(a), ContractCodec.EncodeLightsQuery(b)),
+                (TrafficQuery a, TrafficQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeTrafficQuery(a), ContractCodec.EncodeTrafficQuery(b)),
+                (AnarchyQuery a, AnarchyQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeAnarchyQuery(a), ContractCodec.EncodeAnarchyQuery(b)),
+                (BulldozerQuery a, BulldozerQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeBulldozerQuery(a), ContractCodec.EncodeBulldozerQuery(b)),
+                (MoveQuery a, MoveQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeMoveQuery(a), ContractCodec.EncodeMoveQuery(b)),
+                (BuilderQuery a, BuilderQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodeBuilderQuery(a), ContractCodec.EncodeBuilderQuery(b)),
+                (PlacementQuery a, PlacementQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodePlacementQuery(a), ContractCodec.EncodePlacementQuery(b)),
+                (PlacemakerQuery a, PlacemakerQuery b) =>
+                    JToken.DeepEquals(ContractCodec.EncodePlacemakerQuery(a), ContractCodec.EncodePlacemakerQuery(b)),
+                _ => false,
+            };
+
         private protected override bool SameQuery(EntityReadQuery current, EntityReadQuery requested) =>
-            current.Kind == requested.Kind &&
+            current.Kind == requested.Kind && current.AssetFilter == requested.AssetFilter &&
             current.MatchesReference(requested.InstanceId, requested.Generation, requested.Index, requested.Version) &&
             current.EdgeOffset == requested.EdgeOffset && current.LaneOffset == requested.LaneOffset && current.ZoneBlockOffset == requested.ZoneBlockOffset &&
             current.PageOffset == requested.PageOffset && current.PageRevision == requested.PageRevision && current.RelatedEntity == requested.RelatedEntity &&
@@ -355,7 +429,207 @@ namespace SkylinesLink.Application.Observation
             current.IncludeAllocation == requested.IncludeAllocation &&
             (current.RouteStops == null ? requested.RouteStops == null
                 : requested.RouteStops != null && current.RouteStops.SequenceEqual(requested.RouteStops)) &&
-            current.Bounds?.Min == requested.Bounds?.Min && current.Bounds?.Max == requested.Bounds?.Max;
+            current.Bounds?.Min == requested.Bounds?.Min && current.Bounds?.Max == requested.Bounds?.Max &&
+            SameInspection(current.Inspection, requested.Inspection);
+
+        private static bool MatchesMod(object request, object result)
+        {
+            static bool Matches(ModScope q, ModScope r) => q.InstanceId == r.InstanceId && q.Generation == r.Generation;
+            static bool MatchesAsset(ModEntity a, ModEntity b) => a.Index == b.Index && a.Version == b.Version;
+            return (request, result) switch
+            {
+                (CatalogQuery { Topic: CatalogQueryTopicPackage }, Func<CatalogResult>) => true,
+                (CatalogQuery, CatalogResultUnavailable) => true,
+                (CatalogQuery q, CatalogResult r) => (q.Topic, r) switch
+                {
+                    (CatalogQueryTopicPackage t, CatalogResultPackage p) =>
+                        Matches(q.Scope, p.Scope) && t.ModId == p.ModId && p.Offset == (t.Page?.Offset ?? 0),
+                    (CatalogQueryTopicServices, CatalogResultServices p) =>
+                        Matches(q.Scope, p.Scope),
+                    (CatalogQueryTopicAsset t, CatalogResultAsset p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref) && t.NativeId == p.NativeId,
+                    (CatalogQueryTopicTags t, CatalogResultTags p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && MatchesAsset(t.Ref, p.Ref) && t.NativeId == p.NativeId,
+                    (CatalogQueryTopicLanguage t, CatalogResultLanguage p) =>
+                        Matches(q.Scope, p.Scope) && t.Key == p.Key,
+                    (CatalogQueryTopicCategories t, CatalogResultCategories p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (CatalogQueryTopicImporters t, CatalogResultImporters p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (NodesQuery, NodesResultUnavailable) => true,
+                (NodesQuery q, NodesResult r) => (q.Topic, r) switch
+                {
+                    (NodesQueryTopicState, NodesResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (NodesQueryTopicEnds t, NodesResultEnds p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Node, p.Node) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (NetworksQuery, NetworksResultUnavailable) => true,
+                (NetworksQuery q, NetworksResult r) => (q.Topic, r) switch
+                {
+                    (NetworksQueryTopicState, NetworksResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                (NetworksQueryTopicModes, NetworksResultModes p) =>
+                    Matches(q.Scope, p.Scope),
+                (NetworksQueryTopicPoints, NetworksResultPoints p) =>
+                    Matches(q.Scope, p.Scope),
+                (NetworksQueryTopicFilters t, NetworksResultFilters p) =>
+                    Matches(q.Scope, p.Scope) && p.Field == t.Field && p.Offset == (t.Page?.Offset ?? 0),
+                    (NetworksQueryTopicParameters t, NetworksResultParameters p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (NetworksQueryTopicSelection t, NetworksResultSelection p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (NetworksQueryTopicChoices t, NetworksResultChoices p) =>
+                        Matches(q.Scope, p.Scope) && p.Key == t.Key && p.Offset == (t.Page?.Offset ?? 0),
+                    (NetworksQueryTopicEligible t, NetworksResultEligible p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref),
+                    (NetworksQueryTopicPreview t, NetworksResultPreview p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (LightsQuery, LightsResultUnavailable) => true,
+                (LightsQuery q, LightsResult r) => (q.Topic, r) switch
+                {
+                    (LightsQueryTopicState, LightsResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (LightsQueryTopicNode t, LightsResultNode p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref),
+                    (LightsQueryTopicGroup t, LightsResultGroup p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Group, p.Group),
+                    (LightsQueryTopicMembers t, LightsResultMembers p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Group, p.Group) && p.Offset == (t.Page?.Offset ?? 0),
+                    (LightsQueryTopicPhases t, LightsResultPhases p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Group, p.Group) && p.Offset == (t.Page?.Offset ?? 0),
+                    (LightsQueryTopicMasks t, LightsResultMasks p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Group, p.Group) && MatchesAsset(t.Node, p.Node) && p.Role == t.Role && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (TrafficQuery, TrafficResultUnavailable) => true,
+                (TrafficQuery q, TrafficResult r) => (q.Topic, r) switch
+                {
+                    (TrafficQueryTopicState, TrafficResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (TrafficQueryTopicConnectors t, TrafficResultConnectors p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Node, p.Node) && p.Offset == (t.Page?.Offset ?? 0),
+                    (TrafficQueryTopicLinks t, TrafficResultLinks p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Node, p.Node) && p.Offset == (t.Page?.Offset ?? 0),
+                    (TrafficQueryTopicPriorities t, TrafficResultPriorities p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Node, p.Node) && p.Offset == (t.Page?.Offset ?? 0),
+                    (TrafficQueryTopicRules t, TrafficResultRules p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Node, p.Node) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (AnarchyQuery, AnarchyResultUnavailable) => true,
+                (AnarchyQuery q, AnarchyResult r) => (q.Topic, r) switch
+                {
+                    (AnarchyQueryTopicState, AnarchyResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (AnarchyQueryTopicChecks t, AnarchyResultChecks p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (AnarchyQueryTopicUpgrades t, AnarchyResultUpgrades p) =>
+                        Matches(q.Scope, p.Scope) && t.Channel == p.Channel && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (BulldozerQuery, BulldozerResultUnavailable) => true,
+                (BulldozerQuery q, BulldozerResult r) => (q.Topic, r) switch
+                {
+                    (BulldozerQueryTopicState, BulldozerResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (BulldozerQueryTopicMembers t, BulldozerResultMembers p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Owner,p.Owner) && p.Offset == (t.Page?.Offset ?? 0),
+                    (BulldozerQueryTopicSuppressed t, BulldozerResultSuppressed p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Owner,p.Owner) && p.Offset == (t.Page?.Offset ?? 0),
+                    (BulldozerQueryTopicPreview t, BulldozerResultPreview p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref,p.Ref) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (MoveQuery, MoveResultUnavailable) => true,
+                (MoveQuery q, MoveResult r) => (q.Topic, r) switch
+                {
+                    (MoveQueryTopicState, MoveResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (MoveQueryTopicInspect t, MoveResultInspect p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Item.Ref),
+                    (MoveQueryTopicSelection t, MoveResultSelection p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (MoveQueryTopicSearch t, MoveResultSearch p) =>
+                        Matches(q.Scope, p.Scope) && p.Center.X == t.Center.X && p.Center.Z == t.Center.Z && p.Radius == t.Radius && p.Offset == (t.Page?.Offset ?? 0),
+                    (MoveQueryTopicPreview t, MoveResultPreview p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    _ => false,
+                },
+                (BuilderQuery, BuilderResultUnavailable) => true,
+                (BuilderQuery q, BuilderResult r) => (q.Topic, r) switch
+                {
+                    (BuilderQueryTopicState t, BuilderResultState p) =>
+                        Matches(q.Scope, p.Scope) && (p.Ticket == null ? p.Draft == null && p.Source == null && p.Mode == null : p.Draft != null && p.Source != null && p.Mode != null && p.Active),
+                    (BuilderQueryTopicTemplates t, BuilderResultTemplates p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (BuilderQueryTopicInspect t, BuilderResultInspect p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref),
+                    (BuilderQueryTopicLanes t, BuilderResultLanes p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (BuilderQueryTopicOptions t, BuilderResultOptions p) =>
+                        Matches(q.Scope, p.Scope) && t.Lane == p.Lane && p.Offset == (t.Page?.Offset ?? 0),
+                    (BuilderQueryTopicPalette t, BuilderResultPalette p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && (!t.CustomOnly || p.Entries.All(e => e.Custom)),
+                    (BuilderQueryTopicImpact t, BuilderResultImpact p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && p.Ready == (p.Reason == null) && p.Instances <= p.Total,
+                    _ => false,
+                },
+                (PlacementQuery, PlacementResultUnavailable) => true,
+                (PlacementQuery q, PlacementResult r) => (q.Topic, r) switch
+                {
+                    (PlacementQueryTopicAsset t, PlacementResultAsset p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref),
+                    (PlacementQueryTopicRequirements t, PlacementResultRequirements p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacementQueryTopicParts t, PlacementResultParts p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacementQueryTopicMeshes t, PlacementResultMeshes p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacementQueryTopicMaterials t, PlacementResultMaterials p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacementQueryTopicInstance t, PlacementResultInstance p) =>
+                        Matches(q.Scope, p.Scope) && MatchesAsset(t.Ref, p.Ref),
+                    (PlacementQueryTopicState, PlacementResultState p) =>
+                        Matches(q.Scope, p.Scope),
+                    (PlacementQueryTopicPreview t, PlacementResultPreview p) =>
+                        Matches(q.Scope, p.Scope) && p.Selection == t.Selection && p.Offset == (t.Page?.Offset ?? 0) && p.Ready == (p.Reason == null),
+                    _ => false,
+                },
+                (PlacemakerQuery, PlacemakerResultUnavailable) => true,
+                (PlacemakerQuery q, PlacemakerResult r) => (q.Topic, r) switch
+                {
+                    (PlacemakerQueryTopicState, PlacemakerResultState s) => Matches(q.Scope, s.Scope),
+                    (PlacemakerQueryTopicRecipes t, PlacemakerResultRecipes p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicLayers t, PlacemakerResultLayers p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicControls t, PlacemakerResultControls p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && t.Path == p.Path,
+                    (PlacemakerQueryTopicOptions t, PlacemakerResultOptions p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && t.Path == p.Path && t.ControlId == p.ControlId,
+                    (PlacemakerQueryTopicBoundary t, PlacemakerResultBoundary p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicAudit t, PlacemakerResultAudit p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicNetworks t, PlacemakerResultNetworks p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && p.Revision == t.Build,
+                    (PlacemakerQueryTopicIssues t, PlacemakerResultIssues p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicGroups t, PlacemakerResultGroups p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0),
+                    (PlacemakerQueryTopicMembers t, PlacemakerResultMembers p) =>
+                        Matches(q.Scope, p.Scope) && p.Offset == (t.Page?.Offset ?? 0) && t.GroupId == p.GroupId,
+                    _ => false,
+                },
+                _ => false,
+            };
+        }
 
         private static bool MatchesRouteStops(IReadOnlyList<(int Index, int Version)> requested,
             IReadOnlyList<TransportRoutePreflightResultV3TransportRoutePreflightStopsItem> observed)
@@ -393,7 +667,10 @@ namespace SkylinesLink.Application.Observation
                 TransportOutsideResultUnavailable _ => query.Kind == EntityReadKind.TransportOutside,
                 TransportStopsResultV2Unavailable _ => query.Kind == EntityReadKind.TransportStops,
                 TransportTaxiStandsResultUnavailable _ => query.Kind == EntityReadKind.TransportTaxiStands,
-                PlacementAssetResolveResultUnavailable _ => query.Kind == EntityReadKind.PlacementAssetResolve,
+                _ when query.Inspection != null => MatchesMod(query.Inspection, capture.Result),
+                ActiveModsResultUnavailable _ => query.Kind == EntityReadKind.ActiveMods,
+                AssetSearchResultUnavailable _ => query.Kind == EntityReadKind.AssetSearch,
+                PlacementAssetResolveResultV3Unavailable _ => query.Kind == EntityReadKind.PlacementAssetResolve,
                 BuildingGarbageTransfersResultUnavailable _ => query.Kind == EntityReadKind.BuildingGarbageTransfers,
                 BuildingUpgradesResultUnavailable _ => query.Kind == EntityReadKind.BuildingUpgrades,
                 BuildingUpgradePreflightResultUnavailable _ => query.Kind == EntityReadKind.BuildingUpgradePreflight,
@@ -483,7 +760,11 @@ namespace SkylinesLink.Application.Observation
                     stops.Offset == query.PageOffset && stops.Scope.InstanceId == query.InstanceId && stops.Scope.Generation == query.Generation,
                 TransportTaxiStandsResultTaxiStands stands => query.Kind == EntityReadKind.TransportTaxiStands &&
                     stands.Offset == query.PageOffset && stands.Scope.InstanceId == query.InstanceId && stands.Scope.Generation == query.Generation,
-                PlacementAssetResolveResultResolvedPlacementAsset placement => query.Kind == EntityReadKind.PlacementAssetResolve &&
+                ActiveModsResultActiveMods mods => query.Kind == EntityReadKind.ActiveMods && mods.Offset == query.PageOffset &&
+                    mods.Scope.InstanceId == query.InstanceId && mods.Scope.Generation == query.Generation,
+                AssetSearchResultAssetSearch assets => query.Kind == EntityReadKind.AssetSearch && assets.Offset == query.PageOffset &&
+                    assets.Scope.InstanceId == query.InstanceId && assets.Scope.Generation == query.Generation,
+                PlacementAssetResolveResultV3ResolvedPlacementAsset placement => query.Kind == EntityReadKind.PlacementAssetResolve &&
                     placement.Scope.InstanceId == query.InstanceId && placement.Scope.Generation == query.Generation &&
                     placement.Asset.NativeId == query.NativeAssetId,
                 BuildingGarbageTransfersResultGarbageTransfers fleet => query.Kind == EntityReadKind.BuildingGarbageTransfers &&
@@ -583,7 +864,22 @@ namespace SkylinesLink.Application.Observation
             TransportOutsideResult outside => ContractCodec.EncodeTransportOutsideResult(outside),
             TransportStopsResultV2 stops => ContractCodec.EncodeTransportStopsResultV2(stops),
             TransportTaxiStandsResult stands => ContractCodec.EncodeTransportTaxiStandsResult(stands),
-            PlacementAssetResolveResult placement => ContractCodec.EncodePlacementAssetResolveResult(placement),
+            Func<CatalogResult> package => package() is { } report && MatchesMod(work.Query.Inspection!, report)
+                ? ContractCodec.EncodeCatalogResult(report) : UnavailableResult("CAPTURE_FAILED"),
+            CatalogResult value => ContractCodec.EncodeCatalogResult(value),
+            NodesResult value => ContractCodec.EncodeNodesResult(value),
+            NetworksResult value => ContractCodec.EncodeNetworksResult(value),
+            LightsResult value => ContractCodec.EncodeLightsResult(value),
+            TrafficResult value => ContractCodec.EncodeTrafficResult(value),
+            AnarchyResult value => ContractCodec.EncodeAnarchyResult(value),
+            BulldozerResult value => ContractCodec.EncodeBulldozerResult(value),
+            MoveResult value => ContractCodec.EncodeMoveResult(value),
+            BuilderResult value => ContractCodec.EncodeBuilderResult(value),
+            PlacementResult value => ContractCodec.EncodePlacementResult(value),
+            PlacemakerResult pm => ContractCodec.EncodePlacemakerResult(pm),
+            ActiveModsResult mods => ContractCodec.EncodeActiveModsResult(mods),
+            AssetSearchResult assets => ContractCodec.EncodeAssetSearchResult(assets),
+            PlacementAssetResolveResultV3 placement => ContractCodec.EncodePlacementAssetResolveResultV3(placement),
             BuildingGarbageTransfersResult transfers => ContractCodec.EncodeBuildingGarbageTransfersResult(transfers),
             BuildingUpgradesResult upgrades => ContractCodec.EncodeBuildingUpgradesResult(upgrades),
             BuildingUpgradePreflightResult preflight => ContractCodec.EncodeBuildingUpgradePreflightResult(preflight),

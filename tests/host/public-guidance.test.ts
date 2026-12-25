@@ -2,22 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { InMemoryTransport, type CallToolResult } from '@modelcontextprotocol/server';
 import { capabilities, schemaIds, requireContract } from '../../contracts/ts/index.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { createMcpServer } from '../../src/host/src/mcp/server.ts';
-import { WorkBudget } from '../../src/host/src/tool-handlers.ts';
+import { createToolHandlers, WorkBudget } from '../../src/host/src/tool-handlers.ts';
 import { runCli } from '../../src/host/src/composition/cli.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
+import { guideTranslations } from '../../src/host/src/guidance/content.ts';
 import { LocalReads } from '../../src/host/src/guidance/local-reads.ts';
 import { measureJson } from '../../src/host/src/shared/json-budget.ts';
 import { probeLimits } from '../../src/host/src/shared/limits.ts';
 import { maximumToolPageBytes } from '../../src/host/src/mcp/tool-pages.ts';
 import { productVersion } from '../../src/host/src/shared/identity.ts';
-import type { LandStateV2, LandQuery } from '../../contracts/ts/index.ts';
+import type { GuidanceSearchResult, LandStateV2, LandQuery } from '../../contracts/ts/index.ts';
 import { requireProgression } from '../../src/host/src/game-client/progression-result.ts';
+import { bindGameRead } from '../../src/host/src/game-client/game-read.ts';
 import { requireLandState } from '../../src/host/src/game-client/land-result.ts';
 import { requireDevelopmentNodePage } from '../../src/host/src/game-client/development-node-result.ts';
 
@@ -34,7 +37,7 @@ test('建造目录的资产来源页在两份 MCP 投影内保留完整字段', 
     })) } };
   const page = { kind: 'page', scope, group: ref, offset: 2147483600, totalSlots: 2147483647,
     entries: Array.from({ length: 11 }, () => entry), next: { offset: 2147483611, membership: 'a'.repeat(64) } };
-  requireContract(schemaIds.PlacementAssetsPageV2, page);
+  requireContract(schemaIds.PlacementAssetsPageV4, page);
   measureJson({ jsonrpc: '2.0', id: '\u0001'.repeat(128), result: { structuredContent: page,
     content: [{ type: 'text', text: JSON.stringify(page) }] } }, probeLimits);
 });
@@ -120,7 +123,7 @@ test('发展树最大页面的重复 MCP 文本和 JSON 回包仍在普通额度
     content: [{ type: 'text', text: JSON.stringify(page) }] } }, probeLimits);
 });
 
-test('购地报价拒绝重复实体、错误结算资格及其他存档加载代次', () => {
+test('购地报价拒绝重复实体、错误结算资格及其他存档加载代次', async () => {
   const scope = { instanceId: 'land-fixture', generation: '3' };
   const query: LandQuery = { kind: 'quote', scope };
   const tile = { entityIndex: 29, entityVersion: 3 };
@@ -131,7 +134,9 @@ test('购地报价拒绝重复实体、错误结算资格及其他存档加载�
   assert.throws(() => requireLandState(query, { ...quote, selection: [tile, tile] }), { code: 'INVALID_GAME_RESULT' });
   assert.throws(() => requireLandState(query, { ...quote, restrictions: ['UNLIMITED_MONEY', 'UNLIMITED_MONEY'] }), { code: 'INVALID_GAME_RESULT' });
   assert.throws(() => requireLandState(query, { ...quote, remainingPermits: 0 }), { code: 'INVALID_GAME_RESULT' });
-  assert.throws(() => requireLandState(query, { ...quote, scope: { ...scope, generation: '4' } }), { code: 'INVALID_GAME_RESULT' });
+  const read = bindGameRead(capabilities.find(item => item.id === 'progression.land.get')!)!;
+  await assert.rejects(read({ call: async () => ({ ...quote, scope: { ...scope, generation: '4' } }) },
+    query, new AbortController().signal), { code: 'INVALID_GAME_RESULT' });
   requireLandState(query, { ...quote, remainingPermits: 0, cost: null, upkeepChange: null, restrictions: ['NO_CURRENT_PERMITS'] });
   const pageQuery: LandQuery = { kind: 'tiles', scope, afterEntityIndex: 22, limit: 1 };
   const page: LandStateV2 = { kind: 'tiles', scope, entries: [{ ...tile, owned: false, initial: false, center: { x: 4, z: -3 } }],
@@ -213,7 +218,7 @@ async function verifyDescriptions(client: Client, descriptions: typeof capabilit
   }
 }
 
-async function exercise(client: Client, descriptions: typeof capabilities = []) {
+async function exercise(client: Client, language: 'en' | 'zh-CN', descriptions: typeof capabilities = []) {
   let page = await client.request({ method: 'tools/list', params: {} });
   assert.ok(page.nextCursor, 'a catalogue above one setup reply advertises the next page');
   for (const name of [...localNames, 'skylines_context', 'skylines_city_overview'])
@@ -229,139 +234,24 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
   }
   await assert.rejects(client.listTools({ cursor: 'invalid-catalogue-cursor' }));
   // Product-discovery tests cover SDK aggregation on each transport.
-  const bindings = [
-    ['system.context', 'skylines_context', 'read'], ['operations.get', 'skylines_operation_get', 'read'],
-    ['system.resources.get', 'skylines_system_resources_get', 'read'],
-    ['game.maps.list', 'skylines_new_game_maps_list', 'read'],
-    ['game.new', 'skylines_new_game_start', 'write'],
-    ['game.launch', 'skylines_game_launch', 'write'],
-    ['game.launch.get', 'skylines_game_launch_get', 'read'],
-    ['game.launch.release', 'skylines_game_launch_release', 'write'],
-    ['game.launch.presentation.get', 'skylines_game_launch_presentation_get', 'read'],
-    ['game.exit', 'skylines_game_exit', 'write'],
-    ['simulation.speed.set', 'skylines_simulation_speed_set', 'write'],
-    ['simulation.advance', 'skylines_simulation_advance', 'write'],
-    ['simulation.advance.cancel', 'skylines_simulation_advance_cancel', 'write'],
-    ['saves.create', 'skylines_save_create', 'write'],
-    ['saves.overwrite', 'skylines_save_overwrite', 'write'],
-    ['saves.overwrite.recover', 'skylines_save_overwrite_recover', 'write'],
-    ['saves.list', 'skylines_saves_list', 'read'],
-    ['saves.local.fingerprint', 'skylines_local_save_fingerprint', 'read'],
-    ['saves.continue.get', 'skylines_continue_game_get', 'read'],
-    ['saves.continue', 'skylines_continue_game', 'write'],
-    ['saves.autosave.get', 'skylines_autosave_get', 'read'],
-    ['saves.autosave.set', 'skylines_autosave_set', 'write'],
-    ['saves.reopen', 'skylines_save_reopen', 'write'],
-    ['guidance.search', 'skylines_guidance_search', 'read'], ['guidance.get', 'skylines_guidance_get', 'read'],
-    ['capabilities.search', 'skylines_capability_search', 'read'],
-    ['capabilities.describe', 'skylines_capability_describe', 'read'],
-    ['tasks.context.issue', 'skylines_task_context_issue', 'write'],
-    ['tasks.create', 'skylines_task_create', 'write'], ['tasks.create.get', 'skylines_task_create_get', 'read'],
-    ['tasks.goal.get', 'skylines_task_goal_get', 'read'],
-    ['tasks.resume.get', 'skylines_task_resume_get', 'read'],
-    ['tasks.goal.revise', 'skylines_task_goal_revise', 'write'], ['tasks.goal.revise.get', 'skylines_task_goal_revise_get', 'read'],
-    ['tasks.list', 'skylines_tasks_list', 'read'],
-    ['tasks.stop', 'skylines_task_stop', 'write'], ['tasks.stop.get', 'skylines_task_stop_decision_get', 'read'],
-    ['system.modules.get', 'skylines_module_runtime_get', 'read'],
-    ['city.overview', 'skylines_city_overview', 'read'],
-    ['zoning.types.list', 'skylines_zoning_types_list', 'read'],
-    ['workplaces.get', 'skylines_workplaces_get', 'read'],
-    ['zoning.cells.get', 'skylines_zoning_cells_get', 'read'],
-    ['zoning.lots.get', 'skylines_zoning_lots_get', 'read'],
-    ['zoning.lot.assets.list', 'skylines_zoning_lot_assets_list', 'read'],
-    ['zoning.lot.buildings.get', 'skylines_zoning_lot_buildings_get', 'read'],
-    ['city.demand.get', 'skylines_city_demand_get', 'read'],
-    ['city.demographics.get', 'skylines_city_demographics_get', 'read'],
-    ['utilities.overview.get', 'skylines_utility_overview_get', 'read'],
-    ['utilities.edge.get', 'skylines_utility_edge_get', 'read'],
-    ['utilities.facility.get', 'skylines_utility_facility_get', 'read'],
-    ['utilities.outside.list', 'skylines_utility_outside_list', 'read'],
-    ['industry.resources.get', 'skylines_industry_resources_get', 'read'],
-    ['industry.company.get', 'skylines_industry_company_get', 'read'],
-    ['industry.supply.get', 'skylines_industry_supply_get', 'read'],
-    ['zoning.paint.preflight', 'skylines_zoning_paint_preflight', 'read'],
-    ['zoning.paint', 'skylines_zoning_paint', 'write'],
-    ['simulation.progress.get', 'skylines_simulation_progress_get', 'read'],
-    ['milestones.get', 'skylines_milestone_get', 'read'],
-    ['milestones.close', 'skylines_milestone_close', 'write'],
-    ['progression.get', 'skylines_progression_get', 'read'],
-    ['progression.land.get', 'skylines_land_get', 'read'],
-    ['progression.land.purchase', 'skylines_land_purchase', 'write'],
-    ['progression.development.list', 'skylines_development_nodes_list', 'read'],
-    ['progression.development.unlock', 'skylines_development_node_unlock', 'write'],
-    ['buildings.inspect', 'skylines_building_inspect', 'read'],
-    ['buildings.infrastructure.get', 'skylines_building_infrastructure_get', 'read'],
-    ['buildings.service-status.get', 'skylines_building_service_status_get', 'read'],
-    ['buildings.search', 'skylines_buildings_search', 'read'],
-    ['buildings.service-districts.get', 'skylines_building_service_districts_get', 'read'],
-    ['districts.list', 'skylines_districts_list', 'read'],
-    ['economy.budget.get', 'skylines_economy_budget_get', 'read'],
-    ['economy.loan.get', 'skylines_economy_loan_get', 'read'],
-    ['city.policies.get', 'skylines_city_policies_get', 'read'],
-    ['city.policies.set', 'skylines_city_policies_set', 'write'],
-    ['economy.parking.get', 'skylines_economy_parking_get', 'read'],
-    ['economy.services.get', 'skylines_economy_services_get', 'read'],
-    ['economy.taxes.get', 'skylines_economy_taxes_get', 'read'],
-    ['economy.loan.set', 'skylines_economy_loan_set', 'write'],
-    ['economy.services.budget.set', 'skylines_economy_service_budget_set', 'write'],
-    ['economy.services.fee.set', 'skylines_economy_service_fee_set', 'write'],
-    ['economy.taxes.set', 'skylines_economy_tax_set', 'write'],
-    ['transport.lines.list', 'skylines_transport_lines_list', 'read'],
-    ['transport.line.waypoints.get', 'skylines_transport_line_waypoints_get', 'read'],
-    ['transport.line.segments.get', 'skylines_transport_line_segments_get', 'read'],
-    ['transport.segment.path.get', 'skylines_transport_segment_path_get', 'read'],
-    ['transport.stop.lines.get', 'skylines_transport_stop_lines_get', 'read'],
-    ['transport.line.modes.list', 'skylines_transport_line_modes_list', 'read'],
-    ['transport.line.vehicles.get', 'skylines_transport_line_vehicles_get', 'read'],
-    ['transport.line.vehicle-options.get', 'skylines_transport_line_vehicle_options_get', 'read'],
-    ['transport.line.settings.get', 'skylines_transport_line_settings_get', 'read'],
-    ['transport.line.fare.set', 'skylines_transport_line_fare_set', 'write'],
-    ['transport.line.delete', 'skylines_transport_line_delete', 'write'],
-    ['transport.line.color.set', 'skylines_transport_line_color_set', 'write'],
-    ['transport.line.service.set', 'skylines_transport_line_service_set', 'write'],
-    ['transport.line.vehicle-count.set', 'skylines_transport_line_vehicle_count_set', 'write'],
-    ['transport.line.vehicle-selection.set', 'skylines_transport_line_vehicle_selection_set', 'write'],
-    ['transport.outside.list', 'skylines_transport_outside_list', 'read'],
-    ['transport.stops.list', 'skylines_transport_stops_list', 'read'],
-    ['transport.route.preflight', 'skylines_transport_route_preflight', 'read'],
-    ['transport.taxi.stands.list', 'skylines_transport_taxi_stands_list', 'read'],
-    ['buildings.garbage-transfers.get', 'skylines_building_garbage_transfers_get', 'read'],
-    ['buildings.service-district.set', 'skylines_building_service_district_set', 'write'],
-    ['buildings.service-policy.set', 'skylines_building_service_policy_set', 'write'],
-    ['buildings.upgrades.list', 'skylines_building_upgrades_list', 'read'],
-    ['buildings.upgrades.preflight', 'skylines_building_upgrade_preflight', 'read'],
-    ['buildings.upgrades.definition.get', 'skylines_building_upgrade_definition_get', 'read'],
-    ['buildings.upgrades.install', 'skylines_building_upgrade_install', 'write'],
-    ['assets.placement.list', 'skylines_placement_assets_list', 'read'],
-    ['assets.placement.resolve', 'skylines_placement_asset_resolve', 'read'],
-    ['buildings.placement.preflight', 'skylines_building_placement_preflight', 'read'],
-    ['buildings.placement.definition.get', 'skylines_building_definition_get', 'read'],
-    ['buildings.build', 'skylines_building_build', 'write'],
-    ['buildings.relocate', 'skylines_building_relocate', 'write'],
-    ['buildings.relocation.definition.get', 'skylines_building_relocation_definition_get', 'read'],
-    ['objects.name.get', 'skylines_object_name_get', 'read'],
-    ['objects.name.set', 'skylines_object_name_set', 'write'],
-    ['network.edge.get', 'skylines_network_edge_get', 'read'],
-    ['network.road.zoning.preflight', 'skylines_road_zoning_preflight', 'read'],
-    ['network.road.zoning.set', 'skylines_road_zoning_set', 'write'],
-    ['network.edges.search', 'skylines_network_edges_search', 'read'],
-    ['network.road.definition.get', 'skylines_road_definition_get', 'read'],
-    ['network.road.build', 'skylines_road_build', 'write'],
-    ['network.asset.get', 'skylines_network_asset_get', 'read'],
-    ['network.node.get', 'skylines_network_node_get', 'read'],
-    ['network.lane.get', 'skylines_network_lane_get', 'read'],
-  ] as const;
-  assert.deepEqual(paged.map(tool => tool.name).sort(), bindings.map(binding => binding[1]).sort());
-  for (const [id, name, effect] of bindings) {
-    const capability = capabilities.find(item => item.id === id)!;
-    assert.equal(capability.toolName, name); assert.equal(capability.effect, effect);
-    const tool = paged.find(item => item.name === name)!;
+  // The semantic lock pins the binding of every revision. Check the actual SDK projection against it.
+  const byName = new Map(paged.map(tool => [tool.name, tool]));
+  assert.equal(paged.length, capabilities.length);
+  for (const capability of capabilities) {
+    const { toolName, effect } = capability;
+    const tool = byName.get(toolName);
+    assert.ok(tool, toolName);
+    assert.equal(tool.description, capability.description);
     assert.equal(tool.annotations?.readOnlyHint, effect === 'read');
     assert.equal(tool.annotations?.destructiveHint, effect === 'write');
     assert.equal(tool.annotations?.idempotentHint, effect === 'read');
     assert.deepEqual(tool.inputSchema, listedSchema(capability.inputSchema));
     assert.deepEqual(tool.outputSchema, listedSchema(capability.outputSchema));
   }
+  await verifyDescriptions(client, descriptions);
+  // Discovery and the full set of positive/negative guide calls together
+  // exceed a single message window. Keep the production limit on both transports.
+  await delay(probeLimits.windowMs);
   const found = await call(client, 'skylines_capability_search', { match: '  SAVES.  ', effect: 'read' });
   requireContract(schemaIds.CapabilitySearchResult, found.structuredContent);
   const { tools, nextOffset } = found.structuredContent as { tools: { id: string; effect: string }[]; nextOffset: number | null };
@@ -373,11 +263,14 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
   requireContract(schemaIds.GuidanceSearchResult, browse.structuredContent);
   const search = browse.structuredContent as { sourceKind: string; language: string; query: string; truncated: boolean; results: { guideId: string; revision: string }[] };
   assert.equal(search.sourceKind, 'productGuide'); assert.equal(search.language, 'en');
-  assert.equal(search.query, ''); assert.equal(search.truncated, false); assert.equal(search.results.length, 6);
+  assert.equal(search.query, ''); assert.equal(search.truncated, false);
+  assert.deepEqual(search.results.map(item => item.guideId), guideTranslations.filter(item => item.language === 'en').map(item => item.guideId));
   const limited = await call(client, 'skylines_guidance_search', { limit: 1 });
   assert.equal((limited.structuredContent as { truncated: boolean }).truncated, true);
   assert.equal((limited.structuredContent as { results: unknown[] }).results.length, 1);
-  for (const item of search.results) for (const language of ['en', 'zh-CN']) {
+  // Exercise each full translation set on both transports, split by negotiated
+  // version so a fast catalogue run stays inside the ordinary rate limit.
+  for (const item of search.results) {
     const result = await call(client, 'skylines_guidance_get', { guideId: item.guideId, language });
     assert.notEqual(result.isError, true); requireContract(schemaIds.GuidanceDocument, result.structuredContent);
     const guide = result.structuredContent as { sourceKind: string; productVersion: string; language: string; revision: string };
@@ -388,9 +281,27 @@ async function exercise(client: Client, descriptions: typeof capabilities = []) 
   assert.ok((chinese.structuredContent as { results: unknown[] }).results.length > 0);
   const transport = await call(client, 'skylines_guidance_search', { query: '停车', language: 'zh-CN' });
   assert.ok((transport.structuredContent as { results: { guideId: string }[] }).results.some(item => item.guideId === 'transport-observation'));
+  for (const [query, language] of [['公交', 'zh-CN'], ['BUS', 'en']] as const) {
+    const guide = await call(client, 'skylines_guidance_search', { query, language });
+    const { results } = guide.structuredContent as { results: { guideId: string }[] };
+    assert.equal(results[0]?.guideId, 'transport-observation');
+    assert.ok(!results.some(item => item.guideId === 'operation-status' || item.guideId === 'module-runtime'));
+    const found = await call(client, 'skylines_capability_search', { match: query, effect: 'read' });
+    const { tools } = found.structuredContent as { tools: { id: string; effect: string }[] };
+    assert.ok(tools.every(tool => tool.effect === 'read'));
+    for (const id of ['transport.lines.list', 'transport.line.waypoints.get', 'transport.line.settings.get',
+      'transport.line.vehicles.get', 'transport.stops.list']) assert.ok(tools.some(tool => tool.id === id), id);
+  }
+  for (const [query, language] of [['缺水', 'zh-CN'], ['water', 'en']] as const) {
+    const guide = await call(client, 'skylines_guidance_search', { query, language, limit: 1 });
+    assert.equal((guide.structuredContent as { results: { guideId: string }[] }).results[0]?.guideId, 'water-supply');
+    const found = await call(client, 'skylines_capability_search', { match: query, effect: 'read' });
+    const { tools } = found.structuredContent as { tools: { id: string }[] };
+    for (const id of ['utilities.overview.get', 'buildings.infrastructure.get', 'utilities.edge.get'])
+      assert.ok(tools.some(tool => tool.id === id), id);
+  }
   const empty = await call(client, 'skylines_guidance_search', { query: 'no-such-public-guide-fixture' });
   assert.deepEqual((empty.structuredContent as { results: unknown[] }).results, []);
-  await verifyDescriptions(client, descriptions);
   for (const [name, args, code] of [
     ['skylines_guidance_get', { guideId: '../../private-file' }, 'GUIDANCE_NOT_FOUND'],
     ['skylines_capability_describe', { capabilityId: 'not.registered' }, 'CAPABILITY_NOT_FOUND'],
@@ -422,7 +333,7 @@ async function withStdioClient(modern: boolean, check: (client: Client) => Promi
 }
 
 for (const modern of [false, true]) test(`公共tools-only指引/完整声明：进程stdio ${modern ? '2026' : '2025'}离线可读`, { timeout: 15000 }, async () => {
-  await withStdioClient(modern, exercise);
+  await withStdioClient(modern, client => exercise(client, modern ? 'zh-CN' : 'en'));
   // The exhaustive describe pass uses separate connections. Large catalogues must
   // not make this fixture exceed the ordinary frame budget for a single session.
   const descriptions = capabilities.filter((_, index) => index % 2 === Number(modern));
@@ -441,8 +352,8 @@ for (const modern of [false, true]) test(`公共tools-only指引/完整声明：
     await client.connect(new StreamableHTTPClientTransport(host.url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
     assert.equal(client.getNegotiatedProtocolVersion(), modern ? '2026-07-28' : '2025-11-25');
     // HTTP checks the complete paged catalogue and the affected declarations.
-    await exercise(client, capabilities.filter(capability => capability.id === 'operations.get' ||
-      capability.id.startsWith('simulation.') || capability.id.startsWith('milestones.')));
+    await exercise(client, modern ? 'en' : 'zh-CN', capabilities.filter(capability => capability.id === 'operations.get' ||
+      capability.id.startsWith('simulation.') || capability.id.startsWith('milestones.') || capability.id.startsWith('mods.')));
     const launchId = { requestId: 'b'.repeat(32) };
     assert.equal(errorCode(await call(client, 'skylines_game_launch_get', launchId)), 'UNAUTHORIZED');
     assert.equal(calls, 1, 'only the explicit context read reaches the game client');
@@ -468,6 +379,33 @@ test('HTTP 对游戏读取统一验证 Read 权限，内置指引保持可用', 
     assert.notEqual((await call(client, 'skylines_guidance_search', {})).isError, true);
     assert.equal(calls, 0);
   } finally { try { await client.close(); } finally { await host.close(); } }
+});
+
+test('现场上下文按状态区分菜单、加载与城市，只接受同一来源的本地包指纹', async () => {
+  const menu = { productVersion, contractVersion: '6', instanceId: 'context-fixture', catalogRevision: '1',
+    gameState: 'menu', menuGeneration: '0', world: null };
+  const loading = { ...menu, gameState: 'loading', menuGeneration: null };
+  const world = { generation: '4', cityId: null, sourceSaveAssetId: null, sourceSaveProviderId: null, sourceSaveFingerprint: null };
+  const ready = { ...loading, gameState: 'ready', world };
+  const saved = { ...world, sourceSaveAssetId: 'b'.repeat(32), sourceSaveProviderId: 'local',
+    sourceSaveFingerprint: { bytes: 75000, sha256: 'c'.repeat(64) } };
+  let response: unknown;
+  const server = createMcpServer({ game: { call: async () => response, close: async () => {} } });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'context-test', version: '1' }, { capabilities: {} });
+  try {
+    await server.connect(serverTransport); await client.connect(clientTransport);
+    for (response of [menu, loading, { ...loading, gameState: 'unavailable' }, ready, { ...ready, world: saved },
+      { ...ready, world: { ...saved, sourceSaveProviderId: 'cloud:Steam', sourceSaveFingerprint: null } }])
+      assert.deepEqual((await call(client, 'skylines_context', {})).structuredContent, response);
+    for (response of [{ ...loading, world }, { ...ready, world: null }, { ...ready, menuGeneration: '1' },
+      { ...menu, menuGeneration: null }, { ...menu, menuGeneration: '9223372036854775808' },
+      { ...ready, world: { ...world, generation: '0' } },
+      { ...ready, world: { ...world, sourceSaveProviderId: 'local' } },
+      { ...ready, world: { ...saved, sourceSaveProviderId: 'cloud:Steam' } },
+      { ...ready, world: { ...saved, sourceSaveFingerprint: { ...saved.sourceSaveFingerprint, sha256: 'x'.repeat(64) } } }])
+      assert.equal(errorCode(await call(client, 'skylines_context', {})), 'INVALID_GAME_RESULT');
+  } finally { try { await client.close(); } finally { await server.close(); } }
 });
 
 test('地图列表允许有后续的空页，并拒绝越过请求窗口的游标', async () => {
@@ -560,7 +498,18 @@ test('存档分页保留同名存档资料，验证下一页的作用域、版�
     const empty = { ...page, offset, nextCursor: next, entries: [] };
     response = empty;
     assert.deepEqual((await call(client, 'skylines_saves_list', query)).structuredContent, empty);
+    const [cloud, reference, , local] = page.entries;
+    const mixed = [{ ...cloud, cloudCandidateVersion: null }, { ...reference, referenceCandidateVersion: null },
+      { ...local, readOnly: true }];
+    response = { ...empty, entries: mixed };
+    assert.deepEqual((await call(client, 'skylines_saves_list', query)).structuredContent, response);
     for (const invalid of [
+      { ...empty, entries: mixed, nextCursor: { ...next, offset: offset + 2 } },
+      { ...empty, entries: [{ ...cloud, referenceCandidateVersion: null }] },
+      { ...empty, entries: [{ ...local, cloudCandidateVersion: cloud!.cloudCandidateVersion }] },
+      { ...empty, entries: [{ ...reference, readOnly: false }] },
+      { ...empty, entries: [{ ...reference, referenceCandidateVersion: 'z'.repeat(64) }] },
+      { ...empty, entries: [{ ...cloud, cloudCandidateVersion: 'z'.repeat(64) }] },
       { ...empty, offset: offset - 1 },
       { ...empty, listVersion: 'b'.repeat(32), nextCursor: null },
       { ...empty, scope: { ...scope, generation: '4' }, nextCursor: null },
@@ -700,7 +649,8 @@ test('建筑需求保留零值、缺失分数和仓储指数，拒绝跨加载�
     residential: { low: 0, medium: 100, high: null }, commercial: 24, industrial: null, office: 41, storageBuildingIndex: 248 };
   let response: unknown = observed;
   let gameCalls = 0;
-  const server = createMcpServer({ game: { call: async (id, revision, args) => {
+  let authenticated = query.scope.instanceId;
+  const server = createMcpServer({ game: { get instanceId() { return authenticated; }, call: async (id, revision, args) => {
     gameCalls++;
     assert.equal(id, 'city.demand.get'); assert.equal(revision, '1'); assert.deepEqual(args, query);
     return response;
@@ -713,6 +663,9 @@ test('建筑需求保留零值、缺失分数和仓储指数，拒绝跨加载�
     assert.equal(errorCode(await call(client, 'skylines_city_demand_get', { scope: { ...query.scope, generation: '042' } })), 'INVALID_ARGUMENT');
     assert.equal(gameCalls, 0);
     assert.deepEqual((await read()).structuredContent, observed);
+    authenticated = 'different-game';
+    assert.equal(errorCode(await read()), 'INVALID_GAME_RESULT');
+    authenticated = query.scope.instanceId;
     for (const invalid of [
       { ...observed, scope: { ...query.scope, generation: '43' } },
       { ...observed, scope: { ...query.scope, instanceId: 'other-game' } },
@@ -774,6 +727,26 @@ test('继续游戏预览区分存档城市和运行会话，并核对回包作�
   } finally { try { await client.close(); } finally { await server.close(); } }
 });
 
+test('任务检查点的起始位置不受发现等待和传输改写影响', async () => {
+  const read = bindGameRead(capabilities.find(item => item.id === 'tasks.resume.get')!)!;
+  const request = { taskId: 'task-one', checkpointPage: { afterOperationId: 'save-b' } };
+  const pending = read({ instanceId: 'fixture', call: async (_, _revision, args) => {
+    await Promise.resolve();
+    const page = (args as typeof request).checkpointPage;
+    assert.equal(page.afterOperationId, 'save-b');
+    page.afterOperationId = 'save-a';
+    const checkpoint = { operationId: 'save-b', metadataAssetId: 'a'.repeat(32),
+      fingerprint: { bytes: 128, sha256: 'c'.repeat(64) } };
+    return { kind: 'found', taskId: 'task-one', goalRevision: 2, controlVersion: 1, activity: 'open',
+      latestSaveOperationId: 'save-b', loadBinding: 'current', current: { instanceId: 'fixture', generation: '3', state: 'ready' },
+      taskOriginRelation: 'sameCity', save: { kind: 'verified', ...checkpoint, boundGoalRevision: 1,
+        currentVersionMatch: 'differentAsset', taskOriginRelation: 'sameLoad' },
+      checkpointPage: { nextAfterOperationId: null, items: [{ ...checkpoint, name: 'Previous save', goalRevision: 1 }] } };
+  } }, request, new AbortController().signal);
+  request.checkpointPage.afterOperationId = 'save-c';
+  await assert.rejects(pending, { code: 'INVALID_GAME_RESULT' });
+});
+
 test('任务接续回包必须对应原任务和所选保存回执', async () => {
   const query = { taskId: 'task-one', saveOperationId: 'save-one' };
   const found = { kind: 'found', taskId: query.taskId, goalRevision: 2, controlVersion: 1, activity: 'open',
@@ -784,7 +757,7 @@ test('任务接续回包必须对应原任务和所选保存回执', async () =>
       fingerprint: { bytes: 1024, sha256: 'b'.repeat(64) } } };
   let response: unknown = found;
   let expectedQuery: { taskId: string; saveOperationId?: string; checkpointPage?: { afterOperationId?: string } } = query;
-  const server = createMcpServer({ game: { call: async (id, revision, args) => {
+  const server = createMcpServer({ game: { instanceId: 'fixture', call: async (id, revision, args) => {
     assert.equal(id, 'tasks.resume.get'); assert.equal(revision, '6'); assert.deepEqual(args, expectedQuery);
     return response;
   }, close: async () => {} } });
@@ -796,7 +769,14 @@ test('任务接续回包必须对应原任务和所选保存回执', async () =>
     const adopted = { ...found, loadBinding: 'current' };
     response = adopted;
     assert.deepEqual((await call(client, 'skylines_task_resume_get', query)).structuredContent, adopted);
-    for (const invalid of [{ ...found, taskId: 'other-task' }, { ...found, save: { ...found.save, operationId: 'other-save' } },
+    const otherSave = { ...found, loadBinding: 'verifiedCheckpoint',
+      save: { ...found.save, currentVersionMatch: 'differentAsset' } };
+    response = otherSave;
+    assert.deepEqual((await call(client, 'skylines_task_resume_get', query)).structuredContent, otherSave);
+    for (const invalid of [{ ...found, current: { ...found.current, instanceId: 'old-instance' } },
+      { ...found, current: { ...found.current, generation: '003' } },
+      { ...found, save: { ...found.save, fingerprint: { ...found.save.fingerprint, sha256: 'Z'.repeat(64) } } },
+      { ...found, taskId: 'other-task' }, { ...found, save: { ...found.save, operationId: 'other-save' } },
       { ...found, save: null }, { ...adopted, current: { ...found.current, state: 'loading' } },
       { ...adopted, taskOriginRelation: 'differentCity' }, { ...found, activity: 'stopped', loadBinding: 'verifiedCheckpoint' }]) {
       response = invalid;
@@ -808,7 +788,14 @@ test('任务接续回包必须对应原任务和所选保存回执', async () =>
     const assetOnly = { ...found, save: { ...found.save, currentVersionMatch: 'assetOnly' } };
     response = assetOnly;
     assert.deepEqual((await call(client, 'skylines_task_resume_get', expectedQuery)).structuredContent, assetOnly);
+    const confirmed = { ...found, loadBinding: 'verifiedCheckpoint',
+      save: { ...found.save, boundGoalRevision: found.goalRevision } };
+    response = confirmed;
+    assert.deepEqual((await call(client, 'skylines_task_resume_get', expectedQuery)).structuredContent, confirmed);
     for (const invalid of [
+      { ...assetOnly, loadBinding: 'verifiedCheckpoint' },
+      { ...found, loadBinding: 'verifiedCheckpoint' },
+      { ...found, taskOriginRelation: 'differentCity' },
       { ...assetOnly, current: { ...assetOnly.current, state: 'loading' } },
       { ...assetOnly, save: { ...assetOnly.save, boundGoalRevision: null } },
       { ...found, save: { ...found.save, currentVersionMatch: 'differentVersion' } },
@@ -853,6 +840,26 @@ test('任务接续回包必须对应原任务和所选保存回执', async () =>
     response = listed;
     assert.equal(errorCode(await call(client, 'skylines_task_resume_get', expectedQuery)), 'INVALID_GAME_RESULT');
   } finally { try { await client.close(); } finally { await server.close(); } }
+});
+
+test('异步连接期间保留已验证的分区边界和原提交键', async () => {
+  const capability = capabilities.find(c => c.id === 'zoning.paint')!;
+  const input = { submissionKey: { writeContextId: 'fixture', requestId: 'original' },
+    selection: { scope: { instanceId: 'fixture', generation: '1' }, target: null,
+      points: [{ x: 0, z: 0 }, { x: 24, z: 0 }, { x: 24, z: 16 }] }, candidateVersion: 'a'.repeat(64) };
+  assert.ok(capability.validateInput(input).valid);
+  const expected = structuredClone(input);
+  let sent: unknown;
+  const handler = createToolHandlers({ game: { async call(_id, _revision, args) {
+    await Promise.resolve();
+    sent = args;
+    return { submissionKey: expected.submissionKey, operationId: 'op', acceptance: 'pending' };
+  } } }, (_value, isError) => isError)(capability);
+  const pending = handler(input, { mcpReq: { id: 1, signal: new AbortController().signal } });
+  input.selection.points[1]!.x = 200;
+  input.submissionKey.requestId = 'changed';
+  assert.equal(await pending, false);
+  assert.deepEqual(sent, expected);
 });
 
 for (const [capability, expectedRevision, tool, input] of [
@@ -937,6 +944,24 @@ test('云档与参考档经公开 MCP 保留所选来源、候选版本和原提
       assert.deepEqual((await call(client, 'skylines_save_reopen', query)).structuredContent,
         { acceptance: 'confirmed', operationId: 'chosen-load', submissionKey: query.submissionKey });
   } finally { try { await client.close(); } finally { await server.close(); } }
+});
+
+test('中英文限帧推进检索直接给出所有必填参数和取消入口', () => {
+  const local = new LocalReads(capabilities, productVersion);
+  const search = local.resolve(capabilities.find(c => c.id === 'guidance.search')!)!;
+  const advance = capabilities.find(c => c.id === 'simulation.advance')!;
+  const cancel = capabilities.find(c => c.id === 'simulation.advance.cancel')!;
+  const required = advance.inputSchema.required;
+  assert.ok(Array.isArray(required));
+  for (const [query, language] of [['限帧推进', 'zh-CN'], ['bounded advance', 'en']] as const) {
+    const { results } = search({ query, language, limit: 1 }) as GuidanceSearchResult;
+    const guide = guideTranslations.find(g => g.language === language && g.guideId === results[0]?.guideId);
+    assert.ok(guide);
+    const instruction = guide.bodyMarkdown.split('\n').find(line => line.includes('`' + advance.toolName + '`'));
+    assert.ok(instruction);
+    for (const field of required) assert.ok(instruction.includes('`' + field + '`'), field);
+    assert.ok(guide.bodyMarkdown.includes(cancel.toolName));
+  }
 });
 
 test('检索按当前连接过滤再分页，保留工具次序，不泄露隐藏能力', () => {

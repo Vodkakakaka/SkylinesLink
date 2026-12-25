@@ -1,20 +1,11 @@
 import type { LandQuery, LandStateV2 } from '@skylineslink/contracts';
 import { isLowerHex256 } from './auth-proof.ts';
-import { validReadScope } from './read-scope.ts';
 import { GameClientError } from './game-client.ts';
 
-export function copyLandQuery(query: LandQuery): LandQuery {
-  if (!validReadScope(query.scope))
-    throw new GameClientError('INVALID_ARGUMENT', '购地查询的加载代次无效。');
-  return { ...query, scope: { ...query.scope } };
-}
-
 export function requireLandState(query: LandQuery, result: LandStateV2): void {
-  const invalid = () => new GameClientError('INVALID_GAME_RESULT', '地块、报价或加载代次与查询不一致。');
+  const invalid = () => new GameClientError('INVALID_GAME_RESULT', '地块或报价与查询不一致。');
   if (result.kind === 'unavailable') return;
-  const { scope } = result;
-  if (result.kind !== query.kind || scope.instanceId !== query.scope.instanceId || scope.generation !== query.scope.generation)
-    throw invalid();
+  if (result.kind !== query.kind) throw invalid();
 
   if (result.kind === 'tiles' && query.kind === 'tiles') {
     const { entries, nextAfterEntityIndex } = result;

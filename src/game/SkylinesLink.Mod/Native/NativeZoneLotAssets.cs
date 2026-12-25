@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using Colossal.Entities;
-using Colossal.IO.AssetDatabase;
 using Game;
 using Game.Buildings;
 using Game.Common;
@@ -81,7 +80,7 @@ namespace SkylinesLink.Mod.Native
                     Density = entities.TryGetComponent<ZonePropertiesData>(zoneEntity, out var properties)
                         ? PropertyUtils.GetZoneDensity(zone, properties) switch { ZoneDensity.Low => "low", ZoneDensity.Medium => "medium", ZoneDensity.High => "high", _ => "unknown" }
                         : "unknown",
-                    Locked = entities.HasEnabledComponent<Locked>(zoneEntity), ContentAvailable = Content(entities, prefabs, zoneEntity, zonePrefab) },
+                    Locked = entities.HasEnabledComponent<Locked>(zoneEntity), ContentAvailable = NativePlacementAssets.ContentAvailable(entities, prefabs, zoneEntity, zonePrefab) },
                 HeightAllowanceMeters = allowance, CornerLeft = left, CornerRight = right,
                 RoadInputsReady = road != Entity.Null && entities.HasBuffer<Game.Net.ResourceAvailability>(road) && entities.HasComponent<Game.Net.LandValue>(road),
                 Assets = assets
@@ -163,31 +162,12 @@ namespace SkylinesLink.Mod.Native
                 LeftAccess = (building.m_Flags & Game.Prefabs.BuildingFlags.LeftAccess) != 0,
                 RightAccess = (building.m_Flags & Game.Prefabs.BuildingFlags.RightAccess) != 0,
                 Storage = entities.HasComponent<WarehouseData>(entity), Locked = entities.HasEnabledComponent<Locked>(entity),
-                ContentAvailable = prefab == null ? null : Content(entities, prefabs, entity, prefab)
+                ContentAvailable = prefab == null ? null : NativePlacementAssets.ContentAvailable(entities, prefabs, entity, prefab)
             };
         }
 
         private static string? Theme(PrefabBase prefab) => NativeTextFact.Read(() =>
             prefab.TryGet<ThemeObject>(out var theme) ? theme.m_Theme?.name : null, 128).Value;
-
-        private static bool? Content(EntityManager entities, PrefabSystem prefabs, Entity entity, PrefabBase prefab)
-        {
-            try
-            {
-                if (entities.TryGetComponent<ContentPrerequisiteData>(entity, out var declaration) && declaration.m_ContentPrerequisite != Entity.Null)
-                {
-                    if (!NativePlacementAssets.TryGetRegistered(entities, prefabs, declaration.m_ContentPrerequisite, out var registered) ||
-                        registered is not ContentPrefab content) return null;
-                    if (!content.IsAvailable()) return false;
-                }
-                else if (prefab.TryGet<ContentPrerequisite>(out _)) return null;
-                if (!prefab.isSubscribedMod) return true;
-                string? platformId = prefab.asset?.GetMeta().platformID;
-                if (string.IsNullOrEmpty(platformId)) return null;
-                return (prefab.asset?.database?.dataSource as ParadoxModsDataSource)?.ContainsActiveMod(platformId!);
-            }
-            catch (Exception) { return null; }
-        }
 
         private static ZoneLotAssetsResult Failure(string reason) => new ZoneLotAssetsResultUnavailable { Kind = "unavailable", Reason = reason };
     }

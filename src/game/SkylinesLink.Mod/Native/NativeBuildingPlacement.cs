@@ -119,7 +119,7 @@ namespace SkylinesLink.Mod.Native
         private static BuildingPlacementPreflightV2ObservedTemplateUnavailable TemplateUnavailable(string reason) =>
             new BuildingPlacementPreflightV2ObservedTemplateUnavailable { Kind = "unavailable", Reason = reason };
 
-        private static BuildingPlacementPreflightV2ObservedTerrain ReadTerrain(World world, float3 position)
+        internal static BuildingPlacementPreflightV2ObservedTerrain ReadTerrain(World world, float3 position)
         {
             if (world.GetExistingSystemManaged<TerrainSystem>() is not { } source) return new BuildingPlacementPreflightV2ObservedTerrain { State = "unavailable" };
             // Read the current completed CPU heightmap without waiting on GPU readback.
@@ -150,7 +150,7 @@ namespace SkylinesLink.Mod.Native
             return depth;
         }
 
-        private static BuildingPlacementPreflightV2ObservedTile ReadTile(World world, float2 point)
+        internal static BuildingPlacementPreflightV2ObservedTile ReadTile(World world, float2 point)
         {
             var result = new BuildingPlacementPreflightV2ObservedTile { State = "unavailable" };
             if (world.GetExistingSystemManaged<AreaSearch>() is not { Enabled: true } areas) return result;

@@ -2,7 +2,7 @@ import { Transform, type Writable, type Readable, type TransformCallback } from 
 import { finished } from 'node:stream/promises';
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import { deserializeMessage } from '@modelcontextprotocol/server';
-import { createMcpServer } from '../server.ts';
+import { createMcpServerFactory } from '../server.ts';
 import { WorkBudget, type HostOptions } from '../../tool-handlers.ts';
 import { BoundedTransport } from './bounded-transport.ts';
 import { checkRawJson } from '../../shared/json-budget.ts';
@@ -111,7 +111,8 @@ export function startStdioHost(options: HostOptions, input: Readable, output: Wr
   };
   const inner = new StdioServerTransport(lines, output, { maxBufferSize: limits.messageBytes + 1 });
   const transport = new BoundedTransport(inner, limits, owner, classifier);
-  const handle = serveStdio(() => createMcpServer({ ...options, workBudget, lifecycle: transport.lifecycle }), { transport, maxSubscriptions: 1, onerror: () => {} });
+  const createServerForRequest = createMcpServerFactory({ ...options, workBudget, lifecycle: transport.lifecycle });
+  const handle = serveStdio(createServerForRequest, { transport, maxSubscriptions: 1, onerror: () => {} });
   let closed: Promise<void> | undefined;
   let resolved!: () => void, rejected!: (error: unknown) => void;
   const completion = new Promise<void>((resolve, reject) => { resolved = resolve; rejected = reject; });

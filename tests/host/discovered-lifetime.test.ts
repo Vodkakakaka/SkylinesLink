@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as immediate } from 'node:timers/promises';
+import { productCapability } from '../../src/host/src/catalog/catalog.ts';
+import { bindGameRead } from '../../src/host/src/game-client/game-read.ts';
 import { DiscoveredGameClient, type LiveGameConnection } from '../../src/host/src/game-client/discovered-game-client.ts';
 import { GameClientError } from '../../src/host/src/game-client/game-client.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
@@ -41,7 +43,25 @@ function fixture(phase: 'discovery' | 'connect') {
     counts: () => ({ discoveries, connections, calls, closes }), connectingSignal: () => connectingSignal };
 }
 
-test('资源采样只接受当前认证实例，拒绝错绑后同一连接仍可读', async () => {
+test('发现与实际连接的游戏或发行不一致时，释放错误连接且不发送请求', async () => {
+  for (const changed of [{ instanceId: 'other-game' }, { processId: 4202 }, { coreManifestSha256: 'b'.repeat(64) }]) {
+    const found = { ...connection, processId: 4201 };
+    let calls = 0, closes = 0;
+    const game = new DiscoveredGameClient(selection, {
+      discover: async () => found,
+      connect: async () => ({ connection: { ...found, ...changed }, usage: { closed: false },
+        async call() { calls++; }, async close() { closes++; } }),
+    });
+    try {
+      await assert.rejects(game.call('system.context', '6', {}, signal()),
+        (error: unknown) => error instanceof GameClientError && error.code === 'INSTANCE_CHANGED');
+    } finally { await game.close(); }
+    assert.equal(calls, 0);
+    assert.equal(closes, 1);
+  }
+});
+
+test('资源和上下文只接受当前认证实例，拒绝错绑后同一连接仍可读', async () => {
   const sample = {
     instanceId: connection.instanceId, sampledAtUnixMs: 1700000000000,
     systemLogicalProcessors: 32, processAffinityLogicalProcessors: null,
@@ -62,19 +82,23 @@ test('资源采样只接受当前认证实例，拒绝错绑后同一连接仍�
   try {
     await assert.rejects(game.call('system.resources.get', '2', {}, signal()),
       (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+    await assert.rejects(game.call('system.context', '6', {}, signal()),
+      (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
     result = sample;
     assert.equal(await game.call('system.resources.get', '2', {}, signal()), sample);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
   } finally { await game.close(); }
 });
 
 test('同进程接管走当前认证连接，必须返回原启动 ID', async () => {
   const requestId = 'c'.repeat(32);
+  const controller = new AbortController();
   let receipt = { requestId: 'd'.repeat(32), status: 'released' };
   const game = new DiscoveredGameClient(selection, {
     discover: async () => connection,
     connect: async () => ({ connection, usage: { closed: false }, async call(id, revision, args) {
       assert.deepEqual([id, revision, args], ['game.launch.release', '1', { requestId }]);
+      if (receipt.requestId === requestId && receipt.status === 'released') controller.abort();
       return receipt;
     }, async close() {} }),
   });
@@ -84,7 +108,8 @@ test('同进程接管走当前认证连接，必须返回原启动 ID', async ()
     receipt = { requestId, status: 'pending' };
     assert.deepEqual(await game.call('game.launch.release', '1', { requestId }, signal()), receipt);
     receipt = { requestId, status: 'released' };
-    assert.deepEqual(await game.call('game.launch.release', '1', { requestId }, signal()), receipt);
+    assert.deepEqual(await game.call('game.launch.release', '1', { requestId }, controller.signal), receipt,
+      '接管已经确认，迟到的取消不能改成未执行');
   } finally { await game.close(); }
 });
 
@@ -164,6 +189,23 @@ test('管道失败原因未知时不让后续调用改接另一实例', async ()
   } finally { await game.close(); }
 });
 
+test('参考档核对版本和内容前提，不能把原作者使用过的模组当作加载条件', async () => {
+  const read = bindGameRead(productCapability('saves.reference.get', '1')!)!;
+  const request = { scope: { instanceId: connection.instanceId, generation: '0', gameState: 'menu' },
+    metadataAssetId: 'b'.repeat(32), candidateVersion: 'd'.repeat(64), offset: 1 };
+  const mod = { kind: 'recordedMod', name: 'Example', version: '1.0', activeModId: '123',
+    activeVersion: '1.1', status: 'versionChanged' };
+  const reply = { ...request, kind: 'reference', sourceModId: '456', cityId: null, locked: false,
+    contentCount: 1, recordedModCount: 2, nextOffset: 2, entries: [mod] };
+  const ask = (result: unknown) => read({ instanceId: connection.instanceId, call: async () => result }, request, signal());
+  assert.deepEqual(await ask(reply), reply);
+  for (const altered of [
+    { metadataAssetId: 'c'.repeat(32) }, { candidateVersion: 'a'.repeat(64) }, { nextOffset: null },
+    { contentCount: 2 }, { entries: [{ ...mod, status: 'exact' }] }, { entries: [{ ...mod, status: 'unavailable' }] },
+  ]) await assert.rejects(ask({ ...reply, ...altered }),
+    (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
+});
+
 test('继续、选档、指纹和地图读取绑定已认证实例和原生代次', async () => {
   const menu = { instanceId: connection.instanceId, generation: '3', gameState: 'menu' };
   const ready = { ...menu, generation: '9223372036854775807', gameState: 'ready' };
@@ -173,8 +215,10 @@ test('继续、选档、指纹和地图读取绑定已认证实例和原生代�
     ['saves.continue.get', '6', {}, { kind: 'none', scope: menu, reason: 'NO_LAST_SAVE' }],
     ['saves.continue.get', '6', {}, { kind: 'runningGame', scope: ready, cityId: null, cityName: null, mapName: null,
       sourceSaveAssetId: null, sourceSaveProviderId: null, selectedSimulationSpeed: 0 }],
-    ['saves.list', '4', { cursor: null, limit: 16 }, { kind: 'page', scope: ready, offset: 0, nextCursor: null,
-      listVersion: 'a'.repeat(32), entries: [] }],
+    ['saves.list', '4', { cursor: null, limit: 16 }, list],
+    ['saves.list', '4', { cursor: null, limit: 16 }, { ...list, scope: ready }],
+    ['saves.autosave.get', '1', {}, { kind: 'settings', scope: menu, settingsScope: 'user', enabled: true,
+      intervalSeconds: 600, retentionCount: 2, availableIntervals: [600], availableRetentionCounts: [2] }],
     ['saves.local.fingerprint', '1', { metadataAssetId, maximumBytes: 1024 },
       { kind: 'found', scope: menu, metadataAssetId, fingerprint: { bytes: 1024, sha256: 'c'.repeat(64) } }],
     ['game.maps.list', '4', { cursor: null, limit: 16 }, { ...list, filter: 'custom', selectedModeId: 'Normal' }],
@@ -191,16 +235,20 @@ test('继续、选档、指纹和地图读取绑定已认证实例和原生代�
   const invalid = (error: unknown) => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT';
   try {
     for (const [id, revision, args, reply] of cases) {
+      const read = bindGameRead(productCapability(id, revision)!)!;
       result = reply;
-      assert.equal(await game.call(id, revision, args, signal()), reply);
+      assert.equal(await read(game, args, signal()), reply);
       result = { ...reply, scope: { ...reply.scope, instanceId: 'another-instance' } };
-      await assert.rejects(game.call(id, revision, args, signal()), invalid);
-      for (const generation of ['0', '03', '1e1', '9223372036854775808']) {
+      await assert.rejects(read(game, args, signal()), invalid);
+      result = { ...reply, scope: { ...reply.scope, generation: '0' } };
+      if (reply.scope.gameState === 'menu') assert.equal(await read(game, args, signal()), result);
+      else await assert.rejects(read(game, args, signal()), invalid);
+      for (const generation of ['03', '1e1', '9223372036854775808']) {
         result = { ...reply, scope: { ...reply.scope, generation } };
-        await assert.rejects(game.call(id, revision, args, signal()), invalid);
+        await assert.rejects(read(game, args, signal()), invalid);
       }
       result = { kind: 'unavailable', reason: 'SCOPE_CHANGED' };
-      assert.equal(await game.call(id, revision, args, signal()), result);
+      assert.equal(await read(game, args, signal()), result);
     }
     assert.equal(connections, 1);
     assert.equal(calls, cases.length * 7);

@@ -10,12 +10,20 @@ namespace SkylinesLink.Mod.Native
 {
     internal static class NativePlacementSurface
     {
-        internal static bool SupportsGround(EntityManager entities, Entity prefab, PlaceableObjectData placement)
+        internal static bool SupportsGround(EntityManager entities, Entity prefab, PlaceableObjectData placement) =>
+            (placement.m_Flags & PlacementFlags.OnGround) != 0 && AllowsTerrain(entities, prefab, placement);
+
+        // ObjectToolSystem accepts terrain for free-standing props and decals even without OnGround.
+        internal static bool SupportsObjectGround(EntityManager entities, Entity prefab, PlaceableObjectData placement) =>
+            (placement.m_Flags & (PlacementFlags.RoadSide | PlacementFlags.Floating | PlacementFlags.RequirePedestrian)) == 0 &&
+            AllowsTerrain(entities, prefab, placement);
+
+        private static bool AllowsTerrain(EntityManager entities, Entity prefab, PlaceableObjectData placement)
         {
             const PlacementFlags unsupported = PlacementFlags.RoadEdge | PlacementFlags.RoadNode | PlacementFlags.OwnerSide |
                 PlacementFlags.Wall | PlacementFlags.Hanging | PlacementFlags.Hovering | PlacementFlags.Shoreline |
                 PlacementFlags.Underwater | PlacementFlags.Waterway | PlacementFlags.NetObject | PlacementFlags.Attached;
-            return (placement.m_Flags & unsupported) == 0 && (placement.m_Flags & PlacementFlags.OnGround) != 0 &&
+            return (placement.m_Flags & unsupported) == 0 &&
                 !entities.HasComponent<OutsideConnectionData>(prefab) && !entities.HasComponent<StackData>(prefab) &&
                 math.isfinite(placement.m_PlacementOffset.y);
         }

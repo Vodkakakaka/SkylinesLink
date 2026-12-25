@@ -200,15 +200,15 @@ namespace SkylinesLink.RuntimeProbe
                 return ContractCodec.DecodeSaveCreateResult((await Read(writer, f.Limits, capability))["result"]!);
             }
 
-            async Task<OperationLookupV41ResultLiveLookupGameExitFound> Lookup(string request)
+            async Task<OperationLookupV43ResultLiveLookupGameExitFound> Lookup(string request)
             {
                 Program.Stage = request;
                 await Send(reader, f.Limits, request, "operations.get", new JObject
                 {
                     ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
                 });
-                var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!);
-                return (OperationLookupV41ResultLiveLookupGameExitFound)((OperationLookupV41ResultLive)result.Result).Lookup;
+                var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!);
+                return (OperationLookupV43ResultLiveLookupGameExitFound)((OperationLookupV43ResultLive)result.Result).Lookup;
             }
         }
 
@@ -244,8 +244,8 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(f.Ops.DrainAsync(accepted.OperationId));
             await Send(client, f.Limits, "original-pause", "operations.get", new JObject
             { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var live = ContractCodec.DecodeOperationLookupV41((await Read(client, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV41ResultLive;
-            var pause = live?.Lookup as OperationLookupV41ResultLiveLookupSimulationFound;
+            var live = ContractCodec.DecodeOperationLookupV43((await Read(client, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV43ResultLive;
+            var pause = live?.Lookup as OperationLookupV43ResultLiveLookupSimulationFound;
             Check(calls == 1 && pause?.OperationId == accepted.OperationId && pause.Target.Speed == 0 && pause.Receipt?.SelectedSpeed == 0 &&
                 pause.State == "succeeded", "real pipe returns the observed zero by original submission key");
 
@@ -321,8 +321,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(client, f.Limits, "original-advance", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            var live = ContractCodec.DecodeOperationLookupV41((await Read(client, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV41ResultLive;
-            var found = live?.Lookup as OperationLookupV41ResultLiveLookupSimulationAdvanceFound;
+            var live = ContractCodec.DecodeOperationLookupV43((await Read(client, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV43ResultLive;
+            var found = live?.Lookup as OperationLookupV43ResultLiveLookupSimulationAdvanceFound;
             Check(found?.OperationId == id && found.State == "cancelled" && found.Durability == "durable" &&
                 found.Receipt?.Evidence?.EndFrame == 4 && found.Target.MaximumFrames == 18,
                 "operation lookup preserves the bound and the frame evidence after cancellation");
@@ -368,8 +368,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(reader, f.Limits, "original-close", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            var response = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV41ResultLive;
-            Check(calls == 1 && response?.Lookup is OperationLookupV41ResultLiveLookupMilestoneCloseFound found &&
+            var response = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV43ResultLive;
+            Check(calls == 1 && response?.Lookup is OperationLookupV43ResultLiveLookupMilestoneCloseFound found &&
                 found.OperationId == id && found.Receipt?.Closed == true && found.State == "succeeded" && found.Durability == "durable",
                 "a reconnected Read subject can recover the verified close by original submission key");
         }
@@ -417,8 +417,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(reader, f.Limits, "original-unlock", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            var response = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV41ResultLive;
-            Check(calls == 1 && response?.Lookup is OperationLookupV41ResultLiveLookupDevelopmentUnlockFound found &&
+            var response = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV43ResultLive;
+            Check(calls == 1 && response?.Lookup is OperationLookupV43ResultLiveLookupDevelopmentUnlockFound found &&
                 found.OperationId == id && found.Receipt?.Unlocked == true && found.Receipt.Points?.After == 6 && found.Receipt.Points.Before == 9 &&
                 found.State == "succeeded" && found.Durability == "durable", "Read recovers the original durable debit and unlock after reconnect");
         }
@@ -476,8 +476,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(reader, f.Limits, "original-land-purchase", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            var lookup = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV41ResultLive;
-            Check(calls == 1 && lookup?.Lookup is OperationLookupV41ResultLiveLookupLandPurchaseFound land &&
+            var lookup = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!).Result as OperationLookupV43ResultLive;
+            Check(calls == 1 && lookup?.Lookup is OperationLookupV43ResultLiveLookupLandPurchaseFound land &&
                 land.OperationId == id && land.State == "succeeded" && land.Durability == "durable" &&
                 land.Receipt is { Purchased: true, Evidence: { CashBefore: 9000, CashAfter: 7800, PermitsBefore: 3, PermitsAfter: 1, OwnedTiles: 2 } },
                 "reconnect and original key return the same durable cash, permits and ownership receipt");
@@ -674,8 +674,8 @@ namespace SkylinesLink.RuntimeProbe
                 {
                     var published = HistoryProjection.FromConfirmedPrefix(f.Journal.CaptureConfirmedPrefix()!, "probe",
                         Program.ProductVersion, world.InstanceId, new string('c', 64), 123);
-                    var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV36(
-                        ContractCodec.EncodeOperationHistoryCheckpointV36(published.ToCurrentContract())));
+                    var reopened = HistoryProjection.FromContract(ContractCodec.DecodeOperationHistoryCheckpointV37(
+                        ContractCodec.EncodeOperationHistoryCheckpointV37(published.ToCurrentContract())));
                     Check(reopened.Records.Single().ReasonCode == reason, "native save loading preserves its original terminal reason in published history");
                 }
                 if (selected && !candidateChanged)
@@ -1910,7 +1910,7 @@ namespace SkylinesLink.RuntimeProbe
             await WaitUntil(() => broker.TryClaim(out work));
             Check(work!.Query.Kind == EntityReadKind.PlacementAssetResolve && work.Query.NativeAssetId == nativeId &&
                 work.Query.MatchesScope(scope), "a placement resolution uses the canonical ID without retaining an old numeric reference");
-            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodePlacementAssetResolveResult(sample)));
+            broker.Complete(work, new EntityReadCapture(scope, ContractCodec.DecodePlacementAssetResolveResultV3(sample)));
             var result = (await Read(observer, f.Limits, capability))["result"]!;
             Check(JToken.DeepEquals(result, sample), "the resolved asset can be passed to a normal placement preflight");
             await Program.MustComplete(broker.WhenIdle);
@@ -2030,9 +2030,9 @@ namespace SkylinesLink.RuntimeProbe
             await Send(otherReader, f.Limits, "zoning-result", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            var lookup = ContractCodec.DecodeOperationLookupV41((await Read(otherReader, f.Limits, "operations.get"))["result"]!);
-            Check(lookup.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupRoadZoningFound { OperationId: var operationId, State: "failed",
+            var lookup = ContractCodec.DecodeOperationLookupV43((await Read(otherReader, f.Limits, "operations.get"))["result"]!);
+            Check(lookup.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupRoadZoningFound { OperationId: var operationId, State: "failed",
                     MayHaveApplied: false, Target: { ExpectedNetAmount: 0 },
                     Receipt: { ReasonCode: "ROAD_ZONING_OCCUPIED", SettledNetAmount: null } }
             } && operationId == admitted.OperationId, "the original key gives a typed refusal without native playback");
@@ -2074,9 +2074,9 @@ namespace SkylinesLink.RuntimeProbe
             await Send(otherReader, f.Limits, "zoning-refund-result", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() }
             });
-            lookup = ContractCodec.DecodeOperationLookupV41((await Read(otherReader, f.Limits, "operations.get"))["result"]!);
-            Check(writes == 1 && lookup.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupRoadZoningFound { State: "succeeded", Target: { ExpectedNetAmount: -75 },
+            lookup = ContractCodec.DecodeOperationLookupV43((await Read(otherReader, f.Limits, "operations.get"))["result"]!);
+            Check(writes == 1 && lookup.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupRoadZoningFound { State: "succeeded", Target: { ExpectedNetAmount: -75 },
                     Receipt: { SettledNetAmount: -40, CellsVerified: true, EntrancesVerified: true } }
             }, "a signed pipe request retains the quoted and settled refund under its original key");
         }
@@ -2787,8 +2787,8 @@ namespace SkylinesLink.RuntimeProbe
             using var observer = await f.Connect("observer", f.ObserverToken);
             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = arguments["submissionKey"]!.DeepClone() };
             await Send(observer, f.Limits, "read-paint", "operations.get", new JObject { ["selector"] = selector });
-            var reply = ContractCodec.DecodeOperationLookupV41((await Read(observer, f.Limits, "operations.get"))["result"]!);
-            var lookup = (reply.Result as OperationLookupV41ResultLive)?.Lookup as OperationLookupV41ResultLiveLookupZonePaintFound;
+            var reply = ContractCodec.DecodeOperationLookupV43((await Read(observer, f.Limits, "operations.get"))["result"]!);
+            var lookup = (reply.Result as OperationLookupV43ResultLive)?.Lookup as OperationLookupV43ResultLiveLookupZonePaintFound;
             Check(bufferMismatch
                 ? lookup is { State: "failed", MayHaveApplied: false, Receipt: { ReasonCode: "ZONE_PAINT_BUFFER_MISMATCH",
                     SubmissionKnowledge: "notSubmitted", VerifiedCells: null, PlannedCells: null } }
@@ -2846,9 +2846,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(f.Ops.DrainAsync(accepted.OperationId));
             await Send(reader, f.Limits, "service-policy-result", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!);
-            Check(calls == 1 && result.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupBuildingServicePolicyFound { State: "succeeded", Durability: "durable",
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupBuildingServicePolicyFound { State: "succeeded", Durability: "durable",
                     Target: { Desired: true }, Receipt: { Observed: true, SubmissionKnowledge: "submitted" } } },
                 "one native submission is paired with its exact durable readback");
 
@@ -2943,9 +2943,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(f.Ops.DrainAsync(accepted.OperationId));
             await Send(reader, f.Limits, "service-district-result", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, f.Limits, "operations.get"))["result"]!);
-            Check(calls == 1 && result.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupBuildingServiceDistrictFound { State: "succeeded", Durability: "durable",
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, f.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupBuildingServiceDistrictFound { State: "succeeded", Durability: "durable",
                     Target: { Desired: true }, Receipt: { Observed: true, SubmissionKnowledge: "submitted" } } },
                 "one native submission is paired with its exact durable readback");
 
@@ -3034,8 +3034,8 @@ namespace SkylinesLink.RuntimeProbe
                 "replaying the original fiscal key returns the existing operation");
             await Send(reader, fixture.Limits, "tax-receipt", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(calls == 1 && result is OperationLookupV41ResultLive { Lookup: OperationLookupV41ResultLiveLookupEconomyTaxFound {
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(calls == 1 && result is OperationLookupV43ResultLive { Lookup: OperationLookupV43ResultLiveLookupEconomyTaxFound {
                 State: "succeeded", Durability: "durable", Receipt: { Observed: { SelectedPercent: -2, CommercialPercent: 7,
                     ResourceNames: { Count: 41 } } } } }, "tax receipt preserves changed baseline and complete rates in one durable record");
 
@@ -3097,9 +3097,9 @@ namespace SkylinesLink.RuntimeProbe
                 await Program.MustComplete(fixture.Ops.DrainAsync(loanId));
                 fixture.Ops.AdvanceScheduledOperation(loans);
                 await Send(reader, fixture.Limits, "loan-pending", "operations.get", loanLookup);
-                var pending = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-                Check(loanCalls == 1 && pending is OperationLookupV41ResultLive {
-                    Lookup: OperationLookupV41ResultLiveLookupEconomyLoanFound { Receipt: null } },
+                var pending = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+                Check(loanCalls == 1 && pending is OperationLookupV43ResultLive {
+                    Lookup: OperationLookupV43ResultLiveLookupEconomyLoanFound { Receipt: null } },
                     "a queued native request cannot report a settled loan");
                 await Send(writer, fixture.Limits, "loan-replay", loanTool, loanArgs);
                 Check((string?)(await Read(writer, fixture.Limits, loanTool))["result"]!["operationId"] == loanId && loanCalls == 1,
@@ -3111,9 +3111,9 @@ namespace SkylinesLink.RuntimeProbe
             }
             await Program.MustComplete(fixture.Ops.DrainAsync(loanId));
             await Send(reader, fixture.Limits, "loan-settled", "operations.get", loanLookup);
-            var settled = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(settled is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupEconomyLoanFound { State: "succeeded", Durability: "durable", Receipt: { Observed: 0 } } },
+            var settled = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(settled is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupEconomyLoanFound { State: "succeeded", Durability: "durable", Receipt: { Observed: 0 } } },
                 "readback of zero principal confirms a fully repaid loan");
 
             const string budgetTool = "economy.services.budget.set";
@@ -3146,9 +3146,9 @@ namespace SkylinesLink.RuntimeProbe
             await Send(reader, fixture.Limits, "budget-readback", "operations.get", new JObject { ["selector"] = new JObject {
                 ["kind"] = "submissionKey", ["submissionKey"] = budgetKey.DeepClone()
             } });
-            var budgetReadback = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(budgetCalls == 1 && budgetReadback is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupEconomyServiceBudgetFound { State: "succeeded", Receipt: { Observed: 150 } } },
+            var budgetReadback = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(budgetCalls == 1 && budgetReadback is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupEconomyServiceBudgetFound { State: "succeeded", Receipt: { Observed: 150 } } },
                 "public fiscal readback returns the actual configured percentage");
 
             const string policyTool = "city.policies.set";
@@ -3192,11 +3192,60 @@ namespace SkylinesLink.RuntimeProbe
             await Send(reader, fixture.Limits, "policy-readback", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = policyKey.DeepClone() }
             });
-            var policyReadback = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(policyReadback is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupCityPolicyFound { State: "succeeded", Target: { Replaces: { Index: 66 } },
+            var policyReadback = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(policyReadback is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupCityPolicyFound { State: "succeeded", Target: { Replaces: { Index: 66 } },
                     Receipt: { Observed: { Active: true, Adjustment: (double)0.2f } } } },
                 "policy readback includes the verified state and exclusive policy intent");
+
+            const string modTool = "mods.placemaker.apply";
+            var modKey = new JObject { ["writeContextId"] = key["writeContextId"]!.DeepClone(), ["requestId"] = "bounded-build" };
+            var modArgs = new JObject {
+                ["submissionKey"] = modKey, ["scope"] = args["scope"]!.DeepClone(),
+                ["target"] = new JObject { ["kind"] = "build", ["preview"] = new string('a', 32), ["maxCost"] = 1500, ["maxUpkeep"] = 75 },
+            };
+            await Send(writer, fixture.Limits, "mod-apply", modTool, modArgs);
+            var modId = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, modTool))["result"]!).OperationId;
+            await Program.MustComplete(fixture.Ops.DrainAsync(modId));
+            int submits = 0;
+            var providers = new ScheduledOperationExecutors(noSave, modAction: (id, source, target, apply) =>
+            {
+                Check(source.Generation == scope.Generation && target is PendingModAction<PlacemakerApplyQuery> pending &&
+                    pending.Request.Target is PlacemakerApplyQueryTargetBuild { MaxCost: 1500, MaxUpkeep: 75 } &&
+                    target.ActionId == "placemaker.build", "only the original scoped, typed command reaches the provider");
+                apply(() => submits++);
+                apply(() => submits++);
+                return Task.FromResult(new ModActionFinished(id, SubmissionKnowledge.Submitted, "PARTIAL_BUILD", "partial", "17", 2));
+            });
+            fixture.Ops.AdvanceScheduledOperation(providers);
+            await Program.MustComplete(fixture.Ops.DrainAsync(modId));
+            fixture.Ops.AdvanceScheduledOperation(providers);
+            await Program.MustComplete(fixture.Ops.DrainAsync(modId));
+            modArgs["target"] = new JObject { ["maxCost"] = 1500.0, ["maxUpkeep"] = 75.0,
+                ["preview"] = new string('a', 32), ["kind"] = "build" };
+            await Send(writer, fixture.Limits, "mod-retry", modTool, modArgs);
+            var retried = ContractCodec.DecodeSaveCreateResult((await Read(writer, fixture.Limits, modTool))["result"]!);
+            Check(retried.OperationId == modId && submits == 1, "a reordered retry and repeated provider callback cannot apply twice");
+            modArgs["target"]!["maxUpkeep"] = 76;
+            await Send(writer, fixture.Limits, "mod-conflict", modTool, modArgs);
+            Check((string?)(await ReadAny(writer, fixture.Limits))["code"] == "IDEMPOTENCY_CONFLICT" && submits == 1,
+                "the same key cannot authorize a different upkeep limit");
+            await Send(reader, fixture.Limits, "mod-readback", "operations.get", new JObject {
+                ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = modKey.DeepClone() }
+            });
+            var modReadback = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(modReadback is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupModActionFound { State: "unknown", MayHaveApplied: true,
+                    Receipt: { Observed: { Result: "partial", Reference: "17", Affected: 2 } } } },
+                "partially applied mod actions are never reported as completed");
+
+            var alreadySet = new JournalRecord(1, "probe",
+                new ModActionFinished(modId, SubmissionKnowledge.NotSubmitted, "MOD_ALREADY_SET", "unchanged"));
+            var bytes = JournalFrameCodec.Encode(alreadySet, out int journalSize);
+            using (var input = new MemoryStream(bytes, 0, journalSize, writable: false))
+                Check(JournalFrameCodec.Read(input)?.Entry is ModActionFinished
+                    { State: "succeeded", Result: "unchanged", MayHaveApplied: false, Reference: null, Affected: null },
+                    "a no-op with no reference or affected count survives the real journal codec");
 
             var history = HistoryProjection.FromConfirmedPrefix(fixture.Journal.CaptureConfirmedPrefix()!, "probe",
                 Program.ProductVersion, scope.InstanceId, new string('c', 64), 1);
@@ -3215,6 +3264,10 @@ namespace SkylinesLink.RuntimeProbe
             var budget = stored.EconomyServiceBudgetRecords.Value.Single();
             Check(budget.Target.ServicePrefab.Index == 14 && budget.Receipt.Observed == 150 &&
                 budget.SubmissionKey.RequestId == "water-budget", "published history retains the original service budget");
+            var modRecord = stored.ModActionRecords.Value.Single();
+            Check(modRecord.OperationId == modId && modRecord.Target.ParametersSha256.Length == 64 &&
+                modRecord.Receipt.Observed?.Result == "partial" && modRecord.Receipt.Observed.Affected == 2,
+                "the journal and checkpoint preserve a non-executable request identity and partial observation");
             var cityPolicy = stored.CityPolicyRecords.Value.Single();
             Check(cityPolicy.Target.Replaces?.Version == 3 &&
                 cityPolicy.Target.District.HasValue && cityPolicy.Target.District.Value.Index == 61 &&
@@ -3272,9 +3325,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
             await Send(reader, fixture.Limits, "fare-result", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
-            Check(calls == 1 && result.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupTransportLineFareFound { State: "succeeded", Durability: "durable",
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupTransportLineFareFound { State: "succeeded", Durability: "durable",
                     Target: { Line: { Index: 44, Version: 3 }, DesiredAmount: 0 }, Receipt: { Observed: 0 } } },
                 "zero is an observed fare and the native write is admitted once");
 
@@ -3337,9 +3390,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(fixture.Ops.DrainAsync(accepted.OperationId));
             await Send(reader, fixture.Limits, "selection-status", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() } });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
-            Check(calls == 1 && result.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupTransportVehicleSelectionFound { State: "succeeded", Durability: "durable",
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(calls == 1 && result.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupTransportVehicleSelectionFound { State: "succeeded", Durability: "durable",
                     Target: { Column: "primary" }, Receipt: { Observed: not null } } }, "the original key returns verified configured models");
             var invalidLine = (JObject)args.DeepClone();
             var rejectedKey = new JObject {
@@ -3361,9 +3414,9 @@ namespace SkylinesLink.RuntimeProbe
             await Program.MustComplete(fixture.Ops.DrainAsync(rejected.OperationId));
             await Send(reader, fixture.Limits, "selection-rejected", "operations.get",
                 new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = rejectedKey.DeepClone() } });
-            var failure = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
-            Check(failure.Result is OperationLookupV41ResultLive {
-                Lookup: OperationLookupV41ResultLiveLookupTransportVehicleSelectionFound { State: "failed", Durability: "durable",
+            var failure = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+            Check(failure.Result is OperationLookupV43ResultLive {
+                Lookup: OperationLookupV43ResultLiveLookupTransportVehicleSelectionFound { State: "failed", Durability: "durable",
                     MayHaveApplied: false, Receipt: { Observed: null, ReasonCode: reason } } } && fixture.Journal.IsHealthy,
                 "rejecting a non-line is durable and keeps subsequent game operations available");
             Check(fixture.Ops.IssueWriteContext(fixture.Grants.Read("probe")!).Length > 0,
@@ -3464,12 +3517,12 @@ namespace SkylinesLink.RuntimeProbe
                 return result;
             }
 
-            async Task<OperationLookupV41ResultLiveLookupTransportLineServiceFound> Lookup(JObject args)
+            async Task<OperationLookupV43ResultLiveLookupTransportLineServiceFound> Lookup(JObject args)
             {
                 await Send(reader, fixture.Limits, "line-service-lookup", "operations.get",
                     new JObject { ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = args["submissionKey"]!.DeepClone() } });
-                var result = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
-                return (OperationLookupV41ResultLiveLookupTransportLineServiceFound)((OperationLookupV41ResultLive)result.Result).Lookup;
+                var result = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!);
+                return (OperationLookupV43ResultLiveLookupTransportLineServiceFound)((OperationLookupV43ResultLive)result.Result).Lookup;
             }
         }
 
@@ -3538,8 +3591,8 @@ namespace SkylinesLink.RuntimeProbe
             var selector = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() };
             using var reader = await fixture.Connect("observer", fixture.ObserverToken);
             await Send(reader, fixture.Limits, "allocation-original-key", "operations.get", new JObject { ["selector"] = selector });
-            var live = ContractCodec.DecodeOperationLookupV41((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(live is OperationLookupV41ResultLive { Lookup: OperationLookupV41ResultLiveLookupTransportLineVehicleCountFound {
+            var live = ContractCodec.DecodeOperationLookupV43((await Read(reader, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(live is OperationLookupV43ResultLive { Lookup: OperationLookupV43ResultLiveLookupTransportLineVehicleCountFound {
                 State: "succeeded", Receipt: { Observed: 2 } } }, "current pipe returns the applied count under the original key");
 
             async Task<string> Apply(JObject request, TransportLineVehicleCountExecutor executor)
@@ -3590,8 +3643,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(writer, fixture.Limits, "delete-readback", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = uncertain["submissionKey"]!.DeepClone() }
             });
-            var lookup = ContractCodec.DecodeOperationLookupV41((await Read(writer, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(lookup is OperationLookupV41ResultLive { Lookup: OperationLookupV41ResultLiveLookupTransportLineDeleteFound {
+            var lookup = ContractCodec.DecodeOperationLookupV43((await Read(writer, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(lookup is OperationLookupV43ResultLive { Lookup: OperationLookupV43ResultLiveLookupTransportLineDeleteFound {
                 State: "unknown", MayHaveApplied: true, Receipt: { Observed: { SegmentsRemaining: 1, OtherLinksMissing: 1 } } } },
                 "an incomplete cleanup remains unknown and retains the observed gaps");
 
@@ -3679,8 +3732,8 @@ namespace SkylinesLink.RuntimeProbe
             await Send(readback, fixture.Limits, "color-readback", "operations.get", new JObject {
                 ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = key.DeepClone() },
             });
-            var result = ContractCodec.DecodeOperationLookupV41((await Read(readback, fixture.Limits, "operations.get"))["result"]!).Result;
-            Check(result is OperationLookupV41ResultLive { Lookup: OperationLookupV41ResultLiveLookupTransportLineColorFound {
+            var result = ContractCodec.DecodeOperationLookupV43((await Read(readback, fixture.Limits, "operations.get"))["result"]!).Result;
+            Check(result is OperationLookupV43ResultLive { Lookup: OperationLookupV43ResultLiveLookupTransportLineColorFound {
                     State: "unknown", MayHaveApplied: true, Receipt: { Observed: {
                         RegisteredVehicles: null, MatchingVehicles: null, Color: { Red: 248, Green: 173, Blue: 0, Alpha: 255 } } } } },
                 "a matching line color with incomplete fleet evidence is not settled");
@@ -3803,7 +3856,7 @@ namespace SkylinesLink.RuntimeProbe
                 var history = HistoryFrameCodec.Decode(frame, length);
                 var record = history.ToCurrentContract().RoadBuildRecords.Value.Single(row => row.OperationId == admitted.OperationId);
                 Check(frame[4] == PrivateHistoryLimits.CurrentMixedRevision && record.SourceContext.InstanceId == scope.InstanceId &&
-                    JToken.DeepEquals(ContractCodec.EncodeOperationHistoryCheckpointV36(history.ToCurrentContract())["roadBuildRecords"]!
+                    JToken.DeepEquals(ContractCodec.EncodeOperationHistoryCheckpointV37(history.ToCurrentContract())["roadBuildRecords"]!
                         .Single(row => (string?)row["operationId"] == admitted.OperationId)["receipt"]!["replacements"],
                         RoadBuildHistorySnapshot.WriteReplacementRows((RoadBuildFinished)terminal.Entry)),
                     "the published frame restores exactly the original split without substituting the currently loaded city");
@@ -3815,13 +3868,13 @@ namespace SkylinesLink.RuntimeProbe
                 return ContractCodec.DecodeSaveCreateResult((await Read(client, f.Limits, capability))["result"]!);
             }
 
-            async Task<OperationLookupV41ResultLiveLookupRoadBuildFound?> Lookup(string request, JObject input)
+            async Task<OperationLookupV43ResultLiveLookupRoadBuildFound?> Lookup(string request, JObject input)
             {
                 await Send(observer, f.Limits, request, "operations.get", new JObject {
                     ["selector"] = new JObject { ["kind"] = "submissionKey", ["submissionKey"] = input["submissionKey"]!.DeepClone() }
                 });
-                return (ContractCodec.DecodeOperationLookupV41((await Read(observer, f.Limits, "operations.get"))["result"]!).Result
-                    as OperationLookupV41ResultLive)?.Lookup as OperationLookupV41ResultLiveLookupRoadBuildFound;
+                return (ContractCodec.DecodeOperationLookupV43((await Read(observer, f.Limits, "operations.get"))["result"]!).Result
+                    as OperationLookupV43ResultLive)?.Lookup as OperationLookupV43ResultLiveLookupRoadBuildFound;
             }
         }
 
@@ -4612,14 +4665,14 @@ namespace SkylinesLink.RuntimeProbe
                 PlacementAssetReadBroker.CaptureWork? work = null;
                 await WaitUntil(() => fixture.PlacementAssets!.TryClaim(out work));
                 if (attempt == 1) fixture.Context.EnterLoading();
-                fixture.PlacementAssets!.Complete(work!, new PlacementAssetReadBroker.Sample(scope, new PlacementAssetsPageV2Page
+                fixture.PlacementAssets!.Complete(work!, new PlacementAssetReadBroker.Sample(scope, new PlacementAssetsPageV4Page
                 {
-                    Kind = "page", Scope = new PlacementAssetsPageV2PageScope { InstanceId = scope.InstanceId, Generation = generation },
-                    Group = new PlacementAssetsPageV2PageGroup { Index = 18, Version = 2 }, TotalSlots = 1,
-                    Entries = new List<PlacementAssetsPageV2PageEntriesItem> {
-                        new PlacementAssetsPageV2PageEntriesItem {
+                    Kind = "page", Scope = new PlacementAssetsPageV4PageScope { InstanceId = scope.InstanceId, Generation = generation },
+                    Group = new PlacementAssetsPageV4PageGroup { Index = 18, Version = 2 }, TotalSlots = 1,
+                    Entries = new List<PlacementAssetsPageV4PageEntriesItem> {
+                        new PlacementAssetsPageV4PageEntriesItem {
                             ItemKind = "road", Name = "测试道路", Locked = true, Ref = new() { Index = 62, Version = 4 }, DefaultNetworkCost = 3,
-                            Content = new() { Source = "builtin", Prerequisites = new List<PlacementAssetsPageV2PageEntriesItemContentPrerequisitesItem> {
+                            Content = new() { Source = "builtin", Prerequisites = new List<PlacementAssetsPageV4PageEntriesItemContentPrerequisitesItem> {
                                 new() { Kind = "content", Ref = new() { Index = 63, Version = 2 }, DlcId = 7,
                                     RequiresAccount = false, Available = true }
                             } }

@@ -77,11 +77,12 @@ export async function readAuthorizationProfile(selection: DiscoverySelection) {
     const directory = connectionDirectory(selection);
     let stored: unknown;
     try { stored = await readConnectionDocument(join(directory, authorizationFile), 65536); }
-    catch (error) { if (isMissing(error)) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '尚未建立此连接的授权配置。'); throw error; }
+    catch (error) { if (isMissing(error)) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '尚未找到授权记录。先用固定 Launcher 的 --cli connection-status 检查环境。首次只读连接可在玩家授权后用 --cli authorize-local-read 建立。'); throw error; }
     if (!validateContract(schemaIds.AuthorizationSnapshotV2, stored).valid)
       throw new GameClientError('CONNECTION_STORE_UNAVAILABLE', '授权记录无法按当前连接契约读取。');
     const snapshot = stored as AuthorizationSnapshotV2;
-    if (snapshot.environmentId !== selection.environment || snapshot.authorityEpoch > snapshot.recordRevision) throw unsafe();
+    if (snapshot.environmentId !== selection.environment || snapshot.authorityEpoch > snapshot.recordRevision ||
+      snapshot.authorityEpoch === 0 && (snapshot.recordRevision !== 1 || snapshot.profiles.length !== 0)) throw unsafe();
     const ids = new Set<string>(), instances = new Set<string>();
     for (const profile of snapshot.profiles) {
       if (!isDeploymentIdentifier(profile.profileId) || ids.has(profile.profileId) || !/^[a-f0-9]{32}$/.test(profile.profileInstanceId)
@@ -90,7 +91,7 @@ export async function readAuthorizationProfile(selection: DiscoverySelection) {
       ids.add(profile.profileId); instances.add(profile.profileInstanceId);
     }
     const profile = snapshot.profiles.find(candidate => candidate.profileId === selection.profile);
-    if (!profile) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '尚未建立此 profile 的授权配置。');
+    if (!profile) throw new GameClientError('CONNECTION_NOT_CONFIGURED', '已有连接资料中没有所选档案。请核对 --profile 和 --environment。');
     if (profile.scopeMask === 0) throw new GameClientError('UNAUTHORIZED', '此连接授权已撤销。');
     return { snapshot, profile };
 }
@@ -100,7 +101,7 @@ async function readPublishedConnection(selection: DiscoverySelection) {
     const directory = connectionDirectory(selection);
     let descriptor: unknown;
     try { descriptor = await readConnectionDocument(join(directory, 'discovery.json'), 4096); }
-    catch (error) { if (isMissing(error)) throw new GameClientError('GAME_UNAVAILABLE', '当前没有可用的游戏连接发现记录。'); throw error; }
+    catch (error) { if (isMissing(error)) throw new GameClientError('GAME_UNAVAILABLE', '当前未发现可用的游戏实例。用固定 Launcher 的 --cli connection-status 检查所选连接的已存权限。'); throw error; }
     requireContract(schemaIds.EnvironmentDiscovery, descriptor);
     const discovery = descriptor as EnvironmentDiscovery;
     if (discovery.environmentId !== selection.environment || !isLowerHex256(discovery.coreManifestSha256)) throw unsafe();

@@ -4,6 +4,7 @@ import { GameClientError } from './game-client.ts';
 import { historyAge } from './history-result.ts';
 import { isDeploymentIdentifier } from '../shared/identifiers.ts';
 import { isLowerHex256 } from './auth-proof.ts';
+import { validGeneration } from './read-scope.ts';
 
 export function copyStopSelector(value: TaskStopSelector): TaskStopSelector {
   return { taskId: value.taskId, expectedControlVersion: value.expectedControlVersion };
@@ -61,7 +62,7 @@ function validateReceipt(query: TaskStopSelector, receipt: { taskId: string; dec
   if (receipt.taskId !== query.taskId || receipt.decisionKind !== 'stop' || receipt.goalRevision !== null
     || receipt.controlVersion !== query.expectedControlVersion + 1 || !isLowerHex256(decision.commandHash)
     || !isDeploymentIdentifier(decision.actor.profileId) || !/^[a-f0-9]{32}$/.test(decision.actor.profileInstanceId)
-    || !/^(0|[1-9][0-9]{0,18})$/.test(source.generation) || BigInt(source.generation) > 9223372036854775807n
+    || !validGeneration(source.generation, true)
     || source.gameState !== 'ready' && source.cityId !== null
     || receipt.sequence !== undefined && (receipt.sequence <= 1 || receipt.sequence > maximumSequence)) throw invalid();
 }

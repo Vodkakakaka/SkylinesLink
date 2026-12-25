@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -12,6 +13,7 @@ using SkylinesLink.Contracts;
 using SkylinesLink.Infrastructure.Connection;
 using SkylinesLink.Infrastructure.Operations;
 using SkylinesLink.Mod.Connection;
+using SkylinesLink.Shared.Installation;
 
 namespace SkylinesLink.RuntimeProbe
 {
@@ -19,7 +21,9 @@ namespace SkylinesLink.RuntimeProbe
     {
         private static async Task CheckConnectionInitializationAsync()
         {
-            await CheckPreparedLocalControlAsync();
+            await CheckLocalAccessPipeAsync();
+            await CheckPreparedLocalAccessAsync(GrantScope.Read);
+            await CheckPreparedLocalAccessAsync(GrantScope.Read | GrantScope.Write | GrantScope.Control);
             await CheckBaselineContinuationAsync();
             await CheckBaselineJournalConflictsAsync();
             await CheckBaselineForwardRecoveryAsync();
@@ -36,13 +40,87 @@ namespace SkylinesLink.RuntimeProbe
             return checks - before;
         }
 
-        private static async Task CheckPreparedLocalControlAsync()
+        private static async Task CheckLocalAccessPipeAsync()
         {
-            Program.Stage = "first local Control initializes the existing authority";
+            Program.Stage = "the configuration listener rejects other programs and incomplete input";
+            using var process = Process.GetCurrentProcess();
+            string environment = "probe-" + Guid.NewGuid().ToString("N");
+            string name = LocalAccessProtocol.PipeName(environment, process.Id);
+            int changes = 0;
+            var server = new LocalAccessServer(environment, process.MainModule.FileName, _ => new MemoryStream(),
+                (action, profile, token) => { changes++; return Task.FromResult(AccessResult.Applied); }, null);
+            try
+            {
+                var request = LocalAccessProtocol.Encode(AccessAction.Control, "local");
+                using (var partial = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+                {
+                    partial.Connect(5000);
+                    partial.Write(request, 0, request.Length - 1);
+                }
+                using (var corrupt = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+                {
+                    corrupt.Connect(5000);
+                    request[2] = 0xff;
+                    corrupt.Write(request, 0, request.Length);
+                }
+                using var stalled = new NamedPipeClientStream(".", name, PipeDirection.InOut);
+                stalled.Connect(5000);
+                stalled.WriteByte(1);
+                server.RequestStop();
+                await Program.MustComplete(server.Completion);
+                Check(changes == 0, "partial, malformed and interrupted requests never reach the configuration owner");
+            }
+            finally { server.RequestStop(); await Program.MustComplete(server.Completion); }
+            server = new LocalAccessServer(environment, process.MainModule.FileName + ".other", _ => new MemoryStream(),
+                (action, profile, token) => { changes++; return Task.FromResult(AccessResult.Applied); }, null);
+            try
+            {
+                using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+                await client.ConnectAsync(5000);
+                var reply = new byte[1];
+                var read = client.ReadAsync(reply, 0, 1);
+                await Program.MustComplete(read);
+                Check(read.Result == 1 && reply[0] == (byte)AccessResult.Denied && changes == 0,
+                    "an untrusted program in the same Windows session is refused before submitting anything");
+            }
+            finally { server.RequestStop(); await Program.MustComplete(server.Completion); }
+        }
+
+        internal static async Task<int> ServeAccessProbeAsync(string environment, string launcher)
+        {
+            if (!environment.StartsWith("probe-", StringComparison.Ordinal)) return 2;
+            using var fixture = new Fixture();
+            var owner = await CreateStorageOwner(fixture, true) ?? throw new InvalidOperationException();
+            var server = new LocalAccessServer(environment, launcher, _ => new MemoryStream(), async (action, profile, cancellation) =>
+            {
+                if (action == AccessAction.Reconnect) return AccessResult.Busy;
+                if (action == AccessAction.Read)
+                    await owner.Authority.EnsureProfileAsync(profile, GrantScope.Read, null, HandshakeProof.RandomHex);
+                else if (action == AccessAction.Revoke) await owner.Authority.RevokeAsync(profile);
+                else return AccessResult.Denied;
+                return AccessResult.Applied;
+            }, message => Console.Error.WriteLine(message));
+            try
+            {
+                Console.WriteLine("ready");
+                if (Console.ReadLine() != "stop") return 2;
+                return owner.Authority.State.Profiles.Count == 1 && owner.Authority.State.Find("local")?.Scope == GrantScope.None ? 0 : 1;
+            }
+            finally
+            {
+                server.RequestStop();
+                await Program.MustComplete(server.Completion);
+                await owner.CloseAsync();
+            }
+        }
+
+        private static async Task CheckPreparedLocalAccessAsync(GrantScope scope)
+        {
+            Program.Stage = "first local " + scope + " initializes the existing authority";
             using var fixture = new Fixture();
             var boundary = new PrivateConnectionStorage(fixture.Connection);
             var profile = new AuthorizationProfile(Profile, Guid.NewGuid().ToString("N"), 1,
-                GrantScope.Read | GrantScope.Write | GrantScope.Control, HandshakeProof.RandomHex(), null);
+                scope, HandshakeProof.RandomHex(), null);
             var authorization = new AuthorizationSnapshotV2 {
                 FormatVersion = 2, ProductId = "skylineslink", EnvironmentId = "probe", RecordRevision = 1, AuthorityEpoch = 1,
                 Profiles = new() { new() { ProfileId = profile.ProfileId, ProfileInstanceId = profile.ProfileInstanceId,
@@ -50,7 +128,7 @@ namespace SkylinesLink.RuntimeProbe
                     ExternalHttpToken = null } },
             };
             using (var lease = new EnvironmentLeaseProvider(boundary).TryAcquireAuthority() ??
-                throw new InvalidOperationException("Initial Control lease missing."))
+                throw new InvalidOperationException("Initial access lease missing."))
             {
                 var store = new AtomicAuthorizationStore(boundary, lease, "probe");
                 using (var file = boundary.CreatePrivateFile(store.AuthorizationPath))
@@ -60,38 +138,58 @@ namespace SkylinesLink.RuntimeProbe
                     writer.Flush();
                     boundary.FlushToDisk(file);
                 }
-                Check(store.Load().IsPreparedLocalControl && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
+                Check(store.Load().IsPreparedLocalAccess && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
                     "the exact owner-prepared record exists before journal initialization");
             }
 
-            var owner = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Initial Control owner missing.");
+            await RejectAsync<InvalidOperationException>(() => CreateStorageOwner(fixture, true, firstUseOnly: true),
+                "a racing first-use request cannot replace a prepared grant or initialize its journal");
+            Check(!File.Exists(Path.Combine(fixture.Connection, "operations.journal")), "rejected first use leaves storage untouched");
+            var owner = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Initial access owner missing.");
             try
             {
                 var state = owner.Authority.State;
                 var observed = state.Find(Profile);
-                Check(state.RecordRevision == 2 && state.AuthorityEpoch == 2 && !state.IsPreparedLocalControl &&
+                Check(state.RecordRevision == 2 && state.AuthorityEpoch == 2 && !state.IsPreparedLocalAccess &&
                     observed?.Scope == profile.Scope && observed.ProfileInstanceId == profile.ProfileInstanceId &&
                     observed.InternalToken == profile.InternalToken && owner.Operations.IsRecoveryReady,
                     "the first normal startup seeds the same journal and preserves the exact chosen grant");
+                var subject = owner.Authority.Read(Profile)!;
+                Check(owner.Authority.Allows(subject, GrantScope.Read) &&
+                    owner.Authority.Allows(subject, GrantScope.Control) == scope.HasFlag(GrantScope.Control) &&
+                    owner.Authority.Allows(subject, GrantScope.Write) == scope.HasFlag(GrantScope.Write),
+                    "a first read grant cannot control or change the city");
                 await owner.ActivateAsync();
                 Check(await owner.History.InitialAttempt, "the first owner can publish normal history");
             }
             finally { await owner.CloseAsync(); }
 
-            var reopened = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Reopened Control owner missing.");
+            var reopened = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Reopened access owner missing.");
             try
             {
                 Check(reopened.Authority.State.AuthorityEpoch == 3 && reopened.Authority.Read(Profile)?.ProfileInstanceId == profile.ProfileInstanceId &&
                     reopened.Operations.IsRecoveryReady, "reopen advances the authority without reissuing the original grant");
             }
             finally { await reopened.CloseAsync(); }
+            if (scope == GrantScope.Read)
+            {
+                string journal = Path.Combine(fixture.Connection, "operations.journal");
+                File.Delete(journal);
+                var damaged = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Recovery owner missing.");
+                try
+                {
+                    Check(!damaged.Operations.IsRecoveryReady && !File.Exists(journal),
+                        "matching authority and record counters after activation cannot seed another journal");
+                }
+                finally { await damaged.CloseAsync(); }
+            }
         }
 
         private static Task<ConnectionAuthorityOwner?> CreateStorageOwner(Fixture fixture, bool initialize,
-            Func<IAuthorizationStore, IAuthorizationStore>? persistencePort = null) =>
+            Func<IAuthorizationStore, IAuthorizationStore>? persistencePort = null, bool firstUseOnly = false) =>
             ConnectionAuthorityOwner.CreateAsync(fixture.Connection, "probe", Core, Program.ProductVersion, Program.Limits(),
                 new WorldContextTracker(Guid.NewGuid().ToString("N")), (operations, context, version) => new SnapshotCapabilityDispatcher(context, version, operations),
-                initialize, persistencePort: persistencePort);
+                initialize, persistencePort: persistencePort, firstUseOnly: firstUseOnly);
 
         private static async Task SeedBaselineAsync(Fixture fixture, string journalState)
         {
@@ -209,6 +307,16 @@ namespace SkylinesLink.RuntimeProbe
         private static async Task CheckBaselineJournalConflictsAsync()
         {
             Program.Stage = "unactivated authorization cannot conceal business history";
+            using (var fixture = new Fixture())
+            {
+                await SeedBaselineAsync(fixture, "missing");
+                string history = Path.Combine(fixture.Connection, "operations.history");
+                File.WriteAllText(history, "prior checkpoint");
+                await RejectAsync<InvalidDataException>(() => CreateStorageOwner(fixture, true),
+                    "a preexisting checkpoint contradicts an unactivated baseline even when the journal is missing");
+                Check(File.ReadAllText(history) == "prior checkpoint" && !File.Exists(Path.Combine(fixture.Connection, "operations.journal")),
+                    "a conflicting checkpoint is preserved without initializing a journal");
+            }
             foreach (string journalState in new[] { "business", "retained", "corrupt", "unknown-format" })
             using (var fixture = new Fixture())
             {
@@ -516,16 +624,33 @@ namespace SkylinesLink.RuntimeProbe
                     var recreated = owner.Authority.State.Find(Profile)!;
                     Check(generated == 3 && recreated.ProfileInstanceId != originalProfile.ProfileInstanceId,
                         "only a new explicit configuration after removal creates a new profile incarnation");
-                    await owner.Authority.UpdateAsync(Profile, GrantScope.None, recreated.InternalToken, null);
+                    await owner.Authority.EnsureProfileAsync(Profile, changed.Scope, true, credential);
+                    var subject = owner.Authority.Read(Profile)!;
+                    await owner.Authority.RevokeAsync(Profile);
+                    var revoked = owner.Authority.State;
+                    await owner.Authority.RevokeAsync(Profile);
+                    await owner.Authority.RevokeAsync("missing");
+                    Check(ReferenceEquals(owner.Authority.State, revoked) && revoked.Find(Profile)!.ExternalHttpToken == null &&
+                        !owner.Authority.Allows(subject, GrantScope.Read) && revoked.Find("missing") == null,
+                        "revocation removes HTTP and invalidates live access with no write for a revoked or missing subject");
                     await owner.CloseAsync();
                     owner = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Revoked profile recovery owner missing.");
+                    var stoppedGrant = owner.Authority.State;
+                    await owner.Authority.EnsureProfileAsync(Profile, null, true, credential);
+                    Check(ReferenceEquals(stoppedGrant, owner.Authority.State) && generated == 4,
+                        "enabling HTTP alone cannot reissue either credential for a revoked profile");
                     Check(owner.Authority.Read(Profile) == null && owner.Authority.State.Find(Profile)!.Scope == GrantScope.None &&
-                        owner.Authority.State.Find(Profile)!.ProfileInstanceId == recreated.ProfileInstanceId && generated == 3,
+                        owner.Authority.State.Find(Profile)!.ProfileInstanceId == recreated.ProfileInstanceId && generated == 4,
                         "ordinary restart preserves None scope and the actual stored incarnation without regranting");
+                    await owner.Authority.EnsureProfileAsync(Profile, GrantScope.Read, null, credential);
+                    var restored = owner.Authority.State.Find(Profile)!;
+                    Check(restored.InternalToken != recreated.InternalToken && restored.ExternalHttpToken == null &&
+                        restored.ProfileInstanceId == recreated.ProfileInstanceId && restored.GrantEpoch > subject.Epoch,
+                        "an explicit new grant does not restore either revoked credential");
                     await owner.Authority.RemoveAsync(Profile);
                     await owner.CloseAsync();
                     owner = await CreateStorageOwner(fixture, false) ?? throw new InvalidOperationException("Removed profile recovery owner missing.");
-                    Check(owner.Authority.Read(Profile) == null && owner.Authority.State.Find(Profile) == null && generated == 3,
+                    Check(owner.Authority.Read(Profile) == null && owner.Authority.State.Find(Profile) == null && generated == 5,
                         "ordinary restart preserves explicit profile removal instead of restoring a default connection");
                 }
                 finally { await owner.CloseAsync(); }

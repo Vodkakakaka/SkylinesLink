@@ -10,6 +10,7 @@ import { copyBuildingInspectionQuery, requireBuildingInspection } from '../../sr
 import { readObjectNameQuery, requireObjectNameResult } from '../../src/host/src/game-client/object-name-result.ts';
 import { GameClientError, type GameClient } from '../../src/host/src/game-client/game-client.ts';
 import { DiscoveredGameClient } from '../../src/host/src/game-client/discovered-game-client.ts';
+import { bindGameRead } from '../../src/host/src/game-client/game-read.ts';
 import type { PipeConnection } from '../../src/host/src/game-client/named-pipe-client.ts';
 import { startHttpHost } from '../../src/host/src/mcp/transports/http.ts';
 import { startStdioHost } from '../../src/host/src/mcp/transports/stdio.ts';
@@ -466,6 +467,7 @@ test('发现连接保留原selector，原生返回不能借参数别名更换对
     instanceId: 'building-fixture', environmentId: 'test', authorityEpoch: 1, grantEpoch: 1,
     coreManifestSha256: 'c'.repeat(64), productVersion: '0.0.1', contractVersion: '2' };
   let returned: unknown = facts(); let discoveries = 0;
+  const read = bindGameRead(capabilities.find(item => item.id === 'buildings.inspect')!)!;
   const game = new DiscoveredGameClient({ environment: 'test', profile: 'reader', userProfile: 'fixture-profile', coreManifestSha256: connection.coreManifestSha256 }, {
     discover: async () => { discoveries++; return connection; }, connect: async () => ({ connection, usage: { closed: false },
       call: async (_id, _revision, args) => {
@@ -474,9 +476,9 @@ test('发现连接保留原selector，原生返回不能借参数别名更换对
       }, close: async () => {} }),
   });
   try {
-    assert.deepEqual(await game.call('buildings.inspect', '2', query(), new AbortController().signal), facts());
+    assert.deepEqual(await read(game, query(), new AbortController().signal), facts());
     returned = { ...facts(), object: { index: 42, version: 99 } };
-    await assert.rejects(game.call('buildings.inspect', '2', query(), new AbortController().signal),
+    await assert.rejects(read(game, query(), new AbortController().signal),
       error => error instanceof GameClientError && error.code === 'INVALID_GAME_RESULT');
     assert.equal(discoveries, 1);
   } finally { await game.close(); }
@@ -529,7 +531,7 @@ test('原生资产目录由普通客户端展开组，保留登记槽并拒绝�
   let expected = { scope, group: null as typeof group | null, page: null as typeof next | null };
   const { client, close } = await connect(false, true, { call: async (id, revision, args) => {
     assert.equal(id, 'assets.placement.list');
-    assert.equal(revision, '2');
+    assert.equal(revision, '4');
     assert.deepEqual(args, expected);
     return published;
   }, close: async () => {} });

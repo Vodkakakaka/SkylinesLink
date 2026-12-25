@@ -216,10 +216,15 @@ namespace SkylinesLink.Mod.Native
                 decision = null;
                 window = QuietGameWindow.TryHold(startup, processId, out var rejection);
                 if (QuietGameWindow.ReadStartupOutcome(startup) == GameLaunchAttachment.VisibleStartupWindow)
-                    Report(report, "SkylinesLink hidden startup rejected: a game window was already visible.");
+                {
+                    attachmentIssue = nameof(GameLaunchAttachment.VisibleStartupWindow);
+                    Report(report, "SkylinesLink observed a visible top-level window during startup.");
+                }
                 else if (window == null)
+                {
+                    attachmentIssue = rejection;
                     Report(report, "SkylinesLink attachment ended without a verified game window: " + rejection + ".");
-                if (window == null) attachmentIssue = rejection;
+                }
             }
             catch (Exception error)
             {

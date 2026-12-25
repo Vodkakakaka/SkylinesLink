@@ -105,6 +105,20 @@ test('操作历史绑定完整身份，停止历史同样用该身份执行lease
   } finally { await game.close(); }
 });
 
+test('取消停止决定查询后，迟到的有效回包不能恢复本次等待', async () => {
+  const controller = new AbortController();
+  const selector = { taskId: query.taskId, expectedControlVersion: query.expectedControlVersion };
+  const game = new DiscoveredGameClient(selection, { discover: async () => connection,
+    connect: async () => ({ connection, usage: { closed: false }, close: async () => {}, call: async () => {
+      controller.abort();
+      return { selector, result: { kind: 'live', instanceId: connection.instanceId,
+        lookup: { kind: 'unavailable', receipt: null, reason: 'TASKS_UNAVAILABLE' } } };
+    } }) });
+  try {
+    await assert.rejects(game.call('tasks.stop.get', '1', selector, controller.signal), code('CANCELLED'));
+  } finally { await game.close(); }
+});
+
 test('Stop缺省仅live；已有live的显式history仍走同权威，失败不换离线历史', async () => {
   let diskReads = 0, changeForwardedTask = false;
   const calls: TaskStopDecisionQuery[] = [];

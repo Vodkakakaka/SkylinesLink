@@ -1,12 +1,14 @@
 # Host 骨架验证
 
-测试夹具位于 `tests/host`，只在隔离的本机 stdio、回环 HTTP 和随机命名管道运行。`probe.submit`、合成城市与合成操作只在测试目录，不能据此声称实际游戏施工、Codex 或 DeepSeek Harness 已通过。
+测试夹具位于 `tests/host`，只在隔离的本机 stdio、回环 HTTP 和随机命名管道运行。`probe.submit`、合成城市与合成操作只在测试目录，不能据此声称实际游戏施工、实际 MCP 客户端 已通过。
 
 当前工具以生成目录为准。Host 就绪后，无需连接游戏即可用 `guidance.search`、`guidance.get`、`capabilities.search` 和 `capabilities.describe` 查阅同版指南与能力契约。游戏内请求经同一认证连接，显式历史读取保留原来源。玩家明确要求启动时，持 Control 权限可经 stdio 或已配置的本机 HTTP 调用 `skylines_game_launch`，提交本次请求 ID 和隐藏、低功耗选项。用 `skylines_game_launch_get` 按原 ID 回查进程创建、当前进程状态和启动时的挂接观测。两项工具在游戏尚未连接时也可调用。已挂接仅确认当时窗口状态，当前呈现和低功耗效果由游戏内的呈现读取提供。
 
 游戏接入后，用 `skylines_game_launch_presentation_get` 按原启动 ID 查当前阶段和原生采样。两者允许区分请求选项、已读到的设置和未知项。玩家明确要求接管时，调用 `skylines_game_launch_release` 并提交原启动 ID。`pending` 表示待游戏线程处理，使用同一 ID 回查。`released` 表示运行覆盖已归还，需要恢复的原窗口已显示。下方测量只覆盖各自列出的环境和场景。接入示例见[只读排查公交拥挤](../../docs/architecture.md#只读排查公交拥挤)。
 
 ## 运行
+
+固定启动器的 `--cli connection-status` 可在 Host 未启动时核对所选档案的已存权限。新环境按委托范围选择 `--cli authorize-local-read` 或 `--cli authorize-local-control`。读取城市只需 Read，启动游戏需要 Control。调整权限用固定启动器的 `--cli set-local-access read|control|revoke`。`--cli reconnect` 不提交草稿，重连后用新会话的 `system.context` 核实游戏状态。普通 MCP 会话不能修改连接授权。
 
 在仓库根执行：
 
@@ -18,11 +20,18 @@ pnpm --filter @skylineslink/host test
 
 全套测试需要先构建 `tests/integration/runtime/SkylinesLink.RuntimeProbe.csproj` 和产品 Host bundle。管道测试通过隐藏子进程启动该探针，随机凭据经 stdin 传入，不进入命令行；结束时正常停止该进程并删除本次随机目录中的已知发现、授权、操作日志和锁文件。若需避免占用正在构建的 RuntimeProbe，在 `src/host` 运行 `node test.mjs auth.test.ts discovery.test.ts budgets.test.ts protocol.test.ts`。
 
-`node test.mjs` 同时编译微基准；在 `src/host` 运行 `node ../../artifacts/host-tests/codec.bench.mjs` 输出 `artifacts/host-codec-benchmark.json`。当前采样每组预热 20 次、测量 120 次、每 10 次让出事件循环；另对空哨兵及有限 8 消息批次记录事件循环观测。输出记录源码指纹、输入字节/深度/token、p50/p95/p99/最大观测值；包含原始检查、公开 SDK 解码以及结构化/文本双结果的完整编码顺序。小型真实契约 Context 与 64 KiB 附近的合成角落分列；测量不是完整 SDK 请求处理、游戏帧、图像编码或跨进程复制，也不证明理论最坏停顿、堆峰值或硬实时门槛。
+在 `src/host` 运行 `node test.mjs` 会同时编译基准程序。用 `node ../../artifacts/host-tests/codec.bench.mjs --check` 核对编码样例，追加 `--sdk-path` 可改为让两代协议客户端各完成一组 8 次查询。预检只输出结果，保留已有测量记录。
+
+去掉 `--check` 后才会计时并写入仓库的 `artifacts` 目录。
+
+- 默认写入 `host-codec-benchmark.json`。每组预热 20 次、测量 120 次，每 10 次让出事件循环。覆盖原始检查、SDK 解码和两种结果编码，记录输入规模、分位耗时、最大观测值和事件循环延迟。
+- 使用 `--sdk-path` 时写入 `host-sdk-path-benchmark.json`。每代协议预热 3 轮、测量 20 轮。通过内存传输核对批量查询的请求与回包、两种结果表示和资源释放。
+
+两组都记录源码指纹。测量范围不含实际游戏帧、截图编码和跨进程复制，观测值不能作为硬实时上限。
 
 ## 当前已覆盖的行为
 
-- 同一生成目录服务 stdio 和 Streamable HTTP。官方 Client 固定验证 2025-11-25 与 2026-07-28 协议，覆盖工具目录、读上下文、合成提交查询、参数错误及结构化与文本结果一致性。
+- stdio 和 Streamable HTTP 使用同一生成目录。每个传输实例只准备一次工具说明、校验器和处理函数。SDK 仍按协议创建独立服务，请求标识、参数与回包仅在本次调用中使用。官方 Client 固定验证 2025-11-25 与 2026-07-28 协议，覆盖工具目录、读上下文、合成提交查询、参数错误及结构化与文本结果一致性。
 - 官方 Client 2.4.0 默认仍是 legacy。现代协议必须显式 `versionNegotiation.mode: { pin: '2026-07-28' }` 并核对 `getNegotiatedProtocolVersion()`，不能按 SDK 包版本猜协议版本。
 - stdio 在 SDK 解码之前限制字节、结构、绝对半帧期限与同一输入块内的帧洪水；公开 Transport 装饰器限制关联请求、通知速率和发送逻辑租约。输出租约等待真实 Writable 回调或目标流 close，SDK 的 `send()` 返回不独立构成释放证据。
 - HTTP 在公开 Node 请求/响应入口执行凭据、Host/Origin、连接、请求体、期限与输出额度限制；Node 的 header 检查周期显式缩短，半个请求头与零字节连接都会关闭。响应配额由实际 finish/close 释放；body/SDK 适配过程单独占用 pipeline 额度至其 finally；游戏工作配额由实际 handler finally 释放。
@@ -62,7 +71,7 @@ pnpm --filter @skylineslink/host test
 | --- | --- | --- |
 | stdio 原始输入 / pipe 帧 | 单消息 64 KiB，JSON 深度 32 / tokens 8,192 | 解码/dispatch 前拒绝；stdio scratch 固定容量，pipe 声明长度先检后分配 |
 | stdio 接入关联 | 8 个请求，64 条消息 / 1 秒 | 超限关闭；响应或取消释放关联，实际工作另计 |
-| HTTP 接入 | 16 连接；8 个响应、8 个 pipeline | `finish/close` 释放响应；body/SDK async finally 释放 pipeline；socket close 释放连接 |
+| HTTP 接入 | 16 连接，8 个普通请求，停止与初始化有独立额度 | 已分类消息超速返回 429 和 `Retry-After`，超出单次输入限制返回 413。响应、处理流程和连接分别在结束后归还额度。 |
 | 共用 handler | 8 个实际工作 | 满额返回 BUSY；取消不归还，实际 finally 才归还 |
 | 发送 | 2 MiB wire 等值预留，stdio 最多 16 条；每条预留 3×测量 wire bytes | stdio 真实 write callback/关闭，HTTP 响应 finish/close；该数值不是对象元数据或 V8 全堆上限 |
 | 截止 | 接收 5 秒，发送 5 秒 | 半帧进展不续延；HTTP 请求总窗口 10 秒；期限触发真正关闭，持额至对应清理结束 |
@@ -85,7 +94,7 @@ C# publisher 承担私有 Windows ACL 的创建与核验。Node 仅补充有限�
 
 CLI 的部署选择标识与 Desktop 对齐：ASCII 字母、数字、`.`、`_`、`-`，长度 1–64，拒绝 `.`、`..` 和尾部点。环境再拒绝 Windows 保留设备名并转为小写；profile 是授权快照内的大小写敏感精确键，不进入路径。这是部署参数边界，不能将其误用为所有 Wire 身份字符串的约束。
 
-当前 SDK 接入探针覆盖双协议与双传输结果、逆序回复、公开选项、洪泛、取消及真实系统 IO 关闭。2.14 的完成状态见任务账与骨架验证。普通用户、完整 HTTP 产品生命周期、分配峰值、游戏帧和真实 Codex/DSH 由 2.5、2.10、2.11 和 2.16 等原任务跟踪。`product-discovery.test.ts` 验证产品 Host、官方 Client 与隔离 C# publisher 的惰性连接和撤权。`launcher.test.mjs` 经固定 Launcher、随包 Host 与官方 Client 验证本机 HTTP 端口、授权变更和启动回执回查。C# 执行边界继续核对当前授权。
+当前 SDK 接入探针覆盖双协议与双传输结果、逆序回复、公开选项、洪泛、取消及真实系统 IO 关闭。2.14 的完成状态见任务账与骨架验证。普通用户、完整 HTTP 产品生命周期、分配峰值、游戏帧和真实客户端 由 2.5、2.10、2.11 和 2.16 等原任务跟踪。`product-discovery.test.ts` 验证产品 Host、官方 Client 与隔离 C# publisher 的惰性连接和撤权。`launcher.test.mjs` 经固定 Launcher、随包 Host 与官方 Client 验证本机 HTTP 端口、授权变更和启动回执回查。C# 执行边界继续核对当前授权。
 
 SDK 依据是本次安装的公开声明与实现：`@modelcontextprotocol/server` 2.4.0 的 `CreateMcpHandlerOptions`、公开 `Transport`、`serveStdio`，及 `@modelcontextprotocol/node` 2.1.2 的 `toNodeHandler`。`build.mjs` 生成的 `host.cjs.LEGAL.txt` 收集源码版权注释，完整原文写入 `host.THIRD_PARTY_NOTICES.txt`，两者均须随 Host 分发。
 

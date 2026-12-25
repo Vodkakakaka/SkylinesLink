@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 using SkylinesLink.Deployment;
 using SkylinesLink.Deployment.Generated;
 
@@ -33,7 +32,7 @@ internal static class CorePreparation
         var destination = CorePackage.ResolveCorePath(releases, package.Manifest.Version);
         paths.HoldDirectory(destination, true);
         var publishedManifest = Path.Combine(destination, "core-manifest.json");
-        if (File.Exists(publishedManifest))
+        if (PreparationFiles.EntryExists(publishedManifest))
         {
             ValidateTree(destination, package, paths, preparing: false);
             using var existing = CorePackage.Open(destination, package.ManifestSha256);
@@ -43,7 +42,7 @@ internal static class CorePreparation
         // 自报清单不能扩大恢复归属；仅允许本次已核源清单中的路径。
         step = "inspect-preparation";
         string preparationPath = Path.Combine(destination, CorePackage.PreparationManifestName);
-        bool hasPreparation = File.Exists(preparationPath);
+        bool hasPreparation = PreparationFiles.EntryExists(preparationPath);
         if (hasPreparation) ValidateTree(destination, package, paths, preparing: true);
         else PreparationFiles.RequireUnpublishedDirectory(destination, CorePackage.PreparationSlotName);
 
@@ -57,7 +56,7 @@ internal static class CorePreparation
             manifest.Flush(true);
             paths.PublishFile(manifest, preparationPath);
         }
-        else if (manifest.Length > CorePackage.MaximumManifestBytes || !HashMatches(manifest, package.ManifestSha256))
+        else if (manifest.Length > CorePackage.MaximumManifestBytes || !CorePackage.HashMatches(manifest, package.ManifestSha256))
             throw new InvalidDataException("准备清单损坏或不匹配");
 
         foreach (var file in package.Manifest.Files)
@@ -88,7 +87,7 @@ internal static class CorePreparation
     }
 
     internal static bool PayloadMatches(FileStream stream, CoreManifestFilesItem file) =>
-        stream.Length == file.Size && HashMatches(stream, file.Sha256);
+        stream.Length == file.Size && CorePackage.HashMatches(stream, file.Sha256);
 
     internal static CorePackage OpenPrepared(CoreInstallSession session) => OpenPrepared(session.Root, session.Selected, session.Paths);
 
@@ -105,12 +104,6 @@ internal static class CorePreparation
             return prepared;
         }
         catch { prepared.Dispose(); throw; }
-    }
-
-    internal static bool HashMatches(FileStream file, string expected)
-    {
-        file.Position = 0;
-        return Convert.ToHexStringLower(SHA256.HashData(file)).Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static void ValidateTree(string root, CorePackage package, PreparationFiles paths, bool preparing,
